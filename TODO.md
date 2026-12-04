@@ -428,6 +428,23 @@ Reviewed: 2026-11-27
       rename; look at `AudioRelay`'s first write against the daemon's start-up clearing.
       Fixed in 3.17.1: `begin`'s write and the first role decision overlapped on one temporary name; writes now run
       one at a time (`AudioRelay.write`).
+- [x] **Set when encodes start, and force them, from the CLI.** (p2) [feature] The idle gate's criteria
+      (`display.<kind>_idle_load`, `_idle_minutes`, `_stop_load`) could only be changed in the YAML or the web Config
+      page, and a waiting queue could not be started on a busy machine. Done in 3.18.0: `backdrop encodes` (status),
+      `encodes gate bounce|smooth|all --idle-load --idle-minutes --stop-load` (written with `ConfigService`) and
+      `encodes force bounce|smooth|all [on|off]` (a control request; `setForced` in `Bounce`/`Smooth`, in memory until
+      the queue is empty, skipping the gate, the load level and the stop abort, not `offload pause`). Also fixed: a gate
+      whose `idle_load` was set to null left waiting items until the next load, since `tick` read the new thresholds
+      on both sides of its comparison.
+- [ ] **The NVENC reverse test fails after a driver upgrade.** (p3) [test] `makes the copy with NVENC where it is
+      available` (`test/library/reverse.test.js`) failed on 2026-12-04 with `nvidia-smi` reporting `Driver/library
+      version mismatch` (the NVIDIA libraries upgraded under the loaded kernel module, until a reboot): its skip checks
+      the driver file, `ffmpeg -encoders` and persistence, not that NVENC opens, so ffmpeg fell back to libx264. Skip it
+      too when a one-frame `h264_nvenc` encode of `testsrc` fails.
+- [ ] **A forced smoothing queue runs the whole backlog.** (p3) [feature] `encodes force smooth` lasts until the queue
+      is empty, and the smoothing queue holds every slowed video without a copy (`Smooth.backlog`), so a force can mean
+      hours of RIFE under load. If that turns out too much in use, add `--count N` or `--for 30m` to `encodes force`
+      (`EncodesService.force`, `Smooth.setForced`), or force only the urgent items (playing and next).
 
 ## 4. Media sources
       Since 2.24.0 `Daemon.applyLimits(screen, media, { elapsed })` recomputes limits mid-play for duration changes;

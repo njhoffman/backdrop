@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.18.0] - 2026-12-04
+
+### Added
+
+- `backdrop encodes` shows the reversing and smoothing queues: what waits, what is being made, and why the rest waits
+  (an idle machine, the load level or `offload pause`), with the load each needs before it starts.
+- `backdrop encodes gate bounce|smooth|all --idle-load N|none --idle-minutes N --stop-load N` changes those criteria
+  (`display.<kind>_idle_load`, `_idle_minutes`, `_stop_load`) in the config file, keeping its comments; `default` puts
+  a key back to its default. The daemon takes the change within 15 seconds.
+- `backdrop encodes force bounce|smooth|all` starts what waits now, whatever the load, and keeps going under load until
+  the queue is empty or `encodes force ... off`. It does not override `offload pause`, and a daemon restart ends it.
+  `backdrop status` shows a forced queue.
+
+### Fixed
+
+- Setting `bounce_idle_load` or `smooth_idle_load` to null while videos waited left them waiting until the next item
+  loaded; they now start at the daemon's next load check.
+
 ## [3.17.1] - 2026-12-04
 
 ### Fixed

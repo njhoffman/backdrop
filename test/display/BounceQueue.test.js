@@ -480,5 +480,88 @@ describe('Bounce (daemon)', () => {
       bounce.want(await video(1));
       expect(encodes).to.have.length(1);
     });
+
+    it('starts as soon as bounce_idle_load is set to null while items wait', async () => {
+      await bounce.begin();
+      bounce.want(await video(1));
+      expect(encodes).to.deep.equal([]);
+      config.set('display.bounce_idle_load', null);
+      await bounce.tick();
+      expect(encodes.map(encode => encode.media.id)).to.deep.equal([1]);
+    });
+
+    describe('forced (backdrop encodes force bounce)', () => {
+      it('reverses whatever the gate and the load level say, without stopping for a rise', async () => {
+        daemon.load.level = 'image';
+        await bounce.begin();
+        const [first, second] = await videos(2);
+        bounce.want(first);
+        bounce.want(second);
+        expect(encodes).to.deep.equal([]);
+        bounce.setForced(true);
+        bounce.kick();
+        expect(encodes.map(encode => encode.media.id)).to.deep.equal([1]);
+        expect(bounce.summary()).to.include({ forced: true, waiting: 1 });
+        load = [64, 64, 64];
+        await bounce.tick();
+        bounce.pause();
+        expect(encodes[0].signal.aborted).to.equal(false);
+      });
+
+      it('ends its force once the queue is empty, and the gate holds what comes after', async () => {
+        await bounce.begin();
+        const [first, second] = await videos(2);
+        bounce.want(first);
+        bounce.setForced(true);
+        bounce.kick();
+        await encodes[0].finish(true);
+        await bounce.running;
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(bounce.forced).to.equal(false);
+        expect(daemon.writeState.called).to.equal(true);
+        bounce.want(second);
+        expect(encodes).to.have.length(1);
+      });
+
+      it('ends at once when nothing waits', async () => {
+        await bounce.begin();
+        bounce.setForced(true);
+        bounce.kick();
+        expect(bounce.forced).to.equal(false);
+      });
+
+      it('stops the running encode when the force is turned off with the gate closed, queuing it again first', async () => {
+        await bounce.begin();
+        const [first] = await videos(1);
+        bounce.want(first);
+        bounce.setForced(true);
+        bounce.kick();
+        bounce.setForced(false);
+        expect(encodes[0].signal.aborted).to.equal(true);
+        await bounce.running;
+        expect([...bounce.queue.keys()]).to.deep.equal([first.id]);
+      });
+
+      it('still waits while encodes are paused', async () => {
+        daemon.encodesPaused = true;
+        await bounce.begin();
+        bounce.want(await video(1));
+        bounce.setForced(true);
+        bounce.kick();
+        expect(encodes).to.deep.equal([]);
+        expect(bounce.forced).to.equal(true);
+      });
+
+      it('leaves the slot to a forced smoothing queue unless it is forced too', async () => {
+        daemon.smoothing = { forced: true, canStart: () => true };
+        bounce = new Bounce(daemon, { loadavg: () => [0, 0, 0], cpus: 8 });
+        config.set('display.bounce_idle_load', null);
+        bounce.want(await video(1));
+        expect(encodes).to.deep.equal([]);
+        bounce.setForced(true);
+        bounce.kick();
+        expect(encodes).to.have.length(1);
+      });
+    });
   });
 });

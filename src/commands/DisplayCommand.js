@@ -226,11 +226,16 @@ export class DisplayCommand {
     return `${fmt.yellow(`on the CPU${at}`)} ${fmt.dim(`(${fallback.reason}; restart the daemon to try GPU ${gpu} again)`)}`;
   }
 
-  // While videos wait for an idle gate (src/display/IdleGate.js; state.json smoothing or bounce) to open: how loaded
+  // While `backdrop encodes force` holds the gates off: that it does. While videos wait for an idle gate
+  // (src/display/IdleGate.js; state.json smoothing or bounce) to open: how loaded
   // the machine is, and how long it has been idle enough. With an offload host (state.json host) the gate does not
   // hold them: where they are made instead.
   describeIdleWait(queue) {
     const gate = queue?.gate;
+    if (queue?.forced && queue.enabled !== false && (queue.waiting || queue.encoding)) {
+      const videos = queue.waiting ? `${queue.waiting} ${queue.waiting === 1 ? 'video waits' : 'videos wait'}` : 'none waits';
+      return `${fmt.yellow('forced')} ${fmt.dim(`(whatever the load until the queue is empty; ${queue.encoding ? `#${queue.encoding} now; ` : ''}${videos})`)}`;
+    }
     if (queue?.host && queue.enabled !== false && (queue.waiting || queue.encoding)) {
       const videos = queue.waiting ? `${queue.waiting} ${queue.waiting === 1 ? 'video waits' : 'videos wait'}` : 'none waits';
       return `${fmt.green(`on ${queue.host}`)} ${fmt.dim(`(${queue.encoding ? `#${queue.encoding} now; ` : ''}${videos})`)}`;

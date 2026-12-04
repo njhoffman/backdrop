@@ -165,6 +165,14 @@ describe('DisplayCommand', () => {
       expect(lines.join('\n')).to.not.include('Bounce');
     });
 
+    it('says when a queue is forced (backdrop encodes force)', async () => {
+      command.control = { current: async () => ({ path: null }) };
+      const gate = { open: false, low_since: null, load: { one: 2, five: 2 }, cpus: 8, idle_load: 0.25, idle_minutes: 10, stop_load: 0.75 };
+      await writeDaemonState(dir, { pid: process.pid, wallpaper: true, monitors, bounce: { waiting: 2, encoding: 4, forced: true, gate } });
+      await command.status();
+      expect(lines.join('\n')).to.include('Bounce: forced (whatever the load until the queue is empty; #4 now; 2 videos wait)');
+    });
+
     it('shows the load and the mode it holds back', async () => {
       setMode(db, 'video');
       setModeHold(db, 'image');

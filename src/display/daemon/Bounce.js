@@ -43,6 +43,10 @@ export class Bounce {
     this.switches = new Map();
     // When the item a switch replaced had loaded, by screen: { mediaId, loadedAt }, so its play time carries over
     this.carries = new Map();
+    // `backdrop encodes force bounce`: the gate and the load level hold nothing until the queue is empty (in memory)
+    this.forced = false;
+    // The gate's last reading, so a change of its thresholds counts as it opening or closing
+    this.allowed = false;
   }
 
   get settings() {
@@ -52,6 +56,7 @@ export class Bounce {
   async begin() {
     if (!this.settings.paths.bounce) return;
     this.gate.check();
+    this.allowed = this.gate.allowed;
     this.daemon.every?.(GATE_INTERVAL_MS, () => this.tick().catch(error => this.daemon.logger.warn('Bounce gate check failed', { error: error.message })));
     await renameIdCopies(this.settings.paths.bounce, this.daemon.database, { logger: this.daemon.logger });
     await removeStaleWork(this.settings.paths.bounce);
@@ -64,7 +69,10 @@ export class Bounce {
 
   // For state.json: how many items wait, the one being reversed, and the idle gate
   summary() {
-    return { waiting: this.queue.size, encoding: this.encoding, gate: this.gate.summary(), host: this.offloading ? this.daemon.offload.host.name : null };
+    return {
+      waiting: this.queue.size, encoding: this.encoding, gate: this.gate.summary(), forced: this.forced,
+      host: this.offloading ? this.daemon.offload.host.name : null
+    };
   }
 
   // Whether reversals go to another machine (offload.hosts, src/offload/RemoteEncoder.js): then this machine's load
@@ -73,19 +81,21 @@ export class Bounce {
     return Boolean(this.daemon.offload?.available);
   }
 
-  // A gate reading: an encode starts when it opens, and the one running stops (to resume later) when it closes
+  // A gate reading: an encode starts when it opens, and the one running stops (to resume later) when it closes, unless
+  // forced
   async tick() {
-    const was = this.gate.allowed;
+    const was = this.allowed;
     this.gate.check();
     const now = this.gate.allowed;
+    this.allowed = now;
     if (was === now) return;
     const load = this.gate.load ? { one: Math.round(this.gate.load.one * 100) / 100, five: Math.round(this.gate.load.five * 100) / 100 } : null;
     if (now) {
       this.daemon.logger.info('Reversing allowed: the load stayed low', { perCpu: load });
       this.kick();
     } else {
-      this.daemon.logger.info('Reversing paused: the load rose', { perCpu: load, encoding: this.encoding });
-      if (!this.remote) this.controller?.abort();
+      this.daemon.logger.info(this.forced ? 'Reversing would pause for the load, but runs forced' : 'Reversing paused: the load rose', { perCpu: load, encoding: this.encoding });
+      if (!this.remote && !this.forced) this.controller?.abort();
     }
     if (this.daemon.writeState) await this.daemon.writeState().catch(() => {});
   }
@@ -124,17 +134,25 @@ export class Bounce {
     this.kick();
   }
 
-  // Whether an encode would start now, apart from smoothing: one queued, none running, and the load allows it (the
-  // load level and the idle gate)
+  // Whether this machine's load lets an encode run: the load level and the idle gate, which neither a forced queue
+  // nor one sent to another machine waits for
+  get loadAllows() {
+    return this.forced || this.offloading || (this.daemon.load.level === 'normal' && this.gate.allowed);
+  }
+
+  // Whether an encode would start now, apart from smoothing: one queued, none running, not paused, and the load
+  // allows it
   canStart() {
-    return !this.running && !this.daemon.stopping && !this.daemon.encodesPaused && this.queue.size > 0
-      && (this.offloading || (this.daemon.load.level === 'normal' && this.gate.allowed));
+    return !this.running && !this.daemon.stopping && !this.daemon.encodesPaused && this.queue.size > 0 && this.loadAllows;
   }
 
   // Starts the oldest queued encode when canStart and no smoothing job runs: background encodes share one slot, so the
-  // two never add their load together (and close each other's idle gate). Returns whether one started.
+  // two never add their load together (and close each other's idle gate). A forced smoothing queue takes the slot
+  // first, unless this one is forced too. Returns whether one started.
   kick() {
+    if (this.forced && !this.queue.size && !this.running) this.endForce();
     if (!this.canStart() || this.daemon.smoothing?.running) return false;
+    if (!this.forced && this.daemon.smoothing?.forced && this.daemon.smoothing.canStart?.()) return false;
     const [id, media] = this.queue.entries().next().value;
     this.queue.delete(id);
     const controller = new AbortController();
@@ -189,9 +207,25 @@ export class Bounce {
     return true;
   }
 
-  // The load left normal: the running encode stops and waits; one on another machine goes on
+  // The load left normal: the running encode stops and waits, unless forced; one on another machine goes on
   pause() {
-    if (!this.remote) this.controller?.abort();
+    if (!this.remote && !this.forced) this.controller?.abort();
+  }
+
+  // `backdrop encodes force bounce [off]`: on, what waits starts now whatever the load, and goes on until the queue is
+  // empty; off, the gates apply again, stopping the encode running here if they would not have let it start
+  setForced(on) {
+    if (on === this.forced) return;
+    this.forced = on;
+    this.daemon.logger.info(on ? 'Reversing forced: the load does not hold it until the queue is empty' : 'Reversing no longer forced', { waiting: this.queue.size, encoding: this.encoding });
+    if (!on && this.running && !this.remote && !this.loadAllows) this.controller?.abort();
+  }
+
+  // The forced queue is empty: the gates apply again
+  endForce() {
+    this.forced = false;
+    this.daemon.logger.info('Reversing no longer forced: the queue is empty');
+    if (this.daemon.writeState) this.daemon.writeState().catch(() => {});
   }
 
   async stop() {

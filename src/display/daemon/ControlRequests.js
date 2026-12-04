@@ -69,6 +69,8 @@ export class ControlRequests {
     if (request.durations) await this.applyDurations();
     // `backdrop offload pause|resume|send`: the switches are read again
     if (request.offload) await this.daemon.applyOffload();
+    // `backdrop encodes force`: { bounce, smooth } on or off, each optional
+    if (request.force) this.applyForce(request.force);
     // `backdrop bounce` changed an item: its entries are swapped and it is reversed if it needs to be
     // `item` (a speed changed): the same, and its smoothed copy follows the new speed
     for (const id of [request.bounce, request.item].filter(Number.isInteger)) {
@@ -115,6 +117,17 @@ export class ControlRequests {
     }
     // `backdrop restack`: look for overlay windows on every monitor and stack everything again
     if (request.restack) await this.daemon.visualizers.restackAll({ scan: true });
+  }
+
+  // Forces the queues named (or ends their force), then starts what may: a forced smoothing queue alone takes the
+  // shared slot first, else reversing does as usual. A queue forced while empty ends its force at once.
+  applyForce(force) {
+    const { bounce, smoothing } = this.daemon;
+    if (typeof force.bounce === 'boolean') bounce.setForced(force.bounce);
+    if (typeof force.smooth === 'boolean') smoothing.setForced(force.smooth);
+    // Both are kicked: the one that cannot take the slot only ends its force if nothing waits
+    const order = smoothing.forced && !bounce.forced ? [smoothing, bounce] : [bounce, smoothing];
+    for (const queue of order) queue.kick();
   }
 
   // `backdrop start/stop --wallpaper`: wallpapers on every active monitor, or none. Running visualizers are

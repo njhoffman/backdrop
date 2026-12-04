@@ -169,7 +169,9 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   (looks, live changes, presets and saving them, shared by the rofi menu and the web page; with `reload` it reads the
   visualizer section again on each call, for the long-running web server) and `ConfigService` (the Config page:
   fields with values, defaults and when they apply, changes checked with the whole config, resets) and
-  `StatsService` (what `stats` prints, as data; `stats --json`) do the work. `DoctorCommand.check()` returns the
+  `StatsService` (what `stats` prints, as data; `stats --json`) and `EncodesService` (`backdrop encodes`: the idle
+  gate's criteria written to the config, and a `force` control request that `Bounce`/`Smooth.setForced` keep in memory
+  until their queue is empty, skipping the gate and the load level but not `offload pause`) do the work. `DoctorCommand.check()` returns the
   checks without printing, for the web Status page and return data, never printing: playlist failures
   after a committed rating come back as `warnings`, and a failure after one carries `error.done`. `RatingCommand`
   and `DisplayCommand` print their results (their `control` forwards to the service's); the menu calls the services

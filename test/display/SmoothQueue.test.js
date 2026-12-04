@@ -636,6 +636,77 @@ describe('Smooth (daemon)', () => {
       expect([...smooth.queue.keys()]).to.deep.equal([media.id]);
     });
 
+    it('starts as soon as smooth_idle_load is set to null while items wait', async () => {
+      await smooth.begin();
+      smooth.want(await video(1));
+      await settle();
+      expect(made).to.deep.equal([]);
+      config.set('display.smooth_idle_load', null);
+      await smooth.tick();
+      await settle();
+      expect(made).to.have.length(1);
+    });
+
+    describe('forced (backdrop encodes force smooth)', () => {
+      it('smooths whatever the gate and the load level say, without stopping for a rise, then ends its force', async () => {
+        let stopped = 0;
+        let finish;
+        daemon.smoothVideo = (item, { dir: out, size, signal }) => new Promise(resolve => {
+          signal.addEventListener('abort', () => {
+            stopped++;
+            resolve(null);
+          });
+          finish = async () => {
+            await fs.outputFile(smoothedPath(item, out), 'smoothed');
+            await fs.writeJson(smoothedSizePath(item, out), size);
+            resolve(smoothedPath(item, out));
+          };
+        });
+        daemon.load.level = 'off';
+        await smooth.begin();
+        const media = await video(1);
+        smooth.want(media);
+        await wait(10);
+        expect(smooth.encoding).to.equal(null);
+        smooth.setForced(true);
+        smooth.kick();
+        await wait(10);
+        expect(smooth.encoding).to.equal(media.id);
+        expect(smooth.summary()).to.include({ forced: true });
+        load = [64, 64, 64];
+        await smooth.tick();
+        smooth.pause();
+        expect(stopped).to.equal(0);
+        await finish();
+        await settle();
+        expect(smooth.forced).to.equal(false);
+      });
+
+      it('takes the shared slot before a reversal that could start but is not forced', async () => {
+        daemon.bounce.canStart = () => true;
+        daemon.bounce.forced = false;
+        await smooth.begin();
+        smooth.want(await video(1));
+        await settle();
+        expect(made).to.deep.equal([]);
+        smooth.setForced(true);
+        smooth.kick();
+        await settle();
+        expect(made).to.have.length(1);
+      });
+
+      it('lets a forced reversal go first', async () => {
+        daemon.bounce.canStart = () => true;
+        daemon.bounce.forced = true;
+        await smooth.begin();
+        smooth.want(await video(1));
+        smooth.setForced(true);
+        smooth.kick();
+        await settle();
+        expect(made).to.deep.equal([]);
+      });
+    });
+
     it('leaves the gate open with smooth_idle_load null', async () => {
       config.set('display.smooth_idle_load', null);
       load = [64, 64, 64];

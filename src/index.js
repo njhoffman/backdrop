@@ -17,6 +17,8 @@ import { WorkerCommand } from './commands/WorkerCommand.js';
 import { AUDIO_ACTIONS, AudioCommand } from './commands/AudioCommand.js';
 import { OffloadCommand } from './commands/OffloadCommand.js';
 import { OFFLOAD_ACTIONS } from './services/OffloadService.js';
+import { EncodesCommand } from './commands/EncodesCommand.js';
+import { ENCODES_ACTIONS } from './services/EncodesService.js';
 import { RescanCommand } from './commands/RescanCommand.js';
 import { MenuCommand } from './commands/MenuCommand.js';
 import { RatingCommand } from './commands/RatingCommand.js';
@@ -132,6 +134,7 @@ class BackdropApp {
     const web = new WebCommand(this.config, this.database, this.logger, { version });
     const audio = new AudioCommand(this.config, this.database, this.logger);
     const offload = new OffloadCommand(this.config, this.database, this.logger);
+    const encodes = new EncodesCommand(this.config, this.database, this.logger);
     const monitorOption = ['-m, --monitor <name>', 'Target monitor (default: the one under the pointer)'];
     const randomOption = ['-r, --random', 'With filters, pick any matching item still ahead instead of the next one (default: display.order)'];
     const noRandomOption = ['--no-random', 'With filters, play the next matching item in the shuffled order'];
@@ -415,6 +418,15 @@ class BackdropApp {
       .option('--host <name>', 'Do it on that machine, over SSH')
       .option(...jsonOption)
       .action(this.action((action, value, options) => offload.run(action, value, options)));
+    program.command('encodes').description('The background encodes (reversing for bounce, smoothing): what waits and when each starts (status, the default), the load it waits for (gate, written to the config), or start what waits now whatever the load until the queue is empty (force)')
+      .addArgument(new Argument('[action]', 'What to do').choices(ENCODES_ACTIONS).default('status'))
+      .addArgument(new Argument('[kind]', 'With gate and force: which queue').choices(['bounce', 'smooth', 'all']))
+      .addArgument(new Argument('[value]', 'With force: on (the default) or off, back to the load gates').choices(['on', 'off']))
+      .option('--idle-load <load>', 'With gate: the 5-minute load average per CPU to stay under before a job starts (display.<kind>_idle_load); none to start whatever the load, default for the default')
+      .option('--idle-minutes <minutes>', 'With gate: how long the load stays under --idle-load first (display.<kind>_idle_minutes), or default')
+      .option('--stop-load <load>', 'With gate: the 1-minute load average per CPU over which a running job stops, keeping its work (display.<kind>_stop_load), or default')
+      .option(...jsonOption)
+      .action(this.action((action, kind, value, options) => encodes.run(action, kind, value, options)));
     program.command('doctor').description('Check tools, the X display, the config, the daemon and the library, naming the fix for each problem')
       .option('--visualizer', 'Also start every visualizer and preset briefly (visualizer check)')
       .option(...jsonOption)

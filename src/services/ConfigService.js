@@ -34,9 +34,11 @@ export function appliesWhen(key) {
 
 export class ConfigService {
   // config: the running process's ConfigManager, refreshed after each write so the process sees what it wrote
-  constructor({ config, logger }) {
+  // via: who changes the file, for the log
+  constructor({ config, logger, via = 'the web interface' }) {
     this.config = config;
     this.logger = logger;
+    this.via = via;
     this.fields = configFields();
   }
 
@@ -105,7 +107,7 @@ export class ConfigService {
     if (problems.length) throw new Error(problems.join('; '));
     for (const field of fields) await this.config.setInFile(field.keys, changes[field.key]);
     await this.refresh(fields);
-    this.logger.info('Config changed from the web interface', { settings: fields.map(field => field.key) });
+    this.logger.info(`Config changed from ${this.via}`, { settings: fields.map(field => field.key) });
     return this.describe();
   }
 
@@ -114,7 +116,7 @@ export class ConfigService {
     const field = this.field(key);
     await this.config.removeInFile(field.keys);
     await this.refresh([field]);
-    this.logger.info('Config setting reset from the web interface', { setting: key });
+    this.logger.info(`Config setting reset from ${this.via}`, { setting: key });
     return this.describe();
   }
 

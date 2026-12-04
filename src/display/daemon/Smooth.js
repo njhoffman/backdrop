@@ -55,6 +55,10 @@ export class Smooth {
     // Why smoothing runs on the CPU though display.smooth_gpu names a device: { reason, at }, for the daemon's life
     this.fallback = null;
     this.logReadable = null;
+    // `backdrop encodes force smooth`: the gate and the load level hold nothing until the queue is empty (in memory)
+    this.forced = false;
+    // The gate's last reading, so a change of its thresholds counts as it opening or closing
+    this.allowed = false;
   }
 
   get settings() {
@@ -83,7 +87,7 @@ export class Smooth {
   summary() {
     return {
       enabled: this.enabled, gpu: this.gpu, device: this.fallback ? -1 : this.gpu, fallback: this.fallback, encoding: this.encoding,
-      waiting: this.queue.size, gate: this.gate.summary(), host: this.offloading ? this.daemon.offload.host.name : null
+      waiting: this.queue.size, gate: this.gate.summary(), forced: this.forced, host: this.offloading ? this.daemon.offload.host.name : null
     };
   }
 
@@ -93,19 +97,21 @@ export class Smooth {
     return Boolean(this.daemon.offload?.canSmooth);
   }
 
-  // A gate reading: a job starts when it opens, and the one running stops (to resume later) when it closes
+  // A gate reading: a job starts when it opens, and the one running stops (to resume later) when it closes, unless
+  // forced
   async tick() {
-    const was = this.gate.allowed;
+    const was = this.allowed;
     this.gate.check();
     const now = this.gate.allowed;
+    this.allowed = now;
     if (was === now) return;
     const load = this.gate.load ? { one: Math.round(this.gate.load.one * 100) / 100, five: Math.round(this.gate.load.five * 100) / 100 } : null;
     if (now) {
       this.daemon.logger.info('Smoothing allowed: the load stayed low', { perCpu: load });
       this.kick();
     } else {
-      this.daemon.logger.info('Smoothing paused: the load rose', { perCpu: load, encoding: this.encoding });
-      if (!this.remote) this.controller?.abort();
+      this.daemon.logger.info(this.forced ? 'Smoothing would pause for the load, but runs forced' : 'Smoothing paused: the load rose', { perCpu: load, encoding: this.encoding });
+      if (!this.remote && !this.forced) this.controller?.abort();
     }
     if (this.daemon.writeState) await this.daemon.writeState().catch(() => {});
   }
@@ -146,6 +152,7 @@ export class Smooth {
   async begin() {
     if (!this.settings.paths.smooth) return;
     this.gate.check();
+    this.allowed = this.gate.allowed;
     this.daemon.every?.(GATE_INTERVAL_MS, () => this.tick().catch(error => this.daemon.logger.warn('Smoothing gate check failed', { error: error.message })));
     await renameIdCopies(this.settings.paths.smooth, this.daemon.database, { logger: this.daemon.logger });
     await removeStaleSmoothWork(this.settings.paths.smooth);
@@ -252,11 +259,12 @@ export class Smooth {
   // video's own, up to four times the pixels a 1080p screen shows; the next load starts it again. None either while a
   // reverse encode runs or could start (daemon/Bounce.js): the two share one slot, and a reversal, minutes against
   // RIFE's hours and for what plays now or next, goes first.
+  // A forced queue goes before a reversal that is not forced.
   kick() {
-    if (this.running || this.daemon.stopping || this.daemon.encodesPaused || !this.queue.size || !this.enabled) return;
-    if (!this.offloading && (this.daemon.load.level !== 'normal' || !this.gate.allowed)) return;
-    if (this.daemon.bounce?.running || this.daemon.bounce?.canStart?.()) return;
-    if (!this.daemon.monitors.size) return;
+    if (this.forced && !this.queue.size && !this.running) this.endForce();
+    if (!this.canStart()) return;
+    if (this.daemon.bounce?.running) return;
+    if (this.daemon.bounce?.canStart?.() && !(this.forced && !this.daemon.bounce.forced)) return;
     const [id, queued] = this.queue.entries().next().value;
     this.queue.delete(id);
     const urgent = this.urgent.delete(id);
@@ -280,6 +288,19 @@ export class Smooth {
         // A reversal waiting for the slot goes first
         if (!this.daemon.bounce?.kick?.()) this.kick();
       });
+  }
+
+  // Whether this machine's load lets a job run: the load level and the idle gate, which neither a forced queue nor
+  // jobs sent to another machine wait for
+  get loadAllows() {
+    return this.forced || this.offloading || (this.daemon.load.level === 'normal' && this.gate.allowed);
+  }
+
+  // Whether a job would start now, apart from reversing: one queued, none running, not paused, a monitor known, and
+  // the load allows it
+  canStart() {
+    return !this.running && !this.daemon.stopping && !this.daemon.encodesPaused && this.queue.size > 0 && this.enabled
+      && this.daemon.monitors.size > 0 && this.loadAllows;
   }
 
   async make(media, signal) {
@@ -356,9 +377,26 @@ export class Smooth {
     if (!this.daemon.stopping) this.queue = new Map([[media.id, media], ...this.queue]);
   }
 
-  // The load left normal: a job here stops and waits; one on another machine goes on
+  // The load left normal: a job here stops and waits, unless forced; one on another machine goes on
   pause() {
-    if (!this.remote) this.controller?.abort();
+    if (!this.remote && !this.forced) this.controller?.abort();
+  }
+
+  // `backdrop encodes force smooth [off]`: on, what waits starts now whatever the load, and goes on until the queue is
+  // empty (the backlog too); off, the gates apply again, stopping the job running here if they would not have let it
+  // start (it keeps its chunks)
+  setForced(on) {
+    if (on === this.forced) return;
+    this.forced = on;
+    this.daemon.logger.info(on ? 'Smoothing forced: the load does not hold it until the queue is empty' : 'Smoothing no longer forced', { waiting: this.queue.size, encoding: this.encoding });
+    if (!on && this.running && !this.remote && !this.loadAllows) this.controller?.abort();
+  }
+
+  // The forced queue is empty: the gates apply again
+  endForce() {
+    this.forced = false;
+    this.daemon.logger.info('Smoothing no longer forced: the queue is empty');
+    if (this.daemon.writeState) this.daemon.writeState().catch(() => {});
   }
 
   async stop() {
