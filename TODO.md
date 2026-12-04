@@ -733,6 +733,13 @@ Reviewed: 2026-11-27
       edited file would not hold the value". Fixed in 3.21.4: `aliasDuplicateObjects: false`, and the check reads
       the whole document.
 
+- [ ] **`backdrop restart` reports "The daemon did not answer" after a good restart.** (p3) [bug] After the new
+      daemon starts, `restartDaemon` sends it the preset that was in force, and that request waits the 15 s
+      `sendControl` timeout while the daemon is still starting its visualizers (2026-12-04 on minerva: "Daemon
+      started" 23:08:49, the error 23:09:04; seen earlier the same day too). The restart itself worked. Wait for the
+      daemon to finish starting before sending, or give that request a longer timeout. Also skip it while the
+      automatic preset is on, which picks the preset anyway.
+
 ## 9. Music visualizer
 
 Backdrop places GLava above its wallpaper and below every window, on each monitor, and drives its options. GLava stays
