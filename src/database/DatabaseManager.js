@@ -691,6 +691,10 @@ export class DatabaseManager {
     `).run(key, JSON.stringify(value));
   }
 
+  deleteSetting(key) {
+    this.db.prepare('DELETE FROM settings WHERE key = ?').run(key);
+  }
+
   // Outcome of the last import attempt for a source file, keyed by its path
   getImportedFile(sourcePath) {
     return this.db.prepare('SELECT * FROM imported_files WHERE source_path = ?').get(sourcePath) ?? null;

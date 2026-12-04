@@ -5,6 +5,7 @@ import path from 'path';
 import { PassThrough } from 'stream';
 import { PROTOCOL, checkJob } from '../../src/offload/protocol.js';
 import { hello, removeStale, runWorker, workerDirs } from '../../src/offload/worker.js';
+import { jobsDir, listJobs } from '../../src/offload/jobs.js';
 import { RifeTimeoutError } from '../../src/library/smooth.js';
 import { fakeSha, makeConfig, silentLogger } from '../helpers/fakes.js';
 
@@ -171,11 +172,90 @@ describe('backdrop worker', () => {
     input.end();
   });
 
-  it('answers hello with its protocol, folder and whether it can smooth', () => {
-    const answer = hello(config.get(), { version: '2.88.0', encoders: ['x264'], exists: () => false });
-    expect(answer).to.include({ event: 'hello', protocol: PROTOCOL, version: '2.88.0', dir: path.join(dir, 'worker'), smooth: true });
+  it('answers hello with its protocol, folder, whether it can smooth and takes jobs, and its jobs', async () => {
+    const answer = await hello(config.get(), { version: '2.88.0', encoders: ['x264'], exists: () => false });
+    expect(answer).to.include({ event: 'hello', protocol: PROTOCOL, version: '2.88.0', dir: path.join(dir, 'worker'), smooth: true, accepting: true });
+    expect(answer.jobs).to.deep.equal([]);
     config.set('display.smooth_rife', '/missing/rife');
-    expect(hello(config.get(), { exists: () => false }).smooth).to.equal(false);
+    expect((await hello(config.get(), { exists: () => false, accepting: false })).smooth).to.equal(false);
+    expect((await hello(config.get(), { exists: () => false, accepting: false })).accepting).to.equal(false);
+  });
+
+  it('keeps a record of its job while it waits and encodes, and removes it after', async () => {
+    await putSource();
+    const records = jobsDir(workerDirs(config.get()).dir);
+    const seen = [];
+    let release;
+    const lock = {
+      acquire: async ({ onWait }) => {
+        onWait({ pid: 42 });
+        seen.push(await listJobs(records));
+        await new Promise(resolve => { release = resolve; });
+        return true;
+      },
+      release: () => {}
+    };
+    let times = 1000;
+    const done = start({
+      lock: () => lock, now: () => times++, client: { name: 'charon', address: '192.168.1.223' },
+      reverse: async () => {
+        seen.push(await listJobs(records));
+        return null;
+      }
+    });
+    send({ protocol: PROTOCOL, job: job({ id: 1458 }) });
+    for (let tries = 0; !release && tries < 1000; tries++) await new Promise(resolve => setImmediate(resolve));
+    release();
+    await done;
+    expect(seen[0]).to.have.length(1);
+    expect(seen[0][0]).to.include({ pid: process.pid, client: 'charon', client_ip: '192.168.1.223', id: 1458, kind: 'reverse', key: KEY, state: 'waiting' });
+    expect(seen[1][0]).to.include({ state: 'encoding', id: 1458 });
+    expect(seen[1][0].since).to.be.above(seen[0][0].since);
+    expect(await listJobs(records)).to.deep.equal([]);
+    input.end();
+  });
+
+  it('refuses a job while it takes none, leaving the source', async () => {
+    await putSource();
+    let ran = false;
+    const done = start({ accepting: false, reverse: async () => { ran = true; } });
+    send({ protocol: PROTOCOL, job: job() });
+    expect(await done).to.equal(1);
+    expect(ran).to.equal(false);
+    expect(events).to.have.length(1);
+    expect(events[0]).to.include({ event: 'failed', code: 'refused' });
+    expect(await fs.pathExists(source())).to.equal(true);
+    input.end();
+  });
+
+  it('stops its encode when stopped by hand and tells the client, keeping the source for a later attempt', async () => {
+    await putSource();
+    const stop = new AbortController();
+    let aborted = false;
+    const done = start({
+      stop: stop.signal,
+      reverse: (media, out, { signal }) => new Promise(resolve => {
+        signal.addEventListener('abort', () => { aborted = true; resolve(null); });
+        stop.abort();
+      })
+    });
+    send({ protocol: PROTOCOL, job: job() });
+    expect(await done).to.equal(1);
+    expect(aborted).to.equal(true);
+    expect(events.map(event => event.event)).to.deep.equal(['started', 'failed']);
+    expect(events[1]).to.include({ code: 'stopped' });
+    expect(await fs.pathExists(source())).to.equal(true);
+    expect(await listJobs(jobsDir(workerDirs(config.get()).dir))).to.deep.equal([]);
+    input.end();
+  });
+
+  it('ends at once when stopped before a job came', async () => {
+    const stop = new AbortController();
+    const done = start({ stop: stop.signal });
+    stop.abort();
+    expect(await done).to.equal(1);
+    expect(events).to.deep.equal([]);
+    input.end();
   });
 
   it('clears leftovers a day old, but the job\'s own source', async () => {

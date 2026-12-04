@@ -1072,6 +1072,15 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       carries the sha256, kind, speed, fps and the requester's target size; Pexels sources are fetched by the worker
       itself, local imports streamed over the connection. A protocol version is exchanged on connect.
       Done in 2.88.0 (`src/offload/`, `docs/specs/offload.md`), with sources uploaded by rsync for every item.
+- [x] **See and switch the offload workers.** (p2) [feature] Done in 3.17.0: `backdrop status` lists the workers
+      running here (job records in `<paths.worker>/jobs`) and the hosts asked; `backdrop offload` switches taking jobs
+      (`accept`), sending them (`send`), pauses every encode (`pause`/`resume`) and ends the workers here (`stop`),
+      with `--host` for the other machine. Agreed 2026-12-04: switches in the database over config defaults, no
+      long-running worker service.
+- [ ] **Progress in the offload job records.** (p3) [feature] `<paths.worker>/jobs/<pid>.json` says what a worker
+      makes and since when, not how far along. Have `smoothVideo` and `reverseVideo` report RIFE's chunk n of m and
+      ffmpeg's `-progress` percentage through a callback the worker writes into the record (at most every few
+      seconds), and show it in `backdrop status` and `backdrop offload`.
 - [ ] **The worker fetches Pexels sources itself.** (p3) [perf] Off the LAN, uploading each video from the laptop is
       the slow part of an offloaded job. For a Pexels item the job could carry the chosen variant's URL and the
       worker download it (`src/offload/worker.js`), falling back to the upload for local imports.

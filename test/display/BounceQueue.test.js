@@ -77,6 +77,19 @@ describe('Bounce (daemon)', () => {
     return value;
   }
 
+  it('starts nothing while encodes are paused, and goes on when they resume', async () => {
+    const [first] = await videos(1);
+    daemon.encodesPaused = true;
+    bounce.want(first);
+    await tick();
+    expect(encodes).to.have.length(0);
+    expect(bounce.summary().waiting).to.equal(1);
+    daemon.encodesPaused = false;
+    bounce.kick();
+    await encodesReach(1);
+    expect(encodes.map(encode => encode.media.id)).to.deep.equal([first.id]);
+  });
+
   it('reverses the loaded item, then the next entry, one at a time', async () => {
     const playing = await video(1);
     const next = await video(2);

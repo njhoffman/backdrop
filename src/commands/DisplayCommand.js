@@ -2,6 +2,7 @@ import { Daemon, readState } from '../display/Daemon.js';
 import { readNextFilters } from '../display/nextFilters.js';
 import { getMode, getChosenMode, displayMode, describePlaylistFilter, getPlaylistFilter, playlistMatch } from '../display/Playlist.js';
 import { DisplayService } from '../services/DisplayService.js';
+import { offloadRows as describeOffload, printRows } from './OffloadCommand.js';
 import { readWebInfo, webAddress } from '../web/info.js';
 import { bounceState } from '../display/bounce.js';
 import { out, fmt, icon, displayPath, describeMedia, formatResolution, formatCpu, formatDecoder, formatSetting, formatBytes } from '../utils/output.js';
@@ -27,6 +28,10 @@ export class DisplayCommand {
 
   get control() {
     return this.service.control;
+  }
+
+  get offloadService() {
+    return this.service.offload;
   }
 
   set control(control) {
@@ -135,8 +140,15 @@ export class DisplayCommand {
     // Without the token: `backdrop web --open` opens it with one
     const web = await readWebInfo(this.runtimeDir);
     if (web) out.row('Web', `${webAddress(web.port)} ${fmt.dim(`(pid ${web.pid}; backdrop web --open)`)}`);
+    // The workers here for other machines, the offload switches, and the hosts this daemon asked
+    const offload = await this.offloadService.status().catch(error => {
+      this.logger?.warn?.('Failed to read the offload status', { error: error.message });
+      return null;
+    });
+    const offloadRows = offload ? describeOffload(offload, this.config.get(), { daemon: Boolean(state) }) : [];
     if (!state) {
       out.row('Daemon', fmt.yellow('not running'));
+      printRows(offloadRows);
       return;
     }
 
@@ -148,6 +160,7 @@ export class DisplayCommand {
     if (waiting) out.row('Smoothing', waiting);
     const reversing = this.describeIdleWait(state.bounce);
     if (reversing) out.row('Bounce', reversing);
+    printRows(offloadRows);
     if (state.visualizer?.error) out.row('Visualizer', fmt.yellow(`off: ${state.visualizer.error}`));
     if (state.visualizer?.enabled && state.visualizer.compositor === false) {
       out.row('Visualizer', fmt.yellow('no compositor runs: the area around the bars shows black (start picom or another compositor)'));

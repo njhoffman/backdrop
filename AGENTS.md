@@ -123,7 +123,11 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   smoothed copies made on another machine by `backdrop worker` (hidden): rsync carries the files, the job goes over
   SSH as JSON with a heartbeat, and the worker stops when its stdin closes or goes quiet. `Daemon.reverseAnywhere`
   picks the host or here; with a host the queues skip this machine's load and idle gates. A host gone puts the job
-  back for this machine to do.
+  back for this machine to do. `backdrop offload` (`OffloadCommand`, `OffloadService`) lists the workers running here
+  (job records in `<paths.worker>/jobs`, `src/offload/jobs.js`) and switches taking jobs, sending them, and pausing
+  every encode (`src/offload/switches.js`, database settings over `offload.accept`/`offload.send`), here or with
+  `--host` over SSH; `offload stop` ends the workers here (SIGTERM, answered as `failed { code: stopped }`).
+  `Daemon.start` holds `daemon.lock` in the runtime dir until `stop`, so a second start cannot begin a second daemon.
 - **Audio relay** (`src/audio/`, `src/display/daemon/AudioRelay.js`, `docs/specs/audio-relay.md`) - with
   `audio_relay.peer`, `MusicWatcher` follows the players here (`streams.js`, `pactl -f json`) and `PeerLink` runs
   `backdrop audio watch` on the peer over SSH; `roles.js` makes the machine playing alone the server. The client's

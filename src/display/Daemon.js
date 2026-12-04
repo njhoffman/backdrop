@@ -13,6 +13,7 @@ import { Importer } from '../library/Importer.js';
 import { purgeTrash } from '../library/purge.js';
 import { thumbnailFor } from '../library/thumbnail.js';
 import { CHECK_MS as OFFLOAD_CHECK_MS, OffloadUnavailable, RemoteEncoder } from '../offload/RemoteEncoder.js';
+import { offloadSwitches } from '../offload/switches.js';
 import { NVIDIA_DRIVER, defaultEncoders, probeVideo, reverseVideo } from '../library/reverse.js';
 import { smoothVideo } from '../library/smooth.js';
 import { canReadKernelLog, followKernelLog } from './kernelLog.js';
@@ -250,7 +251,12 @@ export class Daemon {
     this.dims = new Dims(this);
     this.importWatcher = new ImportWatcher(this, { settle: importSettle });
     this.load = new LoadShedding(this, { loadavg, cpus });
-    this.offload = offload ?? new RemoteEncoder({ config, logger, spawn: this.spawn, now, version });
+    this.offload = offload ?? new RemoteEncoder({
+      config, logger, spawn: this.spawn, now, version, sending: () => offloadSwitches(this.database, this.config.get()).send.on
+    });
+    // `backdrop offload pause`: the bounce and smoothing queues start nothing, here or on a host (read on start and on
+    // each offload control request)
+    this.encodesPaused = false;
     this.bounce = new Bounce(this, { loadavg, cpus });
     this.smoothing = new Smooth(this, { loadavg, cpus });
     this.screensaver = new Screensaver(this);
@@ -331,6 +337,8 @@ export class Daemon {
     this.visualizers.override = visualizer;
     await this.screensaver.begin();
     await this.load.begin();
+    this.encodesPaused = this.readEncodesPaused();
+    if (this.encodesPaused) this.logger.info('Encodes paused (backdrop offload resume)');
     await this.bounce.begin().catch(error => this.logger.warn('Failed to clear old bounce work', { error: error.message }));
 
     try {
@@ -518,10 +526,39 @@ export class Daemon {
   checkOffload() {
     const before = this.offload.available;
     return this.offload.check()
-      .then(host => {
+      .then(async host => {
         if (host && !before && !this.stopping && !this.bounce.kick()) this.smoothing.kick();
+        // What the hosts answered, for `backdrop status` and `backdrop offload`
+        if (!this.stopping) await this.writeState().catch(() => {});
       })
       .catch(error => this.logger.warn('Offload check failed', { error: error.message }));
+  }
+
+  readEncodesPaused() {
+    try {
+      return offloadSwitches(this.database, this.config.get()).paused;
+    } catch (error) {
+      this.logger.warn('Failed to read the offload switches', { error: error.message });
+      return false;
+    }
+  }
+
+  // An offload control request (`backdrop offload pause|resume|send`): a pause stops the encode running, here or on a
+  // host, and queues it again at the front; a resume starts what waits; the hosts are asked again, for the send switch
+  async applyOffload() {
+    const paused = this.readEncodesPaused();
+    if (paused !== this.encodesPaused) {
+      this.encodesPaused = paused;
+      this.logger.info(paused ? 'Encodes paused' : 'Encodes resumed', { reversing: this.bounce.encoding, smoothing: this.smoothing.encoding });
+      if (paused) {
+        this.bounce.controller?.abort();
+        this.smoothing.controller?.abort();
+      } else if (!this.bounce.kick()) {
+        this.smoothing.kick();
+      }
+    }
+    // Not awaited: a host that does not answer takes its timeout, longer than the CLI waits for the request
+    this.checkOffload();
   }
 
   // A reversed copy at target: made on the offload host when there is one, here otherwise. With local false the job
@@ -1080,7 +1117,8 @@ export class Daemon {
     await fs.writeJson(temporary, {
       pid: process.pid, version, wallpaper: this.wallpaper, load: this.load.summary(), control: this.controlGeneration, handled: this.handledRequests, monitors,
       visualizer: this.visualizers.summary(), auto: this.autoPreset.summary(), screensaver: this.screensaver.summary(), smoothing: this.smoothing.summary(), bounce: this.bounce.summary(),
-      offload: this.offload.summary(), audio: this.audioRelay.summary(), dropped: [...this.dropped]
+      offload: this.offload.summary(), offload_status: { ...this.offload.hostsSummary?.(), paused: this.encodesPaused },
+      audio: this.audioRelay.summary(), dropped: [...this.dropped]
     });
     await fs.rename(temporary, file);
   }

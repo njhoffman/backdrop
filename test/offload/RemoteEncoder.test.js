@@ -202,6 +202,59 @@ describe('RemoteEncoder', () => {
     expect(logs.find(([, message]) => message === 'Offload job failed')[2]).to.include({ code: 'encode', error: 'no encoder' });
   });
 
+  it('records what each host answered, with its jobs, and skips a host that takes no jobs', async () => {
+    const jobs = [{ pid: 5, kind: 'smooth', client: 'charon', state: 'encoding' }];
+    const { spawn } = fakeSpawn((child, file, args) => {
+      const name = args[args.indexOf('--') - 1];
+      answer(child, { event: 'hello', protocol: PROTOCOL, dir: '/w', smooth: true, version: '3.17.0', accepting: name !== 'off', jobs });
+      child.exit(0);
+    });
+    config.set('offload.hosts', ['off', 'minerva']);
+    let now = 1000;
+    const remote = new RemoteEncoder({ config, logger, probe: playable, spawn, now: () => now });
+    expect(await remote.check()).to.include({ name: 'minerva' });
+    const summary = remote.hostsSummary();
+    expect(summary).to.include({ send: true, checked_at: 1000 });
+    expect(summary.hosts.map(entry => [entry.name, entry.available, entry.accepting])).to.deep.equal([['off', false, false], ['minerva', true, true]]);
+    expect(summary.hosts[0].reason).to.include('takes no jobs');
+    expect(summary.hosts[1].jobs).to.deep.equal(jobs);
+    // A job that finds the host gone marks it so
+    remote.lost(remote.host, 'upload failed');
+    expect(remote.hostsSummary().hosts[1]).to.include({ available: false, reason: 'upload failed' });
+  });
+
+  it('asks no host while sending is switched off', async () => {
+    const { spawn, calls } = host();
+    let sending = false;
+    const remote = new RemoteEncoder({ config, logger, probe: playable, spawn, sending: () => sending });
+    expect(await remote.check()).to.equal(null);
+    expect(calls).to.have.length(0);
+    expect(remote.hostsSummary()).to.deep.include({ send: false, hosts: [] });
+    sending = true;
+    expect(await remote.check()).to.include({ name: 'minerva' });
+  });
+
+  it('counts a job the host refused or stopped by hand as the host gone, to be put back', async () => {
+    const target = path.join(dir, 'bounce', 'copy.mp4');
+    for (const code of ['refused', 'stopped']) {
+      const remote = new RemoteEncoder({ config, logger, probe: playable, spawn: host({ job: child => answer(child, { event: 'failed', code, error: `it was ${code}` }) }).spawn });
+      await remote.check();
+      let error = null;
+      await remote.reverse(media, target).catch(caught => { error = caught; });
+      expect(error, code).to.be.instanceOf(OffloadUnavailable);
+      expect(remote.available).to.equal(false);
+    }
+  });
+
+  it('names the client\'s media id in the job', async () => {
+    const { spawn, calls } = host();
+    const remote = new RemoteEncoder({ config, logger, probe: playable, spawn });
+    await remote.check();
+    await remote.reverse(media, path.join(dir, 'bounce', 'copy.mp4'));
+    const work = calls.find(call => call.file === 'ssh' && !call.args.at(-1).includes('--hello') && call.child.lines.length);
+    expect(work.child.lines[0].job.id).to.equal(7);
+  });
+
   it('kills the session when the job is stopped, which stops the worker there', async () => {
     const { spawn, calls } = host({ job: () => 'hang' });
     const remote = new RemoteEncoder({ config, logger, probe: playable, spawn });

@@ -275,6 +275,36 @@ describe('Daemon', () => {
       }
     });
 
+    it('pauses encodes on an offload request, stopping both queues\' jobs, and resumes them', async () => {
+      const calls = [];
+      const queue = name => ({ controller: { abort: () => calls.push(`abort ${name}`) }, encoding: null, kick: () => { calls.push(`kick ${name}`); return false; } });
+      const fake = {
+        database: db, config, logger: silentLogger, encodesPaused: false, bounce: queue('bounce'), smoothing: queue('smoothing'),
+        checkOffload: () => { calls.push('check'); return Promise.resolve(); },
+        readEncodesPaused: Daemon.prototype.readEncodesPaused
+      };
+      db.setSetting('offload_paused', true);
+      await Daemon.prototype.applyOffload.call(fake);
+      expect(fake.encodesPaused).to.equal(true);
+      expect(calls).to.deep.equal(['abort bounce', 'abort smoothing', 'check']);
+      calls.length = 0;
+      db.deleteSetting('offload_paused');
+      await Daemon.prototype.applyOffload.call(fake);
+      expect(fake.encodesPaused).to.equal(false);
+      expect(calls).to.deep.equal(['kick bounce', 'kick smoothing', 'check']);
+    });
+
+    it('starts with encodes paused when they were paused before, and reports the hosts asked in the state', async () => {
+      db.setSetting('offload_paused', true);
+      const daemon = makeDaemon();
+      await daemon.start();
+      expect(daemon.encodesPaused).to.equal(true);
+      await daemon.writeState();
+      const state = await fs.readJson(statePath(tempDir));
+      expect(state.offload_status).to.include({ paused: true, send: true });
+      await daemon.stop();
+    });
+
     it('refuses to start while another daemon is still starting', async () => {
       // A live process other than this one holds the lock; state.json is not written yet
       await fs.ensureDir(tempDir);

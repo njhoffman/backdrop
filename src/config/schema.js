@@ -136,7 +136,9 @@ const SECTIONS = {
   offload: {
     hosts: field(sshHosts, { kind: 'strings', help: 'SSH destinations that make reversed and smoothed copies for this machine, tried in order; empty to encode here' }),
     worker_command: field(nonEmpty, { kind: 'text', help: 'The command a host runs for a job, in a login shell there' }),
-    memory_max: field(memoryLimit, { kind: 'text', nullable: true, help: 'Memory a job may use on the host (systemd-run MemoryMax, e.g. 4G); empty for no limit' })
+    memory_max: field(memoryLimit, { kind: 'text', nullable: true, help: 'Memory a job may use on the host (systemd-run MemoryMax, e.g. 4G); empty for no limit' }),
+    accept: field(boolean, { kind: 'boolean', help: 'This machine takes jobs from other machines\' daemons, unless switched with backdrop offload accept' }),
+    send: field(boolean, { kind: 'boolean', help: 'The daemon here sends its encodes to offload.hosts, unless switched with backdrop offload send' })
   },
   audio_relay: {
     enabled: field(boolean, { kind: 'boolean', help: 'Share the music playing here or on audio_relay.peer: the quiet machine relays it to its visualizer and sends its audio keys there' }),

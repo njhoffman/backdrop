@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.17.0] - 2026-12-04
+
+### Added
+
+- `backdrop status` lists the workers running on this machine for another machine's daemon: what each makes (the
+  item's id there, reversing or smoothing, the speed and size), for which machine, and since when, even with no daemon
+  running here. On the machine that sends jobs it lists each host in `offload.hosts`, whether it is used (or why
+  not), and what that host's workers were doing at the last check.
+- `backdrop offload` shows and switches encoding on other machines, here or with `--host NAME` on another machine
+  over SSH (`--json` for scripts):
+  - `accept on|off|default`: whether this machine takes jobs from other machines (default `offload.accept`).
+  - `send on|off|default`: whether the daemon here sends its encodes to `offload.hosts` (default `offload.send`).
+  - `pause` / `resume`: hold every bounce and smoothing encode of the daemon here, on the hosts as well; a pause
+    stops the encode running and keeps across restarts.
+  - `stop`: end the workers running here now; their machine puts the jobs back in its queue.
+- `offload.accept` and `offload.send` config keys, the defaults for those switches.
+
 ## [3.16.2] - 2026-12-04
 
 ### Fixed

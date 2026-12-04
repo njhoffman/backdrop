@@ -67,6 +67,8 @@ export class ControlRequests {
   async applyRequest(request) {
     if (typeof request.wallpaper === 'boolean') await this.setWallpaper(request.wallpaper);
     if (request.durations) await this.applyDurations();
+    // `backdrop offload pause|resume|send`: the switches are read again
+    if (request.offload) await this.daemon.applyOffload();
     // `backdrop bounce` changed an item: its entries are swapped and it is reversed if it needs to be
     // `item` (a speed changed): the same, and its smoothed copy follows the new speed
     for (const id of [request.bounce, request.item].filter(Number.isInteger)) {

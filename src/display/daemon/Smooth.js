@@ -250,7 +250,7 @@ export class Smooth {
   // reverse encode runs or could start (daemon/Bounce.js): the two share one slot, and a reversal, minutes against
   // RIFE's hours and for what plays now or next, goes first.
   kick() {
-    if (this.running || this.daemon.stopping || !this.queue.size || !this.enabled) return;
+    if (this.running || this.daemon.stopping || this.daemon.encodesPaused || !this.queue.size || !this.enabled) return;
     if (!this.offloading && (this.daemon.load.level !== 'normal' || !this.gate.allowed)) return;
     if (this.daemon.bounce?.running || this.daemon.bounce?.canStart?.()) return;
     if (!this.daemon.monitors.size) return;

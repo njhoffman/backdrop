@@ -124,7 +124,7 @@ export class Bounce {
   // Whether an encode would start now, apart from smoothing: one queued, none running, and the load allows it (the
   // load level and the idle gate)
   canStart() {
-    return !this.running && !this.daemon.stopping && this.queue.size > 0
+    return !this.running && !this.daemon.stopping && !this.daemon.encodesPaused && this.queue.size > 0
       && (this.offloading || (this.daemon.load.level === 'normal' && this.gate.allowed));
   }
 

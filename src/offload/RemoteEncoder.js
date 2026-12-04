@@ -40,7 +40,7 @@ export function remoteCommand(workerCommand, { memoryMax = null, hello = false }
 export function jobFor(kind, media, { size = null, target = null } = {}) {
   const ext = path.extname(media.path).toLowerCase() || '.mp4';
   const job = {
-    kind, key: media.copyKey ?? media.sha256, ext, bytes: fs.statSync(media.path).size,
+    kind, key: media.copyKey ?? media.sha256, ext, bytes: fs.statSync(media.path).size, id: Number.isInteger(media.id) ? media.id : null,
     media: { kind: media.kind, duration: media.duration, fps: media.fps ?? null, width: media.width ?? null, height: media.height ?? null, speed: media.speed ?? 1 }
   };
   if (kind === 'smooth') Object.assign(job, { size, target });
@@ -49,7 +49,11 @@ export function jobFor(kind, media, { size = null, target = null } = {}) {
 
 export class RemoteEncoder {
   // version: this backdrop's, compared with each host's hello so a host left on another one is reported
-  constructor({ config, logger, spawn = spawnProcess, now = Date.now, ssh = 'ssh', rsync = 'rsync', probe = probeVideo, version = null }) {
+  // sending: whether this machine sends jobs at all now (the send switch, src/offload/switches.js)
+  constructor({ config, logger, spawn = spawnProcess, now = Date.now, ssh = 'ssh', rsync = 'rsync', probe = probeVideo, version = null, sending = () => true }) {
+    this.sending = sending;
+    // What the last check heard from each host it asked: [{ name, available, accepting, smooth, version, jobs, reason }]
+    this.seen = [];
     this.config = config;
     this.version = version;
     this.probe = probe;
@@ -90,6 +94,12 @@ export class RemoteEncoder {
     } : null;
   }
 
+  // For state.json (offload_status): whether jobs are sent, when the hosts were last asked, and what each answered,
+  // with the jobs its workers had then
+  hostsSummary() {
+    return { send: this.sending(), checked_at: this.checkedAt, hosts: this.seen };
+  }
+
   // Runs file with args, resolving { code, stdout, stderr }; signal kills it
   exec(file, args, { signal, timeout = null } = {}) {
     return new Promise(resolve => {
@@ -119,7 +129,10 @@ export class RemoteEncoder {
     this.checking = (async () => {
       const before = this.host?.name ?? null;
       let found = null;
-      for (const name of this.hosts) {
+      const seen = [];
+      // Switched off (`backdrop offload send off`): no host is asked, and the queues encode here
+      const hosts = this.sending() ? this.hosts : [];
+      for (const name of hosts) {
         const result = await this.exec(this.ssh, [...SSH_OPTIONS, name, '--', remoteCommand(this.settings.worker_command ?? 'backdrop worker', { hello: true })], { timeout: HELLO_TIMEOUT_MS });
         let answer = null;
         try {
@@ -127,11 +140,22 @@ export class RemoteEncoder {
         } catch {
           // Not a worker, or none at all
         }
-        if (answer?.event === 'hello' && answer.protocol === PROTOCOL && typeof answer.dir === 'string' && answer.dir.startsWith('/')) {
+        const worker = answer?.event === 'hello' && answer.protocol === PROTOCOL && typeof answer.dir === 'string' && answer.dir.startsWith('/');
+        // Workers before 3.17.0 say nothing of accepting, and always take jobs
+        const accepting = answer?.accepting !== false;
+        const entry = {
+          name, available: worker && accepting, accepting: answer?.event === 'hello' ? accepting : null,
+          smooth: Boolean(answer?.smooth), version: answer?.version ?? null, jobs: Array.isArray(answer?.jobs) ? answer.jobs : null, reason: null
+        };
+        seen.push(entry);
+        if (entry.available) {
           found = { name, dir: answer.dir, smooth: Boolean(answer.smooth), version: answer.version ?? null };
           break;
         }
-        const why = answer?.event === 'hello' ? `it speaks protocol ${answer.protocol}, this daemon ${PROTOCOL}` : (result.stderr.trim().split('\n').at(-1) || `exit ${result.code}`);
+        const why = answer?.event === 'hello'
+          ? (worker ? 'it takes no jobs now (backdrop offload accept on, there)' : `it speaks protocol ${answer.protocol}, this daemon ${PROTOCOL}`)
+          : (result.stderr.trim().split('\n').at(-1) || `exit ${result.code}`);
+        entry.reason = why;
         if (before === name || this.checkedAt === null) this.logger.info('Offload host not available', { host: name, reason: why });
       }
       // A host on another backdrop still works while the protocol matches, but runs that version's encoder settings;
@@ -142,6 +166,7 @@ export class RemoteEncoder {
         this.logger.warn('Offload host runs another backdrop version; deploy there', { host: found.name, version: found.version, here: this.version });
       }
       this.warnedVersion = key;
+      this.seen = seen;
       this.host = found;
       this.checkedAt = this.now();
       if ((found?.name ?? null) !== before) {
@@ -158,6 +183,8 @@ export class RemoteEncoder {
     if (this.host?.name !== host.name) return;
     this.logger.warn('Offload host lost, encoding here until it answers again', { host: host.name, reason });
     this.host = null;
+    const entry = this.seen.find(seen => seen.name === host.name);
+    if (entry) Object.assign(entry, { available: false, reason });
   }
 
   // The reversed copy of media (or of a smoothed copy, with copyKey) made on the host and placed at target; resolves
@@ -255,6 +282,9 @@ export class RemoteEncoder {
         if (event.event === 'started') started = true;
         else if (event.event === 'waiting') this.logger.info('Offload host busy, the job waits there', { host: host.name, holder: event.holder });
         else if (event.event === 'done' && typeof event.file === 'string' && /^[\w@.-]+$/.test(event.file)) result = { file: event.file };
+        // Refused (the host was switched off since the check) or stopped there by hand: the host is dropped until it
+        // answers again and the job goes back to the queue
+        else if (event.event === 'failed' && ['refused', 'stopped'].includes(event.code)) result = { unavailable: true, error: event.error };
         else if (event.event === 'failed') result = { code: event.code, error: event.error };
         // The job is over: no more heartbeats, and the closed stdin lets the worker exit
         if (result) {

@@ -1,3 +1,4 @@
+import { OffloadService } from './OffloadService.js';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { readState } from '../display/Daemon.js';
@@ -29,7 +30,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // menu and the web interface (docs/specs/web.md, D6). Commands that switch what plays announce it (display.notify).
 export class DisplayService {
   constructor({
-    config, database, logger, control,
+    config, database, logger, control, offload = null,
     kill = process.kill, spawnProcess = spawn, timeout = START_TIMEOUT_MS, exec = run, sendRequest = sendControl,
     reap = runtimeDir => reapOrphans(runtimeDir, { kill, logger })
   }) {
@@ -37,6 +38,8 @@ export class DisplayService {
     this.database = database;
     this.logger = logger;
     this.control = control ?? new DisplayControl({ config, database });
+    // The workers here and what this daemon sends where (`backdrop offload`); status shows it
+    this.offload = offload ?? new OffloadService({ config, database });
     this.kill = kill;
     this.spawnProcess = spawnProcess;
     this.exec = exec;
@@ -223,7 +226,9 @@ export class DisplayService {
     const web = info ? { pid: info.pid, port: info.port } : null;
     // The playlist filter (`backdrop playlist`): { query, tag, keywords }, or null
     const playlist = getPlaylistFilter(this.database);
-    return { mode, chosen_mode: getChosenMode(this.database), playlist, daemon, monitors, screensaver, smoothing, web, config_warnings: this.config.warnings ?? [] };
+    // `backdrop offload status`: the workers here, the switches and the hosts asked (docs/specs/json.md)
+    const offload = await this.offload.status().catch(() => null);
+    return { mode, chosen_mode: getChosenMode(this.database), playlist, daemon, monitors, screensaver, smoothing, offload, web, config_warnings: this.config.warnings ?? [] };
   }
 
   // What options.monitor (or the monitor under the pointer) plays: { monitor, path, media, rating }

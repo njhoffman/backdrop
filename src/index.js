@@ -15,6 +15,8 @@ import { PurgeCommand } from './commands/PurgeCommand.js';
 import { CopiesCommand } from './commands/CopiesCommand.js';
 import { WorkerCommand } from './commands/WorkerCommand.js';
 import { AUDIO_ACTIONS, AudioCommand } from './commands/AudioCommand.js';
+import { OffloadCommand } from './commands/OffloadCommand.js';
+import { OFFLOAD_ACTIONS } from './services/OffloadService.js';
 import { RescanCommand } from './commands/RescanCommand.js';
 import { MenuCommand } from './commands/MenuCommand.js';
 import { RatingCommand } from './commands/RatingCommand.js';
@@ -129,6 +131,7 @@ class BackdropApp {
     const screensaver = new ScreensaverCommand(this.config, this.database, this.logger);
     const web = new WebCommand(this.config, this.database, this.logger, { version });
     const audio = new AudioCommand(this.config, this.database, this.logger);
+    const offload = new OffloadCommand(this.config, this.database, this.logger);
     const monitorOption = ['-m, --monitor <name>', 'Target monitor (default: the one under the pointer)'];
     const randomOption = ['-r, --random', 'With filters, pick any matching item still ahead instead of the next one (default: display.order)'];
     const noRandomOption = ['--no-random', 'With filters, play the next matching item in the shuffled order'];
@@ -406,6 +409,12 @@ class BackdropApp {
       .option('--follow', 'With status: print it again on each change')
       .option(...jsonOption)
       .action(this.action((action, options) => audio.run(action, options)));
+    program.command('offload').description('Encodes on other machines (offload.hosts): the workers running here and the switches (status, the default), whether this machine takes jobs (accept on|off|default) and sends them (send on|off|default), pause or resume every encode of this machine\'s daemon, or stop the workers running here')
+      .addArgument(new Argument('[action]', 'What to do').choices(OFFLOAD_ACTIONS).default('status'))
+      .argument('[value]', 'With accept and send: on, off or default (back to offload.accept or offload.send)')
+      .option('--host <name>', 'Do it on that machine, over SSH')
+      .option(...jsonOption)
+      .action(this.action((action, value, options) => offload.run(action, value, options)));
     program.command('doctor').description('Check tools, the X display, the config, the daemon and the library, naming the fix for each problem')
       .option('--visualizer', 'Also start every visualizer and preset briefly (visualizer check)')
       .option(...jsonOption)

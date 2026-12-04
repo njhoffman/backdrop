@@ -28,7 +28,8 @@ const number = (value, name, { min = 0, exclusive = true } = {}) => {
 
 // Checks a job from the wire and returns it in the worker's shape, or throws with what is wrong. Names that reach
 // the file system are checked against strict patterns, so a job can only name files in the worker's own folders.
-//   { kind, key, ext, bytes, media: { kind, duration, fps, width, height, speed }, size?, target? }
+//   { kind, key, ext, bytes, id, media: { kind, duration, fps, width, height, speed }, size?, target? }
+// id (the client's media id, or null) only names the job in the host's records; older clients leave it out.
 export function checkJob(job) {
   if (!job || typeof job !== 'object') throw new InvalidJob('no job');
   if (!JOB_KINDS.includes(job.kind)) throw new InvalidJob(`kind must be one of ${JOB_KINDS.join(', ')}`);
@@ -37,8 +38,9 @@ export function checkJob(job) {
   if (!Number.isInteger(job.bytes) || job.bytes <= 0) throw new InvalidJob('bytes must be the source file\'s size');
   const media = job.media ?? {};
   if (!['video', 'gif'].includes(media.kind)) throw new InvalidJob('media.kind must be video or gif');
+  if (job.id != null && !(Number.isInteger(job.id) && job.id > 0)) throw new InvalidJob('id must be the client\'s media id');
   const checked = {
-    kind: job.kind, key: job.key, ext: job.ext, bytes: job.bytes,
+    kind: job.kind, key: job.key, ext: job.ext, bytes: job.bytes, id: job.id ?? null,
     media: {
       kind: media.kind,
       duration: number(media.duration, 'media.duration'),

@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { stripAnsi } from '../../src/utils/output.js';
 import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
@@ -48,6 +49,35 @@ describe('DisplayCommand', () => {
       expect(text).to.not.include('secret');
     });
 
+
+    it('lists the workers running here for other machines and the offload switches, with or without the daemon', async () => {
+      command.control = { current: async () => ({ path: null }) };
+      const workers = [{ pid: 77, client: 'charon', id: 9, kind: 'reverse', key: 'c'.repeat(64), state: 'encoding', since: 0 }];
+      const base = {
+        machine: 'minerva', accept: { on: false, set: true }, send: { on: true, set: false }, paused: true, workers,
+        offload_hosts: ['minerva'], daemon: { running: false }, host: null, checked_at: null, hosts: []
+      };
+      command.service.offload = { status: async () => base };
+      await fs.remove(path.join(dir, 'state.json'));
+      await command.status();
+      let text = stripAnsi(lines.join('\n'));
+      expect(text).to.include('Daemon: not running\nWorkers: reversing #9 for charon since');
+      expect(text).to.include('Takes jobs: off (set by hand');
+      expect(text).to.include('Encodes: paused, here and on the hosts');
+      expect(text).to.not.include('Offload:');
+
+      lines.length = 0;
+      await fs.outputJson(path.join(dir, 'state.json'), { pid: process.pid, monitors: [] });
+      command.service.offload = { status: async () => ({
+        ...base, workers: [], accept: { on: true, set: false }, paused: false, daemon: { running: true }, host: { host: 'minerva', smooth: true },
+        checked_at: 1, hosts: [{ name: 'gone', available: false, reason: 'exit 255', jobs: null }, { name: 'minerva', available: true, smooth: true, jobs: workers }]
+      }) };
+      await command.status();
+      text = stripAnsi(lines.join('\n'));
+      expect(text).to.include('Offload: gone: not used (exit 255) (asked at');
+      expect(text).to.match(/\n {9}minerva: in use, reverses and smooths; its workers: reversing #9 for charon since \d\d:\d\d \(pid 77\)/);
+      expect(text).to.not.include('Takes jobs');
+    });
 
     it('shows eligible counts and explains a monitor too large for the library', async () => {
       const id = addVideo(1, 1920, 1080, { speed: 0.8, dim: 20 });
@@ -273,7 +303,11 @@ describe('DisplayCommand', () => {
       await command.mode('image', { json: true });
       expect(JSON.parse(lines.at(-1))).to.deep.equal({ mode: 'image', monitor: null, item: null });
       await command.status({ json: true });
-      expect(JSON.parse(lines.at(-1))).to.deep.equal({ mode: 'image', chosen_mode: 'image', playlist: null, daemon: { running: false, pid: null, wallpaper: null, visualizer: null, compositor: null, load: null, wallpaper_hidden: false }, monitors: [], screensaver: null, smoothing: null, web: null, config_warnings: [] });
+      const stopped = JSON.parse(lines.at(-1));
+      expect(stopped).to.deep.equal({ mode: 'image', chosen_mode: 'image', playlist: null, daemon: { running: false, pid: null, wallpaper: null, visualizer: null, compositor: null, load: null, wallpaper_hidden: false }, monitors: [], screensaver: null, smoothing: null, offload: stopped.offload, web: null, config_warnings: [] });
+      expect(stopped.offload).to.include({ paused: false, checked_at: null, host: null, queues: null });
+      expect(stopped.offload.workers).to.deep.equal([]);
+      expect(stopped.offload.accept).to.deep.equal({ on: true, set: false });
 
       config.warnings = ['Unknown config key "displya"; closest: "display"'];
       await command.status({ json: true });

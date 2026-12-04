@@ -9,6 +9,8 @@ Agreed 2026-11-15. A laptop (charon) has its reversed (bounce) and smoothed copi
 - `backdrop worker` (hidden, `src/offload/worker.js`) runs on the host, one job per invocation.
 - `RemoteEncoder` (`src/offload/RemoteEncoder.js`) is the daemon's side. `Daemon.checkOffload` asks the hosts on
   start and every 5 minutes (`backdrop worker --hello`); the first that answers with this protocol is used.
+- `src/offload/jobs.js` keeps a record of each running job on the host, and `src/offload/switches.js` the switches
+  (see Seeing and switching it).
 - `src/offload/protocol.js` holds what both agree on: `PROTOCOL` (bumped on any change of shape), the job check and
   the heartbeat.
 
@@ -44,7 +46,36 @@ one slot. When a job finds the host gone (upload or ssh fails before the worker 
 the next check and the job goes back to the front of the queue, for this machine's gates to start here. A job the
 host could not make (`failed`) is not retried here: smoothing locally would mean hours on a laptop.
 
+## Seeing and switching it
+
+Agreed 2026-12-04. `backdrop offload` (`OffloadCommand`, `src/services/OffloadService.js`) shows and switches both
+sides; every action takes `--host NAME` to run there over SSH (`backdrop offload <action> --json` in a login shell,
+the backdrop command being `offload.worker_command` without its `worker`).
+
+- **Job records.** A worker with a job keeps `<paths.worker>/jobs/<pid>.json` (`src/offload/jobs.js`): the client
+  (`SSH_CONNECTION`, named by `getent hosts`), the client's media id (`id`, an optional job field), kind, key, size,
+  and `waiting` or `encoding` since when. A record whose pid no longer runs with its /proc start time is dropped by
+  whoever lists them. `backdrop status` and `backdrop offload` list them, with or without a daemon here, and the
+  hello answer carries them, so the client's state shows what its hosts are doing at each check.
+- **Switches** (`src/offload/switches.js`), kept in the database until set back with `default`:
+  - `accept on|off` (default `offload.accept`): the hello answers `accepting: false` and the worker fails a job
+    with `refused`, so clients encode elsewhere. Jobs already running go on.
+  - `send on|off` (default `offload.send`): the daemon asks no host and encodes here. A job already on a host goes on.
+  - `pause` / `resume`: the bounce and smoothing queues start nothing, here or on a host; a pause stops the job
+    running (its chunks kept, queued again at the front). It lasts across restarts.
+  `send`, `pause` and `resume` reach a running daemon as an `{ offload: true }` control request.
+- **Stop.** `offload stop` sends SIGTERM to the workers here. A worker ends its job as for a lost client, keeping the
+  source and chunks, and answers `failed { code: stopped }`. The client counts `refused` and `stopped` like a host
+  gone: the host is dropped until its next check and the job goes back to the queue, for this machine's gates. Stop
+  ends what runs now; with `accept on` the client sends the job again at its next check, so `accept off` (on the
+  host) or `pause` (on the client) is what keeps work from coming back.
+
+The client's `state.json` has `offload_status: { send, paused, checked_at, hosts }`, `hosts` being what each host
+asked answered (`available`, `accepting`, `smooth`, `version`, `jobs`, `reason`); the check writes the state again.
+
 ## Not yet
+
+- Progress in the job records (RIFE's chunk n of m, ffmpeg's percentage).
 
 - The worker fetching Pexels sources itself, which would save the upload when away from home.
 - More than one job at a time, or several hosts at once.

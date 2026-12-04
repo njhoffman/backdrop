@@ -307,7 +307,10 @@ export class ConfigManager {
       offload: {
         hosts: [],
         worker_command: 'backdrop worker',
-        memory_max: '4G'
+        memory_max: '4G',
+        // Defaults for the switches `backdrop offload accept|send` set (src/offload/switches.js)
+        accept: true,
+        send: true
       },
       // Music shared between two machines (docs/specs/audio-relay.md, src/display/daemon/AudioRelay.js)
       audio_relay: {

@@ -20,7 +20,7 @@ export const LIVE_SETTINGS = {
   'screensaver.workspace': 'taken', 'screensaver.on_enter': 'taken', 'screensaver.on_leave': 'taken',
   'library.import_dirs': 'imports', 'library.watch_imports': 'imports',
   // Read for each job, and offload.hosts again when the host is checked
-  'offload.hosts': 'taken', 'offload.worker_command': 'taken', 'offload.memory_max': 'taken'
+  'offload.hosts': 'taken', 'offload.worker_command': 'taken', 'offload.memory_max': 'taken', 'offload.accept': 'taken', 'offload.send': 'taken'
 };
 
 // The config file watcher and how a saved change reaches the running daemon (LIVE_SETTINGS), for a Daemon

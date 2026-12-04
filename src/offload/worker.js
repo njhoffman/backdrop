@@ -3,7 +3,9 @@ import path from 'path';
 import readline from 'readline';
 import { defaultEncoders, reverseVideo } from '../library/reverse.js';
 import { RifeTimeoutError, smoothVideo, smoothedSizePath } from '../library/smooth.js';
+import { processStart } from '../display/children.js';
 import { FileLock } from '../utils/fileLock.js';
+import { jobsDir, listJobs, removeJob, writeJob } from './jobs.js';
 import { HEARTBEAT_TIMEOUT_MS, PROTOCOL, checkJob, inputName } from './protocol.js';
 
 // `backdrop worker`: one encode for a daemon on another machine (src/offload/RemoteEncoder.js). The job comes as the
@@ -14,6 +16,10 @@ import { HEARTBEAT_TIMEOUT_MS, PROTOCOL, checkJob, inputName } from './protocol.
 // The job stops when input closes or no line arrives for heartbeatMs: a client that went away must never leave an
 // encode running here (an endless one filled minerva's memory on 2026-11-15). Jobs run one at a time across
 // processes (worker.lock), and the client runs this under a MemoryMax scope.
+//
+// While it has a job the worker keeps a record in <paths.worker>/jobs (src/offload/jobs.js) for `backdrop status` and
+// `backdrop offload` here. With the accept switch off (src/offload/switches.js) it refuses jobs; a stop by hand
+// (`backdrop offload stop`, SIGTERM) ends the job like a lost client, but tells the client, which puts it back.
 
 // Leftovers of clients that never came back for their copy, or never sent the job, go after this long
 const STALE_MS = 24 * 60 * 60 * 1000;
@@ -23,11 +29,13 @@ export function workerDirs(config) {
   return { dir, input: path.join(dir, 'in'), output: path.join(dir, 'out') };
 }
 
-// What `backdrop worker --hello` answers: whether the client may send jobs, and which kinds this machine can do
-export function hello(config, { version, exists = fs.existsSync, encoders = defaultEncoders() } = {}) {
+// What `backdrop worker --hello` answers: whether the client may send jobs, which kinds this machine can do, and the
+// jobs its workers have now
+export async function hello(config, { version, accepting = true, exists = fs.existsSync, encoders = defaultEncoders(), jobs = null } = {}) {
   const { display } = config;
   return {
-    event: 'hello', protocol: PROTOCOL, version, dir: config.paths.worker, encoders,
+    event: 'hello', protocol: PROTOCOL, version, dir: config.paths.worker, encoders, accepting,
+    jobs: jobs ?? await listJobs(jobsDir(config.paths.worker)),
     // smooth_rife is a command name or a path; the job fails if it cannot run, so a name is taken on trust
     smooth: Boolean(display.smooth_rife) && (!display.smooth_rife.includes('/') || exists(display.smooth_rife))
   };
@@ -49,15 +57,23 @@ export async function removeStale(dirs, { now = Date.now(), keep = null } = {}) 
 export async function runWorker({
   config, input = process.stdin, output = process.stdout, logger,
   reverse = reverseVideo, smooth = smoothVideo, encoders = defaultEncoders(), heartbeatMs = HEARTBEAT_TIMEOUT_MS,
-  lock: makeLock = file => new FileLock(file)
+  lock: makeLock = file => new FileLock(file),
+  // accepting: whether this machine takes jobs now; stop: aborted by `backdrop offload stop`; client: the SSH client's
+  // name and address, for the job's record
+  accepting = true, stop = null, client = { name: null, address: null }, now = Date.now, pid = process.pid, start = null
 }) {
-  const send = event => output.write(`${JSON.stringify(event)}\n`);
+  let answered = false;
+  const send = event => {
+    if (event.event === 'done' || event.event === 'failed') answered = true;
+    output.write(`${JSON.stringify(event)}\n`);
+  };
   const fail = (code, error) => {
     send({ event: 'failed', code, error });
     return 1;
   };
   const controller = new AbortController();
   const { signal } = controller;
+
   const lines = readline.createInterface({ input, crlfDelay: Infinity });
   let timer = null;
   const heard = () => {
@@ -82,10 +98,33 @@ export async function runWorker({
     firstSeen(first);
   });
   heard();
+  const stopped = () => {
+    logger?.info('Worker stopped by hand');
+    controller.abort();
+    // Still waiting for the job: there is none to wait for
+    firstSeen(first);
+  };
+  if (stop?.aborted) stopped();
+  else stop?.addEventListener('abort', stopped, { once: true });
 
   const dirs = workerDirs(config);
+  const records = jobsDir(dirs.dir);
   let lock = null;
+  let record = null;
   try {
+    const code = await runJob();
+    // Ended by hand: the client hears it, and puts the job back rather than count it as one the host cannot make
+    if (stop?.aborted && !answered && first !== null) send({ event: 'failed', code: 'stopped', error: 'stopped on the host (backdrop offload stop)' });
+    return code;
+  } finally {
+    clearTimeout(timer);
+    lines.close();
+    lock?.release();
+    stop?.removeEventListener('abort', stopped);
+    if (record) await removeJob(records, pid);
+  }
+
+  async function runJob() {
     const line = await firstLine;
     if (line === null) return 1;
     let request;
@@ -101,11 +140,18 @@ export async function runWorker({
     } catch (error) {
       return fail('invalid', error.message);
     }
+    if (!accepting) return fail('refused', 'the host takes no jobs now (backdrop offload accept on, there)');
     const source = path.join(dirs.input, inputName(job));
     const stat = await fs.stat(source).catch(() => null);
     if (!stat || stat.size !== job.bytes) return fail('input', `${inputName(job)} is not in ${dirs.input} at ${job.bytes} bytes`);
     await fs.ensureDir(dirs.output);
 
+    record = {
+      pid, start: start ?? processStart(pid), client: client.name, client_ip: client.address, id: job.id ?? null,
+      kind: job.kind, key: job.key, media: job.media, size: job.size ?? null, target: job.target ?? null,
+      state: 'waiting', since: now(), started_at: now()
+    };
+    await writeJob(records, record);
     lock = makeLock(path.join(dirs.dir, 'worker.lock'));
     let told = false;
     const got = await lock.acquire({
@@ -117,6 +163,8 @@ export async function runWorker({
     });
     if (!got || signal.aborted) return 1;
     await removeStale(dirs, { keep: source });
+    record = { ...record, state: 'encoding', since: now() };
+    await writeJob(records, record);
     send({ event: 'started' });
 
     const sha256 = job.key.slice(0, 64);
@@ -145,9 +193,5 @@ export async function runWorker({
     if (job.kind === 'smooth') await fs.remove(smoothedSizePath(media, dirs.output)).catch(() => {});
     send({ event: 'done', file: path.basename(made) });
     return 0;
-  } finally {
-    clearTimeout(timer);
-    lines.close();
-    lock?.release();
   }
 }
