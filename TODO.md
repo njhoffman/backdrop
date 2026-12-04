@@ -727,6 +727,12 @@ Reviewed: 2026-11-27
       it writes the state), and the menu died on "Cannot connect to mpv ... ECONNREFUSED". Fixed in 3.21.3:
       `DisplayControl.withClient` looks at the state again after a failed connection and answers wallpaper off.
 
+- [x] **Saving a preset fails for looks whose instances share settings.** (p2) [bug] `yaml` wrote an object met twice
+      as an anchor and alias, and `spliceYaml`'s check read each node with `toJSON()`, which leaves an alias
+      unresolved, so saving with `radials`, `cover-radials` or `screensaver-instrumental` in force failed with "the
+      edited file would not hold the value". Fixed in 3.21.4: `aliasDuplicateObjects: false`, and the check reads
+      the whole document.
+
 ## 9. Music visualizer
 
 Backdrop places GLava above its wallpaper and below every window, on each monitor, and drives its options. GLava stays

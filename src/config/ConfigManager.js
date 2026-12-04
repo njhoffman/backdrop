@@ -121,10 +121,11 @@ function lineEndAt(text, offset) {
   return end === -1 ? text.length : end;
 }
 
-// keys: value in YAML block style, each line indented by indent
+// keys: value in YAML block style, each line indented by indent. An object the value holds twice (presets whose
+// instances share settings) is written out each time, not as an anchor and alias, so the file reads plainly.
 function renderBlock(keys, value, indent) {
   const nested = keys.reduceRight((inner, key) => ({ [key]: inner }), value);
-  return YAML.stringify(nested, { indent: 2, lineWidth: 0 }).trimEnd().split('\n').map(line => `${' '.repeat(indent)}${line}`).join('\n');
+  return YAML.stringify(nested, { indent: 2, lineWidth: 0, aliasDuplicateObjects: false }).trimEnd().split('\n').map(line => `${' '.repeat(indent)}${line}`).join('\n');
 }
 
 // text with keys set to value by replacing or inserting only that entry's lines, found through the parsed
@@ -162,7 +163,8 @@ export function spliceYaml(text, keys, value) {
     }
   }
   const check = YAML.parseDocument(output);
-  if (check.errors.length || JSON.stringify(check.getIn(keys)?.toJSON?.() ?? check.getIn(keys)) !== JSON.stringify(value)) {
+  // Read as a whole, so an alias the file already holds resolves (a node's own toJSON leaves it unresolved)
+  if (check.errors.length || JSON.stringify(keys.reduce((node, key) => node?.[key], check.toJS())) !== JSON.stringify(value)) {
     throw new Error('Failed to edit config: the edited file would not hold the value');
   }
   return output;

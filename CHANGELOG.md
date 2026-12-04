@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.21.4] - 2026-12-04
+
+### Fixed
+
+- Saving a preset while `radials`, `cover-radials` or `screensaver-instrumental` is in force no longer fails with
+  "the edited file would not hold the value". Settings their instances share are written out in full in the config,
+  not as YAML anchors, and the check after an edit reads aliases the file already holds.
+
 ## [3.21.3] - 2026-12-04
 
 ### Fixed

@@ -292,6 +292,17 @@ describe('ConfigManager', () => {
       expect(() => spliceYaml('a: [\n', ['a'], 1)).to.throw('Failed to edit config');
     });
 
+    it('writes an object the value holds twice out in full, with no anchors, and edits a file that has some', () => {
+      const shared = { colors: ['#112233', '#445566'] };
+      const value = { instances: { left: { radial: shared }, right: { radial: shared } } };
+      const edited = spliceYaml('visualizer:\n  presets:\n    a:\n      opacity: 1\n', ['visualizer', 'presets', 'radials'], value);
+      expect(edited).to.not.match(/[&*]a\d/);
+      expect(YAML.parse(edited).visualizer.presets.radials).to.deep.equal(value);
+      // An alias elsewhere in the file resolves when the edit is checked
+      const aliased = 'base: &look\n  opacity: 0.5\nvisualizer:\n  presets:\n    a: *look\n';
+      expect(YAML.parse(spliceYaml(aliased, ['visualizer', 'presets', 'b'], { opacity: 1 })).visualizer.presets).to.deep.equal({ a: { opacity: 0.5 }, b: { opacity: 1 } });
+    });
+
     it('removes an entry\'s own lines, its comment too, and a mapping it leaves empty', () => {
       const withPreset = spliceYaml(file, ['visualizer', 'presets', 'calm'], { opacity: 0.4 });
       expect(removeYaml(withPreset, ['visualizer', 'presets', 'calm'])).to.equal(file);
