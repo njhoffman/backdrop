@@ -68,6 +68,8 @@ describe('SleevedTunnel', () => {
     const socket = path.join(runtimeDir, PEER_SOCKET);
     expect(children[0].args).to.deep.equal(tunnelArgs('charon', { socket, remoteSocket: '/run/user/1000/sleeve/sleeved.sock', port: 41000 }));
     expect(children[0].args).to.include.members(['-N', 'ExitOnForwardFailure=yes', `127.0.0.1:41000:127.0.0.1:6620`]);
+    // Never through a shared master, which would take the forwards and let ssh exit at once
+    expect(children[0].args).to.include.members(['ControlMaster=no', 'ControlPath=none']);
     expect(ready).to.deep.equal([{ url: 'http://127.0.0.1:41000/', socket }]);
   });
 

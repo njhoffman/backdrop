@@ -38,7 +38,10 @@ export function freePort() {
 // The ssh arguments of the session: both forwards, and nothing run there
 export function tunnelArgs(host, { socket, remoteSocket, port, remotePort = SLEEVED_PORT }) {
   return [
-    ...SSH_OPTIONS, '-N', '-o', 'ExitOnForwardFailure=yes', '-o', 'StreamLocalBindUnlink=yes',
+    // Its own connection: through a shared master (ControlMaster auto) ssh hands the forwards to the master and
+    // exits at once, leaving them behind and nothing to tell when they end
+    ...SSH_OPTIONS, '-N', '-o', 'ControlMaster=no', '-o', 'ControlPath=none',
+    '-o', 'ExitOnForwardFailure=yes', '-o', 'StreamLocalBindUnlink=yes',
     '-L', `${socket}:${remoteSocket}`, '-L', `127.0.0.1:${port}:127.0.0.1:${remotePort}`, host
   ];
 }

@@ -207,6 +207,9 @@ Reviewed: 2026-11-27
       while starting never exited: `before` timed out with the launch still pending, so `after` had no browser to close.
       2.81.1 gives the launch its own 45 s deadline, closes under a deadline, and otherwise kills this process's own
       Chrome descendants (reproduced with SIGSTOP on them: fails in 48 s and exits). The stall itself remains open.
+      2026-12-04 (3.21.0): both stalled again in a full run beside a daemon restart and an `import` waiting on X, with
+      the mpv integration and worker tests failing in the same run; all three files pass alone. The mocha process
+      printed its summary and then never exited, so something in that run still outlives a failure.
 - [x] **WebCommand's port test failed under load.** (p3) [test] It waited a fixed 20 ms for `run()` to print, and once found nothing.
       Done (2.64.3): the WebCommand tests wait for the line or the opened page itself, up to 5 s.
 - [x] **Resume stopped reversals too.** (p3) [perf] `reverseVideo` still starts over when stopped; it is fast with VAAPI, but a long video under libx264 loses minutes. The same kept-chunks scheme would fit its chunked reverse.
