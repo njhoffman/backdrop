@@ -1076,6 +1076,14 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       leaving no preset; the same switch a moment later took 1 s. Wait for the daemon to report the preset applied for
       longer, or retry the request once, or have the daemon restore the preset itself at start (it knows it from its last
       state) so the CLI sends nothing.
+- [ ] **Report a visualizer drawn without the GPU.** (p2) [feature] On 2026-12-04 the sharp lyrics looks stuttered with
+      sleeve's Electron GPU process at 100% of one core: an unattended upgrade at 06:30 had installed NVIDIA's 580.196
+      userspace over the loaded 580.178 kernel module ("Driver/library version mismatch"; `glxinfo` fails), so every GL
+      process started since (sleeve shell, and GLava or mpv after a restart) fell back to software. Electron reported
+      `gpu_compositing: disabled_software` and ran its GPU process with `--use-gl=disabled`. Nothing said so: add a
+      `doctor` check (`nvidia-smi` exit status and its mismatch message, or a `glxinfo -B` failure), and have sleeve
+      shell log `app.getGPUFeatureStatus().gpu_compositing` when it is software, so the daemon can notify and avoid
+      the heavy swirl presets (the auto preset could prefer a still cover). The fix itself is a reboot.
 - [x] **The cover's tint turns dark covers black.** (p2) [bug] A second, 100 s look at every swirl preset (2026-11-28)
       found `lyrics-blurred-tinted` nearly black on a dark, grey cover (Joey Fehrenbach, Indigo Road: brightness 0.02,
       1% change), while the tinted looks shone on colorful ones (the tinted swirl deep red, soft-tinted deep blue). The
