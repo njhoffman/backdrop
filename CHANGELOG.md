@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.16.2] - 2026-12-04
+
+### Fixed
+
+- A second `backdrop start` while the daemon was still starting (its monitors taking over a minute, as when mpv
+  hangs on the GPU) began a second daemon beside the first, each with its own wallpaper, visualizer and encodes. The
+  daemon now holds `daemon.lock` in the runtime dir from its first moment, and a second start says it is already
+  running.
+
 ## [3.16.1] - 2026-11-28
 
 ### Fixed

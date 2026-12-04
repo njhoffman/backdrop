@@ -408,6 +408,11 @@ Reviewed: 2026-11-27
       Done in 3.4.3 with a stand-in rather than a file manager (neither is installed here):
       `test/display/placement.integration.test.js` runs a real xwinwrap over a screen-sized window, plain and marked as
       the desktop (`test/fixtures/standin-client.mjs`); it fails without `placeWallpaper`.
+- [x] **Two daemons ran at once on charon.** (p1) [bug] On 2026-12-04 at 01:13 the daemon took over 60 s to start
+      (mpv stuck on `VK_ERROR_INITIALIZATION_FAILED`), `backdrop start` gave up, and a start at 01:15 passed the
+      "already running" check, which reads only `state.json`, written once the monitors run. Both ran wallpapers,
+      visualizers and offload jobs (two workers on minerva). Fixed in 3.16.2: `daemon.lock` in the runtime dir
+      (`FileLock`) is held from the start of `Daemon.start` until `stop`.
 
 ## 4. Media sources
       Since 2.24.0 `Daemon.applyLimits(screen, media, { elapsed })` recomputes limits mid-play for duration changes;

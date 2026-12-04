@@ -26,7 +26,8 @@ import { sampleMedia } from '../visualizer/palette.js';
 import { ChildRegistry, processStart, reapOrphans } from './children.js';
 import { cpuPercent } from './cpu.js';
 import { readGpuMemory } from './gpu.js';
-import { statePath, nextFiltersPath } from './runtimeFiles.js';
+import { daemonLockPath, statePath, nextFiltersPath } from './runtimeFiles.js';
+import { FileLock } from '../utils/fileLock.js';
 import { Screensaver, IDLE_CHECK_MS } from './daemon/Screensaver.js';
 import { AutoPreset } from './daemon/AutoPreset.js';
 import { ControlRequests } from './daemon/ControlRequests.js';
@@ -282,11 +283,30 @@ export class Daemon {
 
   // wallpaper: false starts without wallpapers; visualizer: true or false overrides visualizer.enabled.
   // Both last until changed by a control request or the daemon exits.
-  async start({ wallpaper = true, visualizer = null } = {}) {
+  async start(options = {}) {
     const existing = await readState(this.runtimeDir);
     if (existing) {
       throw new Error(`backdrop daemon already running (pid ${existing.pid})`);
     }
+    // state.json appears only once the monitors run, which took over a minute on charon (2026-12-04, mpv stuck on
+    // Vulkan) while `backdrop start` gave up and a second start began a second daemon: the lock covers that time.
+    // Held by this process already, it is a test's daemon left running; production runs one daemon per process.
+    await fs.ensureDir(this.runtimeDir, 0o700);
+    const lock = new FileLock(daemonLockPath(this.runtimeDir));
+    if (!lock.tryAcquire()) {
+      const holder = lock.holder();
+      if (holder?.pid !== process.pid) throw new Error(`backdrop daemon already running (pid ${holder?.pid ?? 'unknown'}, still starting)`);
+    }
+    this.instanceLock = lock;
+    try {
+      await this.startUp(options);
+    } catch (error) {
+      lock.release();
+      throw error;
+    }
+  }
+
+  async startUp({ wallpaper = true, visualizer = null } = {}) {
     // A daemon that died without stopping leaves its wallpapers and visualizers running; end them first
     await this.reap(this.runtimeDir);
 
@@ -1098,6 +1118,7 @@ export class Daemon {
     await fs.remove(nextFiltersPath(this.runtimeDir));
     await this.controls.clear();
     this.children.remove();
+    this.instanceLock?.release();
 
     this.logger.info('Daemon stopped');
     this.resolveStopped?.();

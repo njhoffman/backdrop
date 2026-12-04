@@ -5,7 +5,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import os from 'os';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
-import { childrenPath } from '../../src/display/children.js';
+import { childrenPath, processStart } from '../../src/display/children.js';
 import { Daemon, buildCommand, defaultHwdec, readState, statePath, nextFiltersPath, controlPath, controlRequestPath, isProcessRunning } from '../../src/display/Daemon.js';
 import { lastMediaKey, setMode } from '../../src/display/Playlist.js';
 import { FakeMpvClient, FakeChild, makeConfig, silentLogger, LISTMONITORS_TWO, writeDaemonState } from '../helpers/fakes.js';
@@ -273,6 +273,30 @@ describe('Daemon', () => {
       } catch (error) {
         expect(error.message).to.include(`already running (pid ${process.pid})`);
       }
+    });
+
+    it('refuses to start while another daemon is still starting', async () => {
+      // A live process other than this one holds the lock; state.json is not written yet
+      await fs.ensureDir(tempDir);
+      await fs.writeJson(path.join(tempDir, 'daemon.lock'), { pid: process.ppid, start: processStart(process.ppid) });
+      try {
+        await makeDaemon().start();
+        expect.fail('should have thrown');
+      } catch (error) {
+        expect(error.message).to.include(`already running (pid ${process.ppid}, still starting)`);
+      }
+      expect(spawned).to.have.length(0);
+    });
+
+    it('holds the start lock while running and releases it on stop, or when the start fails', async () => {
+      const daemon = makeDaemon();
+      await daemon.start();
+      expect(await fs.pathExists(path.join(tempDir, 'daemon.lock'))).to.equal(true);
+      await daemon.stop();
+      expect(await fs.pathExists(path.join(tempDir, 'daemon.lock'))).to.equal(false);
+      layout = new Error('no X');
+      await makeDaemon().start().catch(() => {});
+      expect(await fs.pathExists(path.join(tempDir, 'daemon.lock'))).to.equal(false);
     });
 
     it('starts with the configured monitors that are active and warns about the rest', async () => {

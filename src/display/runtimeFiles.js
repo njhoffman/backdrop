@@ -6,6 +6,12 @@ export function statePath(runtimeDir) {
   return path.join(runtimeDir, 'state.json');
 }
 
+// Held by the daemon from the moment it starts (before state.json exists) until it stops, so a second start cannot
+// begin a second daemon meanwhile
+export function daemonLockPath(runtimeDir) {
+  return path.join(runtimeDir, 'daemon.lock');
+}
+
 // What `backdrop start/stop --wallpaper/--visualizer` asks a running daemon to change (see applyControl):
 // the single slot daemons before 2.38.2 read, which the daemon still takes
 // What screensaver mode changed on the desktop, while it is on
