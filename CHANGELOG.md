@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.21.3] - 2026-12-04
+
+### Fixed
+
+- The menu no longer fails with "Cannot connect to mpv" when a preset that hides the wallpaper (or the load, or a
+  toggle) stops it while the menu opens: it shows the wallpaper as off, and commands such as `next` say why it is off.
+
 ## [3.21.2] - 2026-12-04
 
 ### Fixed

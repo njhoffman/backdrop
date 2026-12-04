@@ -525,6 +525,25 @@ describe('MenuCommand', () => {
     });
   });
 
+  it('shows the wallpaper off when a preset stops it between reading the state and asking mpv', async () => {
+    // The state still names the socket; mpv is gone by the time the menu asks it
+    display.control.state = sinon.stub().resolves({ monitors, visualizer: { enabled: true, preset: null, presets: [], instances: ['main'], live: {} } });
+    display.control.selected = sinon.stub().rejects(Object.assign(new Error('The wallpaper is off while the preset hides it'), { wallpaperOff: true }));
+    picks = [null];
+    await command.open({ page: 'visualizer' });
+    expect(shown[0].prompt).to.equal('visualizer');
+    expect(notifications).to.deep.equal([]);
+  });
+
+  it('still reports an mpv that does not answer while the wallpaper should be on', async () => {
+    display.control.state = sinon.stub().resolves({ monitors, visualizer: { enabled: true, preset: null, presets: [], instances: ['main'], live: {} } });
+    display.control.selected = sinon.stub().rejects(new Error('Cannot connect to mpv at /x.sock: connect ECONNREFUSED'));
+    picks = [null];
+    const error = await command.open({ page: 'visualizer' }).catch(caught => caught);
+    expect(error.message).to.match(/ECONNREFUSED/);
+    expect(notifications.at(-1).at(-1)).to.match(/ECONNREFUSED/);
+  });
+
   describe('visualizer menu', () => {
     let vis, requests, asked, configFile;
     // The daemon's side of the control requests: changes merge per instance, reset drops them

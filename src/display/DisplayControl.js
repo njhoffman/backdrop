@@ -64,8 +64,9 @@ function wallpaperMonitors(state) {
 // Talks to the running daemon's mpv instances; the target is the monitor under the pointer
 // unless one is named
 export class DisplayControl {
-  constructor({ config, database, exec = run, connect = MpvClient.connect, send = sendControl }) {
+  constructor({ config, database, exec = run, connect = MpvClient.connect, send = sendControl, offWait = 300 }) {
     this.config = config;
+    this.offWait = offWait;
     this.database = database;
     this.exec = exec;
     this.connect = connect;
@@ -105,13 +106,32 @@ export class DisplayControl {
     return displayMode(this.database, monitor, { allowUpscale: this.config.get().display.allow_upscale });
   }
 
+  // Why the wallpaper is off, as an error marked wallpaperOff
+  async wallpaperOff(state) {
+    state ??= await this.state({ required: false });
+    const error = new Error(state?.wallpaper === false
+      ? 'The wallpaper is off; turn it on with `backdrop start --wallpaper`'
+      : state?.load?.level === 'off' ? 'The wallpaper is off until the system load falls' : 'The wallpaper is off while the preset hides it');
+    error.wallpaperOff = true;
+    return error;
+  }
+
   async withClient(monitor, fn) {
-    if (!monitor.socket) {
-      const state = await this.state({ required: false });
-      if (state?.wallpaper === false) throw new Error('The wallpaper is off; turn it on with `backdrop start --wallpaper`');
-      throw new Error(state?.load?.level === 'off' ? 'The wallpaper is off until the system load falls' : 'The wallpaper is off while the preset hides it');
+    if (!monitor.socket) throw await this.wallpaperOff();
+    let client;
+    try {
+      client = await this.connect(monitor.socket);
+    } catch (error) {
+      // The daemon may have stopped the wallpaper since the state was read (a preset that hides it, the load, a
+      // toggle): it stops mpv before it writes the state, so look again, then once more a moment later
+      for (const wait of [0, this.offWait]) {
+        if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+        const state = await this.state({ required: false });
+        const now = state?.monitors?.find(item => item.name === monitor.name);
+        if (state && now && !now.socket) throw await this.wallpaperOff(state);
+      }
+      throw error;
     }
-    const client = await this.connect(monitor.socket);
     try {
       return await fn(client);
     } finally {

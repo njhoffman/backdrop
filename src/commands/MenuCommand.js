@@ -364,7 +364,16 @@ export class MenuCommand {
     if (target && target.socket === null) {
       return { media: null, rating: null, wallpaperOff: true, title: monitorName, message: escapeMarkup(`${monitorName}: wallpaper off`) };
     }
-    const { monitor, media, rating } = await this.control.selected(monitorName);
+    let selected;
+    try {
+      selected = await this.control.selected(monitorName);
+    } catch (error) {
+      // The wallpaper went off while the menu read the state, as a preset that hides it does
+      if (!error.wallpaperOff) throw error;
+      const name = target?.name ?? monitorName;
+      return { media: null, rating: null, wallpaperOff: true, title: name, message: escapeMarkup(`${name}: wallpaper off`) };
+    }
+    const { monitor, media, rating } = selected;
     if (!media) {
       return { media: null, rating: null, title: monitor.name, message: escapeMarkup(`${monitor.name}: nothing from the library playing`) };
     }

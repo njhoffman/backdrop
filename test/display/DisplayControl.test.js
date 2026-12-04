@@ -109,6 +109,40 @@ describe('DisplayControl', () => {
       return clients.get(socketPath);
     };
 
+    describe('a wallpaper stopped after the state was read', () => {
+      const refused = socketPath => Object.assign(new Error(`Cannot connect to mpv at ${socketPath}: connect ECONNREFUSED`), {});
+      const offState = () => writeDaemonState(tempDir, { pid: process.pid, monitors: MONITORS.map(m => ({ ...m, socket: null })) });
+
+      it('answers that the wallpaper is off when the state now says so, a moment later at most', async () => {
+        control.offWait = 5;
+        let attempts = 0;
+        control.connect = async socketPath => {
+          attempts++;
+          // The daemon stopped mpv; its state lands just after the first look
+          setTimeout(offState, 1);
+          throw refused(socketPath);
+        };
+        const error = await control.current('DP-1').catch(caught => caught);
+        expect(attempts).to.equal(1);
+        expect(error.wallpaperOff).to.equal(true);
+        expect(error.message).to.equal('The wallpaper is off while the preset hides it');
+      });
+
+      it('keeps the connection error when the state still names the socket', async () => {
+        control.offWait = 1;
+        control.connect = async socketPath => { throw refused(socketPath); };
+        const error = await control.current('DP-1').catch(caught => caught);
+        expect(error.wallpaperOff).to.equal(undefined);
+        expect(error.message).to.match(/ECONNREFUSED/);
+      });
+
+      it('marks the error of a socket already gone, too', async () => {
+        await offState();
+        const error = await control.current('DP-1').catch(caught => caught);
+        expect(error).to.include({ wallpaperOff: true, message: 'The wallpaper is off while the preset hides it' });
+      });
+    });
+
     describe('targetMonitor', () => {
       it('uses the monitor under the pointer', async () => {
         pointer = 'X=3000\nY=500\n';

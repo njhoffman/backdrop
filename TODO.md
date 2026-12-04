@@ -722,6 +722,11 @@ Reviewed: 2026-11-27
       it was the stale content, then create with `wx` as now.
       Done (2.82.0): `setAside` renames it to a name of its own and checks the inode and text it found stale; a fresh lock moved by mistake is linked back. Left: a third waiter taking the lock in the instant it is moved aside can still share it with the second.
 
+- [x] **The menu fails when a preset stops the wallpaper while it opens.** (p2) [bug] The visualizer menu read a
+      socket from `state.json`, then the daemon stopped mpv for a preset that hides the wallpaper (it stops mpv before
+      it writes the state), and the menu died on "Cannot connect to mpv ... ECONNREFUSED". Fixed in 3.21.3:
+      `DisplayControl.withClient` looks at the state again after a failed connection and answers wallpaper off.
+
 ## 9. Music visualizer
 
 Backdrop places GLava above its wallpaper and below every window, on each monitor, and drives its options. GLava stays
