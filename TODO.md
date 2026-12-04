@@ -413,6 +413,16 @@ Reviewed: 2026-11-27
       "already running" check, which reads only `state.json`, written once the monitors run. Both ran wallpapers,
       visualizers and offload jobs (two workers on minerva). Fixed in 3.16.2: `daemon.lock` in the runtime dir
       (`FileLock`) is held from the start of `Daemon.start` until `stop`.
+- [ ] **charon's daemon takes over a minute to start.** (p2) [bug] On 2026-12-04 both starts on charon (01:13 and
+      08:51) passed the 60 s `start` waits, the first ending in the double daemon fixed in 3.16.2. The log shows mpv
+      failing `vk->CreateSwapchainKHR` (`VK_ERROR_INITIALIZATION_FAILED`), then loadfile and property calls timing out
+      at 15 s each before the restarted mpv draws. Find why mpv's Vulkan swapchain fails on charon at start (another
+      `gpu-api`/`vo` there, or waiting for the compositor), and have `start` say the daemon is still coming up rather
+      than that it failed while the pid lives and holds `daemon.lock`.
+- [ ] **audio.json is not written at start.** (p3) [bug] Each start on charon logs `Failed to write audio.json`: the
+      rename of `audio.json.<pid>.tmp` fails with ENOENT, so `backdrop audio status` and polybar read nothing until
+      the next role change. Something removes the temporary file (or the runtime dir is cleared) between write and
+      rename; look at `AudioRelay`'s first write against the daemon's start-up clearing.
 
 ## 4. Media sources
       Since 2.24.0 `Daemon.applyLimits(screen, media, { elapsed })` recomputes limits mid-play for duration changes;
