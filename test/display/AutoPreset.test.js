@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { AutoPreset, AUTO_SETTING, PREFER_SETTING } from '../../src/display/daemon/AutoPreset.js';
+import { AutoPreset, AUTO_SETTING, PREFER_SETTING, serverArtUrl } from '../../src/display/daemon/AutoPreset.js';
 import { silentLogger } from '../helpers/fakes.js';
 
 const pixels = (rgb, count = 16) => Buffer.from(Array.from({ length: count }, () => rgb).flat());
@@ -42,6 +42,7 @@ describe('AutoPreset', () => {
   it('learns about lyrics from the server\'s sleeved while the audio relay follows it', async () => {
     const { daemon } = fakeDaemon();
     const watchers = [];
+    const route = { url: 'http://127.0.0.1:41234/', socket: '/run/peer-sleeved.sock', page: 'minerva' };
     const preset = new AutoPreset(daemon, {
       watchWorkspaces: () => ({ start() {}, stop() {} }),
       followLyrics: options => {
@@ -51,15 +52,47 @@ describe('AutoPreset', () => {
       }
     });
     // Before it runs, only noted
-    preset.setSleevedSocket('/run/peer-sleeved.sock');
+    preset.setSleevedRoute(route);
     expect(watchers).to.be.empty;
     await preset.setEnabled('on');
     expect(watchers.map(watcher => watcher.socket)).to.deep.equal(['/run/peer-sleeved.sock']);
-    preset.setSleevedSocket('/run/peer-sleeved.sock');
+    preset.setSleevedRoute({ ...route });
     expect(watchers).to.have.length(1);
-    preset.setSleevedSocket(null);
+    preset.setSleevedRoute(null);
     expect(watchers[0].stopped).to.equal(true);
     expect(watchers[1]).to.include({ socket: undefined, started: true });
+  });
+
+  it('samples the server\'s cover through the relay\'s tunnel, and the player\'s here again once it ends', async () => {
+    const { daemon } = fakeDaemon();
+    const execs = [];
+    daemon.exec = async (file, args) => { execs.push([file, ...args]); return 'file:///music/cover.jpg\n'; };
+    const sampled = [];
+    let onMessage;
+    const preset = new AutoPreset(daemon, {
+      watchWorkspaces: () => ({ start() {}, stop() {} }),
+      followLyrics: options => { onMessage = options.onMessage; return { start() {}, stop() {} }; },
+      sampleArt: async url => { sampled.push(url); return GREY; }
+    });
+    preset.setSleevedRoute({ url: 'http://127.0.0.1:41234/', socket: '/run/peer-sleeved.sock' });
+    await preset.setEnabled('on');
+    await onMessage(song('spotify:/com/spotify/track/abc', null));
+    expect(sampled).to.deep.equal(['http://127.0.0.1:41234/art/current?key=%2Fcom%2Fspotify%2Ftrack%2Fabc']);
+    expect(execs).to.be.empty;
+    expect(preset.cover).to.not.equal(null);
+
+    // Back here: the same song's next message is still a new song, its cover asked of the player here
+    preset.setSleevedRoute(null);
+    await onMessage(song('spotify:/com/spotify/track/abc', null));
+    expect(sampled.at(-1)).to.equal('file:///music/cover.jpg');
+    expect(execs).to.deep.equal([['playerctl', 'metadata', 'mpris:artUrl']]);
+  });
+
+  it('builds the server\'s cover URL from the track key alone, and none from a key with no player', () => {
+    expect(serverArtUrl('http://127.0.0.1:41234/', 'mpd:Rock/a b.flac')).to.equal('http://127.0.0.1:41234/art/current?key=Rock%2Fa%20b.flac');
+    expect(serverArtUrl('http://127.0.0.1:41234/', 'spotify:x:y')).to.equal('http://127.0.0.1:41234/art/current?key=x%3Ay');
+    for (const key of [null, '', 'nocolon', ':x', 'spotify:']) expect(serverArtUrl('http://127.0.0.1:41234/', key)).to.equal(null);
+    expect(serverArtUrl(null, 'spotify:x')).to.equal(null);
   });
 
   it('is off by default, and picks nothing until turned on', async () => {

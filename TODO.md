@@ -1158,10 +1158,11 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       Seen 2026-12-04 with `lyrics-sharp-duotone`. Either point the client's sleeve at the server's sleeved (its
       WebSocket over SSH, as `PeerLink` does) or, until then, keep lyrics presets out while the role is client.
       Fixed in 3.21.0: `SleevedTunnel` forwards the server's sleeved port and socket, and the pages load from it.
-- [ ] **The automatic preset samples no cover on a client.** (p3) [bug] `AutoPreset.coverUrl` asks `playerctl`
+- [x] **The automatic preset samples no cover on a client.** (p3) [bug] `AutoPreset.coverUrl` asks `playerctl`
       here, which has no player while the relay plays the server's song, so the cover rules never apply there.
       Sample the server's sleeved art through the tunnel instead (`<route.url>art/current?key=...`), once the key
-      the lyrics messages carry is confirmed to be the one `/art/current` takes.
+      the lyrics messages carry is confirmed to be the one `/art/current` takes. Fixed in 3.21.2: the lyrics key is
+      `player:track key` and `/art/current` takes the track key, so `serverArtUrl` drops the prefix.
 - [x] **Saved offload settings may never reach the daemon.** (p3) [bug] `LIVE_SETTINGS` lists `offload.*` as
       taken, but `ConfigChanges.applySettings` compares only `display`, `library` and `paths` and copies `sources`,
       `menu`, `output`, `screensaver` and `web`, so a saved `offload.hosts` change seems to stay unread until a

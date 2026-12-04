@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.21.2] - 2026-12-04
+
+### Fixed
+
+- The automatic preset's cover rules now apply on the audio relay's client: the cover is sampled from the server's
+  sleeve, which plays the song, instead of the player here, which has none.
+
 ## [3.21.1] - 2026-12-04
 
 ### Fixed

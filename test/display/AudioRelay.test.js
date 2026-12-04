@@ -26,7 +26,7 @@ describe('AudioRelay', () => {
         setRelaySource: async source => { sources.push(source); },
         setSleevedRoute: async route => { routes.push(route); }
       },
-      autoPreset: { setSleevedSocket: socket => sockets.push(socket) }
+      autoPreset: { setSleevedRoute: route => sockets.push(route) }
     };
     pipe = { calls: [], start: async sink => pipe.calls.push(['start', sink]), stop: async () => pipe.calls.push(['stop']), release: async () => pipe.calls.push(['release']) };
     relay = new AudioRelay(daemon, {
@@ -157,7 +157,7 @@ describe('AudioRelay', () => {
 
       await tunnel.options.onReady(ROUTE);
       expect(routes).to.deep.equal([{ ...ROUTE, page: 'charon' }]);
-      expect(sockets).to.deep.equal([ROUTE.socket]);
+      expect(sockets).to.deep.equal([{ ...ROUTE, page: 'charon' }]);
       expect(status()).to.include({ lyricsFrom: 'minerva' });
 
       // A reconnection on the same port changes nothing

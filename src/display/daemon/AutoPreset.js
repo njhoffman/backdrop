@@ -3,6 +3,15 @@ import { sampleCover } from '../../visualizer/palette.js';
 import { SleevedWatcher, hasLyrics } from '../../visualizer/sleeved.js';
 import { WorkspaceWatcher } from '../workspaceWatcher.js';
 
+// The URL of the cover the server's sleeved serves for the song a lyrics message names, through the audio relay's
+// tunnel (route.url). sleeved names the song "player:track key" in lyrics messages and takes the track key alone at
+// /art/current; player names (MPRIS bus names, mpd) hold no colon. Null for a key it cannot be.
+export function serverArtUrl(url, key) {
+  const at = typeof key === 'string' ? key.indexOf(':') : -1;
+  if (!url || at < 1 || at === key.length - 1) return null;
+  return `${url}art/current?key=${encodeURIComponent(key.slice(at + 1))}`;
+}
+
 // The settings that keep automatic preset picking on or off and the image it follows, across restarts
 export const AUTO_SETTING = 'visualizer_auto';
 export const PREFER_SETTING = 'visualizer_prefer';
@@ -19,14 +28,17 @@ export class AutoPreset {
   constructor(daemon, {
     watchWorkspaces = options => new WorkspaceWatcher(options),
     followLyrics = options => new SleevedWatcher(options),
-    coverUrl = async () => (await daemon.exec('playerctl', ['metadata', 'mpris:artUrl'])).trim(),
+    // The cover of the song key names: the server's sleeved's while the relay follows it (route), else the player's here
+    coverUrl = async (key, route) => (route
+      ? serverArtUrl(route.url, key)
+      : (await daemon.exec('playerctl', ['metadata', 'mpris:artUrl'])).trim()),
     sampleArt = url => sampleCover(url)
   } = {}) {
     Object.assign(this, { daemon, watchWorkspaces, followLyrics, coverUrl, sampleArt });
     this.workspaces = null;
     this.lyricsWatcher = null;
-    // The server's sleeved socket while the audio relay follows its lyrics (setSleevedSocket); null for the one here
-    this.sleevedSocket = null;
+    // The server's sleeved ({ url, socket }) while the audio relay follows its lyrics (setSleevedRoute); null for here
+    this.sleevedRoute = null;
     // Outputs whose visible workspace holds a window; null until i3 has said (every monitor counts as covered)
     this.occupied = null;
     this.track = undefined;
@@ -59,19 +71,22 @@ export class AutoPreset {
     this.watchLyrics();
   }
 
-  // The sleeved to learn from whether a song has timed lyrics: the server's while the relay follows it
-  setSleevedSocket(socket) {
-    if (socket === this.sleevedSocket) return;
-    this.sleevedSocket = socket;
+  // The sleeved to learn the song, its timed lyrics and its cover from: the server's while the relay follows it
+  setSleevedRoute(route) {
+    const next = route?.socket ? { url: route.url ?? null, socket: route.socket } : null;
+    if (next?.url === this.sleevedRoute?.url && next?.socket === this.sleevedRoute?.socket) return;
+    this.sleevedRoute = next;
     if (!this.running) return;
     this.lyricsWatcher?.stop();
+    // The other sleeved's first message is a new song, whose cover is sampled from there
+    this.track = undefined;
     this.watchLyrics();
   }
 
   watchLyrics() {
     const { daemon } = this;
     this.lyricsWatcher = this.followLyrics({
-      ...(this.sleevedSocket ? { socket: this.sleevedSocket } : {}),
+      ...(this.sleevedRoute ? { socket: this.sleevedRoute.socket } : {}),
       logger: daemon.logger,
       onMessage: message => {
         if (message?.type !== 'lyrics') return undefined;
@@ -150,7 +165,7 @@ export class AutoPreset {
     this.track = key;
     if (lyrics === true || lyrics === false) this.lyrics = lyrics;
     else if (newSong) this.lyrics = null;
-    if (newSong) await this.sampleTheCover();
+    if (newSong) await this.sampleTheCover(key);
     await this.decide();
   }
 
@@ -161,10 +176,10 @@ export class AutoPreset {
     await this.decide();
   }
 
-  async sampleTheCover() {
+  async sampleTheCover(key) {
     this.cover = null;
     try {
-      const url = await this.coverUrl();
+      const url = await this.coverUrl(key, this.sleevedRoute);
       const pixels = url ? await this.sampleArt(url) : null;
       this.cover = pixels ? imageStats(pixels) : null;
     } catch (error) {
