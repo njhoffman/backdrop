@@ -1245,17 +1245,31 @@ export class Daemon {
   // Runs until SIGINT/SIGTERM, or until a control request leaves nothing on. An uncaught error stops
   // the wallpapers and visualizers before the process exits, rather than leaving them running.
   async run(options) {
-    await this.start(options);
+    // SIGUSR1 and SIGHUP are taken before the start: the CLI signals as soon as state.json appears, and Node meets a
+    // SIGUSR1 with no listener by opening its debugger on port 9229 rather than ignoring it. One that arrives while
+    // the daemon starts is applied once it has started.
+    let started = false;
+    const early = new Set();
+    const reload = () => (started ? this.enqueue(() => this.reloadVisualizer()) : early.add('reload'));
+    const control = () => (started ? this.enqueue(() => this.applyControl()) : early.add('control'));
+    process.on('SIGHUP', reload);
+    process.on('SIGUSR1', control);
+    try {
+      await this.start(options);
+    } catch (error) {
+      process.off('SIGHUP', reload);
+      process.off('SIGUSR1', control);
+      throw error;
+    }
+    started = true;
+    if (early.has('reload')) reload();
+    if (early.has('control')) control();
     const shutdown = () => this.stop();
     const crash = error => this.crash(error);
     process.once('uncaughtException', crash);
     process.once('unhandledRejection', crash);
-    const reload = () => this.enqueue(() => this.reloadVisualizer());
-    const control = () => this.enqueue(() => this.applyControl());
     process.once('SIGINT', shutdown);
     process.once('SIGTERM', shutdown);
-    process.on('SIGHUP', reload);
-    process.on('SIGUSR1', control);
     await this.stopped;
     process.off('SIGHUP', reload);
     process.off('SIGUSR1', control);

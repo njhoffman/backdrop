@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.21.5] - 2026-12-04
+
+### Fixed
+
+- `backdrop restart` no longer reports "The daemon did not answer" after a good restart, and a request sent while
+  the daemon starts (the preset `restart` restores) is applied instead of lost. The daemon took SIGUSR1 only once it
+  had started, and Node met an earlier one by opening its debugger on 127.0.0.1:9229, which stayed open until the
+  daemon ended. Restart a daemon from before this version to close it.
+
 ## [3.21.4] - 2026-12-04
 
 ### Fixed
