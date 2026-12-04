@@ -7,6 +7,11 @@ import { turnHue, veilStrength } from './palette.js';
 import { SleevedWatcher } from './sleeved.js';
 import { SleevePages, changedLook, lostStartOption, styleChange } from './SleevePages.js';
 import { deepMerge, fileLook, layoutFor, resolveGeometry, visualizerSettings } from './settings.js';
+import { notifyLoad, notifyMode } from '../utils/notify.js';
+
+// sleeve shell's stderr lines when Chromium composites in software and when it has the GPU again (sleeve 0.55.0)
+export const SOFTWARE_LINE = 'sleeve shell: drawing without the GPU';
+export const GPU_AGAIN_LINE = 'sleeve shell: drawing with the GPU again';
 
 const RESTART_WINDOW_MS = 60_000;
 const MAX_RESTARTS = 5;
@@ -83,13 +88,13 @@ export class VisualizerManager {
     restartDelay = 1000, stopGrace = 2000, windowAttempts = WINDOW_ATTEMPTS, windowDelay = WINDOW_DELAY_MS,
     settleDelay = SETTLE_MS, now = Date.now, create = createVisualizer,
     colorsFor = () => null, veilFor = () => null, pipeGap = PIPE_GAP_MS, onMusicDim = () => {}, onOverlays = () => {},
-    sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, cycleStep = CYCLE_STEP_MS,
+    sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onSoftware = () => {}, cycleStep = CYCLE_STEP_MS,
     channelSources = options => new ChannelSources(options), presetShots = options => new PresetShots(options)
   }) {
     Object.assign(this, {
       config, logger, monitors, screens, spawn, kill, exec, x11, audioWatcher,
       restartDelay, stopGrace, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, pipeGap, onMusicDim, onOverlays, sleevedWatcher, onWallpaper,
-      cycleStep
+      onSoftware, cycleStep
     });
     // The one-speaker remap sources for instances with channel: left or right, and whether any were made
     this.channelSources = channelSources({ exec, logger });
@@ -117,8 +122,12 @@ export class VisualizerManager {
     this.override = null;
     // Everything is off for the system load (daemon/LoadShedding.js); apart from whether it is enabled
     this.suspended = false;
-    // The system is busy but not enough to stop: sleeve's moving covers give way to a color
-    this.lightened = false;
+    // The system is busy but not enough to stop (setLightened), or a sleeve instance draws without the GPU
+    // (noteSoftware): sleeve's moving covers give way to a color while either holds (lightened)
+    this.loadLightened = false;
+    this.shownLightened = false;
+    // Whether the user was told a sleeve instance draws without the GPU, once per daemon run
+    this.softwareNotified = false;
     this.presetOverride = undefined;
     // The relay's sink monitor while this machine is an audio client, over source: auto (setRelaySource)
     this.relaySource = null;
@@ -244,12 +253,56 @@ export class VisualizerManager {
     await this.sync();
   }
 
+  // Whether sleeve's covers are kept still: for the system load, or while an instance draws without the GPU
+  get lightened() {
+    return this.loadLightened || this.softwareDrawn;
+  }
+
+  // Whether a running sleeve instance said it draws without the GPU (sleeve 0.55.0, docs/specs/sleeve.md)
+  get softwareDrawn() {
+    return [...this.entries.values()].some(entry => entry.software);
+  }
+
   // Sleeve's moving covers give way to a color while the system is busy, and come back after
   async setLightened(on) {
-    if (on === this.lightened) return;
-    this.lightened = on;
+    this.loadLightened = on;
+    await this.applyLightened();
+  }
+
+  // Tells the pages when lightened changed, and restarts projectM, which does not run lightened. resend: tell them
+  // even when it has not, for a restarted instance that started moving before it said it draws without the GPU
+  async applyLightened({ resend = false } = {}) {
+    const on = this.lightened;
+    if (on === this.shownLightened && !(resend && on)) return;
+    this.shownLightened = on;
     this.sleeve.lighten(on);
     if (this.settings?.instances.some(instance => instance.engine === 'projectm')) await this.sync();
+  }
+
+  // An instance's output lines: sleeve's shell says when Chromium draws in software (a broken GL driver), where a
+  // moving cover holds a core and stutters; covers stay still until it draws with the GPU again or exits
+  noteOutput(entry, lines) {
+    if (entry.instance.engine !== 'sleeve') return;
+    for (const line of lines) {
+      if (line.includes(SOFTWARE_LINE)) this.noteSoftware(entry, true, line);
+      else if (line.includes(GPU_AGAIN_LINE)) this.noteSoftware(entry, false, line);
+    }
+  }
+
+  noteSoftware(entry, on, line) {
+    if (Boolean(entry.software) === on || this.entries.get(entry.key) !== entry) return;
+    entry.software = on;
+    const where = { monitor: entry.monitor.name, instance: entry.instance.name };
+    if (on) this.logger.warn('sleeve draws without the GPU; covers stay still', { ...where, line });
+    else this.logger.info('sleeve draws with the GPU again', where);
+    if (on && !this.softwareNotified) {
+      this.softwareNotified = true;
+      if (notifyMode(this.config.get().display ?? {}) !== 'off') {
+        void notifyLoad('The visualizer draws without the GPU, so covers stay still. The GL driver is broken: run backdrop doctor, a reboot usually fixes it.', { logger: this.logger });
+      }
+    }
+    this.onSoftware();
+    void this.applyLightened({ resend: on }).catch(error => this.logger.error('Visualizer failed to follow the GPU', { error: error.message }));
   }
 
   // An instance's sleeve settings as they should show now (SleevePages)
@@ -481,6 +534,8 @@ export class VisualizerManager {
         }
       }
     }
+    // A stopped instance that drew without the GPU no longer keeps the covers still
+    await this.applyLightened();
   }
 
   // Makes the remap sources the wanted one-speaker instances read, before they start, and drops the rest; an
@@ -526,7 +581,9 @@ export class VisualizerManager {
     }
     for (const stream of [child.stdout, child.stderr]) {
       stream?.on('data', chunk => {
-        entry.output.push(...String(chunk).split('\n').filter(Boolean));
+        const lines = String(chunk).split('\n').filter(Boolean);
+        this.noteOutput(entry, lines);
+        entry.output.push(...lines);
         entry.output.splice(0, Math.max(0, entry.output.length - OUTPUT_LINES));
       });
     }
@@ -914,6 +971,8 @@ export class VisualizerManager {
       suspended: this.suspended,
       hidesWallpaper: this.hidesWallpaper,
       compositor: this.compositor,
+      // Instances that said they draw without the GPU ("monitor/instance"), for backdrop doctor
+      software: [...this.entries.values()].filter(entry => entry.software).map(entry => `${entry.monitor.name}/${entry.instance.name}`),
       // How far the wallpaper is dimmed for music now (visualizer.wallpaper_dim), for `backdrop dim`
       musicDim: this.musicDim,
       // The visualizer menu's changes, by instance

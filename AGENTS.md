@@ -150,7 +150,8 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   settings by kind (`LIVE_SETTINGS`: taken in, durations, playlist reload, monitors, imports), notifying for ones
   that need a restart.
   `SleevePages.js` (the manager's `sleeve`) holds sleeve's page handling: `sleeve ctl display`, the veil, the still
-  cover under load and showing the lyrics in silence. `PresetShots.js` (the manager's `shots`) keeps a screenshot of each preset after 30 s of it with sound, grabbing only a
+  cover under load and showing the lyrics in silence. sleeve's shell saying on stderr that it draws without the GPU (`noteOutput`, sleeve 0.55.0) keeps covers
+  still as the load does: `lightened` is either. `PresetShots.js` (the manager's `shots`) keeps a screenshot of each preset after 30 s of it with sound, grabbing only a
   monitor nothing but backdrop's windows covers (`X11.uncoveredArea`, docks cropped); presets carry an optional
   `description` and `details` (`presetInfo`, taken out by `presetsOf`, with `animationInfo` for a moving cover), and the menu's load grid, its `i` and the web page show them.
   With `palette.source: wallpaper` (`palette.js`) the daemon samples each load and the manager pipes `fg`/`fg2` colors to

@@ -72,9 +72,10 @@ export class DoctorCommand {
     version = null, which = onPath, x11 = withX11, readStateFile = readState, orphans = findOrphans,
     checkVisualizers = checkVisualizer, pathExists = fs.pathExists, exec = run,
     // The GPUs' render nodes (renderD128 and on), one per GPU
+    readText = file => fs.readFile(file, 'utf8'),
     renderNodes = () => fs.readdir('/dev/dri').then(names => names.filter(name => name.startsWith('renderD'))).catch(() => [])
   } = {}) {
-    Object.assign(this, { config, database, logger, version, which, x11, readStateFile, orphans, checkVisualizers, pathExists, exec, renderNodes });
+    Object.assign(this, { config, database, logger, version, which, x11, readStateFile, orphans, checkVisualizers, pathExists, exec, readText, renderNodes });
   }
 
   async run(options = {}) {
@@ -103,6 +104,7 @@ export class DoctorCommand {
     }
 
     await this.checkDisplay(settings, add);
+    await this.checkGpu(add);
     await this.checkSleeve(settings, add);
     await this.checkScreensaver(settings, add);
     this.checkConfig(settings, add);
@@ -138,6 +140,29 @@ export class DoctorCommand {
     }
   }
 
+  // NVIDIA's driver loaded with its userspace upgraded under it: nothing can start OpenGL until a reboot, so mpv, GLava
+  // and sleeve started since draw in software or not at all (nvidia-smi says "Driver/library version mismatch")
+  async checkGpu(add) {
+    if (!await this.pathExists(NVIDIA_DRIVER)) return;
+    try {
+      const version = (await this.exec('nvidia-smi', ['--query-gpu=driver_version', '--format=csv,noheader'])).trim().split('\n')[0];
+      add('display', 'GPU driver', 'ok', `NVIDIA ${version}`);
+    } catch (error) {
+      if (error.code === 'ENOENT') return;
+      const text = `${error.stdout ?? ''}\n${error.stderr ?? ''}\n${error.message}`;
+      if (/version mismatch/i.test(text)) {
+        const library = /NVML library version:\s*(\S+)/.exec(text)?.[1];
+        const loaded = /Kernel Module\s+(\S+)/.exec(await this.readText(NVIDIA_DRIVER).catch(() => ''))?.[1];
+        const versions = loaded && library ? ` (kernel module ${loaded}, libraries ${library})` : '';
+        add('display', 'GPU driver', 'fail', `NVIDIA's driver and libraries differ${versions}: OpenGL cannot start, so the wallpaper and visualizer draw in software or not at all`,
+          'reboot to load the new driver');
+      } else {
+        const line = text.split('\n').map(item => item.trim()).find(item => item && !item.startsWith('Command failed')) ?? error.message;
+        add('display', 'GPU driver', 'warn', `nvidia-smi fails: ${line}`, 'check the NVIDIA driver (nvidia-smi)');
+      }
+    }
+  }
+
   checkConfig(settings, add) {
     const { errors = [], warnings = [], visualizerError } = this.config;
     if (!errors.length && !warnings.length && !visualizerError) add('config', 'config', 'ok', displayPath(this.config.configPath));
@@ -157,6 +182,11 @@ export class DoctorCommand {
       const behind = this.version && state.version && state.version !== this.version;
       add('daemon', 'daemon', behind ? 'warn' : 'ok', `running (pid ${state.pid}${state.version ? `, ${state.version}` : ''})`,
         behind ? `it runs ${state.version}, the CLI is ${this.version}: backdrop restart` : undefined);
+      const software = state.visualizer?.software ?? [];
+      if (software.length) {
+        add('daemon', 'visualizer GPU', 'warn', `${software.join(', ')} ${software.length === 1 ? 'draws' : 'draw'} without the GPU, so sleeve's covers stay still`,
+          'the GL driver is broken: see the GPU driver check, a reboot usually fixes it');
+      }
       const host = state.offload;
       if (host?.stale) {
         add('daemon', 'offload host', 'warn', `${host.host} runs backdrop ${host.version ?? 'of unknown version'}, this daemon ${state.version}`,

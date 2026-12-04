@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.20.0] - 2026-12-04
+
+### Added
+
+- A sleeve visualizer drawn without the GPU no longer goes unnoticed. With sleeve 0.55.0 the shell says when Chromium
+  falls back to software (a broken GL driver), and the daemon notifies once, keeps moving covers still as it does
+  under load, and lets them move again when the GPU is back or the instance is gone. Before, a moving cover at 1440p
+  stuttered with one core at 100% and nothing said why. `state.json` lists such instances under `visualizer.software`.
+- `backdrop doctor` checks NVIDIA's driver: it fails when the libraries were upgraded under the loaded kernel module
+  ("Driver/library version mismatch", both versions shown, fixed by a reboot), since nothing can start OpenGL then,
+  and warns about a visualizer instance the daemon reports drawn without the GPU.
+
 ## [3.19.0] - 2026-12-04
 
 ### Added

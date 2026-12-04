@@ -57,6 +57,11 @@ line on stderr saying what to do, and no use retrying; 1 anything else.
 - Since 0.35.0 a hidden window keeps its background, which goes on moving and costing: on an opaque window that background is the
   wallpaper. A `transparent` window draws nothing while hidden, as before, and nearly stops costing anything. If an instance with a
   `cover` background should really go quiet in silence, change its background as well, or stop it.
+- Since 0.55.0 the shell writes `sleeve shell: drawing without the GPU (gpu_compositing: <status>)` to stderr when
+  Chromium composites in software (a broken GL driver, such as NVIDIA's userspace upgraded under a loaded kernel
+  module), and `sleeve shell: drawing with the GPU again` if that changes back. In software, one core draws every frame:
+  a moving cover at 1440p stutters with that core at 100%. The daemon matches the first line, notifies once and keeps
+  covers still (as under load) until the instance reports the GPU again or restarts.
 
 ## Colors
 

@@ -4,6 +4,7 @@ import { createVisualizer } from '../../src/visualizer/index.js';
 import { VisualizerManager } from '../../src/visualizer/VisualizerManager.js';
 import { SLEEVE_COVERS } from '../../src/visualizer/settings.js';
 import { FakeChild, FakeMpvClient, makeConfig, silentLogger } from '../helpers/fakes.js';
+import { notifications } from '../helpers/setup.js';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -100,7 +101,7 @@ describe('VisualizerManager', () => {
     expect(spawned).to.have.length(0);
     expect(prepared).to.deep.equal([]);
     expect(manager.summary()).to.deep.equal({
-      enabled: false, error: null, generation: 1, preset: null, presets: ['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now'], instances: ['main'], silenced: false, suspended: false, hidesWallpaper: false, compositor: null, musicDim: 0, live: {}
+      enabled: false, error: null, generation: 1, preset: null, presets: ['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now'], instances: ['main'], silenced: false, suspended: false, hidesWallpaper: false, compositor: null, software: [], musicDim: 0, live: {}
     });
 
     config.set('visualizer.enabled', true);
@@ -663,6 +664,98 @@ describe('VisualizerManager', () => {
       await new Promise(setImmediate);
       expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--background', 'cover']);
       await manager.stop();
+    });
+
+    describe('drawn without the GPU', () => {
+      const software = 'sleeve shell: drawing without the GPU (gpu_compositing: disabled_software)\n';
+      let reported;
+
+      async function started(overrides = {}) {
+        config.set('visualizer.sleeve', { background: 'cover' });
+        reported = 0;
+        const manager = sleeveManager({ onSoftware: () => { reported++; }, ...overrides });
+        await manager.configure();
+        await manager.sync();
+        await tick();
+        ctl.length = 0;
+        notifications.length = 0;
+        return manager;
+      }
+
+      it('keeps covers still, notifies once and reports it until sleeve has the GPU again', async () => {
+        const manager = await started();
+        spawned[0].child.stderr.emit('data', `sleeve shell: managed overlay at 2560x1440+0+0\n${software}`);
+        await tick();
+        expect(ctl).to.deep.equal([['--instance', 'DP-3-main', '--background', '#0a0f1a']]);
+        expect(manager.summary().software).to.deep.equal(['DP-3/main']);
+        expect(reported).to.equal(1);
+        expect(notifications).to.have.length(1);
+        expect(notifications[0].at(-1)).to.match(/draws without the GPU/);
+        expect(logs.find(([, message]) => message.startsWith('sleeve draws without the GPU'))[2]).to.include({ monitor: 'DP-3', instance: 'main' });
+
+        // The same line again changes nothing; the load going away does not move the covers while the GPU is gone
+        spawned[0].child.stderr.emit('data', software);
+        await manager.setLightened(true);
+        await manager.setLightened(false);
+        await tick();
+        expect(ctl).to.have.length(1);
+        expect(manager.lightened).to.equal(true);
+
+        spawned[0].child.stderr.emit('data', 'sleeve shell: drawing with the GPU again\n');
+        await tick();
+        expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--background', 'cover']);
+        expect(manager.summary().software).to.deep.equal([]);
+        expect(reported).to.equal(2);
+        expect(notifications).to.have.length(1);
+        await manager.stop();
+      });
+
+      it('tells a restarted instance again, notifying only once a run', async () => {
+        const manager = await started();
+        spawned[0].child.stderr.emit('data', software);
+        await tick();
+        spawned[0].child.exit(1, null);
+        await pause(5);
+        expect(spawned).to.have.length(2);
+        // The new shell starts moving until it says so too, then is told to stay still
+        ctl.length = 0;
+        spawned[1].child.stderr.emit('data', software);
+        await tick();
+        expect(ctl).to.deep.equal([['--instance', 'DP-3-main', '--background', '#0a0f1a']]);
+        expect(notifications).to.have.length(1);
+        await manager.stop();
+      });
+
+      it('lets the covers move again once the instance is gone, and leaves GLava\'s output alone', async () => {
+        const manager = await started();
+        spawned[0].child.stderr.emit('data', software);
+        await tick();
+        config.set('visualizer.enabled', false);
+        await manager.reload();
+        expect(manager.lightened).to.equal(false);
+        await manager.stop();
+
+        notifications.length = 0;
+        const glava = makeManager({ onSoftware: () => { reported++; } });
+        config.set('visualizer.enabled', true);
+        config.set('visualizer.sleeve', undefined);
+        await glava.configure();
+        await glava.sync();
+        spawned.at(-1).child.stderr.emit('data', software);
+        expect(glava.lightened).to.equal(false);
+        expect(notifications).to.have.length(0);
+        await glava.stop();
+      });
+
+      it('sends no notification with display.notify off', async () => {
+        config.set('display.notify', 'off');
+        const manager = await started();
+        spawned[0].child.stderr.emit('data', software);
+        await tick();
+        expect(manager.lightened).to.equal(true);
+        expect(notifications).to.have.length(0);
+        await manager.stop();
+      });
     });
 
     it('works out an auto background from the wallpaper, starting with the default and following each change', async () => {

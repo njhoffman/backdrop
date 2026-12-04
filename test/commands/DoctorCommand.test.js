@@ -329,4 +329,58 @@ describe('DoctorCommand', () => {
       expect(unknown.hint).to.include('install nvidia-smi');
     });
   });
+
+  describe('GPU driver', () => {
+    const DRIVER = '/proc/driver/nvidia/version';
+    const gpu = async (answer, overrides = {}) => {
+      files.add(DRIVER);
+      const exec = async (file, args) => {
+        if (file === 'nvidia-smi') return answer(args);
+        if (file === 'i3-msg' && args.includes('get_binding_modes')) return JSON.stringify(modes);
+        throw new Error(`unexpected ${file}`);
+      };
+      const checks = await doctor({ exec, ...overrides }).run();
+      return byName(checks, 'GPU driver');
+    };
+    const failure = (message, extra) => Object.assign(new Error(message), extra);
+
+    it('says nothing without NVIDIA\'s driver or without nvidia-smi', async () => {
+      expect(byName(await doctor().run(), 'GPU driver')).to.equal(undefined);
+      expect(await gpu(() => { throw failure('spawn nvidia-smi ENOENT', { code: 'ENOENT' }); })).to.equal(undefined);
+    });
+
+    it('is ok with the driver\'s version when nvidia-smi answers', async () => {
+      const check = await gpu(args => (args.includes('--query-gpu=driver_version') ? '580.196.07\n' : 'Enabled\n'));
+      expect(check).to.include({ group: 'display', status: 'ok', detail: 'NVIDIA 580.196.07' });
+    });
+
+    it('fails with both versions and a reboot on a driver and library mismatch', async () => {
+      const mismatch = () => {
+        throw failure('Command failed: nvidia-smi --query-gpu=driver_version --format=csv,noheader\n', {
+          code: 18, stdout: 'Failed to initialize NVML: Driver/library version mismatch\nNVML library version: 580.196\n', stderr: ''
+        });
+      };
+      const readText = async () => 'NVRM version: NVIDIA UNIX x86_64 Kernel Module  580.178.04  Tue Jul  7 12:38:21 UTC 2026\n';
+      const check = await gpu(mismatch, { readText });
+      expect(check.status).to.equal('fail');
+      expect(check.detail).to.include('kernel module 580.178.04, libraries 580.196');
+      expect(check.hint).to.equal('reboot to load the new driver');
+      expect(process.exitCode).to.equal(1);
+      // Without the versions it still fails
+      expect((await gpu(mismatch, { readText: async () => { throw new Error('gone'); } })).detail).to.match(/^NVIDIA's driver and libraries differ: /);
+    });
+
+    it('warns with nvidia-smi\'s own line on another failure', async () => {
+      const check = await gpu(() => { throw failure('Command failed: nvidia-smi\n', { code: 9, stdout: 'NVIDIA-SMI has failed because it couldn\'t communicate with the NVIDIA driver.\n' }); });
+      expect(check).to.include({ status: 'warn', detail: 'nvidia-smi fails: NVIDIA-SMI has failed because it couldn\'t communicate with the NVIDIA driver.' });
+    });
+
+    it('warns when the daemon says a sleeve instance draws without the GPU', async () => {
+      const state = { pid: 1, version: '2.32.0', visualizer: { software: ['HDMI-0/lyrics'] } };
+      const checks = await doctor({ readStateFile: async () => state }).run();
+      expect(byName(checks, 'visualizer GPU')).to.include({ group: 'daemon', status: 'warn', detail: 'HDMI-0/lyrics draws without the GPU, so sleeve\'s covers stay still' });
+      state.visualizer.software = [];
+      expect(byName(await doctor({ readStateFile: async () => state }).run(), 'visualizer GPU')).to.equal(undefined);
+    });
+  });
 });
