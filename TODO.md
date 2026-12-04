@@ -1149,6 +1149,16 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       playing; Spotify can leave its stream uncorked while paused, so the roles may stay for a while after a pause.
       If it shows on the desktop, sample the level of the player's stream (`parec --monitor-stream`) before
       counting it.
+- [x] **Lyrics presets are blank while the relay plays the peer's song.** (p2) [bug] As the relay's client
+      (Spotify on charon, nothing local), the sound reaches the visualizer but sleeved here follows only local
+      players, so a lyrics preset draws an empty page, and with `hidesWallpaper` the desktop is a dark screen.
+      Seen 2026-12-04 with `lyrics-sharp-duotone`. Either point the client's sleeve at the server's sleeved (its
+      WebSocket over SSH, as `PeerLink` does) or, until then, keep lyrics presets out while the role is client.
+      Fixed in 3.21.0: `SleevedTunnel` forwards the server's sleeved port and socket, and the pages load from it.
+- [ ] **The automatic preset samples no cover on a client.** (p3) [bug] `AutoPreset.coverUrl` asks `playerctl`
+      here, which has no player while the relay plays the server's song, so the cover rules never apply there.
+      Sample the server's sleeved art through the tunnel instead (`<route.url>art/current?key=...`), once the key
+      the lyrics messages carry is confirmed to be the one `/art/current` takes.
 - [x] **Saved offload settings may never reach the daemon.** (p3) [bug] `LIVE_SETTINGS` lists `offload.*` as
       taken, but `ConfigChanges.applySettings` compares only `display`, `library` and `paths` and copies `sources`,
       `menu`, `output`, `screensaver` and `web`, so a saved `offload.hosts` change seems to stay unread until a

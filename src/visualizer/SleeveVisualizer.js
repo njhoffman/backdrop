@@ -25,12 +25,14 @@ const atLeast = (version, [major, minor]) => {
 
 // sleeve's synced lyrics behind the visualizer adapter, for one instance of the visualizer section; the
 // contract is docs/specs/sleeve.md. Only the options set are passed, since an option given wins over the
-// user's ~/.config/sleeve/style.css.
+// user's ~/.config/sleeve/style.css. route gives the server's sleeved while the audio relay follows it
+// ({ url, socket, page }, AudioRelay.useSleeved), or null for the one here.
 export class SleeveVisualizer {
-  constructor(settings, instance, { exec = run } = {}) {
+  constructor(settings, instance, { exec = run, route = () => null } = {}) {
     this.settings = settings;
     this.instance = instance;
     this.exec = exec;
+    this.route = route;
     this.layer = false;
     this.styled = false;
     // Until a version is known, what is set goes as it is
@@ -72,9 +74,11 @@ export class SleeveVisualizer {
     return mapBelow ?? (this.layer && width === monitor.width && height === monitor.height);
   }
 
-  // The name `sleeve ctl display --instance` knows this window by, unique across monitors
+  // The name `sleeve ctl display --instance` knows this window by, unique across monitors, and with this machine's
+  // name on the server's sleeved, whose own pages may have the same monitor and instance
   pageName(monitor) {
-    return `${monitor.name}-${this.instance.name}`;
+    const page = this.route()?.page;
+    return `${page ? `${page}-` : ''}${monitor.name}-${this.instance.name}`;
   }
 
   get file() {
@@ -88,10 +92,12 @@ export class SleeveVisualizer {
     const { now, nowPosition, lyricsArea } = this.fitted(this.instance.sleeve);
     const strength = veilStrength(this.instance.sleeve.background);
     const background = strength === null ? this.instance.sleeve.background : scaleVeil(veil ?? DEFAULT_VEIL, strength);
+    const url = this.route()?.url;
     return {
       file: this.file,
       args: [
         'shell', '--managed', '--geometry', `${width}x${height}+${x}+${y}`,
+        ...(url ? ['--url', url] : []),
         '--title', this.title(monitor), '--instance', this.pageName(monitor),
         ...(now ? ['--now', now] : []),
         ...(nowPosition ? ['--now-position', nowPosition] : []),
@@ -115,10 +121,11 @@ export class SleeveVisualizer {
   // visible hides or shows it. look is the instance's sleeve settings to send, for those that changed.
   display(monitor, { reset = false, visible, look } = {}) {
     const fitted = this.fitted(look);
+    const socket = this.route()?.socket;
     return {
       file: this.file,
       args: [
-        'ctl', 'display', '--instance', this.pageName(monitor),
+        'ctl', ...(socket ? ['--socket', socket] : []), 'display', '--instance', this.pageName(monitor),
         ...(reset ? ['--reset'] : []),
         ...(fitted.now ? ['--preset', fitted.now] : []),
         ...(fitted.nowPosition ? ['--position', fitted.nowPosition] : []),

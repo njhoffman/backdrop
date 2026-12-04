@@ -25,6 +25,8 @@ export class AutoPreset {
     Object.assign(this, { daemon, watchWorkspaces, followLyrics, coverUrl, sampleArt });
     this.workspaces = null;
     this.lyricsWatcher = null;
+    // The server's sleeved socket while the audio relay follows its lyrics (setSleevedSocket); null for the one here
+    this.sleevedSocket = null;
     // Outputs whose visible workspace holds a window; null until i3 has said (every monitor counts as covered)
     this.occupied = null;
     this.track = undefined;
@@ -54,7 +56,22 @@ export class AutoPreset {
       onChange: occupied => daemon.enqueue(() => this.workspacesChanged(occupied))
     });
     this.workspaces.start();
+    this.watchLyrics();
+  }
+
+  // The sleeved to learn from whether a song has timed lyrics: the server's while the relay follows it
+  setSleevedSocket(socket) {
+    if (socket === this.sleevedSocket) return;
+    this.sleevedSocket = socket;
+    if (!this.running) return;
+    this.lyricsWatcher?.stop();
+    this.watchLyrics();
+  }
+
+  watchLyrics() {
+    const { daemon } = this;
     this.lyricsWatcher = this.followLyrics({
+      ...(this.sleevedSocket ? { socket: this.sleevedSocket } : {}),
       logger: daemon.logger,
       onMessage: message => {
         if (message?.type !== 'lyrics') return undefined;

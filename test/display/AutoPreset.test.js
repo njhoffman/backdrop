@@ -39,6 +39,29 @@ function auto(daemon, { cover = GREY } = {}) {
 const song = (key, lines) => ({ type: 'lyrics', key, result: lines === null ? null : { best: { lyrics: { lines } } }, loading: false });
 
 describe('AutoPreset', () => {
+  it('learns about lyrics from the server\'s sleeved while the audio relay follows it', async () => {
+    const { daemon } = fakeDaemon();
+    const watchers = [];
+    const preset = new AutoPreset(daemon, {
+      watchWorkspaces: () => ({ start() {}, stop() {} }),
+      followLyrics: options => {
+        const watcher = { socket: options.socket, start() { watcher.started = true; }, stop() { watcher.stopped = true; } };
+        watchers.push(watcher);
+        return watcher;
+      }
+    });
+    // Before it runs, only noted
+    preset.setSleevedSocket('/run/peer-sleeved.sock');
+    expect(watchers).to.be.empty;
+    await preset.setEnabled('on');
+    expect(watchers.map(watcher => watcher.socket)).to.deep.equal(['/run/peer-sleeved.sock']);
+    preset.setSleevedSocket('/run/peer-sleeved.sock');
+    expect(watchers).to.have.length(1);
+    preset.setSleevedSocket(null);
+    expect(watchers[0].stopped).to.equal(true);
+    expect(watchers[1]).to.include({ socket: undefined, started: true });
+  });
+
   it('is off by default, and picks nothing until turned on', async () => {
     const { daemon } = fakeDaemon();
     const { preset } = auto(daemon);

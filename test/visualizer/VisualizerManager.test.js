@@ -471,6 +471,45 @@ describe('VisualizerManager', () => {
       await manager.stop();
     });
 
+    it('moves its pages and the sleeved watch to the server\'s sleeved and back, leaving other engines running', async () => {
+      config.set('visualizer.instances', [{ name: 'main', engine: 'sleeve' }, { name: 'bars', engine: 'glava', module: 'bars' }]);
+      const watched = [];
+      const raw = [];
+      const manager = sleeveManager({
+        sleevedWatcher: options => { watched.push(options.socket); return { start() {}, stop() { watched.push('stopped'); } }; },
+        // GLava's own adapter wants its shaders installed
+        create: (settings, instance, options) => (instance.engine === 'sleeve' ? createVisualizer(settings, instance, options) : {
+          instance, prepare: async () => {}, title: target => `${target.name}-${instance.name}`, command: () => ({ file: 'glava', args: [] })
+        })
+      });
+      const exec = manager.exec;
+      manager.exec = async (file, args) => {
+        if (args[0] === 'ctl') raw.push(args);
+        return exec(file, args);
+      };
+      await manager.configure();
+      await manager.sync();
+      const glava = [...manager.entries.values()].find(entry => entry.instance.name === 'bars').child;
+      const route = { url: 'http://127.0.0.1:41000/', socket: '/run/peer-sleeved.sock', page: 'minerva' };
+      await manager.setSleevedRoute(route);
+      const page = spawned.filter(({ file }) => file === 'sleeve').at(-1);
+      expect(page.args.join(' ')).to.include('--url http://127.0.0.1:41000/').and.include('--instance minerva-DP-3-main');
+      await new Promise(setImmediate);
+      expect(raw.at(-1)).to.deep.equal(['ctl', '--socket', '/run/peer-sleeved.sock', 'display', '--instance', 'minerva-DP-3-main', '--reset']);
+      expect(watched).to.deep.equal([undefined, 'stopped', '/run/peer-sleeved.sock']);
+      expect([...manager.entries.values()].find(entry => entry.instance.name === 'bars').child).to.equal(glava);
+
+      // The same route again restarts nothing
+      const count = spawned.length;
+      await manager.setSleevedRoute({ ...route });
+      expect(spawned).to.have.length(count);
+
+      await manager.setSleevedRoute(null);
+      expect(spawned.at(-1).args).to.not.include('--url');
+      expect(watched.at(-1)).to.be.undefined;
+      await manager.stop();
+    });
+
     it('sends a new look over sleeve ctl without restarting, and restarts for an option it cannot unset', async () => {
       config.set('visualizer.sleeve', { now: 'full' });
       const manager = sleeveManager();

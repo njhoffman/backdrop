@@ -10,16 +10,23 @@ const PLAYING = { active: true, player: 'spotify', sink: 'bluez_output.1', volum
 const QUIET = { active: false, player: null, sink: 'alsa_output.hdmi', volume: 80, muted: false };
 
 describe('AudioRelay', () => {
-  let runtimeDir, daemon, watcher, link, pipe, sources, relay;
+  let runtimeDir, daemon, watcher, link, pipe, sources, routes, sockets, tunnel, relay;
 
   const make = (settings = { enabled: true, peer: 'minerva' }) => {
     const config = makeConfig();
     config.config.audio_relay = { ...config.config.audio_relay, ...settings };
     sources = [];
+    routes = [];
+    sockets = [];
+    tunnel = null;
     daemon = {
       config, runtimeDir, logger: silentLogger, spawn() {}, exec: async () => '', stopping: false,
       enqueue: task => Promise.resolve().then(task),
-      visualizers: { setRelaySource: async source => { sources.push(source); } }
+      visualizers: {
+        setRelaySource: async source => { sources.push(source); },
+        setSleevedRoute: async route => { routes.push(route); }
+      },
+      autoPreset: { setSleevedSocket: socket => sockets.push(socket) }
     };
     pipe = { calls: [], start: async sink => pipe.calls.push(['start', sink]), stop: async () => pipe.calls.push(['stop']), release: async () => pipe.calls.push(['release']) };
     relay = new AudioRelay(daemon, {
@@ -35,6 +42,10 @@ describe('AudioRelay', () => {
       relayPipe: options => {
         pipe.options = options;
         return pipe;
+      },
+      sleevedTunnel: options => {
+        tunnel = { options, calls: [], start() { tunnel.calls.push('start'); }, async stop() { tunnel.calls.push('stop'); } };
+        return tunnel;
       }
     });
     return relay;
@@ -131,5 +142,51 @@ describe('AudioRelay', () => {
     expect(sources).to.deep.equal(['backdrop_relay.monitor', null]);
     expect(link.options.host).to.equal('nyx');
     expect(status()).to.include({ role: 'local', peer: 'nyx' });
+  });
+
+  describe('the server\'s lyrics', () => {
+    const ROUTE = { url: 'http://127.0.0.1:41234/', socket: '/run/peer-sleeved.sock' };
+
+    it('follows the server\'s sleeved once the tunnel is up, and comes back here when the relay ends', async () => {
+      await make().begin();
+      await relay.onPeer({ host: 'minerva', ...PLAYING });
+      expect(tunnel.options).to.include({ host: 'minerva', runtimeDir });
+      expect(tunnel.calls).to.deep.equal(['start']);
+      // Nothing moves before the forwards are up
+      expect(routes).to.be.empty;
+
+      await tunnel.options.onReady(ROUTE);
+      expect(routes).to.deep.equal([{ ...ROUTE, page: 'charon' }]);
+      expect(sockets).to.deep.equal([ROUTE.socket]);
+      expect(status()).to.include({ lyricsFrom: 'minerva' });
+
+      // A reconnection on the same port changes nothing
+      await tunnel.options.onReady(ROUTE);
+      expect(routes).to.have.length(1);
+
+      const ended = tunnel;
+      await relay.onLocal(PLAYING);
+      expect(ended.calls).to.deep.equal(['start', 'stop']);
+      expect(routes.at(-1)).to.be.null;
+      expect(sockets.at(-1)).to.be.null;
+      expect(status()).to.include({ lyricsFrom: null });
+    });
+
+    it('opens no tunnel with audio_relay.lyrics off', async () => {
+      await make({ enabled: true, peer: 'minerva', lyrics: false }).begin();
+      await relay.onPeer({ host: 'minerva', ...PLAYING });
+      expect(sources).to.deep.equal(['backdrop_relay.monitor']);
+      expect(tunnel).to.be.null;
+    });
+
+    it('stops the tunnel with the relay, and a reconfigure brings the pages back here', async () => {
+      await make().begin();
+      await relay.onPeer({ host: 'minerva', ...PLAYING });
+      await tunnel.options.onReady(ROUTE);
+      const first = tunnel;
+      await relay.reconfigure();
+      expect(first.calls).to.deep.equal(['start', 'stop']);
+      expect(routes.at(-1)).to.be.null;
+    });
   });
 });

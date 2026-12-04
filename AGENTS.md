@@ -132,7 +132,8 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   `audio_relay.peer`, `MusicWatcher` follows the players here (`streams.js`, `pactl -f json`) and `PeerLink` runs
   `backdrop audio watch` on the peer over SSH; `roles.js` makes the machine playing alone the server. The client's
   `RelayPipe` (`ssh peer parec | pacat`) plays into the null sink `backdrop_relay`, and
-  `VisualizerManager.setRelaySource` puts its monitor in place of `source: auto`. Roles go to `audio.json` in the
+  `VisualizerManager.setRelaySource` puts its monitor in place of `source: auto`. With `audio_relay.lyrics`, `SleevedTunnel` forwards
+  the server's sleeved port and socket over SSH and `setSleevedRoute` moves the sleeve pages there (`--url`, `ctl --socket`). Roles go to `audio.json` in the
   runtime dir for `backdrop audio status`, polybar and the i3 audio keys.
 - **Screensaver** (`src/display/daemon/Screensaver.js`) - the daemon's mode, asked for through a control request by `ScreensaverCommand`; see `docs/specs/main.md`.
 - **Automatic preset** (`src/display/daemon/AutoPreset.js`, `src/visualizer/autoRules.js`, `src/display/workspaceWatcher.js`) - picks the visualizer

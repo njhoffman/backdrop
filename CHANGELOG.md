@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.21.0] - 2026-12-04
+
+### Fixed
+
+- As the audio relay's client, lyrics presets no longer show an empty page: sleeve's pages follow the sleeved on the
+  machine that plays, over SSH, and show its song, cover and lyrics. `audio_relay.lyrics: false` turns this off;
+  `audio.json` names the host in `lyricsFrom`.
+
 ## [3.20.0] - 2026-12-04
 
 ### Added

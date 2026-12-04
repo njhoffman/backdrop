@@ -3,6 +3,7 @@ import os from 'os';
 import { MusicWatcher } from '../../audio/MusicWatcher.js';
 import { PeerLink } from '../../audio/PeerLink.js';
 import { RelayPipe } from '../../audio/RelayPipe.js';
+import { SleevedTunnel } from '../../audio/SleevedTunnel.js';
 import { decideRole, serverHost } from '../../audio/roles.js';
 import { RELAY_SINK } from '../../audio/streams.js';
 import { audioPath } from '../runtimeFiles.js';
@@ -11,15 +12,17 @@ import { audioPath } from '../runtimeFiles.js';
 // on audio_relay.peer (PeerLink, `backdrop audio watch` there over SSH), and decides which machine is the audio
 // server (roles.js). As the client this machine relays the server's music into a null sink (RelayPipe), which the
 // visualizer reads in place of source: auto. Each change of role or of the server's volume is written to audio.json in
-// the runtime dir, which `backdrop audio status`, polybar and the i3 audio keys read.
+// the runtime dir, which `backdrop audio status`, polybar and the i3 audio keys read. With audio_relay.lyrics the
+// client's sleeve pages follow the server's sleeved too (SleevedTunnel), so they show the song that plays there.
 export class AudioRelay {
   constructor(daemon, {
     musicWatcher = options => new MusicWatcher(options),
     peerLink = options => new PeerLink(options),
     relayPipe = options => new RelayPipe(options),
+    sleevedTunnel = options => new SleevedTunnel(options),
     hostname = () => daemon.config.hostname?.() ?? os.hostname()
   } = {}) {
-    Object.assign(this, { daemon, musicWatcher, peerLink, relayPipe, hostname });
+    Object.assign(this, { daemon, musicWatcher, peerLink, relayPipe, sleevedTunnel, hostname });
     this.reset();
   }
 
@@ -33,6 +36,9 @@ export class AudioRelay {
     this.role = 'local';
     this.since = null;
     this.relaying = null;
+    this.tunnel = null;
+    // Where the sleeve pages find sleeved while they follow the server's: { url, socket, page }
+    this.sleevedRoute = null;
     this.deciding = Promise.resolve();
   }
 
@@ -75,6 +81,7 @@ export class AudioRelay {
     link?.stop();
     await this.deciding;
     await this.pipe?.stop();
+    await this.tunnel?.stop();
     // A write still queued would put the file back after the removal
     await this.writing;
     await fs.remove(audioPath(this.daemon.runtimeDir)).catch(() => {});
@@ -84,6 +91,8 @@ export class AudioRelay {
   // A saved change to audio_relay: everything starts again with the new settings
   async reconfigure() {
     const wasClient = this.role === 'client';
+    // Back to the sleeved here before stop() forgets where the pages are
+    if (this.sleevedRoute) await this.useSleeved(null);
     await this.stop();
     if (wasClient) await this.useSource(null);
     await this.begin();
@@ -118,10 +127,41 @@ export class AudioRelay {
       if (sink) await this.pipe.start(sink);
       else await this.pipe.stop();
       // The visualizer changes source only when it starts or stops relaying, not when the server's sink moves
-      if (Boolean(sink) !== Boolean(this.relaying)) await this.useSource(sink ? `${RELAY_SINK}.monitor` : null);
+      if (Boolean(sink) !== Boolean(this.relaying)) {
+        await this.useSource(sink ? `${RELAY_SINK}.monitor` : null);
+        await this.followLyrics(Boolean(sink));
+      }
       this.relaying = sink;
     }
     await this.write();
+  }
+
+  // Starts or ends the way to the server's sleeved; the pages move to it once it is up, and back here when it ends
+  async followLyrics(on) {
+    if (on && this.settings.lyrics !== false && !this.tunnel) {
+      this.tunnel = this.sleevedTunnel({
+        host: this.peer, runtimeDir: this.daemon.runtimeDir, spawn: this.daemon.spawn, exec: this.daemon.exec, logger: this.daemon.logger,
+        onReady: ({ url, socket }) => (this.tunnel
+          ? this.useSleeved({ url, socket, page: this.hostname() }).catch(error => this.daemon.logger.error('Audio relay failed', { error: error.message }))
+          : undefined)
+      });
+      this.tunnel.start();
+    } else if (!on && this.tunnel) {
+      const tunnel = this.tunnel;
+      this.tunnel = null;
+      await tunnel.stop();
+      await this.useSleeved(null);
+    }
+  }
+
+  async useSleeved(route) {
+    const same = route?.url === this.sleevedRoute?.url && route?.socket === this.sleevedRoute?.socket;
+    if (same) return;
+    this.sleevedRoute = route;
+    await this.write();
+    if (this.daemon.stopping) return;
+    this.daemon.autoPreset?.setSleevedSocket?.(route?.socket ?? null);
+    await this.daemon.enqueue(() => this.daemon.visualizers.setSleevedRoute(route));
   }
 
   async useSource(source) {
@@ -146,6 +186,7 @@ export class AudioRelay {
       volume: playing?.volume ?? null,
       muted: Boolean(playing?.muted),
       since: this.since,
+      lyricsFrom: this.sleevedRoute ? this.peer : null,
       local: this.local,
       remote: this.remote
     };

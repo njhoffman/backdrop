@@ -131,6 +131,8 @@ export class VisualizerManager {
     this.presetOverride = undefined;
     // The relay's sink monitor while this machine is an audio client, over source: auto (setRelaySource)
     this.relaySource = null;
+    // The server's sleeved while the audio relay follows its lyrics ({ url, socket, page }), or null (setSleevedRoute)
+    this.sleevedRoute = null;
     // Changes from the visualizer menu by instance name, over the preset until the daemon exits or a reset
     this.live = {};
     this.prepared = false;
@@ -152,7 +154,7 @@ export class VisualizerManager {
     try {
       const settings = this.relayed(visualizerSettings(this.config.get().visualizer, this.settingsOptions()));
       const runtimeDir = this.config.get().paths.runtime;
-      const adapters = new Map(settings.instances.map(instance => [instance.name, this.create(settings, instance, { runtimeDir, exec: this.exec })]));
+      const adapters = new Map(settings.instances.map(instance => [instance.name, this.create(settings, instance, { runtimeDir, exec: this.exec, route: () => this.sleevedRoute })]));
       const prepared = this.override ?? settings.enabled;
       if (prepared) for (const adapter of adapters.values()) await adapter.prepare();
       Object.assign(this, { settings, adapters, prepared, error: null });
@@ -416,6 +418,24 @@ export class VisualizerManager {
       return;
     }
     await this.reload();
+  }
+
+  // Moves sleeve's pages to another sleeved (the audio relay's server, through SleevedTunnel) or back here (null):
+  // they start again loading from it, and the watch on sleeved follows. Other engines go on as they are.
+  async setSleevedRoute(route) {
+    if (route?.url === this.sleevedRoute?.url && route?.socket === this.sleevedRoute?.socket) return;
+    this.sleevedRoute = route;
+    if (this.stopping) return;
+    this.logger.info('Lyrics from', { sleeved: route?.url ?? 'here' });
+    this.sleeved?.stop();
+    this.sleeved = null;
+    this.songPlaying = false;
+    const pages = [...this.entries].filter(([, entry]) => (entry.instance.engine ?? this.settings?.engine) === 'sleeve');
+    for (const [key, entry] of pages) {
+      this.entries.delete(key);
+      await this.stopEntry(entry);
+    }
+    await this.sync();
   }
 
   // Lays a preset over the section until the daemon exits (null: none, whatever visualizer.preset says)

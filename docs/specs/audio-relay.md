@@ -26,6 +26,7 @@ hosts:
 | `players` | `[spotify, mpd, musicman]` | Players whose streams count as music |
 | `grace` | `10` | Seconds of silence before a machine stops counting as playing |
 | `watch_command` | `backdrop audio watch` | What the peer runs to report what it plays, in a login shell there |
+| `lyrics` | `true` | As the client, sleeve shows the song the peer plays, from its sleeved over SSH |
 
 A saved change to the section restarts the relay. The daemon does not need a restart.
 
@@ -62,14 +63,23 @@ both snapshots have arrived.
   s16le, 48 kHz, stereo, with a 20 ms latency on both ends. Without `--latency-msec`, parec hands over 2-second
   fragments. The null sink `backdrop_relay` has no speakers, so nothing plays twice. A pipe that ends starts again
   after 2 s, doubling up to 30 s.
+- `src/audio/SleevedTunnel.js` runs on the client while it relays, with `lyrics` on: one `ssh -N` forwards a free
+  local port to the server's sleeved WebSocket (`127.0.0.1:6620`) and `<runtime>/peer-sleeved.sock` to its Unix socket
+  (asked for with `printf "$XDG_RUNTIME_DIR"` there first). It reports `{ url, socket }` once the socket appears, and
+  connects again after 2 s, doubling up to 30 s, on the same local port.
 - `src/display/daemon/AudioRelay.js` decides the role and starts or stops the pipe. It gives the visualizer
   `backdrop_relay.monitor` in place of `source: auto` (`VisualizerManager.setRelaySource`) and writes `audio.json`.
 
 ## Visualizer
 
 As a client, GLava and projectM instances restart on `backdrop_relay.monitor` (projectM through `PULSE_SOURCE`). A
-source the section names explicitly is kept. sleeve reads no audio, so it does not restart; it follows the song through
-Spotify itself. `only_while_playing` and `wallpaper_dim` keep working: the relay sink plays exactly while the server does,
+source the section names explicitly is kept. sleeve reads no audio, but its sleeved here sees no player while the music
+plays on the server, so its pages would be empty. Once the tunnel is up the sleeve pages restart loading from the
+server's sleeved (`sleeve shell --url`), `sleeve ctl display` goes to its socket (`--socket`), and backdrop's sleeved
+watchers (the pages' and the automatic preset's) follow it. The page names carry this machine's name
+(`minerva-HDMI-0-lyrics`), so they cannot meet the server's own pages there. When the relay ends the pages come back to
+the sleeved here. Lyrics timing relies on the two clocks agreeing (sleeved stamps playback in epoch milliseconds), as
+NTP keeps them. The automatic preset still samples the cover from the player here, which has none. `only_while_playing` and `wallpaper_dim` keep working: the relay sink plays exactly while the server does,
 because the pipe stops once the server falls quiet.
 
 ## audio.json
@@ -80,11 +90,11 @@ or of the server's volume, and removes it when it stops:
 ```json
 { "pid": 4242, "host": "minerva", "peer": "charon", "enabled": true, "role": "client", "server": "charon",
   "reachable": true, "player": "spotify", "sink": "bluez_output.AC_BF_71_3A_B8_92.1", "volume": 54, "muted": false,
-  "since": 1795850000000, "local": { "active": false }, "remote": { "active": true } }
+  "since": 1795850000000, "lyricsFrom": "charon", "local": { "active": false }, "remote": { "active": true } }
 ```
 
 `server` is the host whose speakers play (null while local). `player`, `sink`, `volume` and `muted` describe the
-server. `backdrop audio status` prints the file as a line (`client of charon: spotify 54%`), or as JSON with `--json`.
+server. `lyricsFrom` is the host whose sleeved the sleeve pages follow, or null. `backdrop audio status` prints the file as a line (`client of charon: spotify 54%`), or as JSON with `--json`.
 With `--follow` it prints again on each change, which suits a polybar `tail` module. With no daemon running, or a
 file whose daemon is gone, the role is local.
 

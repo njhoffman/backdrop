@@ -318,7 +318,9 @@ export class ConfigManager {
         peer: null,
         players: ['spotify', 'mpd', 'musicman'],
         grace: 10,
-        watch_command: 'backdrop audio watch'
+        watch_command: 'backdrop audio watch',
+        // As the client, sleeve's pages show the song the server plays, from its sleeved over SSH
+        lyrics: true
       },
       // `backdrop web` (docs/specs/web.md); a taken port falls back to a free one
       web: {

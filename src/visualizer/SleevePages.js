@@ -63,6 +63,7 @@ export class SleevePages {
       return;
     }
     manager.sleeved ??= manager.sleevedWatcher({
+      ...(manager.sleevedRoute ? { socket: manager.sleevedRoute.socket } : {}),
       onHello: () => manager.remindSleeved(), logger: manager.logger,
       onMessage: message => {
         if (message?.type === 'playback') manager.noteSong(message.playback?.state === 'playing');

@@ -149,7 +149,8 @@ const SECTIONS = {
     grace: field(value => (typeof value === 'number' && value >= 0 ? value : fail('a number of seconds from 0')), {
       kind: 'number', min: 0, step: 1, help: 'Seconds of silence before a machine stops counting as playing'
     }),
-    watch_command: field(nonEmpty, { kind: 'text', help: 'The command the peer runs to report what it plays, in a login shell there' })
+    watch_command: field(nonEmpty, { kind: 'text', help: 'The command the peer runs to report what it plays, in a login shell there' }),
+    lyrics: field(boolean, { kind: 'boolean', help: 'As the client, sleeve shows the song the peer plays, from its sleeved over SSH' })
   },
   web: {
     port: field(integer(1, 65535), { kind: 'integer', min: 1, max: 65535, help: 'Port `backdrop web` listens on; a taken one falls back to a free port' })
