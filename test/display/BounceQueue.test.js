@@ -8,6 +8,9 @@ import { Bounce, UNAVAILABLE } from '../../src/display/daemon/Bounce.js';
 import { bounceUrl, playUrl } from '../../src/display/bounce.js';
 import { FakeMpvClient, fakeSha, makeConfig, silentLogger } from '../helpers/fakes.js';
 
+// A copy folder's entries but the record of checked copies (CHECKED_FILE)
+const listed = async folder => (await fs.readdir(folder)).filter(name => name !== '.checked.json');
+
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
 const OLD = new Date('2020-01-01');
@@ -210,7 +213,7 @@ describe('Bounce (daemon)', () => {
       return file;
     }
     // The copies left, by item number
-    const left = async () => (await fs.readdir(path.join(dir, 'bounce'))).map(name => `${parseInt(name, 16)}.mp4`).sort();
+    const left = async () => (await listed(path.join(dir, 'bounce'))).map(name => `${parseInt(name, 16)}.mp4`).sort();
 
     it('deletes the lowest-rated copies first, newest first among equals, never the one playing or just made', async () => {
       config.set('display.bounce_cache_gb', 4 / 1024);
@@ -343,7 +346,7 @@ describe('Bounce (daemon)', () => {
     db.addRating(skipped.id, 0);
     for (const key of [kept.id, off.id, skipped.id, 99]) await fs.outputFile(path.join(dir, 'bounce', `${fakeSha(key)}.reverse.work`, 'c00000.mp4'), 'chunk');
     await bounce.prune();
-    expect(await fs.readdir(path.join(dir, 'bounce'))).to.deep.equal([`${kept.sha256}.reverse.work`]);
+    expect(await listed(path.join(dir, 'bounce'))).to.deep.equal([`${kept.sha256}.reverse.work`]);
   });
 
   describe('on another machine (offload.hosts)', () => {
@@ -389,7 +392,7 @@ describe('Bounce (daemon)', () => {
     await fs.outputFile(path.join(dir, 'bounce', '1.mp4'), 'reversed');
     await fs.outputFile(path.join(dir, 'bounce', '2.mp4'), 'no such item');
     await bounce.begin();
-    expect(await fs.readdir(path.join(dir, 'bounce'))).to.deep.equal([`${media.sha256}.mp4`]);
+    expect(await listed(path.join(dir, 'bounce'))).to.deep.equal([`${media.sha256}.mp4`]);
   });
 
   it('removes copies that cannot be played on start, so they are made again', async () => {
@@ -401,13 +404,13 @@ describe('Bounce (daemon)', () => {
     }
     daemon.probeCopy = async file => (file.includes(broken.sha256) ? { codec: 'h264', pixFmt: null, frames: 724 } : { codec: 'h264', pixFmt: 'yuv420p', frames: 10 });
     await bounce.begin();
-    expect(await fs.readdir(path.join(dir, 'bounce'))).to.deep.equal([`${good.sha256}.mp4`]);
+    expect(await listed(path.join(dir, 'bounce'))).to.deep.equal([`${good.sha256}.mp4`]);
   });
 
   it('removes work an earlier daemon left on start', async () => {
     await fs.outputFile(path.join(dir, 'bounce', '3.99.tmp', 'c00000.mp4'), 'chunk');
     await bounce.begin();
-    expect(await fs.readdir(path.join(dir, 'bounce'))).to.deep.equal([]);
+    expect(await listed(path.join(dir, 'bounce'))).to.deep.equal([]);
   });
 
   describe('idle gate (display.bounce_idle_load)', () => {

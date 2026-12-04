@@ -92,7 +92,9 @@ const EXAMPLES = [
   ['Next item with a tag, kept until cleared:', 'backdrop next --tag ocean\nbackdrop next --clear'],
   ['Search Pexels and download what was found into the inbox:', 'PEXELS_API=... backdrop search-videos "rain window"\nbackdrop download'],
   ['Run the daemon from systemd:', 'backdrop systemd > ~/.config/systemd/user/backdrop.service\nsystemctl --user enable --now backdrop'],
-  ['Check the setup, naming the fix for each problem:', 'backdrop doctor']
+  ['Check the setup, naming the fix for each problem:', 'backdrop doctor'],
+  ['See the encodes other machines run here, refuse new ones, and end those running:', 'backdrop offload\nbackdrop offload accept off\nbackdrop offload stop'],
+  ['Hold every reverse and smoothing encode of this machine, then let them go on; or do it on another machine:', 'backdrop offload pause\nbackdrop offload resume\nbackdrop offload status --host minerva']
 ];
 
 const FILES = [
@@ -101,7 +103,8 @@ const FILES = [
   ['$XDG_DATA_HOME/backdrop/backdrop.log', 'The log, JSON lines.'],
   ['$XDG_DATA_HOME/backdrop/media, trash, inbox', 'Kept items, skipped ones until library.trash_days have passed, and unrated downloads.'],
   ['$XDG_CACHE_HOME/backdrop/thumbnails, bounce, smooth', 'Thumbnails, reversed copies for bounce and smoothed copies of slowed videos (default ~/.cache).'],
-  ['$XDG_RUNTIME_DIR/backdrop', 'The running daemon\'s state.json, mpv sockets, control requests and children.json; falls back to $TMPDIR/backdrop-UID.']
+  ['$XDG_CACHE_HOME/backdrop/worker', 'Sources and copies of the encodes this machine makes for another one (backdrop worker), and in jobs/ a record of each running.'],
+  ['$XDG_RUNTIME_DIR/backdrop', 'The running daemon\'s state.json, daemon.lock, mpv sockets, control requests and children.json; falls back to $TMPDIR/backdrop-UID.']
 ];
 
 const ENVIRONMENT = [
@@ -165,6 +168,7 @@ const SECTION_NOTES = {
   web: 'backdrop web: the web interface on 127.0.0.1.',
   load: 'Under system load the daemon drops to images, then stops the wallpaper and visualizers, and comes back as it falls.',
   output: 'How the CLI prints on a terminal; piped output stays plain.',
+  offload: 'Reversed and smoothed copies made on another machine over SSH (docs/specs/offload.md). accept and send are the defaults for backdrop offload accept and send, which override them until set back to default.',
   visualizer: 'GLava, sleeve or projectM visualizers above the wallpaper. Its keys are checked by src/visualizer/settings.js and described in docs/specs/visualizer.md; the defaults are listed here.'
 };
 

@@ -1,5 +1,6 @@
 import { SourceRegistry } from '../sources/SourceRegistry.js';
 import { statePath } from '../display/Daemon.js';
+import { VISUALIZER_ACTIONS } from './VisualizerCommand.js';
 
 export const SHELLS = ['zsh', 'bash'];
 
@@ -40,13 +41,16 @@ function valueSpecs(sources) {
     'bounce:value': { words: ['on', 'off', 'toggle', 'reset'] },
     'import:dirs': { directories: true },
     'completion:shell': { words: SHELLS },
-    'visualizer:action': { words: ['reload', 'preset'] },
+    'visualizer:action': { words: VISUALIZER_ACTIONS },
+    'offload:value': { words: ['on', 'off', 'default'] },
+    '--host': { hosts: true },
     'menu:--style': { words: ['panel', 'minimal'] }
   };
 }
 
 function zshAction(spec) {
   if (spec.words) return `(${spec.words.join(' ')})`;
+  if (spec.hosts) return '_hosts';
   if (spec.helper) return `_backdrop_${spec.helper}`;
   if (spec.files) return `_files -g '*.${spec.files}(-.)'`;
   return '_directories';
@@ -55,6 +59,7 @@ function zshAction(spec) {
 // Sets COMPREPLY for the word being completed ($cur)
 function bashAction(spec) {
   if (spec.words) return `COMPREPLY=($(compgen -W ${quote(spec.words.join(' '))} -- "$cur"))`;
+  if (spec.hosts) return 'COMPREPLY=($(compgen -A hostname -- "$cur"))';
   if (spec.lines) return `local IFS=$'\\n'; COMPREPLY=($(compgen -W "$(_backdrop_${spec.helper})" -- "$cur")); (( \${#COMPREPLY[@]} )) && COMPREPLY=($(printf '%q\\n' "\${COMPREPLY[@]}"))`;
   if (spec.helper) return `COMPREPLY=($(compgen -W "$(_backdrop_${spec.helper})" -- "$cur"))`;
   if (spec.files) return `compopt -o filenames 2>/dev/null; COMPREPLY=($(compgen -d -- "$cur") $(compgen -f -X '!*.${spec.files}' -- "$cur"))`;
@@ -63,6 +68,16 @@ function bashAction(spec) {
 
 function specFor(specs, command, name) {
   return specs[`${command.name()}:${name}`] ?? specs[name] ?? null;
+}
+
+// An argument's spec, else the choices commander checks it against
+function argumentSpec(specs, command, argument) {
+  return specs[`${command.name()}:${argument.name()}`] ?? (argument.argChoices ? { words: argument.argChoices } : null);
+}
+
+// An option's spec, else its choices
+function optionSpec(specs, command, option) {
+  return specFor(specs, command, option.long) ?? (option.argChoices ? { words: option.argChoices } : null);
 }
 
 // Single-quotes a word for zsh and bash
@@ -116,7 +131,7 @@ export class CompletionCommand {
       let value = '';
       if (option.required || option.optional) {
         const name = /[<[]([^>\]]+?)(\.\.\.)?[>\]]/.exec(option.flags)?.[1] ?? 'value';
-        const spec = specFor(specs, command, option.long);
+        const spec = optionSpec(specs, command, option);
         const action = spec ? zshAction(spec) : ' ';
         value = `${option.optional ? '::' : ':'}${specText(name)}:${action}`;
       }
@@ -128,7 +143,7 @@ export class CompletionCommand {
 
   argumentSpecs(command, specs) {
     return command.registeredArguments.map(argument => {
-      const spec = specs[`${command.name()}:${argument.name()}`];
+      const spec = argumentSpec(specs, command, argument);
       const action = spec ? zshAction(spec) : ' ';
       const prefix = argument.variadic ? '*' : '';
       const colons = argument.required || argument.variadic ? ':' : '::';
@@ -237,12 +252,12 @@ fi
     const words = options.flatMap(option => [option.short, option.long].filter(Boolean));
     const valued = options.filter(option => option.required || option.optional);
     const optionCases = valued.flatMap(option => {
-      const spec = specFor(specs, command, option.long);
+      const spec = optionSpec(specs, command, option);
       const names = [option.short, option.long].filter(Boolean).join('|');
       return [`    ${names}) ${spec ? bashAction(spec) : 'COMPREPLY=()'}; return ;;`];
     });
     const argumentCases = command.registeredArguments.map((argument, index) => {
-      const spec = specs[`${command.name()}:${argument.name()}`];
+      const spec = argumentSpec(specs, command, argument);
       const position = argument.variadic ? '*' : String(index + 1);
       return `    ${position}) ${spec ? bashAction(spec) : 'COMPREPLY=()'} ;;`;
     });

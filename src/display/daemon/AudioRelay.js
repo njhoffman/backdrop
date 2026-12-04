@@ -75,6 +75,8 @@ export class AudioRelay {
     link?.stop();
     await this.deciding;
     await this.pipe?.stop();
+    // A write still queued would put the file back after the removal
+    await this.writing;
     await fs.remove(audioPath(this.daemon.runtimeDir)).catch(() => {});
     this.reset();
   }
@@ -156,7 +158,14 @@ export class AudioRelay {
     return { role, peer, server, reachable };
   }
 
-  async write() {
+  // One write at a time, each with the status as it is when its turn comes: begin's write and the first role decision
+  // overlapped on every start, the second rename finding the shared temporary file already moved (ENOENT)
+  write() {
+    this.writing = (this.writing ?? Promise.resolve()).then(() => this.writeNow());
+    return this.writing;
+  }
+
+  async writeNow() {
     const file = audioPath(this.daemon.runtimeDir);
     const temporary = `${file}.${process.pid}.tmp`;
     try {

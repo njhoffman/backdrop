@@ -9,6 +9,9 @@ import { bounceUrl } from '../../src/display/bounce.js';
 import { RifeTimeoutError, smoothWorkPath, smoothedPath, smoothedReversedPath, smoothedSizePath } from '../../src/library/smooth.js';
 import { FakeMpvClient, fakeSha, makeConfig, silentLogger } from '../helpers/fakes.js';
 
+// A copy folder's entries but the record of checked copies (CHECKED_FILE)
+const listed = async folder => (await fs.readdir(folder)).filter(name => name !== '.checked.json');
+
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const OLD = new Date('2020-01-01');
@@ -164,7 +167,7 @@ describe('Smooth (daemon)', () => {
     await fs.writeJson(path.join(dirSmooth, '1@0.5.json'), { width: 1920, height: 1080 });
     await smooth.begin();
     await settle();
-    expect((await fs.readdir(dirSmooth)).sort()).to.deep.equal([`${media.sha256}@0.5.json`, `${media.sha256}@0.5.mp4`]);
+    expect((await listed(dirSmooth)).sort()).to.deep.equal([`${media.sha256}@0.5.json`, `${media.sha256}@0.5.mp4`]);
     expect(made).to.deep.equal([]);
   });
 
@@ -187,7 +190,7 @@ describe('Smooth (daemon)', () => {
     await fs.ensureDir(path.join(dirSmooth, `${fakeSha(99)}@0.5.smooth.work`));
     db.updateMedia(respeeded.id, { speed: 0.75 });
     await smooth.prune();
-    expect(await fs.readdir(dirSmooth)).to.deep.equal([`${kept.sha256}@0.5.smooth.work`]);
+    expect(await listed(dirSmooth)).to.deep.equal([`${kept.sha256}@0.5.smooth.work`]);
   });
 
   it('makes a bouncing video\'s reversed copy from its smoothed one', async () => {
@@ -247,7 +250,7 @@ describe('Smooth (daemon)', () => {
     db.updateMedia(respeeded.id, { speed: 0.75 });
     db.addRating(gone.id, 0);
     expect((await smooth.prune()).sort()).to.deep.equal([kept.id, respeeded.id, gone.id].sort());
-    expect(await fs.readdir(dirSmooth)).to.deep.equal([`${kept.sha256}@0.5.mp4`]);
+    expect(await listed(dirSmooth)).to.deep.equal([`${kept.sha256}@0.5.mp4`]);
     expect(swapped).to.have.length(1);
 
     // Off: no new copies, and the ones made stay for when it is turned on again, as does a stopped job's work
@@ -257,7 +260,7 @@ describe('Smooth (daemon)', () => {
     expect(smooth.queue.size).to.equal(0);
     expect(await smooth.prune()).to.deep.equal([]);
     await smooth.reconfigure();
-    expect((await fs.readdir(dirSmooth)).sort()).to.deep.equal([`${kept.sha256}@0.5.mp4`, `${kept.sha256}@0.5.smooth.work`]);
+    expect((await listed(dirSmooth)).sort()).to.deep.equal([`${kept.sha256}@0.5.mp4`, `${kept.sha256}@0.5.smooth.work`]);
   });
 
   it('keeps a stopped reversal of a smoothed copy only while its item bounces at that speed', async () => {
@@ -267,7 +270,7 @@ describe('Smooth (daemon)', () => {
     const work = (media, speed = media.speed) => path.join(dirSmooth, `${media.sha256}@${speed}.reversed.reverse.work`);
     for (const file of [work(bouncing), work(bouncing, 0.75), work(plain)]) await fs.outputFile(path.join(file, 'c00000.mp4'), 'chunk');
     await smooth.prune();
-    expect(await fs.readdir(dirSmooth)).to.deep.equal([path.basename(work(bouncing))]);
+    expect(await listed(dirSmooth)).to.deep.equal([path.basename(work(bouncing))]);
   });
 
   it('keeps the cache limit while smoothing is off', async () => {
@@ -280,7 +283,7 @@ describe('Smooth (daemon)', () => {
     config.set('display.smooth', false);
     config.set('display.smooth_cache_gb', 1000 / 1024 ** 3);
     expect(await smooth.prune()).to.deep.equal([low.id]);
-    expect(await fs.readdir(dirSmooth)).to.deep.equal([`${high.sha256}@0.5.mp4`]);
+    expect(await listed(dirSmooth)).to.deep.equal([`${high.sha256}@0.5.mp4`]);
   });
 
   it('makes a new copy after a speed change, first in line', async () => {
@@ -378,7 +381,7 @@ describe('Smooth (daemon)', () => {
       db.updateMedia(media.id, { sha256: fakeSha(50) });
       // Of content no item has: deleted, with no id to return, and every entry checked
       expect((await smooth.prune())).to.deep.equal([]);
-      expect(await fs.readdir(dirSmooth)).to.deep.equal([]);
+      expect(await listed(dirSmooth)).to.deep.equal([]);
       await smooth.changed(media.id);
       await settle();
       expect(made.map(item => item.id)).to.deep.equal([media.id]);
@@ -411,7 +414,7 @@ describe('Smooth (daemon)', () => {
       // 7 KB of copies: room for 4, the playing item's counted but kept
       config.set('display.smooth_cache_gb', 4 * KB);
       expect((await smooth.prune()).sort()).to.deep.equal([lowOld.id, lowNew.id].sort());
-      expect((await fs.readdir(dirSmooth)).sort()).to.deep.equal([`${high.sha256}@0.5.mp4`, `${high.sha256}@0.5.reversed.mp4`, `${playing.sha256}@0.5.mp4`]);
+      expect((await listed(dirSmooth)).sort()).to.deep.equal([`${high.sha256}@0.5.mp4`, `${high.sha256}@0.5.reversed.mp4`, `${playing.sha256}@0.5.mp4`]);
       expect(smooth.usage).to.deep.equal({ bytes: 3 * 1024, items: 2 });
       expect(swapped).to.have.length(1);
 
@@ -447,7 +450,7 @@ describe('Smooth (daemon)', () => {
       // The new, unrated copy was protected while it was made: a backlog copy went instead, so the cache fits again
       const dirSmooth = config.get().paths.smooth;
       expect(await fs.pathExists(smoothedPath(next, dirSmooth))).to.equal(true);
-      expect(await fs.readdir(dirSmooth)).to.have.length(2);
+      expect(await listed(dirSmooth)).to.have.length(2);
       expect(smooth.usage.bytes).to.be.at.most(5 * 1024);
     });
   });

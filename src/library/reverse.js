@@ -288,20 +288,37 @@ export function copyProblem(video, frames = null) {
   return null;
 }
 
+// The file in a copy folder naming the copies that passed removeBrokenCopies: { name: "<size>:<mtimeMs>" }
+export const CHECKED_FILE = '.checked.json';
+
 // Removes the copies ({ file }, as listReversed and listSmoothed give them) that cannot be played, so they are made
-// again; returns those removed. Copies are probed before they are put in place, but one made before 2.89.1, damaged
+// again; returns those removed. With checked (a CHECKED_FILE path), a copy that passed before at the same size and
+// mtime is not probed again: the daemon runs this on start before the wallpapers, and probing every copy each time
+// took a minute on charon (421 copies, 2026-12-04). Copies are probed before they are put in place, but one made before 2.89.1, damaged
 // on disk or put there by hand is not, and mpv hangs on a copy no decoder takes. A copy ffprobe cannot read at all
 // (or no ffprobe) is kept: deleting on an error would empty the cache wherever ffprobe fails, and mpv fails to load
 // such a file rather than hanging, which drops its entry.
-export async function removeBrokenCopies(copies, { probe = probeVideo, logger, concurrency = 4 } = {}) {
+export async function removeBrokenCopies(copies, { probe = probeVideo, logger, concurrency = 4, checked = null } = {}) {
   const removed = [];
-  for await (const { item, result, error } of inOrder(copies, copy => probe(copy.file), { concurrency })) {
+  const before = checked ? await fs.readJson(checked).catch(() => ({})) : {};
+  const passed = {};
+  const stamp = copy => (Number.isFinite(copy.size) && Number.isFinite(copy.mtimeMs) ? `${copy.size}:${copy.mtimeMs}` : null);
+  const unchecked = [];
+  for (const copy of copies) {
+    const name = path.basename(copy.file);
+    if (stamp(copy) && before[name] === stamp(copy)) passed[name] = stamp(copy);
+    else unchecked.push(copy);
+  }
+  for await (const { item, result, error } of inOrder(unchecked, copy => probe(copy.file), { concurrency })) {
     if (error) {
       logger?.debug('Cannot probe a copy', { file: item.file, error: error.message.split('\n')[0] });
       continue;
     }
     const problem = copyProblem(result);
-    if (!problem) continue;
+    if (!problem) {
+      if (stamp(item)) passed[path.basename(item.file)] = stamp(item);
+      continue;
+    }
     try {
       await fs.remove(item.file);
       removed.push(item);
@@ -309,6 +326,11 @@ export async function removeBrokenCopies(copies, { probe = probeVideo, logger, c
     } catch (removeError) {
       logger?.warn('Failed to remove a copy that cannot be played', { file: item.file, error: removeError.message });
     }
+  }
+  // Copies gone since drop out; one ffprobe could not read stays unchecked, to be probed again next time
+  if (checked && copies.length) {
+    await fs.writeJson(`${checked}.tmp`, passed).then(() => fs.rename(`${checked}.tmp`, checked))
+      .catch(error => logger?.warn('Failed to record the checked copies', { file: checked, error: error.message }));
   }
   return removed;
 }

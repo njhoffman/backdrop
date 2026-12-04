@@ -4,7 +4,7 @@ import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import {
-  ENCODERS, NVIDIA_DRIVER, SEEK, nvidiaPersistence, parsePersistence, chunkFrames, chunkSeconds, chunkStarts, seekTime, defaultEncoders, encodeCounts, listReverseWork, listReversed, recordEncode, copyProblem, probeVideo, removeBrokenCopies, removeReversed, removeStaleWork, reverseVideo, reverseWorkPath, reversedPath, reversedReady, run
+  ENCODERS, NVIDIA_DRIVER, SEEK, nvidiaPersistence, parsePersistence, chunkFrames, chunkSeconds, chunkStarts, seekTime, defaultEncoders, encodeCounts, CHECKED_FILE, listReverseWork, listReversed, recordEncode, copyProblem, probeVideo, removeBrokenCopies, removeReversed, removeStaleWork, reverseVideo, reverseWorkPath, reversedPath, reversedReady, run
 } from '../../src/library/reverse.js';
 import { fakeSha, silentLogger } from '../helpers/fakes.js';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
@@ -263,6 +263,33 @@ describe('reverse', () => {
       expect(await Promise.all(files.map(file => fs.pathExists(file)))).to.deep.equal([true, false, true]);
       expect(warnings).to.deep.equal([['Removed a copy that cannot be played', { file: files[1], problem: 'the video stream has no pixel format' }]]);
       expect(await removeBrokenCopies([], { probe })).to.deep.equal([]);
+    });
+
+    it('probes only the copies not checked before at their size and time, keeping the record current', async () => {
+      const checked = path.join(dir, CHECKED_FILE);
+      const files = ['a', 'b', 'c', 'd'].map(name => path.join(dir, `${name}.mp4`));
+      for (const file of files) await fs.outputFile(file, 'copy');
+      const copies = async () => Promise.all(files.filter(file => fs.existsSync(file)).map(async file => {
+        const stat = await fs.stat(file);
+        return { file, size: stat.size, mtimeMs: stat.mtimeMs };
+      }));
+      let probed = [];
+      const probe = async file => {
+        probed.push(path.basename(file));
+        if (file.endsWith('d.mp4')) throw new Error('ffprobe: cannot read');
+        return file.endsWith('c.mp4') ? null : { codec: 'h264', pixFmt: 'yuv420p', frames: 10 };
+      };
+      await removeBrokenCopies(await copies(), { probe, checked });
+      expect(probed.sort()).to.deep.equal(['a.mp4', 'b.mp4', 'c.mp4', 'd.mp4']);
+      // c had no video stream and went; d could not be read and stays unchecked
+      expect(Object.keys(await fs.readJson(checked)).sort()).to.deep.equal(['a.mp4', 'b.mp4']);
+
+      probed = [];
+      await fs.outputFile(files[1], 'replaced, longer');
+      await fs.remove(files[0]);
+      await removeBrokenCopies(await copies(), { probe, checked });
+      expect(probed.sort()).to.deep.equal(['b.mp4', 'd.mp4']);
+      expect(Object.keys(await fs.readJson(checked))).to.deep.equal(['b.mp4']);
     });
 
     it('says why a copy cannot be played', () => {

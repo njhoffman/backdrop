@@ -1,9 +1,10 @@
+import path from 'path';
 import { bounces, entryPath, playsBounce, playUrl, smoothedFor } from '../bounce.js';
 import { refreshEntries } from '../Playlist.js';
 import { GATE_INTERVAL_MS, IdleGate } from '../IdleGate.js';
 import fs from 'fs-extra';
 import { renameIdCopies } from '../../library/copies.js';
-import { listReverseWork, listReversed, recordEncode, removeBrokenCopies, reversedPath, reversedReady, removeStaleWork } from '../../library/reverse.js';
+import { CHECKED_FILE, listReverseWork, listReversed, recordEncode, removeBrokenCopies, reversedPath, reversedReady, removeStaleWork } from '../../library/reverse.js';
 
 const GIGABYTE = 1024 ** 3;
 // What Daemon.reverseAnywhere returns when the other machine went away and the job may not run here
@@ -55,7 +56,9 @@ export class Bounce {
     await renameIdCopies(this.settings.paths.bounce, this.daemon.database, { logger: this.daemon.logger });
     await removeStaleWork(this.settings.paths.bounce);
     // Before the playlists load, so no entry plays a copy removed here
-    await removeBrokenCopies(await listReversed(this.settings.paths.bounce), { probe: this.daemon.probeCopy, logger: this.daemon.logger });
+    await removeBrokenCopies(await listReversed(this.settings.paths.bounce), {
+      probe: this.daemon.probeCopy, logger: this.daemon.logger, checked: path.join(this.settings.paths.bounce, CHECKED_FILE)
+    });
     await this.prune();
   }
 

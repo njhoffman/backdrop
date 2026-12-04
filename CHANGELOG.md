@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.17.1] - 2026-12-04
+
+### Fixed
+
+- The daemon took over a minute to start with a large copy cache on a busy machine: it probed every reversed and
+  smoothed copy (421 of them on one machine) before showing the wallpaper. Copies that passed are remembered in a
+  `.checked.json` in each cache folder, so only new or changed ones are probed; the first start after the update
+  probes all once.
+- `backdrop start` no longer reports a failure when the daemon takes longer than its minute to come up: it says the
+  daemon is still starting, and a second `start` meanwhile says so too instead of starting another.
+- `audio.json` was not written when the daemon started with `audio_relay` on (`Failed to write audio.json` in the
+  log), so `backdrop audio status` and polybar showed nothing until the next role change.
+
+### Changed
+
+- Shell completion offers each command's actions where the command checks them (`offload`, `screensaver`, `audio`,
+  and every `visualizer` action), `on off default` after `offload accept` and `send`, and host names after `--host`.
+- The man pages and README describe `backdrop offload`, with examples, the worker folder and the `offload` config
+  section.
+
 ## [3.17.0] - 2026-12-04
 
 ### Added

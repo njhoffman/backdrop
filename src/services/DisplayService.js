@@ -1,3 +1,5 @@
+import { FileLock } from '../utils/fileLock.js';
+import { daemonLockPath } from '../display/runtimeFiles.js';
 import { OffloadService } from './OffloadService.js';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
@@ -61,6 +63,8 @@ export class DisplayService {
   // Without parts, starts the daemon with the wallpaper and, if visualizer.enabled, the visualizer; with them,
   // starts only those, or turns them on in a running daemon.
   // Returns { action: 'running', state } | { action: 'changed', state } (null state: it stopped) | { action: 'started', state }
+  // | { action: 'starting', pid } (a daemon holds daemon.lock but has not written state.json yet: a slow start, or one
+  // past the wait, which goes on in the background)
   async start(options = {}) {
     const parts = this.parts(options);
     const running = await readState(this.runtimeDir);
@@ -68,6 +72,8 @@ export class DisplayService {
       if (!parts) return { action: 'running', state: running };
       return { action: 'changed', state: await this.setParts(running, Object.fromEntries(parts.map(part => [part, true]))) };
     }
+    const starting = new FileLock(daemonLockPath(this.runtimeDir)).holder();
+    if (starting) return { action: 'starting', pid: starting.pid };
     // Checked here so a mistake shows to the caller rather than only in the daemon log
     if (parts?.includes('visualizer')) visualizerSettings(this.config.get().visualizer);
 
@@ -89,7 +95,7 @@ export class DisplayService {
       if (Date.now() >= deadline) break;
       await sleep(200);
     }
-    throw new Error(`Daemon did not start within ${Math.round(this.timeout / 1000)} s (pid ${child.pid ?? 'unknown'}, still running); see ${logfile}`);
+    return { action: 'starting', pid: child.pid ?? null };
   }
 
   // Without parts, stops the daemon; with them, turns only those off (the daemon stops itself when neither is left).

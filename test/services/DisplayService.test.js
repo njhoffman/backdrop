@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { processStart } from '../../src/display/children.js';
 import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
@@ -71,11 +72,17 @@ describe('DisplayService', () => {
       expect(caught.message).to.match(/^Daemon was killed \(SIGKILL\) before it started/);
     });
 
-    it('gives up after the timeout on a daemon still running without a state, saying so', async () => {
+    it('reports a daemon still starting after the wait, rather than a failure', async () => {
       const { spawnProcess } = daemonAfter(null);
-      let caught;
-      try { await make({ spawnProcess, timeout: 300 }).start(); } catch (error) { caught = error; }
-      expect(caught.message).to.match(/^Daemon did not start within 0 s \(pid 4321, still running\); see /);
+      expect(await make({ spawnProcess, timeout: 300 }).start()).to.deep.equal({ action: 'starting', pid: 4321 });
+    });
+
+    it('spawns no daemon while another holds the start lock without a state yet', async () => {
+      await fs.outputJson(path.join(dir, 'daemon.lock'), { pid: process.ppid, start: processStart(process.ppid) });
+      let spawned = false;
+      const result = await make({ spawnProcess: () => { spawned = true; } }).start();
+      expect(result).to.deep.equal({ action: 'starting', pid: process.ppid });
+      expect(spawned).to.equal(false);
     });
   });
 

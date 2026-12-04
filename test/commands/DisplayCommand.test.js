@@ -39,6 +39,12 @@ describe('DisplayCommand', () => {
     kind: 'video', source: 'local', source_id: sourceId, path: `/m/${sourceId}.mp4`, width, height, ...extra
   });
 
+  it('says a daemon is still starting rather than failing', async () => {
+    command.service.start = async () => ({ action: 'starting', pid: 99 });
+    await command.start();
+    expect(stripAnsi(lines.join('\n'))).to.include('Still starting (pid 99); backdrop status shows it once its monitors run');
+  });
+
   describe('status', () => {
     it('shows the running web interface\'s address without its token', async () => {
       command.control = { current: async () => ({ path: null }) };

@@ -53,8 +53,12 @@ export class DisplayCommand {
   // Without flags, starts the daemon with the wallpaper and, if visualizer.enabled, the visualizer.
   // --wallpaper/--visualizer start only those parts, or turn them on in a running daemon.
   async start(options = {}) {
-    const { action, state } = await this.service.start(options);
+    const { action, state, pid } = await this.service.start(options);
     if (action === 'running') out.info(`Already running (pid ${state.pid})`);
+    else if (action === 'starting') {
+      out.info(`Still starting (pid ${pid ?? 'unknown'}); backdrop status shows it once its monitors run`);
+      out.detail(`Slow starts are logged in ${displayPath(this.config.get().paths.logfile)}`);
+    }
     else if (action === 'changed') this.printParts(state);
     else out.success(`Started (pid ${state.pid}) on ${state.monitors.map(m => m.name).join(', ')}: ${this.describeParts(state)}`);
   }

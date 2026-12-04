@@ -20,6 +20,8 @@ them through mpv with one IPC socket per monitor.
 - Automatic import of local wallpapers as approved items (`local-1.jpg`, `local-2.mp4`, ...)
 - Synced lyrics as a visualizer instance through [sleeve](docs/specs/sleeve.md), alone or above GLava's bars (`engine: sleeve`, or the `lyrics` preset)
 - Optional lighter display under system load: videos become images, then the wallpaper and visualizer stop until it falls (`load` in the config)
+- Reversed and smoothed copies made on another machine over SSH (`offload.hosts`), seen and switched with
+  `backdrop offload` on either machine
 - A screensaver mode (`backdrop screensaver`) with its own visualizer preset, by key or after a period of inactivity
 - Planned: screensaver playlists, from rated videos or stream links such as YouTube
 - A music visualizer (GLava) above the wallpaper on each monitor, placed and styled from the config, with
@@ -96,6 +98,11 @@ backdrop download --total 10 --type videos
 backdrop download --query 'ocean waves' --tag sunset  # only media one of your searches found, with every tag
 backdrop download --upgrade # refetch downloads smaller than your monitors at a larger size
 backdrop copies --sync      # have the daemon remake reversed/smoothed copies that are unwanted or too small
+backdrop offload            # encodes other machines run here and the hosts this one sends to (also in status)
+backdrop offload accept off # take no more jobs from other machines (on, default); stop ends the running ones
+backdrop offload send off   # encode here instead of on offload.hosts (on, default)
+backdrop offload pause      # hold every reverse and smoothing encode, here and on the hosts, until resume
+backdrop offload stop --host minerva  # any offload action on another machine, over SSH
 backdrop list-videos --rated landscape
 backdrop list-videos --tag ocean waves  # items tagged with every word
 backdrop list-images --interactive  # browse and rate downloaded images

@@ -4,7 +4,7 @@ import os from 'os';
 import path from 'path';
 import { spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
-import { Command } from 'commander';
+import { Argument, Command, Option } from 'commander';
 import sinon from 'sinon';
 import { CompletionCommand } from '../../src/commands/CompletionCommand.js';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
@@ -26,6 +26,10 @@ function program() {
     .option('--keywords <words...>', 'Words').option('--no-local', 'Exclude local').option('--playlist <file>', 'M3U');
   root.command('import').argument('[dirs...]', 'Directories');
   root.command('keep').argument('[rating]', 'Rating').option('-m, --monitor <name>', 'Target monitor').option('-n, --next', 'Then next');
+  // Choices commander checks are completed without a spec of their own
+  root.command('offload').addArgument(new Argument('[action]', 'What to do').choices(['status', 'accept', 'stop']))
+    .argument('[value]', 'on, off or default').option('--host <name>', 'Machine')
+    .addOption(new Option('--order <order>', 'Order').choices(['random', 'sequential']));
   return root;
 }
 
@@ -90,6 +94,10 @@ describe('CompletionCommand', () => {
     expect(script).to.include("'::mode:(video image toggle)'");
     expect(script).to.include("':value:(reset 0.5 0.8 1 +0.1 -0.1)'");
     expect(script).to.include("'*:dirs:_directories'");
+    expect(script).to.include("'::action:(status accept stop)'");
+    expect(script).to.include("'::value:(on off default)'");
+    expect(script).to.include("'--host[Machine]:name:_hosts'");
+    expect(script).to.include("'--order[Order]:order:(random sequential)'");
     expect(script).to.include(`local state='${path.join(dir, 'run', 'state.json')}'`);
   });
 
@@ -116,7 +124,7 @@ describe('CompletionCommand', () => {
     });
 
     it('completes commands, argument values and monitors from the daemon state', () => {
-      expect(complete('backdrop ')).to.deep.equal(['import', 'keep', 'list-videos', 'mode', 'next', 'speed']);
+      expect(complete('backdrop ')).to.deep.equal(['import', 'keep', 'list-videos', 'mode', 'next', 'offload', 'speed']);
       expect(complete('backdrop mode ')).to.deep.equal(['image', 'toggle', 'video']);
       expect(complete('backdrop next --monitor ')).to.deep.equal(['DP-1', 'HDMI-0']);
     });
@@ -164,6 +172,10 @@ describe('CompletionCommand', () => {
       expect(complete('backdrop keep --')).to.deep.equal(['--help', '--monitor', '--next']);
       expect(complete('backdrop list-videos --source ')).to.deep.equal(['local', 'pexels', 'unsplash']);
       expect(complete('backdrop list-videos --rated ')).to.deep.equal(['any', 'landscape', 'portrait']);
+      expect(complete('backdrop offload ')).to.deep.equal(['accept', 'status', 'stop']);
+      expect(complete('backdrop offload accept ')).to.deep.equal(['default', 'off', 'on']);
+      expect(complete('backdrop offload --order ')).to.deep.equal(['random', 'sequential']);
+      expect(complete('backdrop offload --host local')).to.include('localhost');
     });
 
     (hasSqlite ? it : it.skip)('completes saved queries and tags, quoting spaces', async () => {

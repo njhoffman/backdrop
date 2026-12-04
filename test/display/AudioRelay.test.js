@@ -55,6 +55,15 @@ describe('AudioRelay', () => {
     expect(relay.summary()).to.be.null;
   });
 
+  it('writes audio.json one write at a time, so writes at once all land', async () => {
+    make({ enabled: false });
+    const warnings = [];
+    daemon.logger = { ...silentLogger, warn: (message, meta) => warnings.push([message, meta]) };
+    await Promise.all([relay.write(), relay.write(), relay.write()]);
+    expect(warnings).to.deep.equal([]);
+    expect(status().role).to.equal('local');
+  });
+
   it('watches here and on the peer, clearing a sink a killed daemon left', async () => {
     await make().begin();
     expect(pipe.calls).to.deep.equal([['release']]);
