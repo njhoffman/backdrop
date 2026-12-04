@@ -424,6 +424,7 @@ class BackdropApp {
       .addArgument(new Argument('[value]', 'With force: on (the default) or off, back to the load gates').choices(['on', 'off']))
       .option('--idle-load <load>', 'With gate: the 5-minute load average per CPU to stay under before a job starts (display.<kind>_idle_load); none to start whatever the load, default for the default')
       .option('--idle-minutes <minutes>', 'With gate: how long the load stays under --idle-load first (display.<kind>_idle_minutes), or default')
+      .option('--count <jobs>', 'With force: end the force after this many jobs, if the queue is not empty first')
       .option('--stop-load <load>', 'With gate: the 1-minute load average per CPU over which a running job stops, keeping its work (display.<kind>_stop_load), or default')
       .option(...jsonOption)
       .action(this.action((action, kind, value, options) => encodes.run(action, kind, value, options)));

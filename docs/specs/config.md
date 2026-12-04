@@ -79,7 +79,8 @@ display:
                            #   keep it well above smooth_idle_load, since RIFE adds about 2 to the load itself
                            # `backdrop encodes gate bounce|smooth|all --idle-load --idle-minutes --stop-load` sets
                            #   these six; `backdrop encodes force bounce|smooth|all` starts what waits whatever the
-                           #   load until the queue is empty (not while `offload pause` holds encodes)
+                           #   load until the queue is empty or --count N jobs are done (not while `offload pause`
+                           #   holds encodes)
   smooth_gpu: -1           # the GPU RIFE runs on (its Vulkan device number); -1, the CPU, is about five times slower.
                            #   On a GPU the daemon follows the kernel log (journalctl -k, the adm group) and moves to
                            #   the CPU on the first fence timeout or GPU hang naming RIFE, or a chunk far past its

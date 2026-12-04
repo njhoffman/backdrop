@@ -523,6 +523,30 @@ describe('Bounce (daemon)', () => {
         expect(encodes).to.have.length(1);
       });
 
+      it('ends its force after --count jobs, not counting one stopped and queued again', async () => {
+        await bounce.begin();
+        const items = await videos(3);
+        items.forEach(item => bounce.want(item));
+        bounce.setForced(true, 2);
+        bounce.kick();
+        expect(bounce.summary()).to.include({ forced: true, force_left: 2 });
+        // Stopped by a pause and queued again: not a job done
+        daemon.encodesPaused = true;
+        bounce.controller.abort();
+        await bounce.running;
+        expect(bounce.forceLeft).to.equal(2);
+        daemon.encodesPaused = false;
+        bounce.kick();
+        await encodes[1].finish(true);
+        await encodesReach(3);
+        expect(bounce.summary()).to.include({ forced: true, force_left: 1 });
+        await encodes[2].finish(true);
+        await bounce.running;
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(bounce.summary()).to.include({ forced: false, force_left: null, waiting: 1 });
+        expect(encodes).to.have.length(3);
+      });
+
       it('ends at once when nothing waits', async () => {
         await bounce.begin();
         bounce.setForced(true);

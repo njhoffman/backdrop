@@ -13,6 +13,12 @@ export function describeCriteria({ idle_load: idle, idle_minutes: minutes, stop_
   return `after ${minutes} min with the 5-minute load under ${idle} a CPU; stops over ${stop} (1-minute)`;
 }
 
+// How long a force lasts: 'for 2 more jobs or until the queue is empty'
+export function forceLasts(queue) {
+  const left = queue.force_left;
+  return Number.isInteger(left) ? `for ${left} more ${left === 1 ? 'job' : 'jobs'} or until the queue is empty` : 'until the queue is empty';
+}
+
 // What a queue does now, and why it waits
 export function describeQueue(part, status) {
   const { queue } = part;
@@ -20,7 +26,7 @@ export function describeQueue(part, status) {
   const now = queue.encoding ? `#${queue.encoding} now` : null;
   const where = queue.host ? fmt.green(` on ${queue.host}`) : '';
   const parts = [now, queue.waiting ? videos(queue.waiting) : (now ? null : 'none waits')].filter(Boolean).join('; ');
-  const forced = queue.forced ? ` ${fmt.yellow('forced')} ${fmt.dim('(until the queue is empty; backdrop encodes force ... off)')}` : '';
+  const forced = queue.forced ? ` ${fmt.yellow('forced')} ${fmt.dim(`(${forceLasts(queue)}; backdrop encodes force ... off)`)}` : '';
   let why = '';
   if (queue.waiting && !queue.encoding && !queue.host) {
     if (status.paused) why = fmt.yellow(' paused (backdrop offload resume)');
@@ -45,6 +51,7 @@ export class EncodesCommand {
   async run(action = 'status', kind, value, options = {}) {
     if (action === 'status' && kind !== undefined) throw new Error('encodes status takes no kind');
     if (action !== 'status' && kind === undefined) throw new Error(`encodes ${action} takes bounce, smooth or all`);
+    if (action !== 'force' && options.count !== undefined) throw new Error('--count goes with encodes force');
     if (action === 'gate' && value !== undefined) throw new Error('encodes gate takes its criteria as --idle-load, --idle-minutes and --stop-load');
     const json = wantsJson(options);
     if (json) setJsonOutput(true);
@@ -71,7 +78,7 @@ export class EncodesCommand {
       for (const each of kinds) {
         const { queue } = status[each];
         if (value === 'off') out.success(`${NAMES[each]} waits for the load again`);
-        else if (queue?.forced) out.success(`${NAMES[each]} runs whatever the load until its queue is empty: ${describeQueue(status[each], status)}`);
+        else if (queue?.forced) out.success(`${NAMES[each]} runs whatever the load ${forceLasts(queue)}: ${describeQueue(status[each], status)}`);
         else if (each === 'smooth' && !status.smooth.enabled) out.info('Smoothing is off (display.smooth): nothing to force');
         else out.info(`${NAMES[each]}: nothing waits, so nothing was forced`);
       }

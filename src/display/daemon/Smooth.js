@@ -57,6 +57,9 @@ export class Smooth {
     this.logReadable = null;
     // `backdrop encodes force smooth`: the gate and the load level hold nothing until the queue is empty (in memory)
     this.forced = false;
+    // With `force --count N`: how many more jobs it lasts (a job stopped and queued again does not count); null:
+    // until the queue is empty
+    this.forceLeft = null;
     // The gate's last reading, so a change of its thresholds counts as it opening or closing
     this.allowed = false;
   }
@@ -87,7 +90,7 @@ export class Smooth {
   summary() {
     return {
       enabled: this.enabled, gpu: this.gpu, device: this.fallback ? -1 : this.gpu, fallback: this.fallback, encoding: this.encoding,
-      waiting: this.queue.size, gate: this.gate.summary(), forced: this.forced, host: this.offloading ? this.daemon.offload.host.name : null
+      waiting: this.queue.size, gate: this.gate.summary(), forced: this.forced, force_left: this.forced ? this.forceLeft : null, host: this.offloading ? this.daemon.offload.host.name : null
     };
   }
 
@@ -285,6 +288,7 @@ export class Smooth {
         this.controller = null;
         this.encoding = null;
         this.remote = false;
+        this.countJob(id);
         // A reversal waiting for the slot goes first
         if (!this.daemon.bounce?.kick?.()) this.kick();
       });
@@ -385,17 +389,28 @@ export class Smooth {
   // `backdrop encodes force smooth [off]`: on, what waits starts now whatever the load, and goes on until the queue is
   // empty (the backlog too); off, the gates apply again, stopping the job running here if they would not have let it
   // start (it keeps its chunks)
-  setForced(on) {
-    if (on === this.forced) return;
+  setForced(on, count = null) {
+    const left = on && Number.isInteger(count) && count > 0 ? count : null;
+    if (on === this.forced && (!on || left === this.forceLeft)) return;
     this.forced = on;
-    this.daemon.logger.info(on ? 'Smoothing forced: the load does not hold it until the queue is empty' : 'Smoothing no longer forced', { waiting: this.queue.size, encoding: this.encoding });
+    this.forceLeft = left;
+    const until = left === null ? 'until the queue is empty' : `for ${left} ${left === 1 ? 'job' : 'jobs'} or until the queue is empty`;
+    this.daemon.logger.info(on ? `Smoothing forced: the load does not hold it ${until}` : 'Smoothing no longer forced', { waiting: this.queue.size, encoding: this.encoding });
     if (!on && this.running && !this.remote && !this.loadAllows) this.controller?.abort();
   }
 
-  // The forced queue is empty: the gates apply again
-  endForce() {
+  // A job ended: with a count, one fewer to go, unless it went back in the queue (stopped, to resume)
+  countJob(id) {
+    if (!this.forced || this.forceLeft === null || this.queue.has(id)) return;
+    this.forceLeft--;
+    if (this.forceLeft <= 0) this.endForce('its count of jobs is done');
+  }
+
+  // The force is over (the queue empty, or its count done): the gates apply again
+  endForce(why = 'the queue is empty') {
     this.forced = false;
-    this.daemon.logger.info('Smoothing no longer forced: the queue is empty');
+    this.forceLeft = null;
+    this.daemon.logger.info(`Smoothing no longer forced: ${why}`);
     if (this.daemon.writeState) this.daemon.writeState().catch(() => {});
   }
 

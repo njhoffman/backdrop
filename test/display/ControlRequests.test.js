@@ -6,7 +6,7 @@ describe('ControlRequests force (backdrop encodes force)', () => {
 
   const queue = name => ({
     forced: false,
-    setForced(on) { calls.push(`${name}.force ${on}`); this.forced = on; },
+    setForced(on, count) { calls.push(`${name}.force ${on}${count ? ` ${count}` : ''}`); this.forced = on; },
     kick() { calls.push(`${name}.kick`); return false; }
   });
 
@@ -18,6 +18,11 @@ describe('ControlRequests force (backdrop encodes force)', () => {
   it('forces the queues named and kicks reversing first', async () => {
     await new ControlRequests(daemon).applyRequest({ force: { bounce: true, smooth: true } });
     expect(calls).to.deep.equal(['bounce.force true', 'smooth.force true', 'bounce.kick', 'smooth.kick']);
+  });
+
+  it('passes a count on to each queue forced', async () => {
+    await new ControlRequests(daemon).applyRequest({ force: { bounce: true, smooth: true, count: 2 } });
+    expect(calls.slice(0, 2)).to.deep.equal(['bounce.force true 2', 'smooth.force true 2']);
   });
 
   it('kicks a forced smoothing queue first when reversing is not forced', async () => {

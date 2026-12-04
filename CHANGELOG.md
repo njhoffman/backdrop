@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.19.0] - 2026-12-04
+
+### Added
+
+- `backdrop encodes force bounce|smooth|all --count N` ends the force after N jobs, so forcing smoothing no longer
+  has to mean the whole backlog of slowed videos under load. A job stopped by `offload pause` and queued again does
+  not count. `encodes` and `backdrop status` show how many jobs a counted force has left.
+
 ## [3.18.0] - 2026-12-04
 
 ### Added

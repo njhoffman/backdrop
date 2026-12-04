@@ -1,3 +1,4 @@
+import { forceLasts } from './EncodesCommand.js';
 import { Daemon, readState } from '../display/Daemon.js';
 import { readNextFilters } from '../display/nextFilters.js';
 import { getMode, getChosenMode, displayMode, describePlaylistFilter, getPlaylistFilter, playlistMatch } from '../display/Playlist.js';
@@ -234,7 +235,7 @@ export class DisplayCommand {
     const gate = queue?.gate;
     if (queue?.forced && queue.enabled !== false && (queue.waiting || queue.encoding)) {
       const videos = queue.waiting ? `${queue.waiting} ${queue.waiting === 1 ? 'video waits' : 'videos wait'}` : 'none waits';
-      return `${fmt.yellow('forced')} ${fmt.dim(`(whatever the load until the queue is empty; ${queue.encoding ? `#${queue.encoding} now; ` : ''}${videos})`)}`;
+      return `${fmt.yellow('forced')} ${fmt.dim(`(whatever the load ${forceLasts(queue)}; ${queue.encoding ? `#${queue.encoding} now; ` : ''}${videos})`)}`;
     }
     if (queue?.host && queue.enabled !== false && (queue.waiting || queue.encoding)) {
       const videos = queue.waiting ? `${queue.waiting} ${queue.waiting === 1 ? 'video waits' : 'videos wait'}` : 'none waits';

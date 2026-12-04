@@ -69,7 +69,8 @@ export class ControlRequests {
     if (request.durations) await this.applyDurations();
     // `backdrop offload pause|resume|send`: the switches are read again
     if (request.offload) await this.daemon.applyOffload();
-    // `backdrop encodes force`: { bounce, smooth } on or off, each optional
+    // `backdrop encodes force`: { bounce, smooth } on or off, each optional, and count: how many jobs a force lasts
+    // at most (else until the queue is empty)
     if (request.force) this.applyForce(request.force);
     // `backdrop bounce` changed an item: its entries are swapped and it is reversed if it needs to be
     // `item` (a speed changed): the same, and its smoothed copy follows the new speed
@@ -123,8 +124,8 @@ export class ControlRequests {
   // shared slot first, else reversing does as usual. A queue forced while empty ends its force at once.
   applyForce(force) {
     const { bounce, smoothing } = this.daemon;
-    if (typeof force.bounce === 'boolean') bounce.setForced(force.bounce);
-    if (typeof force.smooth === 'boolean') smoothing.setForced(force.smooth);
+    if (typeof force.bounce === 'boolean') bounce.setForced(force.bounce, force.count ?? null);
+    if (typeof force.smooth === 'boolean') smoothing.setForced(force.smooth, force.count ?? null);
     // Both are kicked: the one that cannot take the slot only ends its force if nothing waits
     const order = smoothing.forced && !bounce.forced ? [smoothing, bounce] : [bounce, smoothing];
     for (const queue of order) queue.kick();

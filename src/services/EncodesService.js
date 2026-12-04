@@ -64,7 +64,7 @@ export class EncodesService {
   async status(state) {
     if (state === undefined) state = await this.read(this.settings.paths.runtime);
     const queue = part => (part ? {
-      waiting: part.waiting ?? 0, encoding: part.encoding ?? null, forced: Boolean(part.forced), host: part.host ?? null, gate: part.gate ?? null
+      waiting: part.waiting ?? 0, encoding: part.encoding ?? null, forced: Boolean(part.forced), force_left: part.force_left ?? null, host: part.host ?? null, gate: part.gate ?? null
     } : null);
     return {
       daemon: { running: Boolean(state), pid: state?.pid ?? null },
@@ -97,14 +97,20 @@ export class EncodesService {
     return this.status();
   }
 
-  // force KIND [on|off]: the daemon starts what waits in those queues whatever the load, until each is empty; off
-  // brings the gates back. Needs the daemon running.
-  async force(kind, value = 'on') {
+  // force KIND [on|off] [--count N]: the daemon starts what waits in those queues whatever the load, until each is
+  // empty or has run count jobs; off brings the gates back. Needs the daemon running.
+  async force(kind, value = 'on', { count } = {}) {
     const kinds = encodeKinds(kind);
     if (!['on', 'off'].includes(value)) throw new Error(`encodes force takes on or off, not ${value}`);
+    let jobs = null;
+    if (count !== undefined) {
+      if (value === 'off') throw new Error('encodes force off takes no --count');
+      jobs = Number(count);
+      if (!Number.isInteger(jobs) || jobs < 1 || String(count).trim() !== String(jobs)) throw new Error(`--count takes a whole number of jobs, 1 or more, not ${count}`);
+    }
     const state = await this.read(this.settings.paths.runtime);
     if (!state) throw new Error('The daemon is not running; backdrop start');
-    const force = Object.fromEntries(kinds.map(each => [each, value === 'on']));
+    const force = { ...Object.fromEntries(kinds.map(each => [each, value === 'on'])), ...(jobs ? { count: jobs } : {}) };
     const after = await this.sendRequest(this.settings.paths.runtime, state, { force }, { kill: this.kill, logfile: this.settings.paths.logfile });
     return this.status(after ?? null);
   }
@@ -113,7 +119,7 @@ export class EncodesService {
     switch (action) {
       case 'status': return this.status();
       case 'gate': return this.gate(kind, options);
-      case 'force': return this.force(kind, value);
+      case 'force': return this.force(kind, value, options);
       default: throw new Error(`Unknown encodes action: ${action}`);
     }
   }

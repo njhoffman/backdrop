@@ -115,6 +115,18 @@ describe('EncodesService', () => {
       expect(requests[1]).to.deep.equal({ force: { smooth: false } });
     });
 
+    it('passes --count on, and refuses one that is not a whole number or goes with off', async () => {
+      state = running();
+      await make().force('smooth', 'on', { count: '3' });
+      expect(requests).to.deep.equal([{ force: { smooth: true, count: 3 } }]);
+      for (const [value, count] of [['on', '0'], ['on', '1.5'], ['on', 'two'], ['off', '2']]) {
+        let error;
+        await make().force('smooth', value, { count }).catch(caught => { error = caught; });
+        expect(error, `${value} ${count}`).to.be.an('error');
+      }
+      expect(requests).to.have.length(1);
+    });
+
     it('needs the daemon running, and on or off', async () => {
       let error;
       await make().force('bounce').catch(caught => { error = caught; });
@@ -167,13 +179,21 @@ describe('EncodesService', () => {
     it('reports a force, and one with nothing waiting', async () => {
       state = running();
       await command().run('force', 'smooth');
-      expect(lines.join('\n')).to.include('Smoothing runs whatever the load until its queue is empty');
+      expect(lines.join('\n')).to.include('Smoothing runs whatever the load until the queue is empty');
       lines.length = 0;
       state.bounce.waiting = 0;
       const service = make();
       service.sendRequest = async (runtimeDir, current) => current;
       await new EncodesCommand(config, db, silentLogger, { service }).run('force', 'bounce');
       expect(lines.join('\n')).to.include('Reversing: nothing waits, so nothing was forced');
+    });
+
+    it('says how many jobs a counted force has left', async () => {
+      state = running();
+      state.smoothing.forced = true;
+      state.smoothing.force_left = 2;
+      await command().run('status');
+      expect(lines.join('\n')).to.include('forced (for 2 more jobs or until the queue is empty;');
     });
 
     it('warns when stop_load is not above idle_load', async () => {
@@ -187,7 +207,7 @@ describe('EncodesService', () => {
     });
 
     it('checks its arguments', async () => {
-      for (const args of [['status', 'bounce'], ['force'], ['gate', 'bounce', 'on']]) {
+      for (const args of [['status', 'bounce'], ['force'], ['gate', 'bounce', 'on'], ['gate', 'bounce', undefined, { count: '2', stopLoad: '1' }]]) {
         let error;
         await command().run(...args).catch(caught => { error = caught; });
         expect(error, args.join(' ')).to.be.an('error');

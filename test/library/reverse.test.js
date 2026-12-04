@@ -413,6 +413,11 @@ describe('reverse', () => {
     it('makes the copy with NVENC where it is available', async function () {
       const encoders = await run('ffmpeg', ['-hide_banner', '-encoders']).catch(() => '');
       if (!fs.existsSync(NVIDIA_DRIVER) || !encoders.includes('h264_nvenc') || nvidiaPersistence() === false) this.skip();
+      // Listed is not working: after a driver upgrade the loaded kernel module no longer matches the libraries
+      // (nvidia-smi: Driver/library version mismatch) until a reboot, and NVENC fails to open
+      const opens = await run('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=10:duration=0.1',
+        '-frames:v', '1', '-c:v', 'h264_nvenc', '-f', 'null', '-']).then(() => true, () => false);
+      if (!opens) this.skip();
       const file = path.join(dir, 'clip.mp4');
       execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=10:duration=2.3',
         '-c:v', 'libx264', '-pix_fmt', 'yuv420p', file]);
