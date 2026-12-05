@@ -180,6 +180,73 @@ describe('VisualizerManager', () => {
     expect(manager.entries.size).to.equal(0);
   });
 
+  describe('fading between presets', () => {
+    const opacities = () => xcalls.filter(call => call[0] === 'opacity').map(call => call[2]);
+    const settle = () => new Promise(resolve => setTimeout(resolve, 80));
+
+    it('fades the windows out, switches, and fades the new look\'s in to its opacity', async () => {
+      config.set('visualizer.opacity', 0.8);
+      config.set('visualizer.fade_ms', 60);
+      config.set('visualizer.presets', { calm: { opacity: 0.3, module: 'wave' } });
+      manager = makeManager({ fadeStep: 10 });
+      await manager.configure();
+      await manager.sync();
+      xcalls = [];
+      await manager.setPreset('calm');
+      await settle();
+      // Out over three steps to unseen, then in over three to the preset's 0.3 (a placing between steps sets where the
+      // fade is, so values may repeat)
+      const seen = opacities().filter((value, index, all) => value !== all[index - 1]);
+      expect(seen).to.deep.equal([0.533, 0.267, 0, 0.1, 0.2, 0.3]);
+      expect(manager.summary().preset).to.equal('calm');
+      // No fade is left behind: a later placing shows the opacity itself
+      xcalls = [];
+      await manager.placeMonitor('DP-3');
+      expect(opacities()).to.deep.equal([0.3]);
+    });
+
+    it('fades in a window that appears after the switch, and cuts without a compositor or with fade_ms 0', async () => {
+      config.set('visualizer.fade_ms', 40);
+      config.set('visualizer.presets', { two: { instances: [{ name: 'main' }, { name: 'ring', module: 'radial' }] } });
+      manager = makeManager({ fadeStep: 10 });
+      await manager.configure();
+      await manager.sync();
+      // ring has no window yet when the switch ends
+      await manager.setPreset('two');
+      await settle();
+      xcalls = [];
+      windows.set('^backdrop-visualizer-DP-3-ring$', 0x3800002);
+      time = 1000;
+      await manager.placeMonitor('DP-3');
+      await settle();
+      const ring = xcalls.filter(call => call[0] === 'opacity' && call[1] === 0x3800002).map(call => call[2]);
+      expect(ring).to.deep.equal([0, 0.4, 0.8]);
+      // Past the window after a switch, a new window shows at once
+      time = 10000;
+      manager.entries.forEach(entry => { if (entry.instance.name === 'ring') entry.fadedIn = false; });
+      xcalls = [];
+      await manager.placeMonitor('DP-3');
+      expect(opacities()).to.deep.equal([0.8, 0.8]);
+
+      // Without a compositor opacity does nothing: no steps
+      compositor = false;
+      await manager.placeMonitor('DP-3');
+      xcalls = [];
+      await manager.setPreset(null);
+      await settle();
+      expect(opacities().filter(value => value !== 0.8)).to.be.empty;
+      // fade_ms 0 cuts too
+      compositor = true;
+      await manager.placeMonitor('DP-3');
+      config.set('visualizer.fade_ms', 0);
+      await manager.reload();
+      xcalls = [];
+      await manager.setPreset('two');
+      await settle();
+      expect(opacities().filter(value => value !== 0.8)).to.be.empty;
+    });
+  });
+
   it('stops and starts one instance the menu hides and shows, restarting no other', async () => {
     config.set('visualizer.instances', [{ name: 'low' }, { name: 'ring', module: 'radial' }]);
     await manager.configure();

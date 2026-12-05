@@ -546,6 +546,14 @@ sends `reload_config`.
 `visualizer.opacity` (0 to 1, default 0.8) is the whole window's opacity, which compositors such as picom
 apply. The alpha of the bar colors (`'#33aacc80'`) blends the bars themselves on top of that.
 
+A preset switch (`setPreset`: the menu's load, `backdrop visualizer preset`, the automatic preset, the screensaver)
+fades through that opacity over `visualizer.fade_ms` (400; 0 cuts): the windows showing step down to unseen over half of
+it (`fade`, `fadeStep` apart through one X connection), the preset changes, and the new look's windows step up over the
+other half. A window that appears within five seconds of the switch (a starting GLava or sleeve page) is placed unseen
+and fades in by itself; `opacityOf` gives an instance's opacity times its fade level, which every placing uses, so a
+restack during a fade keeps it. A later switch stops an earlier one's steps (`fadeRun`). Without a compositor opacity
+does nothing, and a switch cuts as before.
+
 ## Checks
 
 `backdrop visualizer check` (`src/visualizer/check.js`) starts every instance of the section and of each preset,

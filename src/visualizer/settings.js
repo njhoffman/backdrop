@@ -80,7 +80,7 @@ const MAX_TRANSITION_SECONDS = 30;
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // Settings shared by every instance, which an instance cannot set for itself
-const SHARED_KEYS = ['enabled', 'wallpaper', 'reference_height', 'audio', 'source', 'glava', 'preset', 'presets', 'instances', 'only_while_playing', 'silence_grace', 'wallpaper_dim', 'latency_ms', 'screenshots', 'auto'];
+const SHARED_KEYS = ['enabled', 'wallpaper', 'reference_height', 'audio', 'source', 'glava', 'preset', 'presets', 'instances', 'only_while_playing', 'silence_grace', 'fade_ms', 'wallpaper_dim', 'latency_ms', 'screenshots', 'auto'];
 // Settings of one visualizer; at the top of the section they are the defaults every instance inherits
 const INSTANCE_KEYS = ['name', 'engine', 'visible', 'sleeve', 'projectm', 'module', 'monitors', 'placement', 'rect', 'opacity', 'background', 'palette', 'channel', 'defines', 'requests', ...MODULES];
 // What a preset cannot change
@@ -645,6 +645,8 @@ function normalize(raw, prefix) {
     // Run only while the audio source plays, stopping silenceGrace seconds after it goes quiet
     onlyWhilePlaying: boolean(`${prefix}only_while_playing`, raw.only_while_playing ?? false),
     silenceGrace: number(`${prefix}silence_grace`, raw.silence_grace ?? 10, { min: 0 }),
+    // A preset switch fades the visualizer windows out and the new ones in, over this many ms in all; 0 cuts
+    fadeMs: number(`${prefix}fade_ms`, raw.fade_ms ?? 400, { min: 0 }),
     // Dims the wallpaper at least this far (0-100, like `backdrop dim`) while the audio source plays
     wallpaperDim: integer(`${prefix}wallpaper_dim`, raw.wallpaper_dim ?? 0, { max: 100 }),
     // The monitor height sizes in pixels are meant for; null leaves them in pixels on every monitor

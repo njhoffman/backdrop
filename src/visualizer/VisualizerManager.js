@@ -50,6 +50,9 @@ const SOURCE_ENGINES = ['glava', 'projectm'];
 const CYCLE_STEP_MS = 250;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+// How long after a preset switch a window that appears still fades in (a GLava or sleeve page takes a moment to open
+// its window)
+const FADE_IN_WINDOW_MS = 5000;
 
 // A piped color, #rrggbbaa (pipedColors and the palette give every value this way)
 const HEX = /^#[0-9a-f]{8}$/i;
@@ -190,6 +193,11 @@ export class VisualizerManager {
     // Whether a compositor runs, from the last placement; null until checked. Without one the transparency
     // around the visualizer shows black.
     this.compositor = null;
+    // Preset fades: each switch's number (a later one stops an earlier one's steps), and until when a window that
+    // appears fades in rather than showing at once
+    this.fadeRun = 0;
+    this.fadeInUntil = 0;
+    this.fadeReloading = false;
   }
 
   async configure() {
@@ -435,7 +443,7 @@ export class VisualizerManager {
     if (withWindow.length) {
       try {
         await this.x11(async x => {
-          for (const entry of withWindow) await x.setOpacity(entry.window, entry.instance.opacity);
+          for (const entry of withWindow) await x.setOpacity(entry.window, this.opacityOf(entry));
         });
       } catch (error) {
         this.logger.warn('Failed to set visualizer opacity', { error: error.message });
@@ -519,10 +527,66 @@ export class VisualizerManager {
     await this.sync();
   }
 
-  // Lays a preset over the section until the daemon exits (null: none, whatever visualizer.preset says)
+  // Lays a preset over the section until the daemon exits (null: none, whatever visualizer.preset says). With
+  // visualizer.fade_ms the windows showing fade out first, and those of the new look fade in, ones that appear later
+  // (a starting GLava or sleeve) as they are placed; without a compositor opacity does nothing and it is a cut
   async setPreset(name) {
+    const fadeMs = this.settings?.fadeMs ?? 0;
+    const fading = fadeMs > 0 && this.compositor !== false;
+    const run = ++this.fadeRun;
+    if (fading) {
+      await this.fade([...this.entries.values()], 0, fadeMs / 2, run);
+      // Windows placed from here on start unseen; those placed during the reload fade in with the rest below
+      this.fadeInUntil = this.now() + FADE_IN_WINDOW_MS;
+      this.fadeReloading = true;
+    }
     this.presetOverride = name;
-    await this.reload();
+    try {
+      await this.reload();
+    } finally {
+      this.fadeReloading = false;
+      if (fading) {
+        const shown = [...this.entries.values()].filter(entry => entry.window);
+        // A window of the new look found but not placed yet has no level: it starts from unseen like the rest
+        for (const entry of shown) {
+          entry.fadedIn = true;
+          entry.fadeLevel ??= 0;
+        }
+        this.fade(shown, 1, fadeMs / 2, run).catch(() => {});
+      } else {
+        for (const entry of this.entries.values()) delete entry.fadeLevel;
+      }
+    }
+  }
+
+  // An instance's opacity as shown: its own, times where a fade has it
+  opacityOf(entry) {
+    return Math.round(entry.instance.opacity * (entry.fadeLevel ?? 1) * 1000) / 1000;
+  }
+
+  // Steps the entries' windows from where each is to level (0 to 1) over ms, in fadeStep steps, through one X
+  // connection; a later switch's run stops it. Level 1 is the instance's own opacity, and leaves no fade behind.
+  async fade(entries, level, ms, run) {
+    const withWindow = entries.filter(entry => entry.window);
+    if (!withWindow.length) return;
+    const from = new Map(withWindow.map(entry => [entry, entry.fadeLevel ?? 1]));
+    const steps = Math.max(1, Math.round(ms / (this.fadeStep || FADE_STEP_MS)));
+    try {
+      await this.x11(async x => {
+        for (let step = 1; step <= steps; step++) {
+          if (run !== this.fadeRun || this.stopping) return;
+          for (const entry of withWindow) {
+            if (!entry.window) continue;
+            entry.fadeLevel = from.get(entry) + (level - from.get(entry)) * (step / steps);
+            await x.setOpacity(entry.window, this.opacityOf(entry));
+          }
+          if (step < steps) await sleep(ms / steps);
+        }
+      });
+    } catch (error) {
+      this.logger.warn('Visualizer fade failed', { error: error.message });
+    }
+    if (run === this.fadeRun && level === 1) for (const entry of withWindow) delete entry.fadeLevel;
   }
 
   // Watches the audio source while only_while_playing or wallpaper_dim applies, or while an instance follows one
@@ -945,11 +1009,19 @@ export class VisualizerManager {
         for (const overlay of overlays) this.stacked.add(overlay.window);
         if (!placed.length && !overlays.length) return false;
         this.noteCompositor(await x.hasCompositor());
+        // A window appearing soon after a preset switch starts unseen and fades in with the rest
+        const arriving = placed.filter(entry => !entry.fadedIn && this.now() < this.fadeInUntil);
+        for (const entry of arriving) {
+          entry.fadedIn = true;
+          entry.fadeLevel = 0;
+        }
         for (const entry of placed) {
-          await x.setOpacity(entry.window, entry.instance.opacity);
+          await x.setOpacity(entry.window, this.opacityOf(entry));
           // A compositor's shadow would outline the window's whole rectangle, not what it draws
           await x.setNoShadow(entry.window);
         }
+        // One appearing after the switch's own fade-in began fades in by itself
+        if (arriving.length && !this.fadeReloading) this.fade(arriving, 1, (this.settings?.fadeMs ?? 0) / 2, this.fadeRun).catch(() => {});
         const wallpaper = await this.wallpaperWindow(name, x);
         // GLava lowers itself, but sleeve and projectM stay where they map, over every other window, unless it is placed. A
         // wallpaper whose window is not found yet is not the same as none: lowering would put sleeve beneath it.

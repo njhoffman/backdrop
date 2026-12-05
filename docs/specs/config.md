@@ -120,6 +120,7 @@ visualizer:                # see docs/specs/visualizer.md; checked at daemon sta
   opacity: 0.8             # window opacity (_NET_WM_WINDOW_OPACITY), 0 to 1
   only_while_playing: false # stop the instances while the audio source is silent (audio: pulseaudio only); sleeve stays while a song plays. On in the built-in lyrics presets
   silence_grace: 10        # seconds of silence before they stop
+  fade_ms: 400             # a preset switch fades the visualizer out and the new look in over this many ms; 0 cuts
   reference_height: 1440   # monitor height GLava's pixel sizes are meant for; they follow the window's height. null: exact pixels
   latency_ms: 30           # GLava's and projectM's capture latency (glava 1.14+ setlatency, else PULSE_LATENCY_MSEC); below ~22 it shrinks PipeWire's quantum and playback stutters. null: GLava's own
   wallpaper_dim: 0         # dim the wallpaper at least this far (0-100) while the visualizer has sound; 0 is off

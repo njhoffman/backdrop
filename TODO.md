@@ -798,6 +798,18 @@ Reviewed: 2026-12-05
 - [x] **Word looks and effects from sleeve 0.77.0.** (p2) [feature] (added 2026-12-05) (done 2026-12-05 05:30) The sleeve
       session offered the current line's color and the sung word's color, glow, size, lift and effects; the user chose a
       words submenu. In `wordsMenu`, gated on 0.77.0; the lyrics menu has the line color.
+- [x] **Fade between presets.** (p2) [feature] (added 2026-12-05) (done 2026-12-05 05:43) Preset switches fade the visualizer
+      windows out and in over `visualizer.fade_ms`.
+- [~] **Fade between wallpapers.** (p2) [feature] (added 2026-12-05) `next` and the playlist cut hard: fade through
+      black by ramping mpv's brightness around a load.
+- [ ] **Slow pan and zoom on still images.** (p2) [feature] (added 2026-12-05) A slow drift and zoom over an image's
+      duration, as a setting off by default.
+- [ ] **Lyric colors from the wallpaper.** (p2) [feature] (added 2026-12-05) A `wallpaper` choice for the text, line
+      and word colors from the daemon's wallpaper sample; needs sleeve to take colors live.
+- [ ] **Time-of-day rules.** (p2) [feature] (added 2026-12-05) A time condition for the automatic preset's rules
+      (night: dimmer and calmer).
+- [ ] **Smoother song changes in sleeve.** (p3) [feature] (added 2026-12-05) A crossfade of the cover and lyric colors
+      when the song changes: a sleeve request.
 - [ ] **Softer lyrics backings from sleeve.** (p2) [feature] (added 2026-12-05) The user asked for lyrics backings
       without hard borders: fading edges (done in the menu: edge and corners) and a blurry or shadowy backing. They
       chose three that need sleeve, which the sleeve session queued for about 0.78.0: an oval pool fading from the

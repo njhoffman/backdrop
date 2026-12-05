@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.44.0] - 2026-12-05
+
+### Added
+
+- Preset switches fade: the visualizer fades out, the preset changes, and the new look fades in, over
+  `visualizer.fade_ms` (400 ms; 0 for a cut). It needs a compositor, as opacity does. Windows that open a moment later
+  fade in as they appear.
+
 ## [3.43.0] - 2026-12-05
 
 ### Added

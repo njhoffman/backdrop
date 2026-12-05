@@ -60,6 +60,7 @@ visualizer:
   only_while_playing: false          # stop it while the audio output is silent (pulseaudio only), start it on sound;
                                      #   lyrics stay while a song plays elsewhere. The built-in lyrics presets turn it on
   silence_grace: 10                  # seconds of silence before it stops
+  fade_ms: 400                       # a preset switch fades out and in over this many ms (needs a compositor); 0 cuts
   wallpaper_dim: 0                   # dim the wallpaper at least this far (0-100) while music plays; 0 is off
   screenshots: true                  # picture each preset after 30 s of it with sound, on a monitor no window covers
   preset: null                       # preset to start with: built-in subtle, ring, wave, party, or one of presets below
