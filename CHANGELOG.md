@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.57.0] - 2026-12-05
+
+### Changed
+
+- On the rofi fork the menu stays in one window while you use it: a step (Shift+H, Shift+L), a pick that redraws
+  the menu, and Escape back to a menu of the same shape change it in place instead of closing and reopening rofi.
+  Only a menu of another shape (another grid, banner or set of keys) opens a new window. Control+g closes the
+  window outright.
+
 ## [3.56.2] - 2026-12-05
 
 ### Changed

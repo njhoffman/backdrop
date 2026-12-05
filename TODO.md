@@ -853,8 +853,11 @@ Reviewed: 2026-12-05
       columns, lines and element height, `-show-icons`, which banner widget shows (`box-banner`, `preview` or none) and
       the `-kb-custom-N` keys. Asked for in ~/git/rofi/TODO.md (shape, widgets and keys on an open menu). Rows, `active`,
       `disabled`, `hotkey`, steps, select events, the prompt, breadcrumbs and the status line already change live. A
-      smaller step needs none of it: persist within one menu, so a step or a pick redraws its rows over the socket
-      instead of a new rofi, and only moving to another menu opens one.
+      smaller step needed none of it, done in 3.57.0: `KeptRofi` keeps one rofi for menus of one shape, so a step, a
+      pick that redraws and Escape back to a menu of that shape change it over the socket; another shape opens a new
+      one. Left: one window for every shape, once the rofi items land. nh.41 (2026-12-05) has the socket's `keys`
+      (`keys kb-custom-1=Tab kb-custom-2=q,Q`, space separated, each the full set, `keys` alone restores the startup
+      keys), so keys can leave the shape once forkView gates on +nh.41; the grid and banner wait for its `layout`.
 
 ## 9. Music visualizer
 

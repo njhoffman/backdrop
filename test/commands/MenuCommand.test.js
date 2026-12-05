@@ -6,7 +6,7 @@ import os from 'os';
 import path from 'path';
 import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
-import { askText, colorSwatch, crumbs, FORK_THEME, forkView, MenuCommand, minimalView, NO_SHOT, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
+import { askText, colorSwatch, crumbs, FORK_THEME, forkView, keptEvent, MenuCommand, minimalView, NO_SHOT, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
 import { setMode, setModeHold } from '../../src/display/Playlist.js';
 import { readNextFilters } from '../../src/display/nextFilters.js';
 import { stillFor, thumbnailFor } from '../../src/library/thumbnail.js';
@@ -230,6 +230,20 @@ describe('MenuCommand', () => {
     expect(opened).to.have.length(1);
   });
 
+  it('closes a view\'s kept rofi before a text prompt and when the menu ends', async () => {
+    const events = [];
+    const kept = Object.assign(async menu => command.view(menu), { close: () => events.push('close') });
+    const withKept = new MenuCommand(config, db, silentLogger, {
+      display, rating, view: kept, thumbnail, workspace, ask: async prompt => { events.push(`ask ${prompt}`); return null; }
+    });
+    expect(await withKept.ask('save preset', null, [])).to.equal(null);
+    expect(events).to.deep.equal(['close', 'ask save preset']);
+    events.length = 0;
+    picks = ['keep 1'];
+    await withKept.open();
+    expect(events).to.deep.equal(['close']);
+  });
+
   it('labels the mode button from the chosen mode, and captions a load hold', async () => {
     const button = () => shown[0].entries.find(entry => entry.key === 'm');
     setMode(db, 'video');
@@ -446,6 +460,136 @@ describe('MenuCommand', () => {
       expect(rows[1]).to.include(`\x1fpreview\x1f${NO_SHOT}`);
       expect(rows[2]).to.include('\x1fpreview\x1f/t/1 "x".jpg');
       expect(calls[0].args).to.include('mainbox { children: [ "preview", "inputbar", "info", "listview" ]; }');
+    });
+
+    describe('a kept rofi (forkView persist)', () => {
+      // rofi left open: what it was started with, its stdin, and lines it writes as events; the socket's writes
+      function keptRofi() {
+        const runs = [];
+        const written = [];
+        const spawn = (file, args) => {
+          const child = new EventEmitter();
+          child.stdout = new EventEmitter();
+          const run = { args, input: '', killed: null, child };
+          child.stdin = { end: text => { run.input = text; } };
+          child.kill = signal => {
+            run.killed = signal;
+            setImmediate(() => child.emit('close', null));
+          };
+          runs.push(run);
+          return child;
+        };
+        const connect = socketPath => {
+          const socket = new EventEmitter();
+          socket.write = text => written.push(...text.replace(/\n$/, '').split('\n'));
+          socket.destroy = () => {};
+          written.push(`connect ${socketPath}`);
+          return socket;
+        };
+        const event = (line, run = runs.at(-1)) => run.child.stdout.emit('data', `${line}\n`);
+        const raised = [];
+        return { runs, written, event, raised, view: forkView([], spawn, FORK_THEME, { persist: true, connect, socketPath: '/run/menu.sock', resignal: signal => raised.push(signal) }) };
+      }
+      const stepping = { ...menu, entries: [...menu.entries.slice(0, 3), { label: 'size', caption: 'size 1', step: () => {} }] };
+
+      it('starts rofi with -persist and its socket, Escape as an event, and resolves each event as the exits are', async () => {
+        const { runs, event, view } = keptRofi();
+        const first = view(stepping);
+        const { args } = runs[0];
+        const after = flag => args[args.indexOf(flag) + 1];
+        expect(args).to.include('-persist');
+        expect(after('-control-socket')).to.equal('/run/menu.sock');
+        expect(after('-kb-custom-16')).to.equal('Escape');
+        expect(after('-kb-cancel')).to.equal('Control+g,Control+bracketleft');
+        // Active rows are a row option, kept when the rows change
+        expect(args).to.not.include('-a');
+        expect(runs[0].input.split('|')[1]).to.include('\x1factive\x1ftrue');
+        event('kb-custom-19\t3 ');
+        expect(await first).to.deep.equal({ step: 1, index: 3 });
+        const outcomes = [];
+        for (const line of ['accept\t2 ', 'kb-custom-16\t0 ', 'kb-custom-17\t-1 1', 'kb-custom-18\t0 ', 'kb-custom-1\t2 ']) {
+          const drawn = view(stepping);
+          event(line);
+          outcomes.push(await drawn);
+        }
+        expect(outcomes).to.deep.equal([2, null, { crumb: 1 }, { step: -1, index: 0 }, { key: '1', index: 2 }]);
+        expect(runs).to.have.length(1);
+        view.close();
+      });
+
+      it('draws a menu of the same shape over the socket: prompt, path, status, picture, rows on one line each, highlight', async () => {
+        const { runs, written, event, view } = keptRofi();
+        const first = view({ ...stepping, path: ['a.mp4', 'speed'] });
+        event('kb-custom-19\t3 ');
+        await first;
+        const second = view({ ...stepping, path: ['a.mp4', 'speed'], title: 'a\\b', preview: '/t/2.jpg', selected: 3,
+          entries: [...stepping.entries.slice(0, 3), { label: 'size', caption: 'size 2', step: () => {} }] });
+        expect(runs).to.have.length(1);
+        expect(written[0]).to.equal('connect /run/menu.sock');
+        expect(written).to.include('prompt a\\\\b');
+        expect(written).to.include('breadcrumb a.mp4/speed');
+        expect(written.find(line => line.startsWith('theme textbox-status'))).to.include('random  <b>on</b>');
+        expect(written).to.include('theme box-banner { background-image: url("/t/2.jpg", width); }');
+        const rows = written.slice(written.indexOf('rows 4') + 1, written.indexOf('rows 4') + 5);
+        expect(rows[3]).to.include('size 2').and.include('&#10;').and.not.include('\n');
+        expect(written.at(-1)).to.equal('select 3');
+        event('accept\t3 ');
+        expect(await second).to.equal(3);
+        view.close();
+      });
+
+      it('drops an event while no menu is drawn, opens a new rofi for another shape, and again once one is closed', async () => {
+        const { runs, event, view } = keptRofi();
+        const first = view(stepping);
+        event('accept\t0 ');
+        await first;
+        // An action running: a key pressed meanwhile was meant for the rows shown before
+        event('accept\t1 ');
+        const second = view(stepping);
+        event('accept\t2 ');
+        expect(await second).to.equal(2);
+        // Another grid: the first rofi is closed
+        const wide = view({ ...stepping, columns: 2 });
+        expect(runs).to.have.length(2);
+        expect(runs[0].killed).to.equal('SIGTERM');
+        // Control+g closes it: a dismissal, and the next menu opens a new rofi
+        runs[1].child.emit('close', 1);
+        expect(await wide).to.be.null;
+        const third = view(stepping);
+        expect(runs).to.have.length(3);
+        // Closing while a menu is drawn dismisses it
+        view.close();
+        expect(await third).to.be.null;
+        expect(runs[2].killed).to.equal('SIGTERM');
+      });
+
+      it('closes rofi when a signal ends the menu, then raises it again, and listens only while rofi is open', async () => {
+        const { runs, raised, view } = keptRofi();
+        const listening = () => process.listenerCount('SIGHUP');
+        const before = listening();
+        const drawn = view(stepping);
+        expect(listening()).to.equal(before + 1);
+        process.emit('SIGHUP', 'SIGHUP');
+        expect(runs[0].killed).to.equal('SIGTERM');
+        expect(raised).to.deep.equal(['SIGHUP']);
+        expect(await drawn).to.be.null;
+        expect(listening()).to.equal(before);
+        expect(process.listenerCount('SIGTERM')).to.be.below(before + 2);
+      });
+
+      it('leaves Escape out of the keys a menu may bind', async () => {
+        const { view } = keptRofi();
+        let caught;
+        try { await view({ ...menu, keys: Array.from({ length: 16 }, (_, i) => `F${i + 1}`) }); } catch (error) { caught = error; }
+        expect(caught.message).to.match(/^A menu binds at most 15 keys, not \d+$/);
+      });
+
+      it('reads the event lines', () => {
+        expect(keptEvent('accept\t4 ', [])).to.equal(4);
+        expect(keptEvent('step\t0 +1', [])).to.be.undefined;
+        expect(keptEvent('kb-custom-2\t-1 ', ['a', 'b'])).to.deep.equal({ key: 'b' });
+        expect(keptEvent('kb-custom-9\t1 ', ['a'])).to.be.undefined;
+      });
     });
 
     it('leaves h j k l to moving through the menu: no button may take one', async () => {

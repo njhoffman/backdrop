@@ -5,7 +5,7 @@ import os from 'os';
 import path from 'path';
 import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
-import { FORK_SINCE, forkView, MenuCommand, minimalView, panelView, rofiFork } from '../../src/commands/MenuCommand.js';
+import { FORK_SINCE, FORK_THEME, forkView, MenuCommand, minimalView, panelView, rofiFork } from '../../src/commands/MenuCommand.js';
 import { makeConfig, silentLogger, writeDaemonState } from '../helpers/fakes.js';
 
 // The menus drawn by real rofi on a virtual X server: rofi's theme parser and key bindings, which the unit
@@ -341,6 +341,105 @@ async function startXvfb(attempts = 3) {
       expect(await view(start)).to.equal(8);
       expect(runs.map(run => run.code)).to.deep.equal([28, 27, 0, 0, 0, 0]);
       cleanStderr();
+    });
+
+    it('keeps one rofi open for menus of one shape: steps, picks, keys and Escape are events, the rows change in place', async () => {
+      const socketPath = path.join(dir, 'kept.sock');
+      const view = forkView([], spawnRofi, FORK_THEME, { persist: true, socketPath });
+      const base = menu({ path: ['ocean-waves.mp4', 'speed 0.8'], entries: menu().entries.map(entry => (entry.label === 'keep 3' ? { ...entry, step: () => {} } : entry)) });
+      // Presses key until the menu being drawn resolves, again if a busy rofi missed it
+      const settled = async (drawn, key) => {
+        let done = false;
+        const result = drawn.then(value => { done = true; return value; });
+        const deadline = Date.now() + 15000;
+        while (!done && Date.now() < deadline) {
+          const shot = path.join(dir, `kept-${screenshots.length}.png`);
+          execFileSync('import', ['-window', 'root', shot], { env });
+          screenshots.push(shot);
+          xdotool(['key', ...key.split(' ')]);
+          for (let waited = 0; !done && waited < 2000; waited += 50) await sleep(50);
+        }
+        if (!done) throw new Error(`the kept rofi did not answer ${key}`);
+        return result;
+      };
+      try {
+        const first = view({ ...base, selected: 3 });
+        await waitForRofi();
+        const window = rofiWindow();
+        await sleep(300);
+        expect(await settled(first, 'shift+l')).to.deep.equal({ step: 1, index: 3 });
+        // The same shape again, its rows changed: drawn over the socket in the same window
+        const again = view({ ...base, entries: base.entries.map(entry => (entry.label === 'keep 3' ? { ...entry, caption: 'keep 3 (stepped)' } : entry)), selected: 3 });
+        await sleep(300);
+        expect(await settled(again, 'Return')).to.equal(3);
+        expect(await settled(view(base), 'Escape')).to.equal(null);
+        expect(await settled(view(base), 'u')).to.deep.equal({ key: 'u', index: 3 });
+        expect(rofiWindow()).to.equal(window);
+        // Another shape opens a new rofi
+        expect(await settled(view({ ...base, columns: 10 }), 'Escape')).to.equal(null);
+        expect(runs).to.have.length(2);
+      } finally {
+        view.close();
+      }
+      for (let waited = 0; rofiWindow() && waited < 5000; waited += 50) await sleep(50);
+      expect(rofiWindow()).to.equal('');
+      expect(await fs.pathExists(socketPath)).to.be.false;
+      cleanStderr();
+    });
+
+    it('runs the visualizer menus in a kept rofi: into customize and back out with Escape, closed at the end', async () => {
+      const runtime = path.join(dir, 'run-kept');
+      await fs.ensureDir(runtime);
+      const db = new DatabaseManager();
+      db.initialize(':memory:');
+      const socketPath = path.join(dir, 'menus.sock');
+      try {
+        const monitors = [{ name: 'DP-1', width: 1920, height: 1080 }];
+        const visualizer = { enabled: true, error: null, preset: null, presets: ['subtle', 'ring'], instances: ['main'], live: {} };
+        const display = {
+          control: {
+            targetMonitor: async () => monitors[0],
+            selected: async () => ({ monitor: monitors[0], path: null, media: null, rating: null }),
+            state: async () => ({ monitors, visualizer })
+          }
+        };
+        const config = makeConfig({ 'paths.runtime': runtime, 'menu.workspace': false, 'visualizer.enabled': true });
+        const kept = forkView([], spawnRofi, FORK_THEME, { persist: true, socketPath });
+        // Each draw is counted, so a key goes to the menu drawn, pressed again if a busy rofi missed it
+        let draws = 0;
+        const view = Object.assign(menu => { draws++; return kept(menu); }, { close: kept.close });
+        const command = new MenuCommand(config, db, silentLogger, {
+          display, rating: {}, view, fork: true, sleeveVersion: async () => null, thumbnail: async () => null, workspace: async () => async () => {},
+          control: async () => ({ monitors, visualizer })
+        });
+        let finished = false;
+        const opened = command.open({ page: 'visualizer' }).finally(() => { finished = true; });
+        for (let waited = 0; !draws && waited < 20000; waited += 50) await sleep(50);
+        // The keys and the menus they lead to: customize, back to the visualizer menu, and out of it
+        const drawsAfter = [];
+        for (const key of ['c', 'Escape', 'Escape']) {
+          const before = draws;
+          const deadline = Date.now() + 15000;
+          for (let waited = 0; !rofiWindow() && waited < 20000; waited += 50) await sleep(50);
+          await sleep(300);
+          while (draws === before && !finished && Date.now() < deadline) {
+            xdotool(['key', key]);
+            for (let waited = 0; draws === before && !finished && waited < 2000; waited += 50) await sleep(50);
+          }
+          if (draws === before && !finished) throw new Error(`the menu did not answer ${key}`);
+          drawsAfter.push(finished ? 'closed' : draws);
+        }
+        await opened;
+        expect(drawsAfter).to.deep.equal([2, 3, 'closed']);
+        for (let waited = 0; rofiWindow() && waited < 5000; waited += 50) await sleep(50);
+        expect(rofiWindow()).to.equal('');
+        expect(await fs.pathExists(socketPath)).to.be.false;
+        // The visualizer menu, customize, the visualizer menu again: at most one rofi each, fewer where the shapes match
+        expect(runs.length).to.be.within(1, 3);
+        cleanStderr();
+      } finally {
+        db.close();
+      }
     });
 
     it('draws every customize menu, the lyrics slot and the presets with their screenshots', async () => {

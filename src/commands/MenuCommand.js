@@ -1,5 +1,7 @@
 import { checkSetting } from '../config/schema.js';
 import { execFile, spawn } from 'child_process';
+import net from 'net';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { DisplayService } from '../services/DisplayService.js';
@@ -319,13 +321,18 @@ const STEP_ARGS = ['-kb-custom-18', 'H', '-kb-custom-19', 'L'];
 // by default, so it is unbound first. A single click runs an entry: rofi's default selects on click and
 // accepts on double click. With fork, -format 'i v' adds the value of what closed the menu: the crumb clicked
 // ({ crumb }) or the row step ({ step, index }).
-function runRofi(args, input, spawnProcess, keys = [], { fork = false } = {}) {
-  if (keys.length > MAX_KEYS) throw new Error(`A menu binds at most ${MAX_KEYS} keys, not ${keys.length}`);
+function keyArgsFor(keys, { fork = false, most = MAX_KEYS } = {}) {
+  if (keys.length > most) throw new Error(`A menu binds at most ${most} keys, not ${keys.length}`);
   const taken = keys.filter(key => NAV_KEYS.includes(key));
   if (taken.length) throw new Error(`${taken.join(', ')} move through the menu and cannot be a button's key`);
   const keyArgs = ['-me-select-entry', '', '-me-accept-entry', 'MousePrimary', ...NAV_ARGS, ...(fork ? STEP_ARGS : []),
     ...keys.flatMap((key, index) => [`-kb-custom-${index + 1}`, key])];
   if (keys.includes('Tab')) keyArgs.unshift('-kb-element-next', '');
+  return keyArgs;
+}
+
+function runRofi(args, input, spawnProcess, keys = [], { fork = false } = {}) {
+  const keyArgs = keyArgsFor(keys, { fork });
   return new Promise((resolve, reject) => {
     const child = spawnProcess('rofi', ['-dmenu', '-i', '-no-custom', '-format', fork ? 'i v' : 'i', ...keyArgs, ...args],
       { stdio: ['pipe', 'pipe', 'ignore'] });
@@ -466,7 +473,7 @@ function defaultAbout(entry) {
 // it is disabled. No \0step: rofi gives a row with one Left, Right and the wheel, which stay for moving through the grid
 function forkRow(entry, { details, preview }) {
   const options = [['details', details], ...(preview ? [['preview', preview]] : []), ...(entry.image ? [['icon', entry.image]] : []),
-    ...(entry.disabled ? [['disabled', 'true']] : [])];
+    ...(entry.disabled ? [['disabled', 'true']] : []), ...(entry.active ? [['active', 'true']] : [])];
   return `${buttonMarkup(entry, { faded: false })}\0${options.map(([name, value]) => `${name}\x1f${rowText(value)}`).join('\x1f')}`;
 }
 
@@ -479,8 +486,9 @@ const DETAILS_MAX = 8;
 // ({ crumb }), the status is a line under it, disabled buttons are rofi's, and buttons with a step change with Left
 // and Right ({ step, index }). A menu whose buttons have pictures of their own (entry.preview, a preset's screenshot)
 // shows the highlighted one's as its banner, the item's for those without; else the banner is the item's picture.
-export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME) {
-  return menu => {
+export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, connect, socketPath, resignal } = {}) {
+  const kept = persist ? new KeptRofi({ spawnProcess, connect, socketPath, resignal }) : null;
+  const view = menu => {
     const lines = Math.ceil(menu.entries.length / (menu.columns ?? PANEL_COLUMNS));
     const columns = Math.ceil(menu.entries.length / lines);
     const images = menu.entries.some(entry => entry.image);
@@ -495,24 +503,169 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
       details: detailsMarkup(entry, message, detailLines),
       preview: pictures ? entry.preview ?? menu.preview ?? null : null
     }));
-    const path = menu.path ?? [menuTitle(menu)];
-    const banner = pictures
-      ? ['-theme-str', 'mainbox { children: [ "preview", "inputbar", "info", "listview" ]; }']
-      : menu.preview
-        ? ['-theme-str', `box-banner { background-image: url(${rasiString(menu.preview)}, width); }`,
-          ...(menu.banner === 'tall' ? ['-theme-str', `box-banner { padding: ${TALL_BANNER} 0px; }`] : [])]
-        // No picture: no empty banner
-        : ['-theme-str', 'mainbox { children: [ "inputbar", "info", "listview" ]; }'];
-    return runRofi([
+    const path = (menu.path ?? [menuTitle(menu)]).map(part => String(part).replace(/\//g, '∕')).join('/');
+    // Which banner shows is fixed when rofi opens; the item's picture in box-banner is not
+    const bannerKind = pictures ? 'pictures' : menu.preview ? (menu.banner === 'tall' ? 'tall' : 'banner') : 'none';
+    const banner = {
+      pictures: ['-theme-str', 'mainbox { children: [ "preview", "inputbar", "info", "listview" ]; }'],
+      banner: [],
+      tall: ['-theme-str', `box-banner { padding: ${TALL_BANNER} 0px; }`],
+      // No picture: no empty banner
+      none: ['-theme-str', 'mainbox { children: [ "inputbar", "info", "listview" ]; }']
+    }[bannerKind];
+    const status = `textbox-status { content: ${rasiMarkup(menu.status?.join('  ·  ') || ' ')}; }`;
+    const picture = bannerKind === 'banner' || bannerKind === 'tall' ? `box-banner { background-image: url(${rasiString(menu.preview)}, width); }` : null;
+    // What rofi fixes when it opens: the grid, the buttons' height and icons, the banner and the theme
+    const fixed = [
       '-markup-rows', '-sep', '|', '-eh', String(height), '-theme', theme,
       ...(images ? ['-show-icons', '-theme-str', `element-icon { size: ${IMAGE_SIZE}; }`] : []),
       '-theme-str', `listview { columns: ${columns}; lines: ${lines}; }`,
-      '-theme-str', `textbox-status { content: ${rasiMarkup(menu.status?.join('  ·  ') || ' ')}; }`,
-      ...banner,
-      '-breadcrumb', path.map(part => String(part).replace(/\//g, '∕')).join('/'),
-      '-p', menuTitle(menu), ...activeArgs(menu), ...extraArgs
-    ], rows.join('|'), spawnProcess, menuKeys(menu), { fork: true });
+      ...banner, ...extraArgs
+    ];
+    const live = ['-theme-str', status, ...(picture ? ['-theme-str', picture] : []), '-breadcrumb', path, '-p', menuTitle(menu),
+      ...(Number.isInteger(menu.selected) ? ['-selected-row', String(menu.selected)] : [])];
+    const keys = menuKeys(menu);
+    if (!kept) return runRofi([...fixed, ...live], rows.join('|'), spawnProcess, keys, { fork: true });
+    return kept.draw({ fixed, live, rows, keys, update: { prompt: menuTitle(menu), path, status, picture, selected: menu.selected } });
   };
+  // Closes a kept rofi: before another window takes the keyboard (a text prompt), and when the menu ends
+  view.close = () => kept?.close();
+  return view;
+}
+
+// In a kept rofi, Escape is the last key a menu may bind (kb-custom-16): an event that goes back, not an exit, so the
+// menu it goes back to is drawn in the same window. Control+g still closes it, as rofi's cancel.
+const BACK_KEY = MAX_KEYS;
+
+// The signals that end a menu with its kept rofi
+const KEPT_SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
+
+// Socket rows are one line each: a line break in a button's markup or details goes as Pango's character reference
+const socketRow = row => row.replace(/\r?\n/g, '&#10;');
+
+// The fork's rofi kept open (-persist, -control-socket) across the menus drawn in it: a menu of the same shape (what
+// rofi fixes on opening: the grid, the buttons' height and icons, the banner, the theme and the keys) replaces the
+// rows, prompt, path, status and banner picture of the open one over the socket, with no new window; one of another
+// shape closes it and opens a new one. Each event resolves the menu being drawn, as runRofi's exits do; one that comes
+// while no menu is drawn (an action running) is dropped, since it was meant for the rows shown before.
+export class KeptRofi {
+  constructor({ spawnProcess = spawn, connect = socketPath => net.createConnection(socketPath), socketPath,
+    resignal = signal => process.kill(process.pid, signal) } = {}) {
+    this.spawnProcess = spawnProcess;
+    this.connect = connect;
+    this.socketPath = socketPath ?? path.join(process.env.XDG_RUNTIME_DIR || os.tmpdir(), `backdrop-menu-${process.pid}.sock`);
+    this.run = null;
+    this.onExit = () => this.close();
+    // rofi outlives a menu ended by a signal, and with Escape taken it would hold the keyboard until Control+g (it
+    // goes on when its stdout's reader is gone): closed first, then the signal is raised again for its usual end
+    this.onSignal = signal => {
+      this.close();
+      resignal(signal);
+    };
+  }
+
+  draw({ fixed, live, rows, keys, update }) {
+    const shape = JSON.stringify([fixed, keys]);
+    const reuse = this.run && this.run.shape === shape;
+    if (!reuse) {
+      this.close();
+      this.start(shape, [...fixed, ...live], rows.join('|'), keys);
+    }
+    const { run } = this;
+    const drawn = new Promise((resolve, reject) => { run.waiting = { resolve, reject }; });
+    if (reuse) this.send(run, [
+      `prompt ${update.prompt.replace(/\\/g, '\\\\')}`,
+      `breadcrumb ${update.path}`,
+      `theme ${update.status}`,
+      ...(update.picture ? [`theme ${update.picture}`] : []),
+      `rows ${rows.length}`, ...rows.map(socketRow),
+      ...(Number.isInteger(update.selected) ? [`select ${update.selected}`] : [])
+    ]);
+    return drawn;
+  }
+
+  start(shape, args, input, keys) {
+    const keyArgs = keyArgsFor(keys, { fork: true, most: BACK_KEY - 1 });
+    const child = this.spawnProcess('rofi', ['-dmenu', '-i', '-no-custom', '-format', 'i v', '-persist', '-control-socket', this.socketPath,
+      '-kb-cancel', 'Control+g,Control+bracketleft', `-kb-custom-${BACK_KEY}`, 'Escape', ...keyArgs, ...args], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const run = { child, shape, keys, waiting: null, socket: null, buffer: '' };
+    this.run = run;
+    process.once('exit', this.onExit);
+    for (const signal of KEPT_SIGNALS) process.once(signal, this.onSignal);
+    const settle = (how, value) => {
+      const { waiting } = run;
+      run.waiting = null;
+      waiting?.[how](value);
+    };
+    child.stdout.on('data', chunk => {
+      run.buffer += chunk;
+      let at;
+      while ((at = run.buffer.indexOf('\n')) !== -1) {
+        const line = run.buffer.slice(0, at);
+        run.buffer = run.buffer.slice(at + 1);
+        const picked = keptEvent(line, run.keys);
+        if (picked !== undefined) settle('resolve', picked);
+      }
+    });
+    child.on('error', error => settle('reject', error.code === 'ENOENT' ? new Error('rofi is not installed') : error));
+    child.on('close', code => {
+      if (this.run === run) this.drop();
+      // Closed with Control+g (exit 1) is a dismissal, as Escape is in a rofi that is not kept
+      if (code === 1) settle('resolve', null);
+      else settle('reject', new Error(`rofi exited with code ${code}`));
+    });
+    child.stdin.end(input);
+  }
+
+  // Commands for the open rofi; the socket is opened on the first, once rofi has drawn a menu and made it
+  send(run, lines) {
+    if (!run.socket) {
+      run.socket = this.connect(this.socketPath);
+      run.socket.on('error', error => {
+        const { waiting } = run;
+        run.waiting = null;
+        waiting?.reject(new Error(`Cannot update the open menu: ${error.message}`));
+      });
+    }
+    run.socket.write(`${lines.join('\n')}\n`);
+  }
+
+  drop() {
+    const { run } = this;
+    this.run = null;
+    process.removeListener('exit', this.onExit);
+    for (const signal of KEPT_SIGNALS) process.removeListener(signal, this.onSignal);
+    run?.socket?.destroy();
+    return run;
+  }
+
+  close() {
+    const run = this.drop();
+    if (!run) return;
+    run.child.kill('SIGTERM');
+    // A menu still drawn when it is closed is dismissed
+    const { waiting } = run;
+    run.waiting = null;
+    waiting?.resolve(null);
+  }
+}
+
+// What a kept rofi's event line ("event<TAB>index value") picks, as runRofi resolves an exit; undefined for one
+// backdrop does not use (a row's own step: its rows carry none)
+export function keptEvent(line, keys) {
+  const [event, rest = ''] = line.split('\t');
+  const [first = '', value = ''] = rest.split(' ');
+  const index = /^\d+$/.test(first) ? Number(first) : null;
+  if (event === 'accept') return index ?? undefined;
+  const custom = /^kb-custom-(\d+)$/.exec(event);
+  if (!custom) return undefined;
+  const number = Number(custom[1]);
+  if (number === BACK_KEY) return null;
+  if (number === 17) return /^\d+$/.test(value) ? { crumb: Number(value) } : undefined;
+  if (number === 18 || number === 19) return index !== null ? { step: number === 19 ? 1 : -1, index } : undefined;
+  const key = keys[number - 1];
+  if (!key) return undefined;
+  return index !== null ? { key, index } : { key };
 }
 
 // A grid of buttons under a preview banner, titled with the item's file name, with the item's details and
@@ -575,7 +728,12 @@ export class MenuCommand {
     this.startWeb = startWeb;
     this.webInfo = webInfo;
     this.config = config;
-    this.ask = ask ?? askText(config.get().menu?.rofi_args ?? []);
+    // A text prompt is a rofi of its own, which cannot take the keyboard while the menu's kept rofi has it
+    const asking = ask ?? askText(config.get().menu?.rofi_args ?? []);
+    this.ask = (...args) => {
+      this.closeView();
+      return asking(...args);
+    };
     this.sendControl = control;
     this.database = database;
     this.logger = logger;
@@ -605,7 +763,13 @@ export class MenuCommand {
     if (this.view) return this.view;
     const args = this.config.get().menu?.rofi_args ?? [];
     if (style !== 'panel') return minimalView(args);
-    return this.fork ? forkView(args) : panelView(args);
+    // On the fork one rofi stays open while the menus drawn in it keep its shape (forkView's persist)
+    return this.fork ? forkView(args, spawn, FORK_THEME, { persist: true }) : panelView(args);
+  }
+
+  // Closes the menus' kept rofi, if the view keeps one
+  closeView() {
+    (this.current?.show ?? this.view)?.close?.();
   }
 
   // Each menu resolves to { quit: true }, { monitor } to retarget, or {} to show the main menu again.
@@ -655,12 +819,15 @@ export class MenuCommand {
         if (result.quit) return;
         if (result.monitor && result.monitor !== monitor) {
           monitor = result.monitor;
+          // rofi opens on the monitor under the pointer: the next menu opens a new one there
+          this.closeView();
           // The picked monitor is the one to clear now, and the one it left gets its windows back
           await leave();
           leave = await enter(monitor);
         }
       }
     } finally {
+      this.closeView();
       await leave();
     }
   }

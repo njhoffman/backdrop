@@ -197,7 +197,9 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   (theme `share/rofi/backdrop-panel.rasi`, thumbnails from `src/library/thumbnail.js` in `paths.thumbnails`,
   which the daemon also makes on each load) or `minimalView`, and on the rofi fork (`+nh.N` from `FORK_SINCE`, `readRofiFork`) with
   `forkView` (theme `share/rofi/backdrop-fork.rasi`: each entry's `about` as row details, breadcrumbs from `show`'s stack of
-  menus, `step(delta)` entries stepped with Shift+H/Shift+L, h j k l moving like the arrows in every view, previews); with i3 it shows an empty workspace while open
+  menus, `step(delta)` entries stepped with Shift+H/Shift+L, h j k l moving like the arrows in every view, previews; with `persist`, which the menu uses, `KeptRofi` keeps one rofi open
+  (`-persist`, `-control-socket`, Escape as kb-custom-16) and draws a menu of the same shape over the socket, opening a new
+  one for another shape, closed by `MenuCommand.closeView` before a text prompt, at the end and on SIGTERM/SIGINT/SIGHUP); with i3 it shows an empty workspace while open
   (`src/utils/workspace.js`, `menu.workspace`); views bind entry keys to `-kb-custom-N` and resolve
   to an index, `{ key }`, `{ step, index }`, `{ crumb }` or null, which `show` turns into `{ again: true }` (a menu draws
   itself again) after running a step or for a crumb; tests inject a `view` (and `fork: true` for the fork's menus), and
