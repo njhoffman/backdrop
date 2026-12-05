@@ -81,7 +81,8 @@ describe('SleevedTunnel', () => {
     await until(() => ready.length > 0);
     children[0].child.stderr.write('Connection reset\n');
     children[0].child.emit('exit', 255);
-    await new Promise(resolve => setTimeout(resolve, 30));
+    // Waits for the reconnect rather than a fixed time, which a busy full run outlasted (2026-12-04, load 13)
+    await until(() => children.length > 1 && ready.length > 1);
     expect(children).to.have.length(2);
     expect(ready.map(route => route.url)).to.deep.equal(['http://127.0.0.1:41000/', 'http://127.0.0.1:41000/']);
     expect(warnings[0][1]).to.include({ host: 'charon', reason: 'Connection reset' });

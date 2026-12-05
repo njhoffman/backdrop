@@ -1,6 +1,6 @@
 import fs from 'fs-extra';
 import path from 'path';
-import { ENCODERS, ENCODER_ORDER, SEEK, SHA256, copyKey, copyProblem, probeVideo, run, seekTime } from './reverse.js';
+import { ENCODERS, ENCODER_ORDER, SEEK, SHA256, copyKey, copyProblem, probeVideo, run, seekTime, tellProgress } from './reverse.js';
 
 // Smoothed copies of slowed videos (display.smooth): RIFE (rife-ncnn-vulkan, on the CPU or display.smooth_gpu) makes the
 // frames in between, so a video slowed to a speed still shows display.smooth_fps frames a second. A copy has the same
@@ -189,7 +189,9 @@ export function rifeTimeLimit({ frames, pixels, rate = null }) {
 // folder. A RIFE chunk past timeLimit (rifeTimeLimit) is stopped and throws RifeTimeoutError, keeping the work.
 export async function smoothVideo(media, dir, {
   rife, size, target = SMOOTH_FPS, gpu = SMOOTH_GPU, exec = run, probe = probeVideo, logger, signal, encoders = ENCODER_ORDER, now = Date.now,
-  nice = true, timeLimit = rifeTimeLimit
+  nice = true, timeLimit = rifeTimeLimit,
+  // { done, total } chunks, as reverseVideo's
+  onProgress = null
 } = {}) {
   if (!wantsSmoothing(media, target) || !rife || !size || !copyKey(media)) return null;
   const factor = smoothFactor(media.fps, media.speed, target);
@@ -245,6 +247,8 @@ export async function smoothVideo(media, dir, {
       const done = new Set((await fs.readdir(work)).filter(file => /^p\d{5}\.mp4$/.test(file)));
       if (done.size) logger?.info('Resuming smoothing', { mediaId: media.id, chunks: `${done.size} of ${starts.length}`, encoder: name });
       const parts = [];
+      let made = done.size;
+      tellProgress(onProgress, made, starts.length);
       for (const [index, start] of starts.entries()) {
         if (signal?.aborted) {
           keepWork = true;
@@ -283,6 +287,7 @@ export async function smoothVideo(media, dir, {
           '-frames:v', String(keep), '-vf', encoder.filter.replace(/^reverse,?/, '') || 'null', ...encoder.output, partial]);
         await fs.rename(partial, part);
         parts.push(path.basename(part));
+        tellProgress(onProgress, ++made, starts.length);
       }
       if (signal?.aborted) {
         keepWork = true;

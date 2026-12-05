@@ -216,6 +216,37 @@ describe('backdrop worker', () => {
     input.end();
   });
 
+  it('writes how many chunks are made into its record, at most every few seconds but always the last', async () => {
+    await putSource();
+    const records = jobsDir(workerDirs(config.get()).dir);
+    const seen = [];
+    let clock = 0;
+    const done = start({
+      now: () => clock,
+      reverse: async (media, out, { onProgress }) => {
+        // Settles the record writes queued so far
+        const look = async () => { await new Promise(resolve => setTimeout(resolve, 20)); seen.push((await listJobs(records))[0]?.progress ?? null); };
+        onProgress({ done: 0, total: 4 });
+        await look();
+        clock += 1000;
+        onProgress({ done: 1, total: 4 });
+        await look();
+        clock += 3000;
+        onProgress({ done: 2, total: 4 });
+        await look();
+        onProgress({ done: 4, total: 4 });
+        await look();
+        return null;
+      }
+    });
+    send({ protocol: PROTOCOL, job: job() });
+    await done;
+    // The second report came within 3 s of the first, so the record kept the first until the next one
+    expect(seen).to.deep.equal([{ done: 0, total: 4 }, { done: 0, total: 4 }, { done: 2, total: 4 }, { done: 4, total: 4 }]);
+    expect(await listJobs(records)).to.deep.equal([]);
+    input.end();
+  });
+
   it('refuses a job while it takes none, leaving the source', async () => {
     await putSource();
     let ran = false;

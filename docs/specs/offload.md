@@ -54,7 +54,8 @@ the backdrop command being `offload.worker_command` without its `worker`).
 
 - **Job records.** A worker with a job keeps `<paths.worker>/jobs/<pid>.json` (`src/offload/jobs.js`): the client
   (`SSH_CONNECTION`, named by `getent hosts`), the client's media id (`id`, an optional job field), kind, key, size,
-  and `waiting` or `encoding` since when. A record whose pid no longer runs with its /proc start time is dropped by
+  and `waiting` or `encoding` since when, with `progress: { done, total }` chunks while encoding (3.28.0: the encoders'
+  `onProgress`, written at most every 3 s and always the last). A record whose pid no longer runs with its /proc start time is dropped by
   whoever lists them. `backdrop status` and `backdrop offload` list them, with or without a daemon here, and the
   hello answer carries them, so the client's state shows what its hosts are doing at each check.
 - **Switches** (`src/offload/switches.js`), kept in the database until set back with `default`:

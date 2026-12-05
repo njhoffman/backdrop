@@ -9,7 +9,7 @@ import { processStart } from '../display/children.js';
 // whoever lists the jobs: the pid must still run with the /proc start time the worker wrote. `backdrop status`,
 // `backdrop offload` and the worker's hello read them.
 //   { pid, start, client, client_ip, id, kind, key, media: { duration, speed, fps, width, height }, size, target,
-//     state: waiting | encoding, since, started_at }
+//     state: waiting | encoding, since, started_at, progress: { done, total } chunks once encoding }
 
 const execFileAsync = promisify(execFile);
 const RESOLVE_TIMEOUT_MS = 2000;

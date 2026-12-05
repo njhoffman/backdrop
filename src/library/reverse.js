@@ -143,6 +143,15 @@ export function chunkStarts(duration, chunk, fps = DEFAULT_FPS) {
   return starts;
 }
 
+// Tells onProgress how many chunks are made, ignoring its failures
+export function tellProgress(onProgress, done, total) {
+  try {
+    onProgress?.({ done, total });
+  } catch {
+    // The caller's record, not the encode
+  }
+}
+
 function chunkName(index) {
   return `c${String(index).padStart(5, '0')}.mp4`;
 }
@@ -171,7 +180,10 @@ function sameJob(a, b) {
 // or a daemon restart starts again at its first missing chunk, with the encoder it was using. A finished copy, or a
 // failure with every encoder, removes the folder.
 export async function reverseVideo(media, dir, {
-  exec = run, probe = probeVideo, logger, nice = true, signal, encoders = ENCODER_ORDER, now = Date.now
+  exec = run, probe = probeVideo, logger, nice = true, signal, encoders = ENCODER_ORDER, now = Date.now,
+  // Called with { done, total } chunks once the finished ones are known and after each one made (the offload worker's
+  // job record); a throw is not the encode's failure
+  onProgress = null
 } = {}) {
   if (!media?.path || !(media.duration > 0) || !copyKey(media)) return null;
   const target = reversedPath(media, dir);
@@ -205,6 +217,8 @@ export async function reverseVideo(media, dir, {
       }
       const done = new Set((await fs.readdir(work)).filter(file => /^c\d{5}\.mp4$/.test(file)));
       if (done.size) logger?.info('Resuming reverse', { mediaId: media.id, chunks: `${done.size} of ${starts.length}`, encoder: name });
+      let made = done.size;
+      tellProgress(onProgress, made, starts.length);
       for (const [index, start] of starts.entries()) {
         if (signal?.aborted) {
           keepWork = true;
@@ -217,6 +231,7 @@ export async function reverseVideo(media, dir, {
         await ffmpeg(['-v', 'error', '-y', ...encoder.input, '-ss', String(start), '-t', String(Math.round(((perChunk + 1) / fps) * 1e6) / 1e6),
           '-i', media.path, '-map', '0:v:0', '-vf', `trim=end_frame=${perChunk},${encoder.filter}`, ...encoder.output, '-write_tmcd', '0', partial]);
         await fs.rename(partial, path.join(work, chunkName(index)));
+        tellProgress(onProgress, ++made, starts.length);
       }
       if (signal?.aborted) {
         keepWork = true;

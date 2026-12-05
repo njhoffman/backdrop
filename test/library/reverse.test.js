@@ -114,6 +114,15 @@ describe('reverse', () => {
       expect(calls[0].slice(calls[0].indexOf('-write_tmcd'), calls[0].indexOf('-write_tmcd') + 2)).to.deep.equal(['-write_tmcd', '0']);
     });
 
+    it('reports each chunk made, and a failing report does not stop the encode', async () => {
+      const reports = [];
+      const exec = async (file, args) => { await fs.outputFile(args.at(-1), 'out'); };
+      await reverse(media, dir, { exec, encoders: ['x264'], nice: false, onProgress: report => reports.push(report) });
+      expect(reports).to.deep.equal([{ done: 0, total: 2 }, { done: 1, total: 2 }, { done: 2, total: 2 }]);
+      await fs.remove(reversedPath(media, dir));
+      expect(await reverse(media, dir, { exec, encoders: ['x264'], nice: false, onProgress: () => { throw new Error('no'); } })).to.equal(reversedPath(media, dir));
+    });
+
     it('leaves a chunk with no frames out of the join', async () => {
       let list;
       const exec = async (file, args) => {

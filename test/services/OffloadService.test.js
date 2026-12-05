@@ -149,6 +149,12 @@ describe('OffloadService', () => {
       expect(JSON.parse(lines.join('\n'))).to.deep.equal({ machine: 'charon' });
     });
 
+    it('says how many chunks an encoding job has made', () => {
+      const text = stripAnsi(describeJob({ ...job, state: 'encoding', progress: { done: 12, total: 40 } }));
+      expect(text).to.match(/ since \d\d:\d\d, 12 of 40 chunks \(30%\) \(/);
+      expect(stripAnsi(describeJob({ ...job, state: 'waiting', progress: { done: 3, total: 40 } }))).to.not.include('chunks');
+    });
+
     it('describes a job waiting for the one before it, and one without an id', () => {
       const text = stripAnsi(describeJob({ ...job, id: null, kind: 'reverse', key: `${'b'.repeat(64)}@0.5.reversed`, state: 'waiting', client: null, client_ip: '10.0.0.2' }));
       expect(text).to.match(/^reversing a smoothed copy of bbbbbbbb for 10\.0\.0\.2, waiting for the job before it, since \d\d:\d\d \(pid 4242\)$/);

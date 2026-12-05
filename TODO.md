@@ -1185,10 +1185,13 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       (`accept`), sending them (`send`), pauses every encode (`pause`/`resume`) and ends the workers here (`stop`),
       with `--host` for the other machine. Agreed 2026-12-04: switches in the database over config defaults, no
       long-running worker service.
-- [ ] **Progress in the offload job records.** (p3) [feature] `<paths.worker>/jobs/<pid>.json` says what a worker
+- [x] **Progress in the offload job records.** (p3) [feature] `<paths.worker>/jobs/<pid>.json` says what a worker
       makes and since when, not how far along. Have `smoothVideo` and `reverseVideo` report RIFE's chunk n of m and
       ffmpeg's `-progress` percentage through a callback the worker writes into the record (at most every few
       seconds), and show it in `backdrop status` and `backdrop offload`.
+      Done (3.28.0): `reverseVideo`/`smoothVideo` report `{ done, total }` chunks (`onProgress`), the worker writes them
+      as `progress` at most every 3 s and always the last, and the job line says `12 of 40 chunks (30%)`. Chunks, not
+      ffmpeg's `-progress`: one is a few seconds of video, fine enough for a job of minutes.
 - [ ] **The worker fetches Pexels sources itself.** (p3) [perf] Off the LAN, uploading each video from the laptop is
       the slow part of an offloaded job. For a Pexels item the job could carry the chosen variant's URL and the
       worker download it (`src/offload/worker.js`), falling back to the upload for local imports.

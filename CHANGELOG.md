@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.28.0] - 2026-12-04
+
+### Added
+- An offloaded encode says how far along it is: `backdrop offload` and `backdrop status` show a job's chunks made,
+  such as `12 of 40 chunks (30%)`, and the job record carries it as `progress`.
+
 ## [3.27.2] - 2026-12-04
 
 ### Fixed

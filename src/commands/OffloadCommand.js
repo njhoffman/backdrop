@@ -4,7 +4,7 @@ import { wantsJson } from '../utils/mediaView.js';
 
 const clock = ms => (Number.isFinite(ms) ? new Date(ms).toTimeString().slice(0, 5) : '?');
 
-// e.g. '#1458 smoothing for charon since 02:03 (0.5x to 1920x1080, pid 402615)'
+// e.g. 'smoothing #1458 for charon since 02:03, chunk 12 of 40 (30%) (0.5x to 1920x1080, pid 402615)'
 export function describeJob(job) {
   const name = Number.isInteger(job.id) ? `#${job.id}` : String(job.key ?? '').slice(0, 8);
   const what = job.kind === 'smooth' ? 'smoothing' : job.key?.includes('@') ? 'reversing a smoothed copy of' : 'reversing';
@@ -14,7 +14,14 @@ export function describeJob(job) {
     job.kind === 'smooth' && job.size ? `${job.media?.speed ?? 1}x to ${formatResolution(job.size.width, job.size.height)}` : null,
     `pid ${job.pid}`
   ].filter(Boolean).join(', ');
-  return `${what} ${name}${client ? ` for ${client}` : ''}${waiting} since ${clock(job.since)} ${fmt.dim(`(${details})`)}`;
+  return `${what} ${name}${client ? ` for ${client}` : ''}${waiting} since ${clock(job.since)}${describeProgress(job)} ${fmt.dim(`(${details})`)}`;
+}
+
+// ', 12 of 40 chunks (30%)' while encoding, from the worker's record; nothing before the first report
+function describeProgress(job) {
+  const { done, total } = job.progress ?? {};
+  if (job.state !== 'encoding' || !Number.isInteger(done) || !(total > 0)) return '';
+  return `, ${done} of ${total} chunks (${Math.floor((done / total) * 100)}%)`;
 }
 
 // A switch for a person: 'on', or 'off (set by hand; offload.accept is on)'

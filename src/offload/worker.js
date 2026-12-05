@@ -31,6 +31,9 @@ export function workerDirs(config) {
 
 // What `backdrop worker --hello` answers: whether the client may send jobs, which kinds this machine can do, and the
 // jobs its workers have now
+// The job record's progress is written at most this often
+const PROGRESS_MS = 3000;
+
 export async function hello(config, { version, accepting = true, exists = fs.existsSync, encoders = defaultEncoders(), jobs = null } = {}) {
   const { display } = config;
   return {
@@ -60,7 +63,8 @@ export async function runWorker({
   lock: makeLock = file => new FileLock(file),
   // accepting: whether this machine takes jobs now; stop: aborted by `backdrop offload stop`; client: the SSH client's
   // name and address, for the job's record
-  accepting = true, stop = null, client = { name: null, address: null }, now = Date.now, pid = process.pid, start = null
+  accepting = true, stop = null, client = { name: null, address: null }, now = Date.now, pid = process.pid, start = null,
+  progressMs = PROGRESS_MS
 }) {
   let answered = false;
   const send = event => {
@@ -111,6 +115,8 @@ export async function runWorker({
   const records = jobsDir(dirs.dir);
   let lock = null;
   let record = null;
+  // The last progress write, waited for before the record is removed so it cannot write it back
+  let writing = Promise.resolve();
   try {
     const code = await runJob();
     // Ended by hand: the client hears it, and puts the job back rather than count it as one the host cannot make
@@ -121,6 +127,7 @@ export async function runWorker({
     lines.close();
     lock?.release();
     stop?.removeEventListener('abort', stopped);
+    await writing;
     if (record) await removeJob(records, pid);
   }
 
@@ -167,17 +174,26 @@ export async function runWorker({
     await writeJob(records, record);
     send({ event: 'started' });
 
+    // How far along, in the record at most every PROGRESS_MS: { done, total } chunks
+    let lastWrite = -Infinity;
+    const onProgress = ({ done, total }) => {
+      record = { ...record, progress: { done, total } };
+      if (now() - lastWrite < progressMs && done !== total) return;
+      lastWrite = now();
+      const snapshot = record;
+      writing = writing.then(() => writeJob(records, snapshot)).catch(error => logger?.debug?.('Job record not written', { error: error.message }));
+    };
     const sha256 = job.key.slice(0, 64);
     const media = { id: null, sha256, copyKey: job.key, path: source, ...job.media };
     let made;
     try {
       if (job.kind === 'reverse') {
-        made = await reverse(media, dirs.output, { logger, signal, encoders });
+        made = await reverse(media, dirs.output, { logger, signal, encoders, onProgress });
       } else {
         const { display } = config;
         if (!display.smooth_rife) return fail('unsupported', 'display.smooth_rife is not set on the worker');
         made = await smooth(media, dirs.output, {
-          rife: display.smooth_rife, size: job.size, target: job.target, gpu: display.smooth_gpu, logger, signal, encoders
+          rife: display.smooth_rife, size: job.size, target: job.target, gpu: display.smooth_gpu, logger, signal, encoders, onProgress
         });
       }
     } catch (error) {

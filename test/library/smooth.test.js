@@ -226,8 +226,11 @@ describe('smooth', () => {
       expect(work).to.equal(path.join(dir, `${S3}@0.5.smooth.work`));
       expect((await fs.readdir(work)).filter(name => name.endsWith('.mp4'))).to.deep.equal(['p00000.mp4']);
       calls = [];
-      const copy = await smoothVideo(media, dir, options(fakeExec()));
+      const reports = [];
+      const copy = await smoothVideo(media, dir, options(fakeExec(), { onProgress: report => reports.push(report) }));
       expect(copy).to.equal(smoothedPath(media, dir));
+      // Progress counts the kept chunk from the start
+      expect(reports).to.deep.equal([{ done: 1, total: 2 }, { done: 2, total: 2 }]);
       // Only the second chunk is extracted again; the join takes both
       expect(extractions()).to.deep.equal(['1.975']);
       expect(await fs.pathExists(work)).to.equal(false);
