@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.42.0] - 2026-12-05
+
+### Added
+
+- A now panel menu (`n` in a sleeve visualizer's or the lyrics slot's menu) for the now-playing panel apart from the
+  lyrics: its layout and position, which were buttons of their own, its size (text, cover and progress together) and
+  its margin from the edge. Each steps with Shift+H and Shift+L; with the layout `lyrics`, which shows no panel, the rest
+  are disabled.
+
+### Fixed
+
+- The lyrics slot's menu did not open since 3.40.0: it bound more keys than rofi takes, and edge and corners shared keys
+  with enable and opacity. Edge is `f` now and corners has no key.
+- A choice list picked with nothing in force (a layout the stylesheet decides) no longer sends an empty change, and a
+  panel size the config holds as a number shows as its choice.
+
 ## [3.41.0] - 2026-12-05
 
 ### Changed

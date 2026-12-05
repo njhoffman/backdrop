@@ -788,6 +788,13 @@ Reviewed: 2026-12-05
 - [x] **Automatic preset: a grace between songs.** (p2) [feature] (added 2026-12-05) (done 2026-12-05 05:08) The user saw
       the layout change abruptly when a song ended: lyrics not known yet counted as none. A different pick now waits
       up to `visualizer.auto.song_grace` seconds while playback is stopped or the next song's lyrics are being looked for.
+- [x] **Now-playing panel settings apart from the lyrics.** (p2) [feature] (added 2026-12-05) (done 2026-12-05 05:16) A now panel
+      menu: layout, position, size (`--now-scale`) and margin (`--now-margin`). Its own text size, cover size, colors,
+      glow, backing and opacity need sleeve: asked of the sleeve session, see the next item.
+- [ ] **Now panel styling from sleeve.** (p2) [feature] (added 2026-12-05) Asked of the sleeve session after the softer
+      backings: `--now-text-scale`, `--now-cover-scale`, `--now-color`/`-dim`, `--now-glow`, a panel backing like the
+      lyrics' (with the soft shapes), `--now-opacity`, `--now-weight`. Widen `SLEEVE_STYLE_NAME` for the names it
+      gives and add them to `nowPanelEntries`, gated on its version.
 - [ ] **Softer lyrics backings from sleeve.** (p2) [feature] (added 2026-12-05) The user asked for lyrics backings
       without hard borders: fading edges (done in the menu: edge and corners) and a blurry or shadowy backing. They
       chose three that need sleeve, which the sleeve session queued for about 0.78.0: an oval pool fading from the

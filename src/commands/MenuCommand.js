@@ -18,7 +18,7 @@ import { enterWorkspace, workspaceName } from '../utils/workspace.js';
 import { sendControl } from '../display/control.js';
 import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EASES, SLEEVE_WORDS, coverShown, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { wallpapersOf } from '../display/wallpapers.js';
-import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES, LYRICS_GLOWS, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRIC_GRADIENTS_SINCE, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES, LYRICS_GLOWS, NOW_MARGINS, NOW_SIZES, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRIC_GRADIENTS_SINCE, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
 import { versionAtLeast } from '../visualizer/SleeveVisualizer.js';
 import { readWebInfo, webAddress } from '../web/info.js';
@@ -184,7 +184,7 @@ const PICK_ABOUT = {
 // The icon of a pick menu's choices, by its name; the rest (panel, align, position, region) are places
 const PICK_ICONS = {
   module: 'module', now: 'module', cover: 'module', 'lyrics background': 'veil', 'text color': 'colors', 'sung color': 'colors',
-  'coming color': 'colors', edge: 'veil', corners: 'veil', 'text size': 'lyrics', glow: 'lyrics', 'sung glow': 'lyrics', words: 'lyrics', 'word ease': 'duration'
+  'coming color': 'colors', 'panel size': 'lyrics', 'panel margin': 'position', edge: 'veil', corners: 'veil', 'text size': 'lyrics', glow: 'lyrics', 'sung glow': 'lyrics', words: 'lyrics', 'word ease': 'duration'
 };
 
 // The palette picks, for their details
@@ -1111,6 +1111,58 @@ export class MenuCommand {
     }));
   }
 
+  // The now-playing panel's settings, a menu of their own: each a pick or a step sent live
+  async nowPanelMenu(instance) {
+    for (;;) {
+      const state = await this.control.state();
+      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const look = instanceLook(this.config.get().visualizer, options, instance);
+      const entries = this.nowPanelEntries(instance, look);
+      const picked = await this.show({ prompt: 'now panel', title: crumbs('customize', 'now panel'),
+        message: escapeMarkup(`now panel: ${look.sleeve.now ?? 'own'}, ${look.sleeve.now_position ?? 'top-left'}`), columns: entries.length, entries, keys: [QUIT_KEY] });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
+      const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
+      if (!entry || entry.disabled) continue;
+      const result = await this.attempt(entry.run);
+      if (result.quit) return result;
+    }
+  }
+
+  nowPanelEntries(instance, look) {
+    const style = look.sleeve.style ?? {};
+    const now = look.sleeve.now ?? null;
+    const position = look.sleeve.now_position ?? 'top-left';
+    // The config may hold it as a number
+    const size = String(style['--now-scale'] ?? '1');
+    const margin = choiceName(NOW_MARGINS, style['--now-margin'], 'normal');
+    const stepped = (choices, current, toChanges) => delta => this.changeVisualizer(instance, toChanges(stepChoice(choices, current, delta)));
+    const value = (shown, text) => `now <b>${escapeMarkup(shown)}</b>  ·  ${escapeMarkup(text)}`;
+    // lyrics shows no panel: nothing to size or move
+    const panel = (entry, text) => (now === 'lyrics'
+      ? { ...entry, disabled: true, about: escapeMarkup(`${text}; the layout lyrics shows no panel`), step: undefined }
+      : entry);
+    return [
+      { icon: VISUALIZER_ICONS.module, label: 'layout ▸', caption: now ?? 'own', key: 'm',
+        about: value(now ?? 'own', `what the panel shows: ${PICK_ABOUT.now[now] ?? 'as the stylesheet has it'}. Shift+H and Shift+L step it`),
+        step: stepped(SLEEVE_NOW, now ?? SLEEVE_NOW[0], next => ({ sleeve: { now: next } })),
+        run: () => this.pickMenu(instance, 'now', SLEEVE_NOW, now, next => ({ sleeve: { now: next } })) },
+      panel({ icon: VISUALIZER_ICONS.position, label: 'position ▸', caption: position, key: 'p',
+        about: value(position, 'where the panel stands on the page. Shift+H and Shift+L step it'),
+        step: stepped(SLEEVE_POSITIONS, position, next => ({ sleeve: { now_position: next } })),
+        run: () => this.pickMenu(instance, 'panel', SLEEVE_POSITIONS, position, next => ({ sleeve: { now_position: next } })) }, 'where the panel stands'),
+      panel({ icon: VISUALIZER_ICONS.lyrics, label: 'size ▸', caption: `size ${size}`, key: 's',
+        about: value(size, 'the panel\'s text, cover and progress together, apart from the lyrics\' text size. Shift+H and Shift+L step it'),
+        step: stepped(NOW_SIZES, size, next => ({ sleeve: { style: { '--now-scale': next } } })),
+        run: () => this.pickMenu(instance, 'panel size', NOW_SIZES, size, next => ({ sleeve: { style: { '--now-scale': next } } })) }, 'the panel\'s size'),
+      panel({ icon: VISUALIZER_ICONS.position, label: 'margin ▸', caption: `margin ${margin}`, key: 'g',
+        about: value(margin, 'how far the panel stands from the page\'s edge. Shift+H and Shift+L step it'),
+        step: stepped(Object.keys(NOW_MARGINS), margin, name => ({ sleeve: { style: { '--now-margin': NOW_MARGINS[name] } } })),
+        run: () => this.pickMenu(instance, 'panel margin', Object.keys(NOW_MARGINS), margin, name => ({ sleeve: { style: { '--now-margin': NOW_MARGINS[name] } } })) }, 'the panel\'s margin')
+    ];
+  }
+
   // The lyrics' own background and text (sleeve 0.56.0 and 0.57.0), each a pick sent live
   lyricsEntries(instance, look) {
     const style = look.sleeve.style ?? {};
@@ -1152,11 +1204,12 @@ export class MenuCommand {
         about: value(background, 'behind the lyrics alone: a veil or the cover. Shift+H and Shift+L step it'),
         step: stepped(Object.keys(LYRICS_BACKGROUNDS), background, name => ({ sleeve: { lyrics_background: LYRICS_BACKGROUNDS[name] } })),
         run: named('lyrics background', LYRICS_BACKGROUNDS, background, value => ({ sleeve: { lyrics_background: value } })) },
-      shaped({ icon: VISUALIZER_ICONS.veil, label: 'edge ▸', caption: `edge ${edge}`, key: 'e',
+      shaped({ icon: VISUALIZER_ICONS.veil, label: 'edge ▸', caption: `edge ${edge}`, key: 'f',
         about: value(edge, 'how the background fades in from each side: hard has a sharp border, fade out leaves only the middle. Shift+H and Shift+L step it'),
         step: stepped(Object.keys(LYRICS_EDGES), edge, name => ({ sleeve: { style: { '--lyrics-background-edge': LYRICS_EDGES[name] } } })),
         run: named('edge', LYRICS_EDGES, edge, value => ({ sleeve: { style: { '--lyrics-background-edge': value } } })) }, 'the background\'s edge'),
-      shaped({ icon: VISUALIZER_ICONS.veil, label: 'corners ▸', caption: `corners ${corners}`, key: 'o',
+      // No key: the lyrics slot's menu has rofi's 16 already (the arrows and h j k l reach it)
+      shaped({ icon: VISUALIZER_ICONS.veil, label: 'corners ▸', caption: `corners ${corners}`,
         about: value(corners, 'how round the background\'s corners are. Shift+H and Shift+L step it'),
         step: stepped(Object.keys(LYRICS_CORNERS), corners, name => ({ sleeve: { style: { '--lyrics-background-radius': LYRICS_CORNERS[name] } } })),
         run: named('corners', LYRICS_CORNERS, corners, value => ({ sleeve: { style: { '--lyrics-background-radius': value } } })) }, 'the background\'s corners'),
@@ -1228,10 +1281,9 @@ export class MenuCommand {
   instanceEntries(instance, look) {
     return [
       ...(look.engine === 'sleeve' ? [
-        { icon: VISUALIZER_ICONS.module, label: 'now ▸', caption: look.sleeve.now, key: 'm',
-          run: () => this.pickMenu(instance, 'now', SLEEVE_NOW, look.sleeve.now, now => ({ sleeve: { now } })) },
-        { icon: VISUALIZER_ICONS.position, label: 'panel ▸', caption: look.sleeve.now_position, key: 'n',
-          run: () => this.pickMenu(instance, 'panel', SLEEVE_POSITIONS, look.sleeve.now_position, position => ({ sleeve: { now_position: position } })) },
+        { icon: VISUALIZER_ICONS.module, label: 'now panel ▸', caption: look.sleeve.now ?? 'own', key: 'n',
+          about: `now <b>${escapeMarkup(look.sleeve.now ?? 'own')}</b>  ·  ${escapeMarkup('the now-playing panel: its layout, position, size and margin, apart from the lyrics')}`,
+          run: () => this.nowPanelMenu(instance) },
         { icon: VISUALIZER_ICONS.position, label: 'align ▸', caption: look.sleeve.lyrics_align, key: 'g',
           run: () => this.pickMenu(instance, 'align', SLEEVE_ALIGNS, look.sleeve.lyrics_align, align => ({ sleeve: { lyrics_align: align } })) },
         // How the cover is drawn, only where the background is the cover: a veil or a see-through page shows none
@@ -1317,7 +1369,8 @@ export class MenuCommand {
       keys: [QUIT_KEY] });
     if (picked === null || picked.again) return {};
     if (picked.key === QUIT_KEY) return { quit: true };
-    if (values[picked] === current) return {};
+    // Only one of the values: anything else changes nothing
+    if (!Number.isInteger(picked) || values[picked] === undefined || values[picked] === current) return {};
     return this.changeVisualizer(instance, toChanges(values[picked]));
   }
 

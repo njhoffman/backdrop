@@ -1222,6 +1222,11 @@ describe('MenuCommand', () => {
             for (const menu of shown.filter(item => item.entries)) {
               // h j k l move through the menu, so no button or menu key takes one
               expect([...(menu.keys ?? []), ...menu.entries.map(entry => entry.key)].filter(key => ['h', 'j', 'k', 'l'].includes(key)), menu.prompt).to.be.empty;
+              // and no key is bound twice in one menu, where rofi would take only one of them
+              const bound = [...(menu.keys ?? []), ...menu.entries.map(entry => entry.key)].filter(Boolean);
+              expect(bound.filter((key, index) => bound.indexOf(key) !== index), `${menu.prompt}: ${bound.join(' ')}`).to.be.empty;
+              // and no more than rofi's custom keys, past which runRofi refuses the menu
+              expect(bound.length, `${menu.prompt}: ${bound.join(' ')}`).to.be.at.most(16);
               for (const entry of menu.entries) {
                 const about = entry.about ?? '';
                 expect(about || entry.detail || entry.caption, `${menu.prompt}: ${entry.label}`).to.be.a('string').and.not.empty;
@@ -1287,7 +1292,7 @@ describe('MenuCommand', () => {
         // Back as the preset has them
         { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { lyrics_area: '33%x100%+0+0', now: 'full' } } } }
       ]);
-      expect(captions(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['enabled', 'full', 'top-left', 'left', 'opacity 0.8', 'behind: none', 'edge hard', 'corners square', 'size 1', 'text auto', 'coming auto', 'glow none',
+      expect(captions(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['enabled', 'full', 'left', 'opacity 0.8', 'behind: none', 'edge hard', 'corners square', 'size 1', 'text auto', 'coming auto', 'glow none',
         'words fill', 'ease linear', 'sung auto', 'sung glow none']);
     });
 
@@ -1309,13 +1314,40 @@ describe('MenuCommand', () => {
       ]);
     });
 
+    it('sizes and places the now-playing panel in its own menu, apart from the lyrics\' text size', async () => {
+      vis.instances = ['page'];
+      config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', style: { '--now-scale': 1.2, '--lyrics-scale': '1.5' } } }]);
+      picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', 'size ▸', '2', { stepOn: 'margin ▸', step: 1 }, { stepOn: 'position ▸', step: 1 }, null, null, null, null];
+      await open({ fork: true }).open({ page: 'visualizer' });
+      const panel = shown.find(menu => menu.prompt === 'now panel');
+      expect(panel.entries.map(entry => entry.key)).to.deep.equal(['m', 'p', 's', 'g']);
+      // A size the config holds as a number still shows as the choice it is
+      expect(captions(panel)).to.deep.equal(['full', 'top-left', 'size 1.2', 'margin normal']);
+      expect(shown.find(menu => menu.prompt === 'panel size').entries.find(entry => entry.active).label).to.equal('1.2');
+      expect(requests).to.deep.equal([
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--now-scale': '2' } } } } },
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--now-margin': '48px' } } } } },
+        { visualizer_set: { instance: 'page', changes: { sleeve: { now_position: 'top-center' } } } }
+      ]);
+      // The lyrics' own size is another button, untouched
+      expect(captions(shown.find(menu => menu.prompt === 'lyrics'))).to.include('size 1.5');
+      // The layout lyrics shows no panel: nothing to place or size
+      shown.length = 0;
+      config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'lyrics' } }]);
+      picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', null, null, null, null];
+      await open({ fork: true }).open({ page: 'visualizer' });
+      const bare = shown.find(menu => menu.prompt === 'now panel');
+      expect(bare.entries.map(entry => Boolean(entry.disabled))).to.deep.equal([false, true, true, true]);
+      expect(entryOf(bare, 'size ▸').about).to.equal('the panel\'s size; the layout lyrics shows no panel');
+    });
+
     it('fades and rounds the lyrics background from the lyrics slot, and leaves both disabled with no background', async () => {
       vis.instances = ['page'];
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', lyrics_background: '#000000d0', style: { '--lyrics-background-edge': '14%' } } }]);
       picks = ['customize ▸', 'lyrics ▸', 'edge ▸', 'fade out', 'corners ▸', 'pill', { stepOn: 'edge ▸', step: 1 }, { stepOn: 'corners ▸', step: -1 }, null, null, null];
       await open({ fork: true }).open({ page: 'visualizer' });
       const lyrics = shown.find(menu => menu.prompt === 'lyrics');
-      expect(captions(lyrics).slice(5, 8)).to.deep.equal(['behind: deep veil', 'edge wide', 'corners square']);
+      expect(captions(lyrics).slice(4, 7)).to.deep.equal(['behind: deep veil', 'edge wide', 'corners square']);
       expect(shown.find(menu => menu.prompt === 'edge').entries.map(entry => entry.label)).to.deep.equal(['hard', 'soft', 'wide', 'very wide', 'fade out']);
       // The look keeps wide and square (the fake daemon takes no change), so the steps go from them
       expect(requests).to.deep.equal([

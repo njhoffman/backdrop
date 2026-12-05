@@ -126,6 +126,10 @@ export const LYRICS_BACKGROUNDS = {
 // 50%, where the two sides meet), and how round its corners are (--lyrics-background-radius)
 export const LYRICS_EDGES = { hard: '0%', soft: '6%', wide: '14%', 'very wide': '24%', 'fade out': '40%' };
 export const LYRICS_CORNERS = { square: '0px', rounded: '12px', round: '28px', pill: '64px' };
+// The now-playing panel's own size (--now-scale: its text, cover and progress together, sleeve 0.49.0) and its distance
+// from the window's edge (--now-margin), apart from the lyrics' text size
+export const NOW_SIZES = ['0.6', '0.8', '1', '1.2', '1.5', '2', '2.5'];
+export const NOW_MARGINS = { none: '0px', tight: '12px', normal: '24px', wide: '48px', far: '96px' };
 export const LYRICS_SIZES = ['0.8', '1', '1.2', '1.5', '2'];
 // Solid colors sleeve takes for the lyric text (#rrggbb): light ones that read over a dark veil or cover, by hue
 const LYRIC_PALETTE = {
