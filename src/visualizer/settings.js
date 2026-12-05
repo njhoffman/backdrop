@@ -593,11 +593,12 @@ function instance(raw, prefix) {
   };
 }
 
-// visualizer.auto: { rules }, the automatic preset's own rules (autoRules.js), each { when, preset, reason }, checked
-// against the presets there are; tried before the built-in rules
+// visualizer.auto: { rules, song_grace }, the automatic preset's own rules (autoRules.js), each { when, preset, reason },
+// checked against the presets there are and tried before the built-in rules, and the seconds a pick waits between songs
 function autoRules(auto, presets) {
   if (auto === undefined || auto === null) return;
-  knownKeys('auto', auto, ['rules'], 'automatic preset settings');
+  knownKeys('auto', auto, ['rules', 'song_grace'], 'automatic preset settings');
+  if (auto.song_grace !== undefined) number('auto.song_grace', auto.song_grace, { min: 0 });
   const rules = auto.rules ?? [];
   if (!Array.isArray(rules)) fail('auto.rules', 'a list of rules', rules);
   rules.forEach((rule, index) => {

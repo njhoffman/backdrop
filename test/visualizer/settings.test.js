@@ -627,6 +627,10 @@ describe('visualizer settings', () => {
     expect(() => visualizerSettings({ auto: { rules: [{ preset: 'nope' }] } })).to.throw('visualizer.auto.rules.0: preset must be one of the presets, not "nope"');
     expect(() => visualizerSettings({ auto: { rules: 'all' } })).to.throw('visualizer.auto.rules must be a list of rules');
     expect(() => visualizerSettings({ auto: { other: 1 } })).to.throw('visualizer.auto.other must be one of the automatic preset settings');
+    // Seconds a pick waits between songs
+    expect(() => visualizerSettings({ auto: { song_grace: 0 } })).to.not.throw();
+    expect(() => visualizerSettings({ auto: { song_grace: 12.5 } })).to.not.throw();
+    for (const value of [-1, '10', null]) expect(() => visualizerSettings({ auto: { song_grace: value } }), String(value)).to.throw('visualizer.auto.song_grace must be a number from 0');
     // Not something a preset can set
     expect(() => visualizerSettings({ presets: { mine: { auto: {} } } })).to.throw('visualizer.presets.mine.auto must be left out of a preset');
   });

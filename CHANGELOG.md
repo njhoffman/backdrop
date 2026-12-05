@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.41.0] - 2026-12-05
+
+### Changed
+
+- The automatic preset holds the look between songs: while playback is stopped or sleeve is still looking for the next
+  song's lyrics, a different preset waits up to `visualizer.auto.song_grace` seconds (10 by default; 0 for the old
+  behavior), so it no longer drops to the look without lyrics and comes back. It switches as soon as the next song's
+  lyrics are known, and at once when the view changes (full screen or behind windows).
+
 ## [3.40.0] - 2026-12-05
 
 ### Added

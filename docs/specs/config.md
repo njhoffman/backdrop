@@ -132,6 +132,8 @@ visualizer:                # see docs/specs/visualizer.md; checked at daemon sta
                            #     reason: a black and white cover
                            #   view fullscreen|background, lyrics true|false, prefer cover|wallpaper, image any of
                            #   grayscale, colorful, muted, dark, bright, mid; on/off and prefer are `backdrop visualizer auto|prefer`
+    song_grace: 10         # seconds a different pick waits between songs (stopped, or lyrics still being looked for),
+                           #   so the look holds while the next song loads; 0 switches at once
   wallpaper: true          # false: stop mpv while this look is active, for a preset that hides it
   presets: {}              # name: settings laid over the section (objects merge, lists replace); built-in: subtle,
                            #   bars, graph, radials, ring, wave, party, lyrics, lyrics-only, lyrics-side, lyrics-veil, lyrics-blend,

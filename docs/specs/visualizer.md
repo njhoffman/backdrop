@@ -252,7 +252,14 @@ audio relay's client follows its lyrics (`docs/specs/audio-relay.md`); the wallp
 the daemon's sample of each load. Rules are first match wins: `visualizer.auto.rules` in the config, checked like the
 rest of the section, then the built-in ones. The daemon switches only when the pick changes, and a preset kept in the
 menu's load (`keep`, sent as a `hold` control request; presets only tried there, or set by `backdrop visualizer
-preset`, are not recorded) holds until the next song or a change between full screen and behind windows. While on, the screensaver leaves its looks to it. `state.json`'s `auto` says what it picked and why.
+preset`, are not recorded) holds until the next song or a change between full screen and behind windows. While on, the screensaver leaves its looks to it. `state.json`'s `auto` says what it picked and why, and `waiting` whether a pick waits for the song.
+
+Between songs the moment is unsettled: playback stopped or paused, or a new song whose timed lyrics sleeved is still
+looking for (lyrics not known count as none, so the pick would drop to a look without lyrics and come back). A
+different pick then waits up to `visualizer.auto.song_grace` seconds (10), counted from the song stopping or changing,
+with the preset showing kept: the song settling (its lyrics found or not, playback going) decides at once, and the grace
+running out decides with what is known then, by a timer that goes through the daemon's queue. A change of view, the
+first pick and turning auto off do not wait; a preset picked by hand holds through the grace too.
 
 A rule's `when` takes `view` (`fullscreen`, `background`), `lyrics` and `music` (true or false), `prefer` (`cover`,
 `wallpaper`) and `image` (a tag or a list of tags, all of which must apply); a condition left out fits anything.

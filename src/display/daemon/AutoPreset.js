@@ -8,6 +8,9 @@ export { serverArtUrl } from './NowPlaying.js';
 export const AUTO_SETTING = 'visualizer_auto';
 export const PREFER_SETTING = 'visualizer_prefer';
 export const DEFAULT_PREFER = 'wallpaper';
+// Seconds a pick waits between songs (visualizer.auto.song_grace): long enough for the next song to start and sleeve to
+// find its timed lyrics, so the look does not drop to one without lyrics and come back
+export const DEFAULT_SONG_GRACE = 10;
 
 // Picks the visualizer preset by itself while on (`backdrop visualizer auto`, off by default), for a Daemon (passed
 // in): from the moment (full screen, meaning the screensaver or no window on any monitor's visible workspace; else
@@ -16,15 +19,19 @@ export const DEFAULT_PREFER = 'wallpaper';
 // visualizer.auto.rules first). It switches only when the pick changes. A preset kept in the menu's load holds until
 // the next song or the next change between full screen and behind windows; presets only tried there, or set from the
 // CLI, do not. While on, the screensaver leaves its looks to it.
+// Between songs (playback stopped, or a new song whose lyrics sleeved is still looking for) a different pick waits up to
+// visualizer.auto.song_grace seconds, keeping the preset showing: the next song settling decides at once, and the grace
+// running out decides with what is known then. A change of view, and the first pick, never wait.
 export class AutoPreset {
   // nowPlaying: the daemon's (shared with the visualizer's cover colors); without one it makes its own from
   // followLyrics, coverUrl and sampleArt (NowPlaying's options), as its tests do
   constructor(daemon, {
     watchWorkspaces = options => new WorkspaceWatcher(options),
     nowPlaying = null,
+    now = () => Date.now(),
     ...follow
   } = {}) {
-    Object.assign(this, { daemon, watchWorkspaces });
+    Object.assign(this, { daemon, watchWorkspaces, now });
     this.nowPlaying = nowPlaying ?? new NowPlaying(daemon, follow);
     this.nowPlaying.subscribe(kind => (kind === 'cover' ? undefined : this.decide()));
     this.workspaces = null;
@@ -33,6 +40,43 @@ export class AutoPreset {
     this.choice = null;
     this.held = null;
     this.running = false;
+    // Since when the song has been unsettled (Date.now), the timer that decides once its grace is over, and the view of
+    // the last pick, which a change of view leaves at once
+    this.unsettledSince = null;
+    this.graceTimer = null;
+    this.pickedView = null;
+  }
+
+  // Seconds a pick waits between songs
+  get songGrace() {
+    const value = this.daemon.config.get().visualizer?.auto?.song_grace;
+    return typeof value === 'number' && value >= 0 ? value : DEFAULT_SONG_GRACE;
+  }
+
+  // Between songs: playback stopped, or a song sleeved is still finding timed lyrics for
+  get unsettled() {
+    return this.music === false || (this.track !== undefined && this.track !== null && this.lyrics === null);
+  }
+
+  // Whether a pick waits for the song to settle: unsettled (since unsettledSince) within its grace, with the view of
+  // the last pick; a timer decides again when the grace is over
+  waitsForSong(view) {
+    if (this.unsettledSince === null || this.pickedView === null || view !== this.pickedView) return false;
+    const left = this.unsettledSince + this.songGrace * 1000 - this.now();
+    if (left <= 0) return false;
+    if (!this.graceTimer) {
+      this.graceTimer = setTimeout(() => {
+        this.graceTimer = null;
+        this.daemon.enqueue(() => this.decide());
+      }, left);
+      this.graceTimer.unref?.();
+    }
+    return true;
+  }
+
+  clearGrace() {
+    clearTimeout(this.graceTimer);
+    this.graceTimer = null;
   }
 
   // What sleeved says, through NowPlaying
@@ -87,6 +131,9 @@ export class AutoPreset {
     this.occupied = null;
     this.choice = null;
     this.held = null;
+    this.clearGrace();
+    this.unsettledSince = null;
+    this.pickedView = null;
   }
 
   // `backdrop visualizer auto on|off|toggle`
@@ -176,8 +223,20 @@ export class AutoPreset {
       this.held = null;
     }
     const choice = choosePreset(moment, this.rules);
+    const changes = choice && daemon.visualizers.active && choice.preset !== daemon.visualizers.presetOverride;
+    // The grace counts from the song stopping or changing, whether or not the pick differed then
+    if (this.unsettled) this.unsettledSince ??= this.now();
+    else this.unsettledSince = null;
+    // Between songs a different pick waits, the last one standing meanwhile
+    if (changes && this.waitsForSong(moment.view)) {
+      daemon.logger.debug?.('Automatic preset waits for the song to settle', { preset: choice.preset, lyrics: moment.lyrics, music: moment.music });
+      return;
+    }
+    // Nothing waits any more: this pick stands, or is the one showing
+    this.clearGrace();
     this.choice = choice ? { ...choice, moment: { view: moment.view, lyrics: moment.lyrics, music: moment.music, prefer: moment.prefer, image: moment.image } } : null;
-    if (!choice || !daemon.visualizers.active || choice.preset === daemon.visualizers.presetOverride) return;
+    if (choice) this.pickedView = moment.view;
+    if (!changes) return;
     daemon.logger.info('Automatic preset', { preset: choice.preset, reason: choice.reason, view: moment.view, lyrics: moment.lyrics, music: moment.music, prefer: moment.prefer, image: moment.image });
     try {
       await daemon.visualizers.setPreset(choice.preset);
@@ -195,6 +254,7 @@ export class AutoPreset {
       preset: this.choice?.preset ?? null,
       reason: this.choice?.reason ?? null,
       held: this.held?.preset ?? null,
+      waiting: Boolean(this.graceTimer),
       moment: this.choice?.moment ?? null
     };
   }

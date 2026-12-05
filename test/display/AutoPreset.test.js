@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import sinon from 'sinon';
 import { AutoPreset, AUTO_SETTING, PREFER_SETTING, serverArtUrl } from '../../src/display/daemon/AutoPreset.js';
 import { silentLogger } from '../helpers/fakes.js';
 
@@ -7,12 +8,12 @@ const GREY = pixels([120, 120, 120]);
 const RED = pixels([200, 30, 30]);
 
 // A daemon as AutoPreset sees it: settings in memory, one monitor, a visualizer that records the presets it is given
-function fakeDaemon({ settings = {}, rules = [] } = {}) {
+function fakeDaemon({ settings = {}, rules = [], songGrace } = {}) {
   const stored = new Map(Object.entries(settings));
   const daemon = {
     stopping: false, logger: silentLogger, spawn: () => null, exec: async () => '',
     database: { getSetting: (key, fallback) => (stored.has(key) ? stored.get(key) : fallback), setSetting: (key, value) => stored.set(key, value) },
-    config: { get: () => ({ visualizer: { auto: { rules } } }) },
+    config: { get: () => ({ visualizer: { auto: { rules, ...(songGrace === undefined ? {} : { song_grace: songGrace }) } } }) },
     monitors: new Map([['DP-1', { name: 'DP-1' }]]),
     samples: new Map(),
     screensaver: { active: null },
@@ -186,7 +187,8 @@ describe('AutoPreset', () => {
       { when: { view: 'fullscreen', music: true }, preset: 'party', reason: 'playing' },
       { when: { view: 'fullscreen', music: false }, preset: 'subtle', reason: 'silent' }
     ];
-    const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, rules });
+    // No grace: a pause picks again at once (the grace has its own test)
+    const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, rules, songGrace: 0 });
     const { preset, hooks } = auto(daemon);
     preset.begin();
     await hooks.workspaces(new Set());
@@ -224,5 +226,95 @@ describe('AutoPreset', () => {
     expect(stored.get(AUTO_SETTING)).to.equal(false);
     expect(preset.running).to.equal(false);
     expect(daemon.visualizers.presetOverride).to.equal('bars');
+  });
+
+  describe('between songs', () => {
+    let clock;
+    beforeEach(() => { clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); });
+    afterEach(() => clock.restore());
+    const looking = key => ({ type: 'lyrics', key, result: null, loading: true });
+    const playback = state => ({ type: 'playback', playback: { state } });
+
+    it('keeps the preset while the next song loads, and picks as soon as its lyrics are known', async () => {
+      const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, songGrace: 8 });
+      const { preset, hooks } = auto(daemon);
+      preset.begin();
+      await hooks.workspaces(new Set());
+      await hooks.lyrics(playback('playing'));
+      await hooks.lyrics(song('a', [{ text: 'la' }]));
+      // The picks before it (radials, with the song not known yet) are not this test's
+      daemon.presets.splice(0, daemon.presets.length - 1);
+      expect(daemon.presets).to.deep.equal(['lyrics-veil']);
+      // The song ends, the next one starts and sleeve looks for its lyrics: no switch to the look without lyrics
+      await hooks.lyrics(playback('stopped'));
+      await hooks.lyrics(looking('b'));
+      await hooks.lyrics(playback('playing'));
+      expect(preset.lyrics).to.equal(null);
+      expect(daemon.presets).to.deep.equal(['lyrics-veil']);
+      expect(preset.summary()).to.include({ preset: 'lyrics-veil', waiting: true });
+      await clock.tickAsync(3000);
+      // Found: the same look, so nothing changed at all
+      await hooks.lyrics(song('b', [{ text: 'la' }]));
+      expect(daemon.presets).to.deep.equal(['lyrics-veil']);
+      expect(preset.summary().waiting).to.equal(false);
+      // The next one has none: known at once, so it switches at once
+      await hooks.lyrics(looking('c'));
+      await hooks.lyrics(song('c', null));
+      expect(daemon.presets).to.deep.equal(['lyrics-veil', 'radials']);
+      await clock.tickAsync(20000);
+      expect(daemon.presets).to.deep.equal(['lyrics-veil', 'radials']);
+    });
+
+    it('picks with what is known once the grace is over, counted from when the song stopped', async () => {
+      const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, songGrace: 8 });
+      const { preset, hooks } = auto(daemon);
+      preset.begin();
+      await hooks.workspaces(new Set());
+      await hooks.lyrics(song('a', [{ text: 'la' }]));
+      // The picks before it (radials, with the song not known yet) are not this test's
+      daemon.presets.splice(0, daemon.presets.length - 1);
+      await hooks.lyrics(playback('stopped'));
+      await clock.tickAsync(5000);
+      await hooks.lyrics(looking('b'));
+      await clock.tickAsync(2900);
+      expect(daemon.presets).to.deep.equal(['lyrics-veil']);
+      await clock.tickAsync(200);
+      // Lyrics still not found: none, as the rules count it
+      expect(daemon.presets).to.deep.equal(['lyrics-veil', 'radials']);
+      expect(preset.summary()).to.include({ preset: 'radials', waiting: false });
+    });
+
+    it('never waits on a change of view, or for the first pick', async () => {
+      const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, songGrace: 8 });
+      const { preset, hooks } = auto(daemon);
+      preset.begin();
+      // The first pick, with the song not settled yet
+      await hooks.lyrics(looking('a'));
+      expect(daemon.presets).to.deep.equal(['bars']);
+      await hooks.workspaces(new Set());
+      expect(daemon.presets).to.deep.equal(['bars', 'radials']);
+      // Unsettled again, then windows cover the monitor: bars at once, and the grace's timer is gone
+      await hooks.lyrics(song('a', [{ text: 'la' }]));
+      await hooks.lyrics(looking('b'));
+      await hooks.workspaces(new Set(['DP-1']));
+      expect(daemon.presets.at(-1)).to.equal('bars');
+      await clock.tickAsync(20000);
+      expect(daemon.presets.at(-1)).to.equal('bars');
+    });
+
+    it('drops a waiting pick when turned off', async () => {
+      const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, songGrace: 8 });
+      const { preset, hooks } = auto(daemon);
+      preset.begin();
+      await hooks.workspaces(new Set());
+      await hooks.lyrics(song('a', [{ text: 'la' }]));
+      // The picks before it (radials, with the song not known yet) are not this test's
+      daemon.presets.splice(0, daemon.presets.length - 1);
+      await hooks.lyrics(looking('b'));
+      expect(preset.summary().waiting).to.equal(true);
+      await preset.setEnabled('off');
+      await clock.tickAsync(20000);
+      expect(daemon.presets).to.deep.equal(['lyrics-veil']);
+    });
   });
 });

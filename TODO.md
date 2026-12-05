@@ -785,6 +785,9 @@ Reviewed: 2026-12-05
       Done (3.35.0): `forkView` and `share/rofi/backdrop-fork.rasi` from nh.31, the walk over every customize slot,
       button and choice found visualizer 2 turned on with visualizer 1 empty landing in visualizer 1 (fixed in
       `slotsOf`).
+- [x] **Automatic preset: a grace between songs.** (p2) [feature] (added 2026-12-05) (done 2026-12-05 05:08) The user saw
+      the layout change abruptly when a song ended: lyrics not known yet counted as none. A different pick now waits
+      up to `visualizer.auto.song_grace` seconds while playback is stopped or the next song's lyrics are being looked for.
 - [ ] **Softer lyrics backings from sleeve.** (p2) [feature] (added 2026-12-05) The user asked for lyrics backings
       without hard borders: fading edges (done in the menu: edge and corners) and a blurry or shadowy backing. They
       chose three that need sleeve, which the sleeve session queued for about 0.78.0: an oval pool fading from the
