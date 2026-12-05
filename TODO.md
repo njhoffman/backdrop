@@ -982,16 +982,26 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       `showfreqs`, `avectorscope`) reading the PulseAudio monitor, in an `xwinwrap -argb` window with a colorkey for
       transparency, reusing the daemon's mpv machinery. Few styles, but nothing to lose if GLava goes. `engine: projectm` (2.50.0) is a stopgap for the look but not for bars: it is opaque and far costlier.
 - [ ] **Use the glava fork's newer features.** (p2) [refactor] Each gated on `glava --version`, keeping today's way for
-      an older glava. Both machines run the fork (1.12.x) since 2026-12-04.
+      an older glava. Both machines run the fork since 2026-12-04 (here 1.12.1, charon 1.12.0: both need a newer build first).
       - 1.12.1: lines written together are applied in the frame they arrive, so `PIPE_GAP_MS` between lines and the
         resend of the first colors once the window is up can go (fades could then step every frame); names match whole
         and a piped value reaches every shader stage. Every line backdrop pipes is `name = value` already, which 1.12.1
         needs (a value alone now goes to the binding `_`).
       - 1.13.0: `--check` compiles a module offscreen and exits 0 or 1 with the errors, in place of the 1x1-window probe
         in `check.js`; `setchannel left|right|mono|both` in place of the per-channel PulseAudio remap sources.
-      - 1.14.0 (not released yet): `--print-window` prints the window id once mapped, in place of the xdotool title
-        search and `SETTLE_MS`; `-D NAME=VALUE` overrides a module's #define, in place of the per-instance config root
-        and `applyDefines`. `--config-dir` comes after it.
+      - 1.14.0: `--print-window` prints the window id once mapped, in place of the xdotool title search and
+        `SETTLE_MS`; `-D NAME=VALUE` overrides a module's #define and `--config-dir DIR` replaces `XDG_CONFIG_HOME`, in
+        place of the per-instance config root and `applyDefines` (and of setting `PULSE_COOKIE` back).
+      - 1.15.0: a config directory needs only the files it changes (a missing `:` include or `util/` falls back to the
+        installed ones), so a root with just `rc.glsl` works if one is still needed: no more linking every shader.
+        `glava/rc.glsl` is also looked up in `$XDG_CONFIG_DIRS`.
+      - 1.16.0: `setreference HEIGHT` scales every module's pixel sizes by `screen.y / HEIGHT` (`PX(v)`), the same
+        defines as `SCALED_DEFINES`, in place of `scaledDefines`; a `-D` override must be written `PX(300)` to keep
+        scaling, a plain number stays in pixels.
+      - Not a feature but a finding (glava session, PulseAudio 17 and PipeWire 1.6): an explicit `setsource` is moved
+        with the default sink like `auto`, so a remap source or a named monitor does not stay put when the user switches
+        outputs; `setchannel` (1.13.0) removes the remap sources, and `onSink` restarting the one-speaker instances is
+        then unneeded.
 - [x] **Retire the old GLava setup.** (p3) [chore] The i3 `exec glava` is gone, the `glava.*` aliases were removed in
       `~/.shell` 0.23.1 and `~/.config/glava` was deleted (2026-10-30; still in the dotbare history).
 
