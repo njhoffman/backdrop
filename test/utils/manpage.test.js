@@ -53,7 +53,9 @@ describe('man pages', () => {
 
   // The checked-in pages are what `npm run man` makes now: a new command, option or config key regenerates them
   for (const [section, file] of [['1', 'share/man/man1/backdrop.1'], ['5', 'share/man/man5/backdrop-config.5']]) {
-    it(`share/man has the current page ${section} (npm run man writes it)`, () => {
+    // A child node takes about 1.7 s alone and timed out at mocha's 2 s under load (2026-11-27)
+    it(`share/man has the current page ${section} (npm run man writes it)`, function () {
+      this.timeout(15000);
       const made = execFileSync(process.execPath, [path.join(root, 'src/index.js'), 'man', section], { encoding: 'utf8' });
       expect(made, 'run npm run man').to.equal(fs.readFileSync(path.join(root, file), 'utf8'));
       expect(made).to.include(`"backdrop ${version}"`);

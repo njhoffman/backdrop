@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.27.2] - 2026-12-04
+
+### Fixed
+- The man page tests no longer time out on a busy machine.
+
 ## [3.27.1] - 2026-12-04
 
 ### Added

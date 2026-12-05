@@ -582,8 +582,11 @@ Reviewed: 2026-11-27
       seconds on enter and on any swallowed key, or notify through the notification daemon when a key is pressed in the mode.
       Done (2.77.0): a notification on entering and on input while it runs (xprintidle polled every second, the
       idle time falling), at most every 20 s; `screensaver.hint`. i3 cannot bind every key in a mode, hence the polling.
-- [ ] **Follow the load levels.** (p2) [feature] Partly there: the screensaver's preset uses the daemon's visualizers, so they stop at `off` and projectM stops at `image`, and `max_load` holds back an idle start. Missing: skipping
-      `screensaver.streams` once playlists exist, and deciding whether the empty workspace should stay up at `off`, when nothing is left to show. A `screensaver.load` override can wait until there is a need.
+- [x] **Follow the load levels.** (p2) [feature] Partly there: the screensaver's preset uses the daemon's visualizers, so they stop at `off` and projectM stops at `image`, and `max_load` holds back an idle start. Streams: since 3.27.0 a
+      wallpaper preset of streams plays only while a monitor shows video, so the load's image hold plays the library's
+      images instead. Missing: deciding whether the empty workspace should stay up at `off`, when nothing is left to show. A `screensaver.load` override can wait until there is a need.
+      Decided 2026-12-04: it stays up, blank, until the load drops and the look comes back (docs/specs/main.md); no
+      code change.
 - [x] **A mode hold survives a crash until the next start.** (p3) [bug] After a daemon crash during a load hold, `mode_hold` stays in the database, so `status` reports
       images with no daemon running until the next start clears it (`LoadShedding.begin`). Harmless, since nothing plays; tagging the hold with the daemon's pid
       like `next-filters.json` would make it exact.
@@ -609,17 +612,11 @@ Reviewed: 2026-11-27
 
 ## 8. CLI experience and packaging
 
-- [ ] **Man page tests time out on a busy machine** (p3) [test]
-  "share/man has the current page 1/5 (npm run man writes it)" fail with mocha's 2000 ms timeout at
-  load 34 (2026-11-27, other suites running): they render the pages, which takes longer than that
-  under load. Every other test that timed out in that run (CLI registration, CompletionCommand,
-  the rofi menus) passed when rerun alone. Give these two a longer timeout (`this.timeout()`), as
-  the CLI tests have.
-
-- [ ] **The man page tests time out under load.** (p3) [test] Each spawns `node src/index.js man N` (about 1.7 s alone),
+- [x] **The man page tests time out under load.** (p3) [test] Each spawns `node src/index.js man N` (about 1.7 s alone),
       close to mocha's 2 s default, and both timed out in two full runs in a row on 2026-11-27 while passing on their own.
       `test/utils/manpage.test.js`: give the two `share/man has the current page` tests `this.timeout(10000)`, or
       build the pages in-process through `src/utils/manpage.js` instead of a child process.
+      Done (3.27.2): `this.timeout(15000)` on both; the child process stays, since it checks what the CLI writes.
 - [x] **Consistent output styling.** (p2) [feature] Commands print plain `console.log` lines with ad hoc chalk in a few places (`index.js`, `DisplayCommand`, `ImportCommand`).
       Add one small output module (headings, key/value rows, success/warn/error colors, dim secondary text) and use it in every command.
       Respect `NO_COLOR` and non-TTY stdout so lists, `--playlist` and scripts get plain text; consider `--json` for `current`, `status` and lists.
@@ -1127,10 +1124,12 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 
       Done in 3.16.0: `lyrics_area: none` (sleeve 0.54.0) in cover-radials; an older sleeve is not sent it and still
       shows the lyrics. Also sends a sleeve before 0.53.0 the nearest panel it has for `card`, `strip` and `center`.
-- [ ] **The wallpaper's brightness and colors set the veil.** (p2) [feature] The rest of step (3) of the automatic
+- [x] **The wallpaper's brightness and colors set the veil.** (p2) [feature] The rest of step (3) of the automatic
       preset: with the wallpaper followed it picks `lyrics-veil` but keeps the preset's veil; the wallpaper's sample
       (`daemon.samples`, `imageStats`) should set the veil's opacity (more over a bright one) and tint, as a live change
       the next pick drops.
+      Done before it was ticked: `lyrics-veil`'s background is `auto`, worked out from each wallpaper sample (opacity
+      from its brightness, tint from its hue), and `muted` (3.26.0) adds its saturation; no live change is needed.
 - [x] **A restart's preset can time out while sleeved restarts.** (p3) [bug] `backdrop restart` starts the daemon, then
       sends the preset that was in force (`DisplayService.restart`, `sendRequest`). On 2026-11-28 sleeved was restarted a
       moment before, the switch to a sleeve look waited on it, and the request timed out ("The daemon did not answer"),
