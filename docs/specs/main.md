@@ -24,7 +24,7 @@ in [legacy-pexels-cli.md](legacy-pexels-cli.md) as reference for porting. Open w
 | Playback speed | One speed per video, independent of monitor orientation, applied on every play |
 | Bounce | `display.video_loop: bounce`, or `backdrop bounce` per item, plays a video to its end, backwards to its start and forwards again, from a reversed copy made in the background |
 | System load | The `load` section lightens the display under load; the chosen mode and parts stay the user's and return when it ends |
-| Screensaver streams | YouTube and other links live in `screensaver.streams` in config, not in the media library |
+| Screensaver streams | YouTube and other links are a wallpaper preset of streams in `display.wallpapers`, not in the media library; the screensaver's preset names it |
 
 ## System load
 

@@ -111,15 +111,17 @@ describe('ConfigService', () => {
     expect(await fs.readFile(file, 'utf8')).to.equal(before);
   });
 
-  it('takes values given as YAML, and shows lists of mappings as YAML', async () => {
-    const view = await service.update({}, { 'screensaver.streams': '- url: https://example.com/rain\n  title: rain\n' });
-    expect(config.get().screensaver.streams).to.deep.equal([{ url: 'https://example.com/rain', title: 'rain' }]);
-    expect(field(view, 'screensaver.streams')).to.include({ kind: 'list', yaml: '- url: https://example.com/rain\n  title: rain\n' });
+  it('takes values given as YAML, and shows mappings and lists of them as YAML', async () => {
+    const text = 'rain:\n  streams:\n    - url: https://example.com/rain\n      title: rain\n';
+    const view = await service.update({}, { 'display.wallpapers': text });
+    expect(config.get().display.wallpapers).to.deep.equal({ rain: { streams: [{ url: 'https://example.com/rain', title: 'rain' }] } });
+    expect(field(view, 'display.wallpapers')).to.include({ kind: 'list', yaml: text });
     let caught;
-    try { await service.update({}, { 'screensaver.streams': '- [unclosed' }); } catch (error) { caught = error; }
-    expect(caught.message).to.include('screensaver.streams is not YAML');
-    try { await service.update({}, { 'screensaver.streams': 'just text' }); } catch (error) { caught = error; }
-    expect(caught.message).to.equal('screensaver.streams must be a list, not "just text"');
+    try { await service.update({}, { 'display.wallpapers': '- [unclosed' }); } catch (error) { caught = error; }
+    expect(caught.message).to.include('display.wallpapers is not YAML');
+    caught = null;
+    try { await service.update({}, { 'display.wallpapers': 'rain: { streams: [not a link] }' }); } catch (error) { caught = error; }
+    expect(caught.message).to.match(/streams\[0\] needs a url/);
   });
 
   it('resets a setting by removing it from the file', async () => {

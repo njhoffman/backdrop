@@ -54,7 +54,6 @@ const positive = value => (typeof value === 'number' && value > 0 ? value : fail
 const strings = value => (Array.isArray(value) && value.every(item => typeof item === 'string')
   ? value
   : fail('a list of strings'));
-const list = value => (Array.isArray(value) ? value : fail('a list'));
 const color = value => (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : fail('a color such as "#33aacc"'));
 
 // A load average per CPU (1.5 is 12 on 8 CPUs). Since 3.0.0; an absolute load from before (12, 24) is over the limit
@@ -80,7 +79,7 @@ const SECTIONS = {
         if (problem) fail(`wallpaper presets that check out ("${name}" ${problem})`);
       }
       return value;
-    }, { kind: 'list', help: 'Wallpaper presets visualizer presets name with wallpaper: <name>, as YAML: name: { kind: video|image, stars: 0-3, tag, query, keywords, image_duration, video_duration }' }),
+    }, { kind: 'list', help: 'Wallpaper presets visualizer presets name with wallpaper: <name>, as YAML: name: { kind: video|image, stars: 0-3, tag, query, keywords, image_duration, video_duration }, or name: { streams: [url or { url, title, speed }], shuffle, video_duration }' }),
     monitors: field(value => (value === 'auto' || (Array.isArray(value) && value.length && value.every(name => typeof name === 'string' && name.trim()))
       ? value
       : fail('auto or a list of output names such as [DP-1, HDMI-1]')),
@@ -193,8 +192,6 @@ const SECTIONS = {
     workspace: field(value => (typeof value === 'string' && value.trim() ? value : fail('a workspace name')), { kind: 'text', help: 'i3 workspace it shows on' }),
     on_enter: field(strings, { kind: 'strings', help: 'Command run on entering, one argument per line' }),
     on_leave: field(strings, { kind: 'strings', help: 'Command run on leaving, one argument per line' }),
-    sources: field(strings, { kind: 'strings', help: 'Not read yet' }),
-    streams: field(list, { kind: 'list', help: 'Not read yet; a YAML list, such as - { url: https://..., title: rain }' })
   },
   output: {
     symbols: field(oneOf(SYMBOL_MODES), { kind: 'choice', choices: SYMBOL_MODES, help: 'Symbols in the CLI\'s output: auto picks by terminal' }),

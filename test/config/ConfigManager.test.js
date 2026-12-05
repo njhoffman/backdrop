@@ -207,10 +207,10 @@ describe('ConfigManager', () => {
     });
 
     it('replaces arrays instead of merging them', async () => {
-      await writeConfig({ screensaver: { sources: ['playlist:night'] } });
+      await writeConfig({ screensaver: { on_enter: ['true'] } });
       await configManager.initialize();
 
-      expect(configManager.get().screensaver.sources).to.deep.equal(['playlist:night']);
+      expect(configManager.get().screensaver.on_enter).to.deep.equal(['true']);
     });
 
     it('keeps the defaults of a section left empty, for every section', async () => {
@@ -393,11 +393,19 @@ describe('ConfigManager', () => {
       ]);
     });
 
+    it('says what replaced a key no longer read, here and under a host', async () => {
+      await writeConfig({ screensaver: { sources: ['rated_videos'] }, hosts: { [configManager.hostname]: { screensaver: { streams: [] } } } });
+      await configManager.initialize({ tolerant: true });
+      expect(configManager.warnings).to.have.length(2);
+      expect(configManager.warnings[0]).to.match(/^Config key "screensaver.sources" is no longer read; use a wallpaper preset/);
+      expect(configManager.warnings[1]).to.match(/^Config key "hosts\..+\.screensaver.streams" is no longer read; use a wallpaper preset of streams/);
+    });
+
     it('leaves the visualizer section, lists and values to their own checks', async () => {
       await writeConfig({
         visualizer: { colour: 'red', glava: { shaders: 'x' } },
         display: { monitors: ['DP-1'], mpv_args: [{ odd: true }] },
-        screensaver: { streams: [{ url: 'x' }] },
+        screensaver: { on_enter: [{ odd: true }] },
         menu: 'minimal'
       });
       // Loaded tolerantly: the values themselves are the schema's to report
@@ -405,7 +413,8 @@ describe('ConfigManager', () => {
       expect(configManager.warnings).to.deep.equal([]);
       expect(configManager.errors).to.deep.equal([
         'display.mpv_args must be a list of strings, not [{"odd":true}]',
-        'menu must be a mapping of settings, not "minimal"'
+        'menu must be a mapping of settings, not "minimal"',
+        'screensaver.on_enter must be a list of strings, not [{"odd":true}]'
       ]);
       expect(configManager.visualizerError).to.include('visualizer.colour must be one of the visualizer settings');
     });

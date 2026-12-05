@@ -7,7 +7,7 @@ import { MpvClient } from './MpvClient.js';
 import { listMonitors, selectMonitors, missingMonitors, geometry, run } from './Monitors.js';
 import {
   getMode, displayMode, lastMediaKey, loadPlaylist, syncPlaylist, appendToPlaylist, modeOfKind, removeFailedEntry, contrastFor, reshuffleOnWrap,
-  playbackLimits, dropEntries, playlistMatch, describePlaylistFilter
+  playbackLimits, dropEntries, playlistMatch, describePlaylistFilter, loadStreams, streamFor, streamLimits
 } from './Playlist.js';
 import { Importer } from '../library/Importer.js';
 import { purgeTrash } from '../library/purge.js';
@@ -660,6 +660,7 @@ export class Daemon {
       }
 
       for (const screen of this.screens.values()) {
+        if (this.playingStreams(this.screenMode(screen.monitor))) continue;
         const added = await appendToPlaylist(screen.client, {
           database: this.database, config: this.config.get(), mode: this.screenMode(screen.monitor), monitor: screen.monitor, mediaIds: imported,
           exclude: this.dropped
@@ -801,6 +802,13 @@ export class Daemon {
   // The monitor's eligible items as mpv's playlist, resuming the last one shown when it is still eligible
   async loadScreenPlaylist(screen) {
     const mode = this.screenMode(screen.monitor);
+    // A wallpaper preset of streams plays them in place of the library, while the monitor shows video
+    const streams = this.playingStreams(mode);
+    if (streams) {
+      const count = await loadStreams(screen.client, { streams: streams.streams, shuffle: streams.shuffle });
+      screen.playlistFallback = null;
+      return count;
+    }
     const count = await loadPlaylist(screen.client, {
       database: this.database,
       config: this.config.get(),
@@ -830,10 +838,18 @@ export class Daemon {
     notifyLoad(message, { logger: this.logger });
   }
 
+  // The wallpaper preset in force when it is one of streams and the mode is video, else null
+  playingStreams(mode) {
+    const preset = this.wallpaperPreset;
+    return preset?.streams?.length && mode === 'video' ? preset : null;
+  }
+
   // After an eligibility change: the playlist follows what is eligible now, keeping the item on screen
   // playing when it still is (syncPlaylist)
   async syncScreenPlaylist(screen) {
     const mode = this.screenMode(screen.monitor);
+    // Streams are no library items, so what is eligible does not change them
+    if (this.playingStreams(mode)) return;
     const { removed, added, count } = await syncPlaylist(screen.client, {
       database: this.database, config: this.config.get(), mode, monitor: screen.monitor, exclude: this.dropped
     });
@@ -874,6 +890,9 @@ export class Daemon {
   // Brightness is set on every load because mpv keeps it from the previous file.
   async onFileLoaded(screen, filename) {
     const filePath = entryPath(filename);
+    const stream = streamFor(this.wallpaperPreset?.streams, filename);
+    if (stream) return this.onStreamLoaded(screen, stream, filename);
+    screen.stream = null;
     const media = this.database.getMediaByPath(filePath);
     screen.media = media;
     // A bouncing video plays as its file and the reversed copy together (src/display/bounce.js)
@@ -916,6 +935,26 @@ export class Daemon {
     this.prefetchThumbnails(screen, media);
     await this.bounce.onLoaded(screen, media);
     await this.smoothing.onLoaded(screen, media, filename);
+  }
+
+  // A stream of the wallpaper preset began: its speed, how long it plays, and the colors the visualizer takes from it.
+  // There is no library item, so nothing is rated, dimmed, bounced or smoothed.
+  async onStreamLoaded(screen, stream, filename) {
+    Object.assign(screen, { media: null, stream, bouncing: false, filename, loadedAt: this.now(), fade: null });
+    try {
+      await screen.client.setProperty('contrast', contrastFor(this.shownDim(null)));
+      await screen.client.setProperty('speed', stream.speed);
+      if (this.wallpaperPreset?.shuffle !== false) screen.entryId = await reshuffleOnWrap(screen.client, screen.entryId);
+      const position = await screen.client.getProperty('time-pos').catch(() => 0);
+      for (const [name, value] of Object.entries(streamLimits(stream, this.videoDuration(), position))) {
+        await screen.client.setProperty(name, value);
+      }
+    } catch (error) {
+      this.logger.warn('Failed to set up a stream', { monitor: screen.monitor.name, url: stream.url, error: error.message });
+    }
+    this.logger.info('Playing stream', { monitor: screen.monitor.name, url: stream.url, title: stream.title });
+    if (this.visualizers.wantsWallpaperColors?.(screen.monitor.name)) this.sampleScreen(screen.monitor.name);
+    this.autoPreset.wallpaperLoaded(screen.monitor.name).catch(error => this.logger.warn('Automatic preset failed', { error: error.message }));
   }
 
   // Makes the panel menu's previews ahead of time so opening it does not wait for ffmpeg: the item
@@ -1107,7 +1146,7 @@ export class Daemon {
     // A sample finishing during shutdown must not recreate the state file stop() removes
     if (this.stopping) return;
     const monitors = [...this.monitors.values()].map(monitor => {
-      const { socketPath = null, recent = [], hwdec = null, gpuMemory = null } = this.screens.get(monitor.name) ?? {};
+      const { socketPath = null, recent = [], hwdec = null, gpuMemory = null, stream = null } = this.screens.get(monitor.name) ?? {};
       return {
         ...monitor,
         // null while the wallpaper is off: CLI commands that need mpv say so
@@ -1115,6 +1154,8 @@ export class Daemon {
         cpu: cpuPercent(recent.reduce((sum, item) => sum + item.cpuSeconds, 0), recent.reduce((sum, item) => sum + item.seconds, 0)),
         hwdec,
         gpuMemory,
+        // The wallpaper preset's stream playing, { url, title, speed }, in place of a library item
+        stream,
         // Every instance on the monitor, and the first as visualizer for readers of 2.20.0-2.24.0 state
         visualizers: this.visualizers.describe(monitor.name),
         visualizer: this.visualizers.describe(monitor.name)[0] ?? null,

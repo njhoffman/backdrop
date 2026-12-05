@@ -176,6 +176,10 @@ export function countPlaylistMatches(database, filter) {
 }
 
 export function shuffle(items, random = Math.random) {
+  return shuffleItems(items, random);
+}
+
+function shuffleItems(items, random = Math.random) {
   const result = [...items];
   for (let i = result.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
@@ -318,6 +322,31 @@ export async function loadPlaylist(client, { database, config, mode, monitor, ra
   await loadMedia(client, first, 'replace', monitor, { url: playUrl(first, config, [monitor]) });
   await Promise.all(rest.map(item => loadMedia(client, item, 'append', monitor, { url: playUrl(item, config, [monitor]) })));
   return media.length;
+}
+
+// Replaces the monitor's mpv playlist with a wallpaper preset's streams (wallpapers.js), shuffled unless it says not;
+// returns how many were loaded. mpv opens links with its yt-dlp hook.
+export async function loadStreams(client, { streams, shuffle = true, random = Math.random }) {
+  // Each stream plays once before the next; streamLimits sets the rest on its load
+  for (const [name, value] of Object.entries({ 'loop-file': 'no', end: 'none' })) await client.setProperty(name, value);
+  const ordered = shuffle ? shuffleItems(streams, random) : streams;
+  const [first, ...rest] = ordered;
+  await client.command('loadfile', first.url, 'replace');
+  for (const item of rest) await client.command('loadfile', item.url, 'append');
+  return ordered.length;
+}
+
+// mpv limits for a stream just loaded: it plays once, or until video_duration (seconds of wall time) from position
+// (its time-pos at the load, where a live stream starts past zero) at its speed
+export function streamLimits(stream, timeout, position = 0) {
+  if (!timeout) return { 'loop-file': 'no', end: 'none' };
+  const start = Number.isFinite(position) ? position : 0;
+  return { 'loop-file': 'no', end: String(Math.round((start + timeout * (stream.speed || 1)) * 1000) / 1000) };
+}
+
+// The stream a loaded filename is, from the preset's list, or null
+export function streamFor(streams, filename) {
+  return (streams ?? []).find(stream => stream.url === filename) ?? null;
 }
 
 // Drops the entry an end-file error refers to, so a missing or unreadable file is not retried on every

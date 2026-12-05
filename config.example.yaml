@@ -105,9 +105,8 @@ screensaver:
   workspace: backdrop                # the empty i3 workspace to show, one per output
   on_enter: ['polybar-msg cmd hide'] # shell commands run on entering and leaving
   on_leave: ['polybar-msg cmd show']
-  sources: [rated_videos]
-  streams:
-    - https://www.youtube.com/watch?v=example
+  # The screensaver's presets play the wallpaper preset `3 star videos`; name your own in display.wallpapers, such as
+  # one of streams, and set `wallpaper: <name>` in the preset
 
 output:
   symbols: auto                      # auto, nerd, unicode or ascii (Nerd Fonts must be chosen explicitly)

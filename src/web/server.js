@@ -124,7 +124,7 @@ export class WebServer {
       ['GET', /^\/api\/doctor$/, () => this.doctor.check()],
       ['GET', /^\/api\/config$/, () => this.settings.describe()],
       // { changes: { 'display.order': 'shuffle', ... } }, written together or not at all
-      // yaml: { key: text } for values written as YAML, such as screensaver.streams
+      // yaml: { key: text } for values written as YAML, such as display.wallpapers
       ['PATCH', /^\/api\/config$/, async request => {
         const { changes, yaml } = await this.body(request);
         return { ...changed, config: await this.settings.update(changes, yaml) };

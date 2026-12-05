@@ -7,7 +7,8 @@ import {
   MODES, getMode, setMode, otherMode, modeOfKind, lastMediaKey, eligibleMedia, shuffle, orderPlaylist,
   modeProperties, loadPlaylist, syncPlaylist, appendToPlaylist, queueMatching, reshuffleOnWrap, randomOrder,
   playbackLimits, validVideoDuration, dropEntries, getPlaylistFilter, setPlaylistFilter, describePlaylistFilter, playlistMatch,
-  countPlaylistMatches, PLAYLIST_FILTER, getWallpaperPreset, setWallpaperPreset, activePlaylistFilter, displayMode
+  countPlaylistMatches, PLAYLIST_FILTER, getWallpaperPreset, setWallpaperPreset, activePlaylistFilter, displayMode,
+  loadStreams, streamFor, streamLimits
 } from '../../src/display/Playlist.js';
 import { bounceUrl } from '../../src/display/bounce.js';
 import { FakeMpvClient, makeConfig } from '../helpers/fakes.js';
@@ -555,6 +556,34 @@ describe('Playlist', () => {
         ['playlist-remove', 3], ['playlist-remove', 1], ['playlist-remove', 0]
       ]);
       expect(await dropEntries(new FakeMpvClient(), '/m/a.mp4')).to.equal(0);
+    });
+  });
+
+  describe('streams', () => {
+    const streams = [{ url: 'https://a.example/1', title: 'rain', speed: 1 }, { url: 'https://a.example/2', title: null, speed: 0.5 }];
+
+    it('loads a wallpaper preset\'s streams in order, each playing once', async () => {
+      const client = new FakeMpvClient();
+      expect(await loadStreams(client, { streams, shuffle: false })).to.equal(2);
+      expect(client.commands.filter(args => args[0] === 'loadfile')).to.deep.equal([
+        ['loadfile', 'https://a.example/1', 'replace'], ['loadfile', 'https://a.example/2', 'append']
+      ]);
+      expect(client.properties).to.include({ 'loop-file': 'no', end: 'none' });
+    });
+
+    it('shuffles them unless told not to', async () => {
+      const client = new FakeMpvClient();
+      await loadStreams(client, { streams, random: () => 0 });
+      expect(client.commands.filter(args => args[0] === 'loadfile').map(args => args[1])).to.deep.equal(['https://a.example/2', 'https://a.example/1']);
+    });
+
+    it('finds a loaded stream by its link, and limits one to the video duration from where it starts, at its speed', () => {
+      expect(streamFor(streams, 'https://a.example/2')).to.equal(streams[1]);
+      expect(streamFor(streams, '/media/local-1.mp4')).to.equal(null);
+      expect(streamFor(null, 'https://a.example/2')).to.equal(null);
+      expect(streamLimits(streams[0], 0)).to.deep.equal({ 'loop-file': 'no', end: 'none' });
+      expect(streamLimits(streams[0], 60, 1000)).to.deep.equal({ 'loop-file': 'no', end: '1060' });
+      expect(streamLimits(streams[1], 60, undefined)).to.deep.equal({ 'loop-file': 'no', end: '30' });
     });
   });
 });

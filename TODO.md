@@ -591,7 +591,13 @@ Reviewed: 2026-11-27
 - [x] **The menu's mode button ignores a hold.** (p3) [bug] `MenuCommand` labels the button from the mode in force, so during a load hold it offers "switch to videos"
       even when video is already the choice, and pressing it only reports the hold. Label it from `getChosenMode` and show the hold.
       Done (2.80.0): labelled from `getChosenMode`, captioned "mode, held: images" and highlighted while a hold differs.
-- [ ] **Screensaver playlists.** (p2) [feature] `screensaver.sources` and `streams` are in the config and example but nothing reads them yet, so setting them does nothing. Sources: rated live wallpapers, separate video files, and YouTube links (mpv + yt-dlp). Configurable per playlist, shuffle, and per-item speed.
+- [x] **Screensaver playlists.** (p2) [feature] `screensaver.sources` and `streams` are in the config and example but nothing reads them yet, so setting them does nothing. Sources: rated live wallpapers, separate video files, and YouTube links (mpv + yt-dlp). Configurable per playlist, shuffle, and per-item speed.
+      Done (3.27.0): replaced by wallpaper presets. The screensaver's presets name `3 star videos`; a wallpaper preset
+      can list streams (`{ url, title, speed }`, `shuffle`, `video_duration`), played through mpv's yt-dlp hook.
+      `screensaver.sources`/`streams` warn with what replaced them.
+- [ ] **`doctor` does not check yt-dlp for streams.** (p3) [feature] A wallpaper preset of streams needs mpv's yt-dlp
+      hook for YouTube links; nothing says when yt-dlp is missing, and the stream fails to load (dropped like any
+      unplayable entry). Check it in `doctor` when `display.wallpapers` lists streams.
 - [ ] **Coexist with locker and DPMS.** (p3) [feature] Decide interaction with the screen locker and monitor sleep, and inhibit during fullscreen apps or media playback.
       Decide with the idle screensaver above: on 2026-11-04 there is no locker or idle tool running here and DPMS is off, so there is nothing to coexist with yet.
 - [x] **`ScreensaverCommand` has no tests.** (p3) [test] `src/commands/ScreensaverCommand.js` (on, off, toggle,

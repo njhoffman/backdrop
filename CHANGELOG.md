@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.27.0] - 2026-12-04
+
+### Added
+- Wallpaper presets of streams: `display.wallpapers: { rain: { streams: [https://..., { url, title, speed }],
+  shuffle: false, video_duration: 5m } }` plays the links (YouTube through mpv's yt-dlp hook) in place of the library
+  while a look naming it is in force. Each plays once at its speed, up to the video duration.
+- The screensaver's built-in presets play `3 star videos`.
+
+### Removed
+- `screensaver.sources` and `screensaver.streams`, which nothing ever read: a config setting them is told to use a
+  wallpaper preset named by the screensaver's visualizer preset instead.
+
 ## [3.26.0] - 2026-12-04
 
 ### Added

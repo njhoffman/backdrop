@@ -332,8 +332,8 @@ describe('WebServer', () => {
       const written = await send('PATCH', '/api/config', { changes: { 'display.order': 'shuffle' } });
       expect(await written.json()).to.deep.equal({ config: { fields: [{ key: 'display.order' }] } });
       expect(settings.update.firstCall.args[0]).to.deep.equal({ 'display.order': 'shuffle' });
-      await send('PATCH', '/api/config', { changes: {}, yaml: { 'screensaver.streams': '- a' } });
-      expect(settings.update.secondCall.args).to.deep.equal([{}, { 'screensaver.streams': '- a' }]);
+      await send('PATCH', '/api/config', { changes: {}, yaml: { 'display.wallpapers': 'a: {}' } });
+      expect(settings.update.secondCall.args).to.deep.equal([{}, { 'display.wallpapers': 'a: {}' }]);
       const refused = await send('PATCH', '/api/config', { changes: { 'display.order': 'sorted' } });
       expect(refused.status).to.equal(400);
       expect(await refused.json()).to.deep.equal({ error: 'display.order must be shuffle or random, not "sorted"' });

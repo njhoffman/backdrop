@@ -84,7 +84,7 @@ export class ConfigService {
   // Writes { key: value } changes, each as the file should hold it, after checking them with the rest of the config:
   // a value the checks refuse, or one that breaks a rule between settings (load.off_above above image_above), writes
   // nothing. Returns describe().
-  // yaml: { key: text } for values given as YAML (a list of mappings such as screensaver.streams), parsed into changes
+  // yaml: { key: text } for values given as YAML (a list of mappings such as display.wallpapers), parsed into changes
   async update(changes = {}, yaml = {}) {
     changes = { ...(changes ?? {}) };
     for (const [key, text] of Object.entries(yaml ?? {})) {

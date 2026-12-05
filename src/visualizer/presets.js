@@ -170,6 +170,7 @@ const PRESETS = {
   // bars blue to start with and turning through the hues together
   screensaver: {
     description: 'The screensaver\'s look: the lyrics veil, its ring and bars turning through the hues together',
+    wallpaper: '3 star videos',
     instances: veil({ cycle: true })
   },
   // The screensaver's look for a song without lyrics (screensaver.preset_without_lyrics): the same veil and
@@ -179,6 +180,7 @@ const PRESETS = {
   // strong, darkening the wallpaper somewhat
   'screensaver-instrumental': {
     description: 'The screensaver\'s look for a song without lyrics: a lighter veil, bars across the width and a ring for each speaker',
+    wallpaper: '3 star videos',
     instances: radials()
   },
   // projectM as the whole background, with lyrics and bars over it. Very demanding, so at 30 frames a second, and it

@@ -33,4 +33,27 @@ describe('wallpaper presets', () => {
     expect(resolveWallpaper({}, 'all images')).to.deep.equal({ name: 'all images', mode: 'image', filter: null, image_duration: null, video_duration: null });
     expect(resolveWallpaper({}, 'nothing')).to.equal(null);
   });
+
+  it('takes streams as links or { url, title, speed }, played as video, shuffled unless it says not', () => {
+    // durations as the config check leaves them, in seconds
+    const config = { wallpapers: {
+      rain: { streams: ['https://www.youtube.com/watch?v=x', { url: 'https://b.example/live', title: 'fire', speed: 0.5 }], video_duration: 120 },
+      calm: { streams: ['https://c.example/a'], shuffle: false }
+    } };
+    expect(resolveWallpaper(config, 'rain')).to.deep.equal({
+      name: 'rain', mode: 'video', filter: null, image_duration: null, video_duration: 120, shuffle: true,
+      streams: [{ url: 'https://www.youtube.com/watch?v=x', title: null, speed: 1 }, { url: 'https://b.example/live', title: 'fire', speed: 0.5 }]
+    });
+    expect(resolveWallpaper(config, 'calm').shuffle).to.equal(false);
+  });
+
+  it('refuses streams it could not play', () => {
+    expect(wallpaperProblem({ streams: [] })).to.match(/list of links/);
+    expect(wallpaperProblem({ streams: ['not a link'] })).to.match(/^streams\[0\] needs a url/);
+    expect(wallpaperProblem({ streams: [{ url: 'https://a.example', volume: 2 }] })).to.match(/has volume/);
+    expect(wallpaperProblem({ streams: [{ url: 'https://a.example', speed: 9 }] })).to.match(/speed must be/);
+    expect(wallpaperProblem({ streams: ['https://a.example'], kind: 'image' })).to.match(/not with kind: image/);
+    expect(wallpaperProblem({ streams: ['https://a.example'], stars: 2 })).to.match(/no library filter/);
+    expect(wallpaperProblem({ streams: ['https://a.example'], shuffle: 'yes' })).to.match(/shuffle/);
+  });
 });

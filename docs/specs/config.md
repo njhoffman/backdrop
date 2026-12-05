@@ -174,8 +174,8 @@ screensaver:
   workspace: backdrop      # the empty i3 workspace to show; other outputs get backdrop-<output>
   on_enter: ['polybar-msg cmd hide']  # shell commands run on entering and leaving
   on_leave: ['polybar-msg cmd show']
-  sources: [rated_videos]  # planned: what screensaver playlists draw from; nothing reads this yet
-  streams: []              # planned: URLs played through mpv/yt-dlp; nothing reads this yet
+  # what it plays is its preset's `wallpaper` (a wallpaper preset, display.wallpapers): 3 star videos for the
+  # built-in ones, or a list of streams
 
 output:
   symbols: auto            # auto, nerd, unicode or ascii; auto is unicode on a UTF-8 terminal, else ascii

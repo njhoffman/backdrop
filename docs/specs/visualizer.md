@@ -223,7 +223,18 @@ only on a monitor with something of that kind), the playlist its filter (`active
 eligible item, whatever `backdrop playlist` set) and the durations its times, ahead of what `next` and the menu set.
 Every monitor's playlist loads again on a change. A look without one, the visualizer off, or the daemon stopping
 puts the user's own mode, filter and durations back; `backdrop mode` and `backdrop playlist` keep changing those.
-`backdrop status` shows the preset and what it sets aside. A saved change to `display.wallpapers` resolves the name
+`backdrop status` shows the preset and what it sets aside.
+
+A wallpaper preset can list streams instead (`{ streams: [link or { url, title, speed }], shuffle, video_duration }`,
+2026-12-04): links mpv plays, through its yt-dlp hook for YouTube and similar sites, shuffled unless `shuffle: false`.
+They take no library filter or `kind` (they are video). While it is in force and a monitor shows video, the daemon
+loads them in place of the library (`loadStreams`); each plays once at its speed, cut at the video duration counted
+from where it starts (`streamLimits`, `end` from mpv's `time-pos`, since a live stream does not start at zero), and
+state.json names it in the monitor's `stream`. A stream is no library item: nothing is rated, dimmed, bounced or
+smoothed, imports do not join it and an eligibility change leaves it. The load's image hold plays the library's
+images meanwhile. The screensaver's own presets name `3 star videos` (what `screensaver.sources: [rated_videos]` once
+planned); `screensaver.sources` and `screensaver.streams` are gone, and a config still setting them is told what
+replaced them. A saved change to `display.wallpapers` resolves the name
 again. The menu's wallpaper pick is a live change of the whole look (`@look`, which instance names cannot be, taking
 only `wallpaper`), saved with `save preset` like the rest.
 

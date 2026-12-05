@@ -93,7 +93,7 @@ describe('config schema', () => {
       'menu.workspace must be true, false or a workspace name, not ""'
     ]);
     expect(errorsFor('menu', { workspace: 'wall' })).to.deep.equal([]);
-    expect(errorsFor('screensaver', { idle_minutes: 0, sources: 'rated', streams: {} })).to.have.length(3);
+    expect(errorsFor('screensaver', { idle_minutes: 0, on_enter: 'polybar' })).to.have.length(2);
     expect(errorsFor('output', { symbols: 'emoji', progress_gradient: ['#00c8ff'] })).to.deep.equal([
       'output.symbols must be auto, nerd, unicode or ascii, not "emoji"',
       'output.progress_gradient must be a list of at least two colors such as ["#00c8ff", "#a050ff"], not ["#00c8ff"]'

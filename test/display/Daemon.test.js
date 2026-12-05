@@ -540,6 +540,31 @@ describe('Daemon', () => {
       expect(db.getSetting(lastMediaKey('video', 'DP-1'))).to.be.null;
     });
 
+    it('plays a wallpaper preset of streams in place of the library, each at its speed for the video duration', async () => {
+      db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/v.mp4', width: 3840, height: 2160, status: 'kept' });
+      config.set('display.video_duration', 60);
+      config.set('display.wallpapers', { rain: { streams: [{ url: 'https://a.example/live', speed: 0.5 }], shuffle: false } });
+      await daemon.wallpaperPresets.follow('rain');
+      const { client } = clients[0];
+      expect(client.commands.filter(args => args[0] === 'loadfile').at(-1)).to.deep.equal(['loadfile', 'https://a.example/live', 'replace']);
+      client.properties['time-pos'] = 100;
+      await load(0, 'https://a.example/live');
+      expect(client.properties).to.include({ speed: 0.5, 'loop-file': 'no', end: '130' });
+      const screen = daemon.screens.get('DP-1');
+      expect(screen.stream).to.include({ url: 'https://a.example/live' });
+      expect(screen.media).to.equal(null);
+      expect(db.getSetting(lastMediaKey('video', 'DP-1'))).to.be.null;
+      // An import adds nothing to it; an eligibility change leaves it
+      const before = client.commands.length;
+      await daemon.syncScreenPlaylist(screen);
+      expect(client.commands.slice(before).filter(args => args[0] === 'loadfile' || args[0] === 'playlist-remove')).to.deep.equal([]);
+      // Without the preset the library comes back
+      await daemon.wallpaperPresets.follow(null);
+      expect(client.commands.filter(args => args[0] === 'loadfile').at(-1)[1]).to.equal('/m/v.mp4');
+      await load(0, '/m/v.mp4');
+      expect(screen.stream).to.equal(null);
+    });
+
     it('makes the menu previews of the loaded item and the next entry in the background, for the panel style only', async () => {
       const made = [];
       daemon.thumbnail = async media => { made.push(media.id); return `/t/${media.id}.jpg`; };

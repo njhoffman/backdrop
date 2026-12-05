@@ -81,13 +81,22 @@ export function deepMerge(base, override) {
 // Sections that check their own keys, more strictly than the defaults could (src/visualizer/settings.js)
 const SELF_CHECKED = ['visualizer', 'display.wallpapers'];
 
+// Keys once planned or used and now replaced: the warning says what took their place
+const REPLACED_KEYS = {
+  'screensaver.sources': 'a wallpaper preset (display.wallpapers) named by the screensaver\'s visualizer preset, `wallpaper: 3 star videos`',
+  'screensaver.streams': 'a wallpaper preset of streams (display.wallpapers: { name: { streams: [url, ...] } }) named by the screensaver\'s visualizer preset'
+};
+
 // Keys in user that the defaults do not have, as warnings naming the closest known key. Mappings are
 // followed where both sides have one; lists and values are left to the code that reads them.
 export function unknownKeys(user, defaults, prefix = '') {
   const warnings = [];
   for (const [name, value] of Object.entries(user || {})) {
     const key = `${prefix}${name}`;
-    if (!Object.hasOwn(defaults, name)) {
+    const replaced = Object.entries(REPLACED_KEYS).find(([old]) => key === old || key.endsWith(`.${old}`));
+    if (!Object.hasOwn(defaults, name) && replaced) {
+      warnings.push(`Config key "${key}" is no longer read; use ${replaced[1]}`);
+    } else if (!Object.hasOwn(defaults, name)) {
       const [closest] = closestMatches(name, Object.keys(defaults), 1);
       warnings.push(`Unknown config key "${key}"${closest ? `; closest: "${prefix}${closest}"` : ''}`);
     } else if (!SELF_CHECKED.includes(key) && isPlainObject(value) && isPlainObject(defaults[name])) {
@@ -363,9 +372,7 @@ export class ConfigManager {
         hint: true,
         workspace: 'backdrop',
         on_enter: ['polybar-msg cmd hide'],
-        on_leave: ['polybar-msg cmd show'],
-        sources: ['rated_videos'],
-        streams: []
+        on_leave: ['polybar-msg cmd show']
       },
       output: {
         symbols: 'auto',
