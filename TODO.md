@@ -1195,12 +1195,19 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       as getters over `olderVersion`, and a hello that changes them restarts the sleeve pages (`remindSleeved`).
 - [ ] **Track keys from playback messages.** (p3) [refactor] `serverArtUrl` cuts the key from a lyrics message's
       `player:key` at the first colon; a playback message's `track.key` is the key itself, with no parsing to get wrong.
+      sleeve dropped the idea of a key on `lyrics` messages (2026-12-04): read `playback.track.key`, which the cover
+      colors above need too.
 - [ ] **Follow songs through sleeved in the screensaver.** (p3) [refactor] `trackWatcher.js` follows songs with
       `playerctl --all-players --follow`, which misses MPD and reacts to any player (a browser tab); the screensaver
       already has a `SleevedWatcher` whose key changes are the songs sleeve shows.
-- [ ] **Cover colors from sleeved.** (p3) [idea] sleeve could serve a cover's colors (`GET /art/colors?key=`), so
-      `palette.js` need not run ffmpeg and k-means on each cover. Filed in sleeve's TODO as wanted only if backdrop
-      asks: a decision for the user (it moves the sampling, and `imageStats` still needs pixels for the auto preset).
+- [ ] **Cover colors from sleeved.** (p3) [feature] sleeve 0.58.0 serves them: `GET /art/colors?key=<playback.track.key>`
+      (`{ background, main: [{ color, share }] up to 6, darkVibrant }`, 404 before a page has sampled the cover) and a
+      WebSocket `cover` message once per track (also in the greeting); none while no sleeve page is open. Plan, for the
+      user to confirm: with `palette.source: cover`, the hello saying 0.58.0 or later and no automatic preset on, wait up
+      to about a second after a new key for `cover` (on the socket `NowPlaying` already follows), map `main` to the
+      weighted colors `coverPaletteColors` picks from, and fall back to the ffmpeg sample otherwise. The automatic preset
+      still decodes the cover for `imageStats` (colorful, muted, black and white), so the saving is only without it,
+      unless sleeve also serves those figures. Contract first in docs/specs/sleeve.md.
 
 ## 11. Two machines
 
