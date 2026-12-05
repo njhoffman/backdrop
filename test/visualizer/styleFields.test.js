@@ -33,5 +33,8 @@ describe('styleFields', () => {
     const noPanel = byId(styleFields(look({ now: 'lyrics' }), '0.81.0'));
     expect(noPanel.now_glow.disabled).to.equal('the layout lyrics shows no panel');
     expect(noPanel.opacity_now_opacity.disabled).to.equal('the layout lyrics shows no panel');
+    expect(byId(styleFields(look(), '0.81.0')).now_halo.disabled).to.equal('needs sleeve 0.82.0 or later (found 0.81.0)');
+    expect(byId(styleFields(look(), '0.82.0')).now_halo_size.disabled).to.equal('turn the halo on first');
+    expect(byId(styleFields(look({ style: { '--now-halo': '0.7' } }), '0.82.0')).now_halo_size.disabled).to.equal(null);
   });
 });

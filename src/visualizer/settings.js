@@ -40,7 +40,7 @@ const SLEEVE_STYLE_NAME = new RegExp([
   // A soft pill behind each row of the lyrics (0.79.0); the background's shape and blur go with its other names
   '^--lyrics-halo(?:-size)?$',
   // The now panel's own styling (0.80.0)
-  '^--now-(?:text-scale|cover-scale|color|color-dim|glow|weight|title-weight)$', '^--song-fade$', '^--now-background(?:-padding|-radius|-edge|-shape)?$',
+  '^--now-(?:text-scale|cover-scale|color|color-dim|glow|weight|title-weight|halo|halo-size)$', '^--song-fade$', '^--now-background(?:-padding|-radius|-edge|-shape)?$',
   `^(?:${SLEEVE_TEXT_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_BACKGROUND_STYLE.source.slice(1, -1)})$`,
   `^(?:${SLEEVE_SUNG_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_WORD_STYLE.source.slice(1, -1)})$`
 ].join('|'));

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.56.0] - 2026-12-05
+
+### Added
+
+- A halo for the now panel, with sleeve 0.82.0 or later: the now panel menu's `halo` (key a) and `halo size` (key z),
+  and the same on the web Visualizer page, put a soft pill behind each line of the panel's text and its times, which
+  reads over any wallpaper.
+
 ## [3.55.0] - 2026-12-05
 
 ### Added

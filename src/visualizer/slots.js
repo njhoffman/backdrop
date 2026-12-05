@@ -218,6 +218,9 @@ export const NOW_BACKGROUNDS = { none: 'none', shade: '#00000066', dark: '#00000
 export const NOW_PADDINGS = { tight: '0.4em', normal: '0.75em', roomy: '1.2em', wide: '1.8em' };
 export const NOW_CORNERS = { square: '0px', rounded: '8px', round: '16px', pill: '999px' };
 export const NOW_EDGES = { hard: '0px', soft: '16px', wide: '32px', 'very wide': '56px' };
+// A halo behind each line of the panel's text and its times (sleeve 0.82.0), as --lyrics-halo is for the lyrics: the
+// same alphas and sizes
+export const NOW_HALO_SINCE = [0, 82];
 
 // The fade on a song change (sleeve 0.81.0, which first takes --song-fade): the now panel dips out and back with its
 // text and cover swapped at the bottom, its colors ease and the new lyrics fade in over half of it. The menu sets the

@@ -10,7 +10,7 @@ import {
   LYRIC_GRADIENTS_SINCE, LYRICS_BACKGROUNDS, LYRICS_BLURS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES,
   LYRICS_GLOWS, LYRICS_HALO_SIZES, LYRICS_HALOS, LYRICS_SHAPES, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS,
   LYRICS_WORD_GLOWS, LYRICS_WORD_LIFTS, LYRICS_WORD_SCALES, NOW_BACKGROUNDS, NOW_COLORS, NOW_CORNERS, NOW_COVER_SCALES,
-  NOW_DIM_COLORS, NOW_EDGES, NOW_GLOWS, NOW_MARGINS, NOW_PADDINGS, NOW_SIZES, NOW_STYLE_SINCE, NOW_TEXT_SCALES, NOW_WEIGHTS,
+  NOW_DIM_COLORS, NOW_EDGES, NOW_GLOWS, NOW_MARGINS, NOW_HALO_SINCE, NOW_PADDINGS, NOW_SIZES, NOW_STYLE_SINCE, NOW_TEXT_SCALES, NOW_WEIGHTS,
   PART_OPACITIES, PART_OPACITIES_SINCE, SOFT_BACKINGS_SINCE, SONG_FADE_SINCE, SONG_FADES, WORD_LOOKS_SINCE, choiceName,
   partOpacity, songFadeChanges, withGradients
 } from './slots.js';
@@ -91,6 +91,9 @@ export function styleFields(look, sleeveVersion) {
     styleField('now panel', 'now_glow', 'Glow', '--now-glow', NOW_GLOWS, look, 'none', { since: NOW_STYLE_SINCE, disabled: panelShown }),
     field('now panel', 'now_weight', 'Weight', asChoices(NOW_WEIGHTS), String(css['--now-weight'] ?? '400'), value => style('--now-weight', value), { since: NOW_STYLE_SINCE, disabled: panelShown }),
     field('now panel', 'now_title_weight', 'Title weight', asChoices(NOW_WEIGHTS), String(css['--now-title-weight'] ?? '600'), value => style('--now-title-weight', value), { since: NOW_STYLE_SINCE, disabled: panelShown }),
+    styleField('now panel', 'now_halo', 'Halo', '--now-halo', LYRICS_HALOS, look, 'off', { since: NOW_HALO_SINCE, disabled: panelShown }),
+    styleField('now panel', 'now_halo_size', 'Halo size', '--now-halo-size', LYRICS_HALO_SIZES, look, 'normal',
+      { since: NOW_HALO_SINCE, disabled: panelShown ?? (choiceName(LYRICS_HALOS, css['--now-halo'], 'off') === 'off' ? 'turn the halo on first' : null) }),
     field('now panel', 'now_backing', 'Backing', NOW_BACKGROUNDS, nowBacking, value => style('--now-background', value), { since: NOW_STYLE_SINCE, disabled: panelShown }),
     ...[
       ['now_backing_padding', 'Backing padding', '--now-background-padding', NOW_PADDINGS, 'normal'],

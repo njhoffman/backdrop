@@ -1373,7 +1373,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', 'size ▸', '2', { stepOn: 'margin ▸', step: 1 }, { stepOn: 'position ▸', step: 1 }, null, null, null, null];
       await open({ fork: true }).open({ page: 'visualizer' });
       const panel = shown.find(menu => menu.prompt === 'now panel');
-      expect(panel.entries.map(entry => entry.key)).to.deep.equal(['m', 'p', 's', 'g', 'o', 't', 'c', 'r', 'd', 'w', 'e', 'i', 'b']);
+      expect(panel.entries.map(entry => entry.key)).to.deep.equal(['m', 'p', 's', 'g', 'o', 't', 'c', 'r', 'd', 'w', 'e', 'i', 'a', 'z', 'b']);
       // A size the config holds as a number still shows as the choice it is
       expect(captions(panel).slice(0, 5)).to.deep.equal(['full', 'top-left', 'size 1.2', 'margin normal', 'panel opacity']);
       expect(shown.find(menu => menu.prompt === 'panel size').entries.find(entry => entry.active).label).to.equal('1.2');
@@ -1390,7 +1390,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', null, null, null, null];
       await open({ fork: true }).open({ page: 'visualizer' });
       const bare = shown.find(menu => menu.prompt === 'now panel');
-      expect(bare.entries.map(entry => Boolean(entry.disabled))).to.deep.equal([false, ...Array(12).fill(true)]);
+      expect(bare.entries.map(entry => Boolean(entry.disabled))).to.deep.equal([false, ...Array(14).fill(true)]);
       expect(entryOf(bare, 'size ▸').about).to.equal('the panel\'s size; the layout lyrics shows no panel');
     });
 
@@ -1457,7 +1457,7 @@ describe('MenuCommand', () => {
         null, null, null, null, null];
       await open({ sleeveVersion: async () => '0.80.0', fork: true }).open({ page: 'visualizer' });
       const panel = shown.find(menu => menu.prompt === 'now panel');
-      expect(captions(panel).slice(5)).to.deep.equal(['text 1', 'cover 1', 'color gold', 'dim auto', 'glow none', 'weight 400', 'title 700', 'backing none']);
+      expect(captions(panel).slice(5)).to.deep.equal(['text 1', 'cover 1', 'color gold', 'dim auto', 'glow none', 'weight 400', 'title 700', 'halo off', 'halo size normal', 'backing none']);
       const backing = shown.find(menu => menu.prompt === 'panel backing');
       // No backing color yet: the rest of it waits for one
       expect(backing.entries.map(entry => Boolean(entry.disabled))).to.deep.equal([false, true, true, true, true]);
@@ -1478,6 +1478,18 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', null, null, null, null];
       await open({ sleeveVersion: async () => '0.79.0', fork: true }).open({ page: 'visualizer' });
       expect(entryOf(shown.find(menu => menu.prompt === 'now panel'), 'backing ▸')).to.include({ disabled: true, about: 'needs sleeve 0.80.0 or later (found 0.79.0)' });
+
+      // The panel's halo from sleeve 0.82.0, its size once it is on
+      shown.length = 0;
+      requests.length = 0;
+      config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', style: { '--now-halo': '0.45' } } }]);
+      picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', { stepOn: 'halo size ▸', step: 1 }, null, null, null, null];
+      await open({ sleeveVersion: async () => '0.82.0', fork: true }).open({ page: 'visualizer' });
+      expect(requests).to.deep.equal([{ visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--now-halo-size': '0.6em' } } } } }]);
+      shown.length = 0;
+      picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', null, null, null, null];
+      await open({ sleeveVersion: async () => '0.81.0', fork: true }).open({ page: 'visualizer' });
+      expect(entryOf(shown.find(menu => menu.prompt === 'now panel'), 'halo ▸')).to.include({ disabled: true, about: 'needs sleeve 0.82.0 or later (found 0.81.0)' });
     });
 
     it('sets the fade on a song change from sleeve 0.81.0, with the cover\'s crossfade to match', async () => {

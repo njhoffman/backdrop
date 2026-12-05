@@ -19,7 +19,7 @@ import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EASES, SLEEVE_WORD_EFFECTS, SLEEVE_WORDS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { wallpapersOf } from '../display/wallpapers.js';
-import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES, LYRICS_GLOWS, NOW_MARGINS, NOW_SIZES, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRICS_WORD_GLOWS, LYRICS_WORD_LIFTS, LYRICS_WORD_SCALES, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, SONG_FADE_SINCE, SONG_FADES, songFadeChanges, NOW_STYLE_SINCE, NOW_TEXT_SCALES, NOW_COVER_SCALES, NOW_COLORS, NOW_DIM_COLORS, NOW_GLOWS, NOW_WEIGHTS, NOW_BACKGROUNDS, NOW_PADDINGS, NOW_CORNERS, NOW_EDGES, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, LYRICS_HALO_SIZES, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES, LYRICS_GLOWS, NOW_MARGINS, NOW_SIZES, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRICS_WORD_GLOWS, LYRICS_WORD_LIFTS, LYRICS_WORD_SCALES, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, NOW_HALO_SINCE, SONG_FADE_SINCE, SONG_FADES, songFadeChanges, NOW_STYLE_SINCE, NOW_TEXT_SCALES, NOW_COVER_SCALES, NOW_COLORS, NOW_DIM_COLORS, NOW_GLOWS, NOW_WEIGHTS, NOW_BACKGROUNDS, NOW_PADDINGS, NOW_CORNERS, NOW_EDGES, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, LYRICS_HALO_SIZES, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
 import { versionAtLeast } from '../visualizer/SleeveVisualizer.js';
 import { readWebInfo, webAddress } from '../web/info.js';
@@ -1205,6 +1205,8 @@ export class MenuCommand {
     const weight = String(style['--now-weight'] ?? '400');
     const titleWeight = String(style['--now-title-weight'] ?? '600');
     const backing = choiceName(NOW_BACKGROUNDS, style['--now-background'], 'none');
+    const halo = choiceName(LYRICS_HALOS, style['--now-halo'], 'off');
+    const haloSize = choiceName(LYRICS_HALO_SIZES, style['--now-halo-size'], 'normal');
     return [
       { icon: VISUALIZER_ICONS.module, label: 'layout ▸', caption: now ?? 'own', key: 'm',
         about: value(now ?? 'own', `what the panel shows: ${PICK_ABOUT.now[now] ?? 'as the stylesheet has it'}. Shift+H and Shift+L step it`),
@@ -1234,6 +1236,18 @@ export class MenuCommand {
       styledNamed('glow', `glow ${glow}`, 'w', 'a glow around the text in its own color', NOW_GLOWS, glow, '--now-glow'),
       styled('weight', `weight ${weight}`, 'e', 'the panel text\'s font weight', NOW_WEIGHTS, weight, '--now-weight'),
       styled('title weight', `title ${titleWeight}`, 'i', 'the title\'s font weight', NOW_WEIGHTS, titleWeight, '--now-title-weight'),
+      // A halo behind each line (sleeve 0.82.0); its size waits for one
+      since(panel({ icon: VISUALIZER_ICONS.lyrics, label: 'halo ▸', caption: `halo ${halo}`, key: 'a',
+        about: value(halo, 'a soft pill behind each line of the panel\'s text and the times, at this alpha; it works over any wallpaper. Shift+H and Shift+L step it'),
+        step: stepped(Object.keys(LYRICS_HALOS), halo, name => setStyle('--now-halo')(LYRICS_HALOS[name])),
+        run: () => this.pickMenu(instance, 'panel halo', Object.keys(LYRICS_HALOS), halo, name => setStyle('--now-halo')(LYRICS_HALOS[name])) }, 'the panel\'s halo'), NOW_HALO_SINCE),
+      (() => {
+        const entry = since(panel({ icon: VISUALIZER_ICONS.lyrics, label: 'halo size ▸', caption: `halo size ${haloSize}`, key: 'z',
+          about: value(haloSize, 'how far the halo reaches past the text; larger is softer. Shift+H and Shift+L step it'),
+          step: stepped(Object.keys(LYRICS_HALO_SIZES), haloSize, name => setStyle('--now-halo-size')(LYRICS_HALO_SIZES[name])),
+          run: () => this.pickMenu(instance, 'panel halo size', Object.keys(LYRICS_HALO_SIZES), haloSize, name => setStyle('--now-halo-size')(LYRICS_HALO_SIZES[name])) }, 'the panel\'s halo size'), NOW_HALO_SINCE);
+        return entry.disabled || halo !== 'off' ? entry : { ...entry, disabled: true, step: undefined, about: escapeMarkup('the halo\'s size; turn the halo on first') };
+      })(),
       since(panel({ icon: VISUALIZER_ICONS.veil, label: 'backing ▸', caption: `backing ${backing}`, key: 'b',
         about: value(backing, 'a backing behind the panel: its color, padding, corners, edge and shape; the auto colors are worked out over it'),
         run: () => this.nowBackingMenu(instance) }, 'the panel\'s backing'), NOW_STYLE_SINCE)
