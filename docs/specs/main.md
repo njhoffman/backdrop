@@ -98,6 +98,12 @@ IPC socket) would break a wallpaper.
   the limits `applyLimits` sets, so a speed change times it again), waiting while mpv is paused, and brings the
   brightness back should nothing load. `next` and `prev` fade out on the CLI's side before they switch
   (`fadeOutBeforeSwitch`); the daemon's own switches (a bounce's, the screensaver's) cut.
+- **Image motion:** with `display.image_motion` (drift, zoom-in, zoom-out; none by default) each image pans and zooms
+  slowly over its display time. `share/mpv/backdrop-motion.lua`, loaded into every wallpaper's mpv with `--script` (which
+  `--no-config` leaves working) and its settings in `--script-opts`, eases `video-zoom` and `video-pan-x/y` 30 times a
+  second inside mpv, so no IPC runs per step; it pans only as far as the zoom leaves room (`(1 - 1/scale) / 2` of the
+  scaled picture), so no edge shows, and leaves videos alone (`current-tracks/video/image`). A saved change reaches each
+  mpv as `script-message backdrop-motion <mode> <zoom>` (`Daemon.applyMotion`), starting the image showing over.
 - **Commands:** `next`, `prev`, `current`, `speed <0.8|+0.1|-0.1|reset>`, `dim <0-100|+10|-10|reset>` connect to
   the socket of the monitor under the pointer (`xdotool getmouselocation`), or `--monitor <name>`. `speed` and
   `dim` apply immediately and are saved per item. Every command that switches what plays (`next`, `prev`, `skip`,

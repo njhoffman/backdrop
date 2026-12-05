@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.47.0] - 2026-12-05
+
+### Added
+
+- A slow pan and zoom over still images, off by default: `display.image_motion` (drift, zoom-in or zoom-out) and
+  `display.image_motion_zoom` (how close it gets, 0.15 by default). It runs inside mpv, and a saved change applies at
+  once.
+
 ## [3.46.0] - 2026-12-05
 
 ### Added

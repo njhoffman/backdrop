@@ -8,7 +8,7 @@ import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { MpvClient } from '../../src/display/MpvClient.js';
 import { DisplayControl } from '../../src/display/DisplayControl.js';
 import { RatingCommand } from '../../src/commands/RatingCommand.js';
-import { Daemon } from '../../src/display/Daemon.js';
+import { Daemon, MOTION_SCRIPT } from '../../src/display/Daemon.js';
 import { loadPlaylist, syncPlaylist, lastMediaKey, removeFailedEntry, queueMatching, reshuffleOnWrap } from '../../src/display/Playlist.js';
 import { makeConfig, silentLogger, writeDaemonState } from '../helpers/fakes.js';
 import { startMpv } from '../helpers/mpv.js';
@@ -231,6 +231,48 @@ describe('mpv integration', function () {
     expect(await client.getProperty('contrast')).to.equal(-40);
     await client.setProperty('contrast', 0);
     expect(await client.getProperty('contrast')).to.equal(0);
+  });
+
+  it('takes the brightness the wallpaper fade steps through, apart from the dim\'s contrast', async () => {
+    await client.setProperty('contrast', -20);
+    await client.setProperty('brightness', -100);
+    expect(await client.getProperty('brightness')).to.equal(-100);
+    expect(await client.getProperty('contrast')).to.equal(-20);
+  });
+
+  it('pans and zooms an image slowly with the motion script, leaves a video alone, and stops on none', async () => {
+    const image = path.join(tempDir, 'still.png');
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180', '-frames:v', '1', image]);
+    const video = path.join(tempDir, 'moving.mp4');
+    makeVideo(video, '320x180');
+    const socketPath = path.join(tempDir, 'motion.sock');
+    const motionMpv = startMpv(socketPath, ['--image-display-duration=2', `--script=${MOTION_SCRIPT}`,
+      '--script-opts=backdrop-motion-mode=zoom-in,backdrop-motion-zoom=0.2']);
+    const motion = await MpvClient.connect(socketPath, { attempts: 50, delay: 100 });
+    try {
+      await motion.command('loadfile', image);
+      // Toward log2(1.2) over the two seconds, the pan within the room the zoom leaves
+      const zoom = await waitFor(async () => {
+        const value = await motion.getProperty('video-zoom');
+        return value > 0.1 ? value : null;
+      });
+      expect(zoom).to.be.below(Math.log2(1.2) + 1e-6);
+      const room = (1 - 1 / 2 ** zoom) / 2;
+      expect(Math.abs(await motion.getProperty('video-pan-x'))).to.be.at.most(room + 1e-6);
+
+      await motion.command('script-message', 'backdrop-motion', 'none', '0.2');
+      await waitFor(async () => (await motion.getProperty('video-zoom')) === 0);
+
+      await motion.command('script-message', 'backdrop-motion', 'drift', '0.2');
+      await motion.command('loadfile', video);
+      await waitFor(async () => (await motion.getProperty('path')) === video);
+      await new Promise(resolve => setTimeout(resolve, 300));
+      expect(await motion.getProperty('video-zoom')).to.equal(0);
+    } finally {
+      await motion.command('quit').catch(() => {});
+      motion.close();
+      motionMpv.kill();
+    }
   });
 
   it('reports path changes through observed property events', async () => {

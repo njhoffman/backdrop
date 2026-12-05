@@ -47,6 +47,7 @@ const sshHost = value => (value === null || (typeof value === 'string' && /^[A-Z
   ? value
   : fail('an SSH destination such as minerva or user@host, or null for none'));
 const memoryLimit = value => (value === null || (typeof value === 'string' && /^\d+[KMGT]?$/.test(value)) ? value : fail('a size such as 4G, or null for none'));
+const IMAGE_MOTIONS = ['none', 'drift', 'zoom-in', 'zoom-out'];
 const integer = (min, max = Infinity) => value => (Number.isInteger(value) && value >= min && value <= max
   ? value
   : fail(max === Infinity ? `a whole number from ${min}` : `a whole number from ${min} to ${max}`));
@@ -94,6 +95,12 @@ const SECTIONS = {
     }),
     bounce_idle_load: field(value => (value === null || (typeof value === 'number' && value >= 0 && value <= 16) ? value : fail('a load average per CPU (0.25), or null to reverse whatever the load')), {
       kind: 'number', min: 0, step: 0.05, nullable: true, help: 'Reversing for bounce starts once the 5-minute load average per CPU has stayed under this for bounce_idle_minutes; null for no wait'
+    }),
+    image_motion: field(oneOf(IMAGE_MOTIONS), {
+      kind: 'choice', choices: IMAGE_MOTIONS, help: 'A slow pan and zoom over each image as it shows: drift (in or out with a pan, at random), zoom-in, zoom-out, or none'
+    }),
+    image_motion_zoom: field(value => (typeof value === 'number' && value >= 0.02 && value <= 1 ? value : fail('a number from 0.02 to 1 (0.15: 1.15 times)')), {
+      kind: 'number', min: 0.02, max: 1, step: 0.01, help: 'How much larger an image gets at its closest with image_motion (0.15: 1.15 times)'
     }),
     fade_ms: field(integer(0, 10000), { kind: 'integer', min: 0, max: 10000, help: 'The wallpaper fades to black and back over this many ms between items (next, prev and the playlist going on); 0 cuts' }),
     bounce_idle_minutes: field(integer(0, 1440), { kind: 'integer', min: 0, max: 1440, help: 'How long the load has to stay under bounce_idle_load before reversing starts' }),

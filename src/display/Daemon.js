@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'url';
 import { spawn as spawnProcess } from 'child_process';
 import { watch as watchFiles } from 'fs';
 import { createRequire } from 'module';
@@ -111,7 +112,17 @@ export function defaultHwdec({ exists = fs.existsSync } = {}) {
   return exists(NVIDIA_DRIVER) ? 'nvdec,auto-safe' : 'vaapi,auto-safe';
 }
 
+// The slow pan and zoom on images (display.image_motion), a script inside each mpv
+export const MOTION_SCRIPT = fileURLToPath(new URL('../../share/mpv/backdrop-motion.lua', import.meta.url));
+export const IMAGE_MOTIONS = ['none', 'drift', 'zoom-in', 'zoom-out'];
+
+// The script's options for display (script-opts, and the script-message that changes them live)
+export function motionOptions(display) {
+  return { mode: display.image_motion ?? 'none', zoom: display.image_motion_zoom ?? 0.15 };
+}
+
 export function buildCommand(monitor, socketPath, display, { hwdec = defaultHwdec() } = {}) {
+  const motion = motionOptions(display);
   return {
     file: 'xwinwrap',
     args: [
@@ -134,6 +145,8 @@ export function buildCommand(monitor, socketPath, display, { hwdec = defaultHwde
       '--msg-level=all=warn',
       '--framedrop=vo',
       '--panscan=1.0',
+      `--script=${MOTION_SCRIPT}`,
+      `--script-opts=backdrop-motion-mode=${motion.mode},backdrop-motion-zoom=${motion.zoom}`,
       // display.mpv_args come after, so a --hwdec there wins
       `--hwdec=${hwdec}`,
       ...display.mpv_args
@@ -1050,6 +1063,18 @@ export class Daemon {
       this.wallpaperFade.schedule(screen, plannedPlay(played, limits, { imageDuration: this.imageDuration(), position: position ?? 0 }));
     } catch (error) {
       this.logger.warn('Failed to set video duration', { monitor: screen.monitor.name, error: error.message });
+    }
+  }
+
+  // Tells each wallpaper's mpv the pan and zoom settings again (display.image_motion): the image showing starts over
+  async applyMotion() {
+    const { mode, zoom } = motionOptions(this.config.get().display);
+    for (const screen of this.screens.values()) {
+      try {
+        await screen.client?.command('script-message', 'backdrop-motion', mode, String(zoom));
+      } catch (error) {
+        this.logger.warn('Failed to set the image motion', { monitor: screen.monitor.name, error: error.message });
+      }
     }
   }
 

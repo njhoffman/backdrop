@@ -6,7 +6,7 @@ import path from 'path';
 import os from 'os';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { childrenPath, processStart } from '../../src/display/children.js';
-import { Daemon, buildCommand, defaultHwdec, readState, statePath, nextFiltersPath, controlPath, controlRequestPath, isProcessRunning } from '../../src/display/Daemon.js';
+import { Daemon, MOTION_SCRIPT, buildCommand, defaultHwdec, readState, statePath, nextFiltersPath, controlPath, controlRequestPath, isProcessRunning } from '../../src/display/Daemon.js';
 import { lastMediaKey, setMode } from '../../src/display/Playlist.js';
 import { FakeMpvClient, FakeChild, makeConfig, silentLogger, LISTMONITORS_TWO, writeDaemonState } from '../helpers/fakes.js';
 import { notifications } from '../helpers/setup.js';
@@ -144,6 +144,20 @@ describe('Daemon', () => {
       const monitor = { width: 1920, height: 1080, x: 0, y: 0 };
       const { args } = buildCommand(monitor, '/run/backdrop/DP-1.sock', config.get().display, { hwdec: 'nvdec,auto-safe' });
       expect(args.filter(arg => arg.startsWith('--hwdec'))).to.deep.equal(['--hwdec=nvdec,auto-safe']);
+    });
+
+    it('loads the image motion script with the display section\'s settings, and sends changes to each mpv', async () => {
+      const monitor = { width: 1920, height: 1080, x: 0, y: 0 };
+      const { args } = buildCommand(monitor, '/run/backdrop/DP-1.sock', config.get().display);
+      expect(args).to.include(`--script=${MOTION_SCRIPT}`);
+      expect(args).to.include('--script-opts=backdrop-motion-mode=none,backdrop-motion-zoom=0.15');
+      expect(fs.existsSync(MOTION_SCRIPT)).to.be.true;
+
+      config.set('display.image_motion', 'drift');
+      config.set('display.image_motion_zoom', 0.3);
+      const client = new FakeMpvClient();
+      await Daemon.prototype.applyMotion.call({ config, logger: silentLogger, screens: new Map([['DP-1', { monitor, client }]]) });
+      expect(client.commands).to.deep.equal([['script-message', 'backdrop-motion', 'drift', '0.3']]);
     });
 
     it('lets a --hwdec in display.mpv_args win over the default', () => {
