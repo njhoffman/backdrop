@@ -145,7 +145,9 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   the section holds `instances` (defaults from the section itself) and `presets` (`presets.js` ships built-in ones,
   laid over with `deepMerge`); `audio.js` follows `pactl subscribe` for `only_while_playing`; `VisualizerManager`
   owns the processes and places each window directly above its monitor's wallpaper with its opacity
-  (`src/display/x11.js`, the `x11` package) after every visualizer or wallpaper start. SIGHUP (`backdrop visualizer reload`) re-reads only that section. A saved change to the config
+  (`src/display/x11.js`, the `x11` package) after every visualizer or wallpaper start, and on the window changes and
+  `_BACKDROP_OVERLAY` marks `src/display/X11Watcher.js` reports over one long-lived X connection (tests turn it off
+  with `configureX11Watch` in `test/helpers/setup.js`; the stacking test on Xvfb turns it on). SIGHUP (`backdrop visualizer reload`) re-reads only that section. A saved change to the config
   file (`Daemon.watchConfig`, `applyConfigChange`) loads and checks the whole file again (`readConfig`), keeping every
   running setting and notifying on a mistake; it restarts the visualizer when its section changed and applies other
   settings by kind (`LIVE_SETTINGS`: taken in, durations, playlist reload, monitors, imports), notifying for ones

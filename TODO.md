@@ -960,13 +960,17 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       Done (2.82.0): wave's MIN/MAX_THICKNESS and AMPLIFY, graph's VSCALE and GRADIENT and circle's AMPLIFY scale; an unset one takes its value from the installed shader file (`shaderDefines`). Not yet seen on the real desktop.
 - [x] **Presets repeat the veil layout.** (p3) [refactor] `lyrics-veil` and `screensaver` are the same instances, written out twice with the ring's numbers, so tuning one leaves the other behind; `lyrics-stage` shares the rects. Build them from one constant.
       Done (2.82.0): `veil({ cycle })`, `SIDE_RECTS`, `VEIL_RING` and `CYCLE_BARS`; every built-in preset comes out as before.
-- [~] **A long-lived X connection for stacking.** (p3) [refactor] backdrop opens a connection per placement and learns
+- [x] **A long-lived X connection for stacking.** (p3) [refactor] backdrop opens a connection per placement and learns
       of overlays only from `backdrop restack`. One connection watching the root's SubstructureNotify and
       PropertyNotify (`_BACKDROP_OVERLAY`) would find overlays and their mark changes by itself, replace the 500ms
       settle recheck with GLava's own map and restack events, and drop `xdotool search`. It needs reconnecting when
       X restarts and a filter for the event volume; worth it if more overlay programs appear or the settle
       recheck proves flaky.
       Deferred 2026-11-04: neither has happened (the overlay test's flake turned out to be the order in `state.json`, not the recheck). Kept deferred 2026-11-05: still neither, and GLava cannot run under Xvfb, so the risky parts could only be tested on the real desktop.
+      Done (3.33.0): `src/display/X11Watcher.js`, started by the manager's first configure. Window changes place every
+      monitor again after 100 ms; windows in order are left alone, the 500 ms recheck runs only without the connection,
+      and more than 20 placements in 10 s pause following it for 30 s. The stacking test on Xvfb runs with it and no
+      restack requests. The window search is still `xdotool` (GLava's goes with `--print-window`, in the fork item below).
 - [x] **The rofi panel test is flaky under load.** (p3) [test] `test/commands/menu.integration.test.js` "panel view
       parses the theme strings and returns a bound key" failed once in a full run on 2026-11-02 with "rofi did not
       open a window", then passed in a full rerun and 3 of 3 runs alone. Likely a fixed wait for rofi's window;
@@ -980,7 +984,7 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       stops its `--idle` mpv in `afterEach`, so a run killed between (Ctrl-C, a stopped Monitor) leaves it orphaned
       for good: one from 2026-12-04 10:59 was still idle the next day with its `/tmp/bd-int-*` directory. Have
       `startMpv` end its children on SIGINT/SIGTERM too, or give mpv a watchdog (exit when the socket directory goes).
-- [~] **A second engine for when GLava breaks.** (p3) [feature] Upstream GLava has had no commits since 2021 (the
+- [ ] **A second engine for when GLava breaks.** (p3) [feature] Upstream GLava has had no commits since 2021 (the
       fork, njhoffman/glava, is kept up since 2026-12, which makes this less pressing); a Mesa or distro change could
       stop it for good. The adapter seam allows another engine: mpv's lavfi visualizers (`showcqt`,
       `showfreqs`, `avectorscope`) reading the PulseAudio monitor, in an `xwinwrap -argb` window with a colorkey for

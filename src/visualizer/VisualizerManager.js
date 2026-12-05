@@ -1,4 +1,5 @@
 import { withX11 } from '../display/x11.js';
+import { X11Watcher } from '../display/X11Watcher.js';
 import { AudioWatcher } from './audio.js';
 import { PresetShots } from './PresetShots.js';
 import { ChannelSources, channelSource } from './channels.js';
@@ -24,8 +25,15 @@ const SLEEVE_WINDOW_FACTOR = 3;
 // sleeve exits with this for a bad option, a shell not installed or a blocked sandbox: no use retrying
 const SLEEVE_NO_RETRY = 2;
 // GLava lowers itself once its window maps, which can come after the window is found, so placement is
-// checked again after this long
+// checked again after this long; only while the X watcher (X11Watcher.js) is not connected, as its events tell
 const SETTLE_MS = 500;
+// Window changes the watcher reports are gathered this long before placing again
+const WATCH_DEBOUNCE_MS = 100;
+// Placements the watcher asked for: more than this many within the window means something keeps moving the
+// windows back (a window manager with its own idea of the order), and the watcher is not followed for a while
+const WATCH_LIMIT = 20;
+const WATCH_LIMIT_WINDOW_MS = 10000;
+const WATCH_PAUSE_MS = 30000;
 // GLava takes one line from stdin per read and drops the rest of what arrived together, so piped colors are
 // written one line at a time this far apart (several frames)
 const PIPE_GAP_MS = 100;
@@ -99,7 +107,8 @@ export class VisualizerManager {
     settleDelay = SETTLE_MS, now = Date.now, create = createVisualizer,
     colorsFor = () => null, veilFor = () => null, pipeGap = PIPE_GAP_MS, onMusicDim = () => {}, onOverlays = () => {},
     sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onWallpaperPreset = () => {}, onCoverColors = () => {}, onSoftware = () => {}, cycleStep = CYCLE_STEP_MS,
-    channelSources = options => new ChannelSources(options), presetShots = options => new PresetShots(options)
+    channelSources = options => new ChannelSources(options), presetShots = options => new PresetShots(options),
+    windowWatcher = options => new X11Watcher(options), watchDebounce = WATCH_DEBOUNCE_MS
   }) {
     Object.assign(this, {
       config, logger, monitors, screens, spawn, kill, exec, x11, audioWatcher,
@@ -119,6 +128,15 @@ export class VisualizerManager {
     this.cycleStart = null;
     // Windows marked _BACKDROP_OVERLAY by other programs, by monitor, as found at its last placement
     this.overlays = new Map();
+    // The X watcher (X11Watcher.js), started by the first configure(): window changes it reports place every monitor
+    // again. stacked holds the top-level windows of the last placements (wallpapers, instances, overlays) it watches.
+    this.windows = windowWatcher({ logger, watched: id => this.stacked.has(id), onChange: kind => this.windowsChanged(kind) });
+    this.windowsStarted = false;
+    this.stacked = new Set();
+    this.watchDebounce = watchDebounce;
+    this.watchTimer = null;
+    this.watchPlacements = [];
+    this.watchPausedUntil = 0;
     // The music dim last reported to onMusicDim
     this.reportedDim = 0;
     this.entries = new Map();
@@ -162,6 +180,10 @@ export class VisualizerManager {
 
   async configure() {
     this.generation++;
+    if (!this.windowsStarted && !this.stopping) {
+      this.windowsStarted = true;
+      this.windows.start().catch(error => this.logger.warn('Cannot watch X for window changes', { error: error.message }));
+    }
     this.look = fileLook(this.config.get().visualizer, this.settingsOptions());
     try {
       const settings = this.relayed(visualizerSettings(this.config.get().visualizer, this.settingsOptions()));
@@ -833,6 +855,8 @@ export class VisualizerManager {
       const placed = entries.filter(entry => entry.window && this.current(entry));
       return await this.x11(async x => {
         const overlays = await this.findOverlays(name, x);
+        // Found overlays are watched even where nothing is stacked, so their going is seen
+        for (const overlay of overlays) this.stacked.add(overlay.window);
         if (!placed.length && !overlays.length) return false;
         this.noteCompositor(await x.hasCompositor());
         for (const entry of placed) {
@@ -857,6 +881,14 @@ export class VisualizerManager {
             sibling = layer.window;
           }
         };
+        for (const id of [wallpaper, ...placed.map(entry => entry.window)]) if (id) this.stacked.add(id);
+        // With the watcher a later move (GLava lowering itself) comes as an event and places again, so there is no
+        // waiting to look; and windows already in order are left alone, since restacking them would be reported
+        // as a change too and place again without end
+        if (this.windows.connected) {
+          if (!await this.inOrder(x, wallpaper, layers)) await stack();
+          return !missing.length;
+        }
         await stack();
         await sleep(this.settleDelay);
         let sibling = wallpaper;
@@ -874,6 +906,41 @@ export class VisualizerManager {
       this.logger.warn('Failed to place the visualizer above the wallpaper', { monitor: name, error: error.message });
       return false;
     }
+  }
+
+  // Whether layers already stand bottom to top above the wallpaper, or from the bottom of the stack without one
+  async inOrder(x, wallpaper, layers) {
+    if (!layers.length) return true;
+    if (!wallpaper && !await x.isLowest(layers[0].window)) return false;
+    let sibling = wallpaper;
+    for (const layer of layers) {
+      if (sibling && !await x.isAbove(layer.window, sibling)) return false;
+      sibling = layer.window;
+    }
+    return true;
+  }
+
+  // The watcher saw a change ('overlay' or 'layer', X11Watcher.js): every monitor is placed again shortly, looking
+  // for overlays on those without instances too, as `backdrop restack` does. Windows of earlier placements are
+  // forgotten first, so ones gone or no longer stacked stop being watched.
+  windowsChanged(kind) {
+    if (this.stopping || this.watchTimer) return;
+    if (this.now() < this.watchPausedUntil) return;
+    this.watchTimer = setTimeout(() => {
+      this.watchTimer = null;
+      if (this.stopping) return;
+      const now = this.now();
+      this.watchPlacements = this.watchPlacements.filter(time => now - time < WATCH_LIMIT_WINDOW_MS);
+      this.watchPlacements.push(now);
+      if (this.watchPlacements.length > WATCH_LIMIT) {
+        this.watchPausedUntil = now + WATCH_PAUSE_MS;
+        this.watchPlacements = [];
+        this.logger.warn('Windows keep moving out of order; not following window changes for a while', { pause: WATCH_PAUSE_MS, kind });
+        return;
+      }
+      this.stacked = new Set();
+      this.restackAll({ scan: true }).catch(error => this.logger.warn('Restacking after a window change failed', { error: error.message }));
+    }, this.watchDebounce);
   }
 
   // Logs when the compositor goes missing or comes back; checked on every placement, since with i3 the
@@ -1041,6 +1108,9 @@ export class VisualizerManager {
 
   async stop() {
     this.stopping = true;
+    this.windows.stop();
+    clearTimeout(this.watchTimer);
+    this.watchTimer = null;
     this.shots.stop();
     this.audio.watcher?.stop();
     this.noteMusicDim();

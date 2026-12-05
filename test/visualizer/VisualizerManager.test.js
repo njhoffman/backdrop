@@ -1656,6 +1656,85 @@ describe('VisualizerManager', () => {
       expect(manager.wantsWallpaperColors('DP-3')).to.be.false;
     });
 
+    describe('with the X watcher', () => {
+      let watcher;
+      const watched = () => manager.windows.options.watched;
+      const watching = (overrides = {}) => makeManager({
+        windowWatcher: options => (watcher = { options, connected: true, started: 0, stopped: false, async start() { this.started++; return true; }, stop() { this.stopped = true; } }),
+        watchDebounce: 1, ...overrides
+      });
+
+      it('starts with the first configure and stops with the manager', async () => {
+        manager = watching();
+        await manager.configure();
+        await manager.configure();
+        expect(watcher.started).to.equal(1);
+        await manager.stop();
+        expect(watcher.stopped).to.be.true;
+      });
+
+      it('leaves windows already in order alone and does not wait to look again, stacking only what is out of order', async () => {
+        manager = watching({ settleDelay: 60000, x11: async fn => fn({
+          overlays: async () => overlayWindows, setOpacity: async () => {}, setNoShadow: async () => {}, hasCompositor: async () => true,
+          topLevel: async () => 0x1200001, isLowest: async () => false, isAbove: async () => above.shift() ?? true,
+          stackAbove: async (id, sibling) => { xcalls.push(['stackAbove', id, sibling]); }, lower: async id => { xcalls.push(['lower', id]); }
+        }) });
+        await manager.configure();
+        await manager.sync();
+        expect(await entry().placed).to.be.true;
+        expect(stacked()).to.deep.equal([]);
+        // The wallpaper and the instance are watched from then on
+        expect(watched()(0x1200001) && watched()(0x3400002)).to.be.true;
+        expect(watched()(0x9999999)).to.be.false;
+
+        above.push(false);
+        expect(await manager.restack('DP-3')).to.be.true;
+        expect(stacked()).to.deep.equal([[0x3400002, 0x1200001]]);
+        await manager.stop();
+      });
+
+      it('places every monitor once for changes that come together, looking for overlays where there are no instances', async () => {
+        monitors.set('HDMI-1', monitor('HDMI-1', 2560));
+        config.set('visualizer.monitors', ['DP-3']);
+        manager = watching();
+        await manager.configure();
+        await manager.sync();
+        await entry().placed;
+        overlayWindows = [{ window: 0x5000003, name: 'lyrics', position: 'above', geometry: { x: 2560, y: 0, width: 2560, height: 1440 } }];
+        const before = connections;
+        manager.windows.options.onChange('overlay');
+        manager.windows.options.onChange('layer');
+        await pause(20);
+        // One placement for each monitor, HDMI-1 for its overlay
+        expect(connections - before).to.equal(2);
+        expect(manager.overlaysOn('HDMI-1').map(overlay => overlay.window)).to.deep.equal([0x5000003]);
+        expect(watched()(0x5000003)).to.be.true;
+        await manager.stop();
+      });
+
+      it('stops following window changes for a while when something keeps moving the windows back', async () => {
+        manager = watching();
+        await manager.configure();
+        await manager.sync();
+        await entry().placed;
+        const before = connections;
+        for (let i = 0; i < 21; i++) {
+          manager.windows.options.onChange('layer');
+          await pause(5);
+        }
+        expect(connections - before).to.equal(20);
+        expect(logs.some(log => log[0] === 'warn' && log[1].startsWith('Windows keep moving out of order'))).to.be.true;
+        manager.windows.options.onChange('layer');
+        await pause(5);
+        expect(connections - before).to.equal(20);
+        time += 30001;
+        manager.windows.options.onChange('layer');
+        await pause(5);
+        expect(connections - before).to.equal(21);
+        await manager.stop();
+      });
+    });
+
     it('still places the instances when looking for overlays fails', async () => {
       overlayWindows = new Error('BadWindow');
       await manager.configure();

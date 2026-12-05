@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.33.0] - 2026-12-05
+
+### Added
+- The daemon watches X for window changes over one long-lived connection: a window marked `_BACKDROP_OVERLAY` is
+  stacked as soon as it maps, and a change of its mark is followed, with no `backdrop restack` (which still works, for
+  overlay programs written for an older backdrop). A visualizer or wallpaper window that something moves out of order
+  is put back as it happens.
+
+### Changed
+- Placing the visualizer no longer waits half a second and looks again: GLava lowering itself after it maps comes as
+  a window change. Windows already in order are left alone. If the connection is lost, backdrop makes it again and
+  meanwhile places as before.
 ## [3.32.1] - 2026-12-04
 
 ### Fixed

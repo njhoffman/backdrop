@@ -91,7 +91,8 @@ export class DisplayCommand {
   }
 
   // `backdrop restack`, for programs that draw overlays: run when their window maps or changes between
-  // above and below. Reports the overlays found on each monitor.
+  // above and below. The daemon's X watcher finds those itself since 3.33.0, so it is for overlay programs written
+  // for an older backdrop, and by hand. Reports the overlays found on each monitor.
   async restack(options = {}) {
     const monitors = await this.service.restack();
     if (wantsJson(options)) {

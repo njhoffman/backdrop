@@ -55,10 +55,18 @@ Since 2.22.0 backdrop places each instance itself (`VisualizerManager.place`), o
 - find the wallpaper's top-level window: mpv's `window-id`, up through `QueryTree` to the child of the root
   (xwinwrap's window);
 - `ConfigureWindow` with that window as sibling and stack mode Above: the instance sits directly above its
-  wallpaper and below everything else; then check again after 500ms, since GLava lowers itself once its
-  window maps, which can come after the window is found.
+  wallpaper and below everything else. GLava lowers itself once its window maps, which can come after the
+  window is found; the X watcher below sees that and places again.
 
-Placement runs after every instance start and after every wallpaper start. Without a running wallpaper the
+Placement runs after every instance start and after every wallpaper start, and whenever the daemon's X watcher
+(`src/display/X11Watcher.js`, since 3.33.0) reports a change: one long-lived connection with SubstructureNotify on
+the root and PropertyChange on each top-level window, its direct children and every window created later. A
+window the last placements stacked (the wallpaper, an instance, an overlay) that maps, unmaps, goes away or moves
+in the stack, an `_BACKDROP_OVERLAY` mark set, changed or removed, or a marked window mapping places every monitor
+again after 100 ms, as `backdrop restack` does. While watching, windows already in order are left alone (restacking
+them would be reported as a change too); more than 20 such placements in 10 s means something keeps moving them
+back, and the watcher is not followed for 30 s. Without the connection (it is made again after 1 s, growing to
+30 s) placement falls back to stacking every time and checking again after 500ms. Without a running wallpaper the
 instance stays at the bottom, over the bare root window. Rejected: `xdotool windowlower` (missing from
 xdotool 3.20160805), raising GLava (it would cover every window), python-xlib (a Python dependency).
 
@@ -93,10 +101,11 @@ The contract:
   wallpaper, under the visualizer instances) or `above` (over the instances; also any other value). The mark may
   sit on the top-level window or on its direct child, where a window manager's frame holds it; the top-level is
   what gets stacked.
-- It runs `backdrop restack` when the window maps, when it changes the mark, and when backdrop's daemon pid
-  (in `state.json`) changes. The request looks at every monitor; a monitor that had overlays at its last look,
-  or that has instances, is looked at again on every later placement too, so a wallpaper restart keeps them
-  in order. A daemon with neither never opens an X connection for them.
+- Since 3.33.0 the daemon's X watcher finds the window when it maps with the mark and follows a change of
+  mark by itself. An overlay program for an older backdrop runs `backdrop restack` when the window maps, when it
+  changes the mark, and when backdrop's daemon pid (in `state.json`) changes; that still works, and is no longer
+  needed. A request looks at every monitor; a monitor that had overlays at its last look, or that has instances,
+  is looked at again on every later placement too, so a wallpaper restart keeps them in order.
 - An overlay belongs to the monitor holding its center. Bottom to top: the wallpaper, `below` overlays, the
   instances in the section's order, `above` overlays; overlays keep their own order within each group.
 - backdrop sets no opacity on overlays; the program owns its window's look.

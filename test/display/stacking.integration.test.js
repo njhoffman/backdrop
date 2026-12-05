@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { Daemon, controlPath, readState } from '../../src/display/Daemon.js';
 import { withX11 } from '../../src/display/x11.js';
+import { configureX11Watch } from '../../src/display/X11Watcher.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
 
 // The daemon's stacking on a virtual X server: a real daemon runs xwinwrap and mpv, and the visualizer is a
@@ -114,6 +115,8 @@ async function waitFor(check, timeout = 10000, what = 'condition') {
     savedDisplay = process.env.DISPLAY;
     // The daemon's children, xrandr, xdotool and the x11 connection all follow $DISPLAY
     process.env.DISPLAY = xvfb.display;
+    // The daemon watches this X server for window changes, as on the desktop (test/helpers/setup.js turns it off)
+    configureX11Watch();
     // Short: mpv's socket path must fit in 107 bytes
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-stk-'));
     const image = path.join(dir, 'wall.png');
@@ -141,6 +144,7 @@ async function waitFor(check, timeout = 10000, what = 'condition') {
     await daemon?.stop();
     db?.close();
     xvfb?.stop();
+    configureX11Watch({ connect: null });
     if (savedDisplay === undefined) delete process.env.DISPLAY;
     else process.env.DISPLAY = savedDisplay;
     await fs.remove(dir);
@@ -173,8 +177,8 @@ async function waitFor(check, timeout = 10000, what = 'condition') {
     return at === children.indexOf(wallpaper) + 1 ? true : { order: children, wallpaper, visualizer };
   };
 
-  // Placement checks again after it settles (SETTLE_MS) once the stand-in lowered itself twice, so the
-  // order has to hold for a while, not just once
+  // The stand-in lowers itself twice after it maps, and the daemon places again on the watcher's events for each,
+  // so the order has to hold for a while, not just once
   async function expectStaysAbove(what) {
     await waitFor(directlyAbove, 20000, `the visualizer directly above the wallpaper ${what}`);
     await sleep(1200);
@@ -211,7 +215,7 @@ async function waitFor(check, timeout = 10000, what = 'condition') {
     }
     await expectStaysAbove('after start --wallpaper');
   });
-  it('stacks marked overlays below and above the visualizer on a restack request, and follows a change of mark', async () => {
+  it('stacks marked overlays below and above the visualizer as they map, and follows a change of mark, unasked', async () => {
     if (!daemon.wallpaper) await control({ wallpaper: true });
     await waitFor(async () => Boolean((await layout()).wallpaper), 30000, 'the wallpaper window');
     const overlay = (title, position) => {
@@ -238,7 +242,7 @@ async function waitFor(check, timeout = 10000, what = 'condition') {
     overlay('overlay-low', 'below');
     const high = overlay('overlay-high', 'above');
     await waitFor(async () => Boolean(windowId('overlay-low') && windowId('overlay-high')), 20000, 'the overlay windows');
-    await control({ restack: true });
+    // No restack request (`backdrop restack`): the daemon's X watcher sees them map
     await waitFor(() => inOrder(['overlay-low', 'visualizer', 'overlay-high']), 30000, 'overlays below and above the visualizer');
     await waitFor(async () => {
       const [monitor] = (await readState(daemon.runtimeDir)).monitors;
@@ -252,7 +256,6 @@ async function waitFor(check, timeout = 10000, what = 'condition') {
     const marked = new Promise(resolve => high.stdout.once('data', resolve));
     high.stdin.write('below\n');
     await marked;
-    await control({ restack: true });
     await waitFor(() => inOrder(['overlay-low', 'overlay-high', 'visualizer']), 30000, 'both overlays below the visualizer');
   });
 });

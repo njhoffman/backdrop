@@ -101,6 +101,12 @@ export class X11 {
     return children.indexOf(id) > children.indexOf(sibling);
   }
 
+  // Whether window is the bottom child of the root
+  async isLowest(id) {
+    const { children } = await call(this.client, 'QueryTree', this.root);
+    return children[0] === id;
+  }
+
   // Puts window directly above sibling, leaving every other window where it is
   async stackAbove(id, sibling) {
     this.client.ConfigureWindow(id, { sibling, stackMode: STACK_ABOVE });
