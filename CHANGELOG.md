@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.30.1] - 2026-12-04
+
+### Changed
+- `docs/specs/sleeve.md` takes in sleeve 0.56.0's lyric text options (`--lyrics-scale`, `--lyrics-color`,
+  `--lyrics-color-coming`, `--lyrics-weight`, `--lyrics-current-weight`, `--lyrics-current-glow`, the edge fades) and
+  0.57.0's background behind the lyrics area alone (`--lyrics-background`, with `--lyrics-background-edge`,
+  `--lyrics-background-radius` and the lyrics cover's own `--lyrics-art-*`, `--lyrics-flow-*`, `--lyrics-swirl-*`), for
+  the visualizer menu's lyrics submenu.
+
 ## [3.30.0] - 2026-12-04
 
 ### Added

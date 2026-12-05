@@ -29,6 +29,7 @@ backdrop sends an older sleeve only what it takes, since one refuses an unknown 
 0.53.0, `full`, `minimal` and `center-left` for `card`, `strip` and `center`; before 0.54.0, no `--lyrics-area none`, so the
 lyrics fill the window (`fitted` in `SleeveVisualizer.js`).
 | `--background` | since 0.35.0: what fills the window; see The wallpaper layer |
+| `--lyrics-background` | since 0.57.0: what lies behind the lyrics area alone, over the window; see The lyrics background |
 | `--style NAME=VALUE` | since 0.46.0: one of sleeve's stylesheet variables, once for each; see Style |
 | `--map-below` | since 0.36.0: map the window at the bottom of the stack; see The wallpaper layer |
 | `--no-sandbox` | passed to Electron; see Requirements |
@@ -171,9 +172,11 @@ Since 0.46.0, `--style NAME=VALUE` on `sleeve shell` and `sleeve ctl display`, o
 | `--swirl-*` | `sleeve-art-swirl`: `--swirl-period`, `--swirl-delay`, `--swirl-size`, `--swirl-brightness`, `--swirl-timing`, and `--swirl-blur` and (since 0.50.0) `--swirl-tint` (`none`, `cover` or `#rrggbb`; the shader swirl too since 0.51.0; `cover` at full strength, its brightest channel full, since 0.52.0) |
 | `--now-scale`, `--now-margin` | since 0.49.0: the now-playing panel's size and its distance from the window's edge |
 | `--lyrics-scrim*` | the scrim behind the lyrics over a busy cover: `--lyrics-scrim` (`auto` or 0 to 1), `--lyrics-scrim-blur`, `--lyrics-scrim-edge` |
+| `--lyrics-*` text | since 0.56.0: `--lyrics-scale` (the text's size, 1 as the area gives it), `--lyrics-color` (the current line and the words sung) and `--lyrics-color-coming` (the lines and words to come), each `auto` or `#rrggbb`, `--lyrics-weight` (every line, 700), `--lyrics-current-weight`, `--lyrics-current-glow` (a length, `0px`), and the edge fades `--lyrics-fade-top` (20%), `--lyrics-fade-bottom` (24%), `--lyrics-clear-top` (8%), `--lyrics-clear-bottom` (0%). A fixed color is kept whatever is behind it; sleeve strengthens its shadow as contrast falls |
+| `--lyrics-background-*`, `--lyrics-art-*`, `--lyrics-flow-*`, `--lyrics-swirl-*` | since 0.57.0, with `--lyrics-background`: its edge (`--lyrics-background-edge`, a fade in from each side, `0%` hard) and corner radius (`--lyrics-background-radius`), and its cover's look, each name standing for the window's `--art-*`, `--flow-*` or `--swirl-*` of the same name on that layer alone |
 
 `src/renderer/style.css` in sleeve lists each with its default. A sleeve older than a name's version takes it and ignores it. sleeve refuses (status 1 from `ctl`, 2 from `shell`) any other name,
-`--art-layer-opacity` and `--lyrics-scrim-alpha` (it works those out), and a value with anything but letters, digits, spaces and
+`--art-layer-opacity`, `--lyrics-scrim-alpha` and (since 0.57.0) `--lyrics-veil` (it works those out), and a value with anything but letters, digits, spaces and
 `. , % ( ) # + -`, `url(` among them, or over 100 characters. Pass `NAME=VALUE` joined to the flag (`--style=--art-size=512`) or after it.
 
 - A change merges with the page's earlier changes name by name; an empty value (`--style=--art-size=`) drops a name a change set. A name
@@ -186,7 +189,31 @@ Since 0.46.0, `--style NAME=VALUE` on `sleeve shell` and `sleeve ctl display`, o
 
 backdrop sends `style` (`visualizer.instances[].sleeve.style`) only to sleeve 0.46.0 or later; an older sleeve shows the page without it.
 The panel's `--now-scale` and `--now-margin` go only to 0.49.0 or later, which first takes them; before it they are left out
-and the rest of the style is sent, since a refused name would keep the page from starting.
+and the rest of the style is sent, since a refused name would keep the page from starting. The same goes for the lyric text's
+`--lyrics-*` names other than `--lyrics-scrim*` (0.56.0), and for `--lyrics-background-*`, `--lyrics-art-*`, `--lyrics-flow-*` and
+`--lyrics-swirl-*` (0.57.0).
+
+### The lyrics background
+
+Since 0.57.0, `--lyrics-background FILL` on `sleeve shell`, `--lyrics-background` on `sleeve ctl display` and `lyricsBackground` over
+the socket put a background behind the lyrics area alone, over whatever the window's `--background` shows:
+
+| Value | Meaning |
+| --- | --- |
+| `none` | nothing (the default); `transparent` means the same |
+| `#rrggbb`, `#rrggbbaa` | a veil in that color |
+| `cover` | the cover, opaque over sleeve's own dark color |
+| `cover@0.6` | the cover at that opacity, over the window |
+
+- The cover is a layer of its own, sized by the lyrics area (`--art-scale` is in the area's longer side there), with the window's
+  `--art-*`, `--flow-*` and `--swirl-*` unless a `--lyrics-art-*`, `--lyrics-flow-*` or `--lyrics-swirl-*` style name says otherwise:
+  `--lyrics-art-size=512`, `--lyrics-art-blur=0`, `--lyrics-art-scale=1` is a sharp cover behind the lyrics over a blurred window.
+- Cost: a cover in one place costs one layer, as before. A cover in both the window and the lyrics area draws two, a shader each
+  when each has one; backdrop's cost figures for a look apply per layer.
+- The lyrics get text colors for what they stand on, worked out from the veil or the cover over the window's colors; the panel
+  keeps the window's. The scrim gives way to a lyrics background: nothing for backdrop to do.
+- It goes with the lyrics: hidden with `--hide`, and nothing at all with `--lyrics-area none`.
+- backdrop sends it only to 0.57.0 or later; an older sleeve refuses it, and the page would not start.
 
 backdrop names whole cover looks with `sleeve.cover` (`blurred`, `flow`, `swirl`, `sharp`; `SLEEVE_COVERS` in `settings.js`), each
 setting the same nine names (`--art-animation`, `--art-size`, `--art-blur`, `--art-scale`, `--art-opacity`, `--art-dim`,
