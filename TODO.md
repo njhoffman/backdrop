@@ -996,6 +996,12 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       stops its `--idle` mpv in `afterEach`, so a run killed between (Ctrl-C, a stopped Monitor) leaves it orphaned
       for good: one from 2026-12-04 10:59 was still idle the next day with its `/tmp/bd-int-*` directory. Have
       `startMpv` end its children on SIGINT/SIGTERM too, or give mpv a watchdog (exit when the socket directory goes).
+- [ ] **Drop stale piped colors while GLava's pipe is full.** (p3) [bug] (added 2026-12-05) A GLava before 1.16.5 stops reading
+      `--pipe` while hidden (`setidlehide`), paused under a full-screen window or minimized, so `palette.source: cycle`
+      (a write every 250 ms) fills the pipe; Node then queues every later write in memory, and GLava applies the whole
+      backlog at once when it shows again. When `stdin.write` returns false, keep only the newest colors and send them
+      on `drain`. glava 1.16.5 reads the pipe while hidden, so this matters only for older ones (charon has 1.16.3; this machine has 1.16.5
+      now).
 - [ ] **A second engine for when GLava breaks.** (p3) [feature] (added 2026-10-31) Deferred 2026-12-05: the fork is kept up, so a GLava break can be fixed there; build it if that stops, or for its looks (showcqt, avectorscope). Upstream GLava has had no commits since 2021 (the
       fork, njhoffman/glava, is kept up since 2026-12, which makes this less pressing); a Mesa or distro change could
       stop it for good. The adapter seam allows another engine: mpv's lavfi visualizers (`showcqt`,
