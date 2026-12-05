@@ -1,4 +1,5 @@
 import { contrastFor } from '../Playlist.js';
+import { inTimeRange, minuteOfDay, timeRange, untilNextBoundary } from '../../visualizer/autoRules.js';
 
 // The music dim (visualizer.wallpaper_dim) fades in and out over this long, in DIM_FADE_STEPS contrast changes; mpv
 // has no fade for contrast, and each step is one IPC set
@@ -14,9 +15,40 @@ export class Dims {
     this.daemon = daemon;
   }
 
-  // The dim an item shows with: its own, or visualizer.wallpaper_dim while music plays if that is more
+  // The dim an item shows with: its own, visualizer.wallpaper_dim while music plays, or display.night_dim in its hours,
+  // whichever is most
   shownDim(media) {
-    return Math.max(media?.dim ?? 0, this.daemon.visualizers.musicDim ?? 0);
+    return Math.max(media?.dim ?? 0, this.daemon.visualizers.musicDim ?? 0, this.nightDim());
+  }
+
+  // display.night_dim's dim while its time range holds, else 0
+  nightDim() {
+    const night = this.daemon.config.get().display?.night_dim;
+    const range = night ? timeRange(night.time) : null;
+    if (!range) return 0;
+    return inTimeRange(minuteOfDay(this.daemon.now()), range) ? night.dim : 0;
+  }
+
+  // A timer for night_dim's next start or end, fading every wallpaper to its dim then; again on each config change
+  scheduleNight() {
+    clearTimeout(this.nightTimer);
+    this.nightTimer = null;
+    const daemon = this.daemon;
+    const night = daemon.config.get().display?.night_dim;
+    if (!night || daemon.stopping) return;
+    const ms = untilNextBoundary([night.time], daemon.now());
+    if (ms === null) return;
+    this.nightTimer = setTimeout(() => {
+      this.nightTimer = null;
+      this.applyDims().catch(error => daemon.logger.warn('Failed to apply the night dim', { error: error.message }));
+      this.scheduleNight();
+    }, ms + 1000);
+    this.nightTimer.unref?.();
+  }
+
+  stopNight() {
+    clearTimeout(this.nightTimer);
+    this.nightTimer = null;
   }
 
   // Sets every wallpaper's contrast again when the music dim changes, with each item's dim read again

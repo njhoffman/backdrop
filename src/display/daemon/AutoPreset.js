@@ -1,4 +1,4 @@
-import { AUTO_RULES, choosePreset, imageStats, imageTags } from '../../visualizer/autoRules.js';
+import { AUTO_RULES, choosePreset, imageStats, imageTags, minuteOfDay, ruleTimes, untilNextBoundary } from '../../visualizer/autoRules.js';
 import { WorkspaceWatcher } from '../workspaceWatcher.js';
 import { NowPlaying } from './NowPlaying.js';
 
@@ -22,6 +22,9 @@ export const DEFAULT_SONG_GRACE = 10;
 // Between songs (playback stopped, or a new song whose lyrics sleeved is still looking for) a different pick waits up to
 // visualizer.auto.song_grace seconds, keeping the preset showing: the next song settling decides at once, and the grace
 // running out decides with what is known then. A change of view, and the first pick, never wait.
+// How long past a time range's boundary the automatic preset decides again
+const CLOCK_SLACK_MS = 1000;
+
 export class AutoPreset {
   // nowPlaying: the daemon's (shared with the visualizer's cover colors); without one it makes its own from
   // followLyrics, coverUrl and sampleArt (NowPlaying's options), as its tests do
@@ -72,6 +75,20 @@ export class AutoPreset {
       this.graceTimer.unref?.();
     }
     return true;
+  }
+
+  // A timer for the next start or end of a rule's time range (when.time), deciding again then; none without one
+  scheduleClock() {
+    clearTimeout(this.clockTimer);
+    this.clockTimer = null;
+    const ms = untilNextBoundary(ruleTimes(this.rules), this.now());
+    if (ms === null) return;
+    // A moment past the minute, so the new minute counts
+    this.clockTimer = setTimeout(() => {
+      this.clockTimer = null;
+      this.daemon.enqueue(() => this.decide());
+    }, ms + CLOCK_SLACK_MS);
+    this.clockTimer.unref?.();
   }
 
   clearGrace() {
@@ -132,6 +149,8 @@ export class AutoPreset {
     this.choice = null;
     this.held = null;
     this.clearGrace();
+    clearTimeout(this.clockTimer);
+    this.clockTimer = null;
     this.unsettledSince = null;
     this.pickedView = null;
   }
@@ -201,7 +220,7 @@ export class AutoPreset {
   get moment() {
     const prefer = this.prefer;
     const stats = prefer === 'cover' ? this.cover : this.wallpaper;
-    return { view: this.view, lyrics: this.lyrics, music: this.music, prefer, image: imageTags(stats), stats };
+    return { view: this.view, lyrics: this.lyrics, music: this.music, prefer, image: imageTags(stats), stats, minute: minuteOfDay(this.now()) };
   }
 
   get rules() {
@@ -223,6 +242,8 @@ export class AutoPreset {
       this.held = null;
     }
     const choice = choosePreset(moment, this.rules);
+    // A rule with a time of day may fit or stop fitting at its next boundary: decide again then
+    this.scheduleClock();
     const changes = choice && daemon.visualizers.active && choice.preset !== daemon.visualizers.presetOverride;
     // The grace counts from the song stopping or changing, whether or not the pick differed then
     if (this.unsettled) this.unsettledSince ??= this.now();

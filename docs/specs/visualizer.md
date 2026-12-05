@@ -267,7 +267,10 @@ running out decides with what is known then, by a timer that goes through the da
 first pick and turning auto off do not wait; a preset picked by hand holds through the grace too.
 
 A rule's `when` takes `view` (`fullscreen`, `background`), `lyrics` and `music` (true or false), `prefer` (`cover`,
-`wallpaper`) and `image` (a tag or a list of tags, all of which must apply); a condition left out fits anything.
+`wallpaper`), `image` (a tag or a list of tags, all of which must apply) and `time` (a range of the day such as
+`22:00-06:00`, wrapping past midnight, or a list of them, any of which may hold; 2026-12-05); a condition left out fits
+anything. With a time rule `AutoPreset.scheduleClock` keeps a timer for the next start or end of any rule's range
+(`untilNextBoundary`), a second past it, so a pick changes on the hour it names rather than at the next song.
 `music` is whether sleeved says a song plays (its `playback` messages; a pause, a stop, no word yet or sleeved gone
 count as silent), so a rule can keep a look for silence apart from one for music. A saved change to the rules alone
 restarts nothing: the daemon takes the section in and the automatic preset picks again at once (`ConfigChanges.apply`).

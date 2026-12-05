@@ -1,10 +1,40 @@
 import { expect } from 'chai';
-import { AUTO_RULES, choosePreset, imageStats, imageTags, ruleFits, ruleProblem } from '../../src/visualizer/autoRules.js';
+import { AUTO_RULES, choosePreset, describeWhen, imageStats, imageTags, inTimeRange, ruleFits, ruleProblem, timeRange, untilNextBoundary } from '../../src/visualizer/autoRules.js';
 import { BUILTIN_PRESETS } from '../../src/visualizer/presets.js';
 
 const pixels = (rgb, count = 4) => Buffer.from(Array.from({ length: count }, () => rgb).flat());
 
 describe('autoRules', () => {
+  describe('time of day', () => {
+    // 2026-12-05 21:59:30 local
+    const at = (hours, minutes, seconds = 0) => new Date(2026, 11, 5, hours, minutes, seconds).getTime();
+
+    it('reads ranges of the day, wrapping past midnight', () => {
+      expect(timeRange('22:00-06:00')).to.deep.equal({ from: 1320, to: 360 });
+      expect(timeRange('7:30-9:00')).to.deep.equal({ from: 450, to: 540 });
+      for (const bad of ['22:00', '25:00-06:00', '22:00-22:00', '10-12', '22:00-06:00-07:00', 7, null]) expect(timeRange(bad), String(bad)).to.equal(null);
+      const night = timeRange('22:00-06:00');
+      expect([1319, 1320, 0, 359, 360].map(minute => inTimeRange(minute, night))).to.deep.equal([false, true, true, true, false]);
+      expect([449, 450, 539, 540].map(minute => inTimeRange(minute, timeRange('7:30-9:00')))).to.deep.equal([false, true, true, false]);
+    });
+
+    it('fits a rule by the minute, and says how long until the next boundary', () => {
+      const rule = { when: { time: ['22:00-06:00', '12:00-13:00'] }, preset: 'subtle' };
+      expect(ruleProblem(rule, ['subtle'])).to.equal(null);
+      expect(ruleProblem({ when: { time: '22:00' }, preset: 'subtle' }, ['subtle'])).to.include('when.time must be a range');
+      expect(ruleProblem({ when: { time: [] }, preset: 'subtle' }, ['subtle'])).to.include('when.time must be a range');
+      expect(ruleFits(rule, { minute: 23 * 60 })).to.equal(true);
+      expect(ruleFits(rule, { minute: 12 * 60 + 30 })).to.equal(true);
+      expect(ruleFits(rule, { minute: 9 * 60 })).to.equal(false);
+      expect(ruleFits(rule, {})).to.equal(false);
+      expect(describeWhen(rule.when)).to.equal('22:00 to 06:00 or 12:00 to 13:00');
+      expect(untilNextBoundary(['22:00-06:00'], at(21, 59, 30))).to.equal(30000);
+      // Past the last boundary of the day, the first of the next
+      expect(untilNextBoundary(['22:00-06:00'], at(22, 0, 0))).to.equal(8 * 3600000);
+      expect(untilNextBoundary([], at(12, 0))).to.equal(null);
+    });
+  });
+
   it('measures brightness, chroma and the shares of colored and vivid pixels, and tags an image by them', () => {
     expect(imageStats(pixels([255, 255, 255]))).to.deep.equal({ brightness: 1, chroma: 0, colored: 0, vivid: 0 });
     expect(imageStats(pixels([0, 0, 0]))).to.include({ brightness: 0, chroma: 0 });

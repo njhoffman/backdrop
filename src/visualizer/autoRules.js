@@ -62,7 +62,47 @@ export const AUTO_RULES = [
   { when: { view: 'fullscreen', lyrics: false, prefer: 'cover' }, preset: 'cover-radials', reason: 'the cover, no lyrics' }
 ];
 
-const RULE_KEYS = ['view', 'lyrics', 'music', 'prefer', 'image'];
+const RULE_KEYS = ['view', 'lyrics', 'music', 'prefer', 'image', 'time'];
+
+// A time of day as HH:MM, in minutes since midnight, or null
+function clockMinutes(text) {
+  const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(text).trim());
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+// A range of the day such as '22:00-06:00' as { from, to } in minutes since midnight (to before from wraps past
+// midnight), or null when it is not one
+export function timeRange(text) {
+  if (typeof text !== 'string') return null;
+  const [from, to, ...rest] = text.split('-').map(clockMinutes);
+  if (rest.length || from === null || to === null || from === undefined || to === undefined || from === to) return null;
+  return { from, to };
+}
+
+// Whether a minute of the day falls in a range: from it up to, not including, its end
+export function inTimeRange(minute, { from, to }) {
+  return from < to ? minute >= from && minute < to : minute >= from || minute < to;
+}
+
+// The local minute of the day of a time in ms
+export function minuteOfDay(ms) {
+  const date = new Date(ms);
+  return date.getHours() * 60 + date.getMinutes();
+}
+
+// Milliseconds from ms to the next start or end of any time range in ranges (strings as timeRange takes), or null
+// with none: when a pick that depends on the time of day may change
+export function untilNextBoundary(ranges, ms) {
+  const minutes = [...new Set(ranges.map(timeRange).filter(Boolean).flatMap(({ from, to }) => [from, to]))];
+  if (!minutes.length) return null;
+  const date = new Date(ms);
+  const now = date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60 + date.getMilliseconds() / 60000;
+  const ahead = Math.min(...minutes.map(minute => ((minute - now) % 1440 + 1440) % 1440 || 1440));
+  return Math.round(ahead * 60000);
+}
+
+// The time ranges of rules' conditions, for untilNextBoundary
+export const ruleTimes = rules => rules.flatMap(rule => (rule?.when?.time === undefined ? [] : [rule.when.time].flat()));
 
 // A rule's problem as a message, or null: config rules are checked like the rest of the visualizer section
 export function ruleProblem(rule, presets) {
@@ -77,13 +117,18 @@ export function ruleProblem(rule, presets) {
   if (when.music !== undefined && typeof when.music !== 'boolean') return 'when.music must be true or false';
   const images = when.image === undefined ? [] : [when.image].flat();
   for (const tag of images) if (!IMAGE_TAGS.includes(tag)) return `when.image must be among ${IMAGE_TAGS.join(', ')}`;
+  const times = when.time === undefined ? [] : [when.time].flat();
+  if (when.time !== undefined && (!times.length || times.some(range => !timeRange(range)))) {
+    return 'when.time must be a range of the day such as 22:00-06:00, or a list of them';
+  }
   if (rule.reason !== undefined && typeof rule.reason !== 'string') return 'reason must be text';
   return null;
 }
 
 // Whether a rule fits the moment: { view, lyrics, music, prefer, image: tags of the preferred image }. Lyrics not known
 // yet count as none, so a look with lyrics waits for them; music is whether sleeved says a song plays (not known
-// counts as silent); every image tag a rule names must be the image's
+// counts as silent); every image tag a rule names must be the image's; minute is the local minute of the day, which
+// one of a rule's time ranges must hold
 export function ruleFits(rule, moment) {
   const when = rule.when ?? {};
   if (when.view !== undefined && when.view !== moment.view) return false;
@@ -91,6 +136,10 @@ export function ruleFits(rule, moment) {
   if (when.lyrics !== undefined && when.lyrics !== (moment.lyrics === true)) return false;
   if (when.music !== undefined && when.music !== (moment.music === true)) return false;
   if (when.image !== undefined && ![when.image].flat().every(tag => (moment.image ?? []).includes(tag))) return false;
+  if (when.time !== undefined && !(Number.isInteger(moment.minute) && [when.time].flat().some(range => {
+    const parsed = timeRange(range);
+    return parsed && inTimeRange(moment.minute, parsed);
+  }))) return false;
   return true;
 }
 
@@ -115,5 +164,6 @@ export function describeWhen(when = {}) {
   if (when.music !== undefined) parts.push(when.music ? 'music playing' : 'silent');
   if (when.prefer) parts.push(`the ${when.prefer === 'cover' ? 'cover' : 'wallpaper'} preferred`);
   if (when.image) parts.push([when.image].flat().join(' and '));
+  if (when.time) parts.push([when.time].flat().map(range => range.replace('-', ' to ')).join(' or '));
   return parts.join(', ') || 'always';
 }

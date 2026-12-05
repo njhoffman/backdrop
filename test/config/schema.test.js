@@ -116,6 +116,13 @@ describe('config schema', () => {
     expect(checkSetting('display.image_duration', '2m')).to.equal(120);
     expect(() => checkSetting('display.notify', 'loud')).to.throw('display.notify must be commands, all or off, not "loud"');
     expect(checkSetting('display.whatever', 1)).to.equal(1);
+    expect(checkSetting('display.night_dim', { time: '22:00-06:00', dim: 30 })).to.deep.equal({ time: '22:00-06:00', dim: 30 });
+    expect(checkSetting('display.night_dim', null)).to.equal(null);
+    for (const bad of [{ time: '22:00', dim: 30 }, { time: '22:00-06:00', dim: 130 }, { time: '22:00-06:00', dim: 30, extra: 1 }, 'night']) {
+      expect(() => checkSetting('display.night_dim', bad), JSON.stringify(bad)).to.throw('display.night_dim must be null, or { time');
+    }
+    expect(checkSetting('display.image_motion', 'drift')).to.equal('drift');
+    expect(() => checkSetting('display.image_motion', 'spin')).to.throw('display.image_motion must be');
   });
 
   it('describes every setting for a form, with its kind, choices, limits and help', () => {

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.49.0] - 2026-12-05
+
+### Added
+
+- Time of day in the automatic preset's rules: `when: { time: 22:00-06:00 }` (or a list of ranges) fits in those
+  hours, and the preset changes on the hour rather than at the next song.
+- `display.night_dim: { time: 22:00-06:00, dim: 30 }` dims the wallpaper at least that much in those hours, fading in
+  and out at their start and end.
+
 ## [3.48.0] - 2026-12-05
 
 ### Added

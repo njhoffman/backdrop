@@ -403,6 +403,7 @@ export class Daemon {
     // The automatic preset, when on, once the visualizers and wallpapers are up
     this.autoPreset.begin();
     this.enqueue(() => this.autoPreset.decide());
+    this.dims.scheduleNight();
     if (this.config.warnings?.length) this.logger.warn('Unknown config keys', { warnings: this.config.warnings });
 
     // Playback starts from the existing library; new imports are appended as they finish
@@ -1230,6 +1231,7 @@ export class Daemon {
     this.stopping = true;
     this.timers.forEach(clearInterval);
     this.timers = [];
+    this.dims.stopNight();
     clearTimeout(this.configTimer);
     this.configWatcher?.close();
     this.importWatcher.stop();

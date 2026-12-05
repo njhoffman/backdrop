@@ -53,6 +53,8 @@ display:
   image_motion: none       # a slow pan and zoom over each image as it shows: drift (in or out with a pan, at random),
                            #   zoom-in, zoom-out or none
   image_motion_zoom: 0.15  # how much larger an image gets at its closest (0.15: 1.15 times)
+  night_dim: null          # { time: 22:00-06:00, dim: 30 }: dims the wallpaper at least this much in those hours,
+                           #   fading in and out at their start and end; null for none
   video_loop: loop         # loop (from the start again) or bounce (backwards to the start, then forwards);
                            #   `backdrop bounce on|off|reset` sets it per video. A bounce needs a reversed copy,
                            #   made in the background the first time the video plays, so it starts the next time.
@@ -133,6 +135,7 @@ visualizer:                # see docs/specs/visualizer.md; checked at daemon sta
   auto:
     rules: []              # the automatic preset's own rules, tried before the built-in ones (src/visualizer/autoRules.js):
                            #   - when: { view: fullscreen, lyrics: true, prefer: cover, image: [grayscale] }
+                           #     (also time: 22:00-06:00, or a list of ranges of the day)
                            #     preset: lyrics-sharp-duotone
                            #     reason: a black and white cover
                            #   view fullscreen|background, lyrics true|false, prefer cover|wallpaper, image any of

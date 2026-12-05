@@ -8,7 +8,7 @@ import { visualizerSettings } from '../../visualizer/settings.js';
 // restart: mpv's and xwinwrap's arguments are given when they start.
 export const LIVE_SETTINGS = {
   'display.order': 'taken', 'display.notify': 'taken', 'display.fade_ms': 'taken',
-  'display.image_motion': 'motion', 'display.image_motion_zoom': 'motion',
+  'display.image_motion': 'motion', 'display.image_motion_zoom': 'motion', 'display.night_dim': 'night',
   'library.trash_days': 'taken', 'library.default_import_rating': 'taken',
   // Read by search and download, not the daemon
   'library.min_duration': 'taken',
@@ -128,6 +128,10 @@ export class ConfigChanges {
     if (applied.length) this.daemon.logger.info('Config applied', { settings: applied });
     if (kinds.has('durations')) await this.daemon.applyDurations();
     if (kinds.has('motion')) await this.daemon.applyMotion();
+    if (kinds.has('night')) {
+      this.daemon.dims.scheduleNight();
+      await this.daemon.applyDims();
+    }
     if (kinds.has('eligibility')) {
       for (const screen of [...this.daemon.screens.values()]) {
         try {

@@ -182,6 +182,31 @@ describe('AutoPreset', () => {
     expect(failure.message).to.equal('prefer must be cover, wallpaper or toggle, not both');
   });
 
+  it('picks by the time of day, and picks again at the boundary of a rule\'s hours', async () => {
+    const clock = sinon.useFakeTimers({ now: new Date(2026, 11, 5, 21, 59, 0).getTime(), toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const rules = [{ when: { view: 'fullscreen', time: '22:00-06:00' }, preset: 'subtle', reason: 'night' }];
+      const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, rules });
+      const { preset, hooks } = auto(daemon);
+      preset.begin();
+      await hooks.workspaces(new Set());
+      await hooks.lyrics(song('a', null));
+      expect(daemon.presets.at(-1)).to.not.equal('subtle');
+      expect(preset.summary().reason).to.not.equal('night');
+      // At 22:00 (and a second) the night rule fits, with nothing else changing
+      await clock.tickAsync(61 * 1000);
+      expect(daemon.presets.at(-1)).to.equal('subtle');
+      expect(preset.summary().reason).to.equal('night');
+      // Off again at 06:00
+      await clock.tickAsync(8 * 3600 * 1000);
+      expect(daemon.presets.at(-1)).to.not.equal('subtle');
+      preset.end();
+      expect(clock.countTimers()).to.equal(0);
+    } finally {
+      clock.restore();
+    }
+  });
+
   it('follows whether sleeved says a song plays, and picks again when that changes', async () => {
     const rules = [
       { when: { view: 'fullscreen', music: true }, preset: 'party', reason: 'playing' },

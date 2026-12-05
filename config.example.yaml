@@ -25,6 +25,7 @@ display:
   fade_ms: 600                       # fade to black and back between wallpapers over this many ms; 0 cuts
   image_motion: none                 # a slow pan and zoom over each image: drift, zoom-in, zoom-out or none
   image_motion_zoom: 0.15            # how much larger an image gets at its closest (1.15 times)
+  # night_dim: { time: 22:00-06:00, dim: 30 }   # dims the wallpaper at least this much in those hours
   order: random                      # how next with filters picks a match: random, or shuffle (playlist order)
   notify: commands                   # desktop notification on media changes: commands, all (every load) or off
   allow_upscale: false               # never show media smaller than the monitor

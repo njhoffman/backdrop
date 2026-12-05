@@ -292,6 +292,7 @@ export class ConfigManager {
         fade_ms: 600,
         image_motion: 'none',
         image_motion_zoom: 0.15,
+        night_dim: null,
         video_loop: 'loop',
         bounce_cache_gb: 10,
         bounce_idle_load: null,

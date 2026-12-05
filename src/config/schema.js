@@ -1,3 +1,4 @@
+import { timeRange } from '../visualizer/autoRules.js';
 import { wallpaperProblem } from '../display/wallpapers.js';
 import { SYMBOL_SETS } from '../utils/output.js';
 
@@ -102,6 +103,12 @@ const SECTIONS = {
     image_motion_zoom: field(value => (typeof value === 'number' && value >= 0.02 && value <= 1 ? value : fail('a number from 0.02 to 1 (0.15: 1.15 times)')), {
       kind: 'number', min: 0.02, max: 1, step: 0.01, help: 'How much larger an image gets at its closest with image_motion (0.15: 1.15 times)'
     }),
+    night_dim: field(value => {
+      if (value === null) return value;
+      const ok = value && typeof value === 'object' && !Array.isArray(value) && timeRange(value.time) && Number.isInteger(value.dim) && value.dim >= 0 && value.dim <= 100
+        && Object.keys(value).every(key => ['time', 'dim'].includes(key));
+      return ok ? value : fail('null, or { time: a range of the day such as 22:00-06:00, dim: 0 to 100 }');
+    }, { kind: 'list', nullable: true, help: 'Dims the wallpaper in the hours of time by dim (0 to 100) at least, as { time: 22:00-06:00, dim: 30 }; null for none' }),
     fade_ms: field(integer(0, 10000), { kind: 'integer', min: 0, max: 10000, help: 'The wallpaper fades to black and back over this many ms between items (next, prev and the playlist going on); 0 cuts' }),
     bounce_idle_minutes: field(integer(0, 1440), { kind: 'integer', min: 0, max: 1440, help: 'How long the load has to stay under bounce_idle_load before reversing starts' }),
     bounce_stop_load: field(value => (typeof value === 'number' && value > 0 && value <= 16 ? value : fail('a load average per CPU (0.75)')), {
