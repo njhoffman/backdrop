@@ -204,7 +204,8 @@ describe('backdrop worker', () => {
       }
     });
     send({ protocol: PROTOCOL, job: job({ id: 1458 }) });
-    for (let tries = 0; !release && tries < 1000; tries++) await new Promise(resolve => setImmediate(resolve));
+    // The worker reads and writes its job records first, which can take a while under a busy full run
+    for (const deadline = Date.now() + 5000; !release && Date.now() < deadline;) await new Promise(resolve => setTimeout(resolve, 5));
     release();
     await done;
     expect(seen[0]).to.have.length(1);

@@ -8,7 +8,10 @@ import { PassThrough } from 'stream';
 import { PEER_SOCKET, RUNTIME_COMMAND, SleevedTunnel, freePort, tunnelArgs } from '../../src/audio/SleevedTunnel.js';
 import { silentLogger } from '../helpers/fakes.js';
 
-const settle = () => new Promise(resolve => setTimeout(resolve, 5));
+// Waits until check() holds, polling, up to a second: the tunnel's start awaits several steps, slower under load
+const until = async check => {
+  for (const deadline = Date.now() + 1000; !check() && Date.now() < deadline;) await new Promise(resolve => setTimeout(resolve, 2));
+};
 
 describe('SleevedTunnel', () => {
   let runtimeDir, children, execs, ready, up, tunnel, warnings;
@@ -61,7 +64,7 @@ describe('SleevedTunnel', () => {
 
   it('forwards the server\'s sleeved port and socket in one session, and reports where they are', async () => {
     make().start();
-    await settle();
+    await until(() => ready.length > 0);
     expect(execs).to.have.length(1);
     expect(execs[0][1].slice(-2)).to.deep.equal(['--', RUNTIME_COMMAND]);
     expect(children).to.have.length(1);
@@ -75,7 +78,7 @@ describe('SleevedTunnel', () => {
 
   it('connects again after a drop on the same local port, so the pages keep their address', async () => {
     make().start();
-    await settle();
+    await until(() => ready.length > 0);
     children[0].child.stderr.write('Connection reset\n');
     children[0].child.emit('exit', 255);
     await new Promise(resolve => setTimeout(resolve, 30));
@@ -105,7 +108,7 @@ describe('SleevedTunnel', () => {
 
   it('stops the session and removes the local socket on stop, without connecting again', async () => {
     make().start();
-    await settle();
+    await until(() => ready.length > 0);
     const socket = path.join(runtimeDir, PEER_SOCKET);
     fs.writeFileSync(socket, '');
     await tunnel.stop();
