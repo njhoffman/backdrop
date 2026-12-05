@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.34.1] - 2026-12-05
+
+### Fixed
+- A hidden GLava older than 1.16.5 no longer collects a backlog of piped colors (with `palette.source: cycle`, four a
+  second) that it applied all at once on showing again: backdrop waits for the pipe and then sends only the newest.
+- A test run killed outright no longer leaves its integration test mpv running.
+
 ## [3.34.0] - 2026-12-05
 
 ### Changed

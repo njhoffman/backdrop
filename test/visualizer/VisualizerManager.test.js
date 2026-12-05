@@ -1494,6 +1494,47 @@ describe('VisualizerManager', () => {
         expect(steps.map(([, line]) => line)).to.deep.equal(['fg = #808080ff\nfg2 = #60606080\n', 'fg = #ffffffff\nfg2 = #a0a0a000\n']);
         expect(steps[1][0] - steps[0][0]).to.be.at.least(30);
       });
+
+      it('waits for a full pipe to drain, then sends only the newest colors, without a fade', async () => {
+        config.set('visualizer.palette', { source: 'wallpaper', transition: 0.08 });
+        manager = batching();
+        await manager.configure();
+        await manager.sync();
+        await settled();
+        // GLava stops reading (hidden, before 1.16.5): the next write fills the pipe
+        const { stdin } = entry().child;
+        const record = stdin.write;
+        let full = true;
+        stdin.write = line => { record(line); return !full; };
+        writes.length = 0;
+        const send = fg => manager.fadeColors(entry(), { fg, fg2: '#33aaccff' });
+        send('#101010ff');
+        await new Promise(resolve => setImmediate(resolve));
+        expect(entry().blocked).to.exist;
+        for (const fg of ['#202020ff', '#303030ff', '#404040ff']) send(fg);
+        await new Promise(resolve => setTimeout(resolve, 60));
+        expect(own()).to.have.length(1);
+        full = false;
+        stdin.emit('drain');
+        await new Promise(resolve => setTimeout(resolve, 20));
+        await entry().writing;
+        expect(own().map(([, line]) => line.split('\n')[0])).to.deep.equal(['fg = #080808ff', 'fg = #404040ff']);
+        expect(entry().blocked).to.equal(null);
+      });
+
+      it('stops waiting when GLava exits with the pipe full', async () => {
+        manager = batching();
+        await manager.configure();
+        await manager.sync();
+        await settled();
+        const { stdin } = entry().child;
+        stdin.write = () => false;
+        const writing = manager.sendColors(entry(), { fg: '#101010ff', fg2: '#33aaccff' });
+        await new Promise(resolve => setImmediate(resolve));
+        stdin.emit('close');
+        await writing;
+        expect(entry().blocked).to.equal(null);
+      });
     });
 
     it('starts with the wallpaper\'s colors when known, and recolors only what changed', async () => {

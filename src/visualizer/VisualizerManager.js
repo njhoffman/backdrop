@@ -732,6 +732,11 @@ export class VisualizerManager {
   // colorLines gives its own lines, which need no pacing; otherwise GLava's, one line per value (see PIPE_GAP_MS).
   sendColors(entry, colors) {
     entry.colors = colors;
+    // GLava is not reading (one before 1.16.5 stops while hidden): the newest colors go out once it drains
+    if (entry.blocked) {
+      entry.stale = true;
+      return entry.writing;
+    }
     const own = entry.adapter.colorLines?.(colors);
     const lines = own ?? Object.entries(colors).map(([name, value]) => `${name} = ${value}\n`);
     // A glava that takes lines written together (batchesLines) gets them in one write
@@ -739,7 +744,7 @@ export class VisualizerManager {
     entry.writing = entry.writing.then(async () => {
       for (const line of paced ? lines : [lines.join('')].filter(Boolean)) {
         if (!entry.child.stdin || entry.child.stdin.destroyed || entry.colors !== colors) return;
-        entry.child.stdin.write(line);
+        await this.pipeWrite(entry, line);
         if (paced) await sleep(this.pipeGap);
       }
     });
@@ -754,7 +759,7 @@ export class VisualizerManager {
     const seconds = entry.instance.palette?.transition ?? 0;
     const names = Object.keys(colors);
     const fades = seconds > 0 && from && !entry.adapter.colorLines && names.every(name => HEX.test(from[name] ?? '') && HEX.test(colors[name]));
-    if (!fades) return this.sendColors(entry, colors);
+    if (!fades || entry.blocked) return this.sendColors(entry, colors);
     entry.colors = colors;
     const value = (name, step, steps) => `${name} = ${step === steps ? colors[name] : mixHex(from[name], colors[name], step / steps)}\n`;
     // Every value of a step in one write for a glava that takes them together, FADE_STEP_MS apart; else one line per gap
@@ -763,7 +768,7 @@ export class VisualizerManager {
       entry.writing = entry.writing.then(async () => {
         for (let step = 1; step <= steps; step++) {
           if (!entry.child.stdin || entry.child.stdin.destroyed || entry.colors !== colors) return;
-          entry.child.stdin.write(names.map(name => value(name, step, steps)).join(''));
+          await this.pipeWrite(entry, names.map(name => value(name, step, steps)).join(''));
           if (step < steps) await sleep(this.fadeStep);
         }
       });
@@ -774,12 +779,33 @@ export class VisualizerManager {
       for (let step = 1; step <= steps; step++) {
         for (const name of names) {
           if (!entry.child.stdin || entry.child.stdin.destroyed || entry.colors !== colors) return;
-          entry.child.stdin.write(value(name, step, steps));
+          await this.pipeWrite(entry, value(name, step, steps));
           await sleep(this.pipeGap);
         }
       }
     });
     return entry.writing;
+  }
+
+  // Writes to GLava's pipe. When the pipe is full, Node would queue every later write in memory and GLava would
+  // apply the backlog at once, so it waits for the pipe to drain (or close) instead, while sendColors only records
+  // the newest colors; once drained, those are sent, and the write that waited sees it was superseded.
+  async pipeWrite(entry, text) {
+    const { stdin } = entry.child;
+    if (stdin.write(text) !== false) return;
+    entry.blocked = new Promise(resolve => {
+      const done = () => {
+        for (const event of ['drain', 'close', 'error']) stdin.off(event, done);
+        resolve();
+      };
+      for (const event of ['drain', 'close', 'error']) stdin.on(event, done);
+    });
+    await entry.blocked;
+    entry.blocked = null;
+    if (entry.stale) {
+      entry.stale = false;
+      this.sendColors(entry, entry.colors);
+    }
   }
 
   // What an instance's pipe gets now: the wallpaper's colors when known, else the configured ones; with

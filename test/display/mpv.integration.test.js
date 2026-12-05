@@ -308,3 +308,33 @@ describe('mpv integration', function () {
     expect(db.getMedia(ids[0]).fps).to.equal(10);
   });
 });
+
+describe('the test mpv helper', function () {
+  this.timeout(15000);
+
+  before(function () {
+    if (!hasCommand('mpv') || !hasCommand('setpriv')) {
+      this.skip();
+    }
+  });
+
+  it('ends its mpv when the test process is killed outright, which no exit handler hears', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-int-'));
+    const helper = new URL('../helpers/mpv.js', import.meta.url).href;
+    const script = `import(${JSON.stringify(helper)}).then(({ startMpv }) => { console.log(startMpv(${JSON.stringify(path.join(dir, 'mpv.sock'))}).pid); setInterval(() => {}, 1000); });`;
+    const parent = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'ignore'] });
+    try {
+      const pid = await new Promise((resolve, reject) => {
+        parent.stdout.once('data', chunk => resolve(Number(String(chunk).trim())));
+        parent.once('exit', () => reject(new Error('the helper process exited first')));
+      });
+      // mpv itself, not a wrapper waiting on it: setpriv executes mpv in its own place
+      await waitFor(async () => (await fs.readFile(`/proc/${pid}/comm`, 'utf8')).trim() === 'mpv');
+      parent.kill('SIGKILL');
+      await waitFor(async () => !(await fs.pathExists(`/proc/${pid}`)), 5000);
+    } finally {
+      parent.kill('SIGKILL');
+      await fs.remove(dir);
+    }
+  });
+});

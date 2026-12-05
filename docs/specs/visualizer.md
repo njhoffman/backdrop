@@ -39,6 +39,10 @@ upstream's 1.6.3:
 | 1.15.0 | `--config-dir` (an empty directory) with `-D NAME=VALUE` | a config root linking the installed shaders with a rewritten module file, under `XDG_CONFIG_HOME` (and `PULSE_COOKIE` pointed back) |
 | 1.16.0 | `setreference HEIGHT`, sizes given as `PX(v)` | sizes written as GLSL over `screen.y` (`scaledDefines`) |
 
+Whatever the version, a write that finds GLava's pipe full (a GLava before 1.16.5 stops reading it while hidden, paused
+or minimized) waits for it to drain; colors sent meanwhile only replace the ones waiting, so the newest go out once,
+without a fade, instead of a backlog applied at once (`pipeWrite`).
+
 The last two only with `glava.shader_dir: auto`, over the installed shaders; a shader directory of the user's own
 keeps the config root and backdrop's scaling, since its shaders may predate `PX`. `USE_ALPHA` is left out of `-D` for
 bars: the fork's bars premultiply alpha themselves and do not define it, and `-D` warns about a name nothing defines.

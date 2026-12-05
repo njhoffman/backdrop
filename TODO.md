@@ -5,7 +5,7 @@ manager that displays everything through mpv IPC sockets. Section 1 covers bugs 
 surveying the current code; the remaining sections are the planned redesign, roughly in
 dependency order.
 
-Reviewed: 2026-11-27
+Reviewed: 2026-12-05
 
 ## 3. Display engine on mpv sockets
 
@@ -992,16 +992,22 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       direct children of top-level windows, for a managed window in a frame; the integration test only covers
       unmanaged windows. Add a case under a nested window manager, or a unit test with a fake tree.
       Done: a unit test with a fake tree, `test/display/x11.test.js`.
-- [ ] **A killed test run leaves the integration mpv running.** (p3) [test] (added 2026-12-05) `test/display/mpv.integration.test.js`
+- [ ] **Patch updates for axios and playwright-core.** (p3) [chore] (added 2026-12-05) `npm outdated` (review 2026-12-05):
+      axios 1.21.1 to 1.22.0, playwright-core 1.65.1 to 1.65.2. Update, run the full suite and the browser test.
+- [x] **A killed test run leaves the integration mpv running.** (p3) [test] (added 2026-12-05) (done 2026-12-05 02:37) `test/display/mpv.integration.test.js`
       stops its `--idle` mpv in `afterEach`, so a run killed between (Ctrl-C, a stopped Monitor) leaves it orphaned
       for good: one from 2026-12-04 10:59 was still idle the next day with its `/tmp/bd-int-*` directory. Have
       `startMpv` end its children on SIGINT/SIGTERM too, or give mpv a watchdog (exit when the socket directory goes).
-- [ ] **Drop stale piped colors while GLava's pipe is full.** (p3) [bug] (added 2026-12-05) A GLava before 1.16.5 stops reading
+      Done (3.34.1): `startMpv` runs mpv under `setpriv --pdeathsig KILL`, so the kernel ends it with the test process
+      whatever kills that; a test SIGKILLs a node holding one and sees mpv go (without setpriv it survived).
+- [x] **Drop stale piped colors while GLava's pipe is full.** (p3) [bug] (added 2026-12-05) (done 2026-12-05 02:37) A GLava before 1.16.5 stops reading
       `--pipe` while hidden (`setidlehide`), paused under a full-screen window or minimized, so `palette.source: cycle`
       (a write every 250 ms) fills the pipe; Node then queues every later write in memory, and GLava applies the whole
       backlog at once when it shows again. When `stdin.write` returns false, keep only the newest colors and send them
       on `drain`. glava 1.16.5 reads the pipe while hidden, so this matters only for older ones (charon has 1.16.3; this machine has 1.16.5
       now).
+      Done (3.34.1): `pipeWrite` waits for `drain` (or `close`/`error`) after a write that returns false; sends meanwhile
+      only set the newest colors, which go out once, without a fade.
 - [ ] **A second engine for when GLava breaks.** (p3) [feature] (added 2026-10-31) Deferred 2026-12-05: the fork is kept up, so a GLava break can be fixed there; build it if that stops, or for its looks (showcqt, avectorscope). Upstream GLava has had no commits since 2021 (the
       fork, njhoffman/glava, is kept up since 2026-12, which makes this less pressing); a Mesa or distro change could
       stop it for good. The adapter seam allows another engine: mpv's lavfi visualizers (`showcqt`,
@@ -1310,6 +1316,9 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       last writer wins. Items match on (source, source_id), or sha256 for local imports; verdicts for media a machine
       does not have become rows with no file, so a remote skip stops a download, and a remote skip of a file it has
       trashes it. Status must come from the latest rating by `created_at`, not row id.
+- [ ] **charon's glava is behind.** (p3) [chore] (added 2026-12-05) charon runs glava 1.16.3 from `/usr/local`, this
+      machine 1.16.5. 1.16.5 reads the pipe while hidden, keeps piped values over a reload and waits for a missing
+      PulseAudio source instead of exiting. Pull and build `~/git/glava` there; the install needs sudo.
 - [ ] **Reach minerva off the LAN.** (p3) [chore] (added 2026-11-15) Tailscale is installed on charon but tailscaled was not running
       (2026-11-15). Bring up both machines on the tailnet so `ssh minerva` works anywhere; nothing in backdrop changes.
 - [x] **Share the music between the two machines.** (p2) [feature] (done 2026-11-28 03:04) `audio_relay` (3.13.0, `docs/specs/audio-relay.md`):
