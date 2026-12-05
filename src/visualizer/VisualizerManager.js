@@ -88,12 +88,12 @@ export class VisualizerManager {
     restartDelay = 1000, stopGrace = 2000, windowAttempts = WINDOW_ATTEMPTS, windowDelay = WINDOW_DELAY_MS,
     settleDelay = SETTLE_MS, now = Date.now, create = createVisualizer,
     colorsFor = () => null, veilFor = () => null, pipeGap = PIPE_GAP_MS, onMusicDim = () => {}, onOverlays = () => {},
-    sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onWallpaperPreset = () => {}, onSoftware = () => {}, cycleStep = CYCLE_STEP_MS,
+    sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onWallpaperPreset = () => {}, onCoverColors = () => {}, onSoftware = () => {}, cycleStep = CYCLE_STEP_MS,
     channelSources = options => new ChannelSources(options), presetShots = options => new PresetShots(options)
   }) {
     Object.assign(this, {
       config, logger, monitors, screens, spawn, kill, exec, x11, audioWatcher,
-      restartDelay, stopGrace, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, pipeGap, onMusicDim, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset,
+      restartDelay, stopGrace, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, pipeGap, onMusicDim, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset, onCoverColors,
       onSoftware, cycleStep
     });
     // The one-speaker remap sources for instances with channel: left or right, and whether any were made
@@ -178,8 +178,20 @@ export class VisualizerManager {
     return this.active ? this.settings?.wallpaperPreset ?? null : null;
   }
 
-  // Tells the daemon when hidesWallpaper or wallpaperPreset changed
+  // Whether a wanted instance takes its colors from the song's cover (palette.source: cover) while the visualizer is on
+  get wantsCoverColors() {
+    if (!this.active) return false;
+    const monitors = [...this.monitors.values()];
+    return (this.settings?.instances ?? []).some(instance => instance.palette?.source === 'cover' && monitors.some(monitor => this.wanted(instance, monitor)));
+  }
+
+  // Tells the daemon when hidesWallpaper, wallpaperPreset or wantsCoverColors changed
   noteWallpaper() {
+    const cover = this.wantsCoverColors;
+    if (cover !== (this.reportedCover ?? false)) {
+      this.reportedCover = cover;
+      this.onCoverColors(cover);
+    }
     const preset = this.wallpaperPreset;
     if (preset !== this.reportedPreset) {
       this.reportedPreset = preset;
@@ -710,11 +722,13 @@ export class VisualizerManager {
     return this.sleeve.reveil(entry);
   }
 
-  // Whether an instance or an overlay on the monitor takes its colors from the wallpaper (overlays always do)
+  // Whether an instance or an overlay on the monitor takes its colors from the wallpaper (overlays always do): a
+  // wallpaper palette, a veil worked out from it (auto, muted), or a cover palette, which falls back to it without a
+  // cover and keeps its colors readable over it
   wantsWallpaperColors(name) {
     const monitor = this.monitors.get(name);
     if (!monitor) return false;
-    return this.overlaysOn(name).length > 0 || (this.settings?.instances ?? []).some(instance => (instance.palette?.source === 'wallpaper' || instance.sleeve?.background === 'auto') && this.wanted(instance, monitor));
+    return this.overlaysOn(name).length > 0 || (this.settings?.instances ?? []).some(instance => (['wallpaper', 'cover'].includes(instance.palette?.source) || veilStrength(instance.sleeve?.background) !== null) && this.wanted(instance, monitor));
   }
 
   // Running instances of a monitor, in the section's order
@@ -991,7 +1005,7 @@ export class VisualizerManager {
         instance: instance.name, engine: instance.engine ?? this.settings.engine, module: instance.module, pid: entry.child.pid,
         running: !entry.failed, geometry: formatGeometry(entry.geometry),
         // The colors last sent from the wallpaper or the config, with palette.source: wallpaper, or the turned ones with cycle
-        ...(['wallpaper', 'cycle'].includes(instance.palette?.source) ? { colors: entry.colors } : {})
+        ...(['wallpaper', 'cover', 'cycle'].includes(instance.palette?.source) ? { colors: entry.colors } : {})
       }];
     });
   }

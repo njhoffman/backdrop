@@ -1,16 +1,8 @@
 import { AUTO_RULES, choosePreset, imageStats, imageTags } from '../../visualizer/autoRules.js';
-import { sampleCover } from '../../visualizer/palette.js';
-import { SleevedWatcher, hasLyrics } from '../../visualizer/sleeved.js';
 import { WorkspaceWatcher } from '../workspaceWatcher.js';
+import { NowPlaying } from './NowPlaying.js';
 
-// The URL of the cover the server's sleeved serves for the song a lyrics message names, through the audio relay's
-// tunnel (route.url). sleeved names the song "player:track key" in lyrics messages and takes the track key alone at
-// /art/current; player names (MPRIS bus names, mpd) hold no colon. Null for a key it cannot be.
-export function serverArtUrl(url, key) {
-  const at = typeof key === 'string' ? key.indexOf(':') : -1;
-  if (!url || at < 1 || at === key.length - 1) return null;
-  return `${url}art/current?key=${encodeURIComponent(key.slice(at + 1))}`;
-}
+export { serverArtUrl } from './NowPlaying.js';
 
 // The settings that keep automatic preset picking on or off and the image it follows, across restarts
 export const AUTO_SETTING = 'visualizer_auto';
@@ -25,30 +17,39 @@ export const DEFAULT_PREFER = 'wallpaper';
 // the next song or the next change between full screen and behind windows; presets only tried there, or set from the
 // CLI, do not. While on, the screensaver leaves its looks to it.
 export class AutoPreset {
+  // nowPlaying: the daemon's (shared with the visualizer's cover colors); without one it makes its own from
+  // followLyrics, coverUrl and sampleArt (NowPlaying's options), as its tests do
   constructor(daemon, {
     watchWorkspaces = options => new WorkspaceWatcher(options),
-    followLyrics = options => new SleevedWatcher(options),
-    // The cover of the song key names: the server's sleeved's while the relay follows it (route), else the player's here
-    coverUrl = async (key, route) => (route
-      ? serverArtUrl(route.url, key)
-      : (await daemon.exec('playerctl', ['metadata', 'mpris:artUrl'])).trim()),
-    sampleArt = url => sampleCover(url)
+    nowPlaying = null,
+    ...follow
   } = {}) {
-    Object.assign(this, { daemon, watchWorkspaces, followLyrics, coverUrl, sampleArt });
+    Object.assign(this, { daemon, watchWorkspaces });
+    this.nowPlaying = nowPlaying ?? new NowPlaying(daemon, follow);
+    this.nowPlaying.subscribe(kind => (kind === 'cover' ? undefined : this.decide()));
     this.workspaces = null;
-    this.lyricsWatcher = null;
-    // The server's sleeved ({ url, socket }) while the audio relay follows its lyrics (setSleevedRoute); null for here
-    this.sleevedRoute = null;
     // Outputs whose visible workspace holds a window; null until i3 has said (every monitor counts as covered)
     this.occupied = null;
-    this.track = undefined;
-    this.lyrics = null;
-    // Whether sleeved says a song plays; null until it has said
-    this.music = null;
-    this.cover = null;
     this.choice = null;
     this.held = null;
     this.running = false;
+  }
+
+  // What sleeved says, through NowPlaying
+  get track() {
+    return this.nowPlaying.track;
+  }
+
+  get lyrics() {
+    return this.nowPlaying.lyrics;
+  }
+
+  get music() {
+    return this.nowPlaying.music;
+  }
+
+  get cover() {
+    return this.nowPlaying.cover;
   }
 
   get enabled() {
@@ -70,51 +71,20 @@ export class AutoPreset {
       onChange: occupied => daemon.enqueue(() => this.workspacesChanged(occupied))
     });
     this.workspaces.start();
-    this.watchLyrics();
+    this.nowPlaying.use('auto');
   }
 
-  // The sleeved to learn the song, its timed lyrics and its cover from: the server's while the relay follows it
+  // The sleeved to learn the song from (NowPlaying.setRoute)
   setSleevedRoute(route) {
-    const next = route?.socket ? { url: route.url ?? null, socket: route.socket } : null;
-    if (next?.url === this.sleevedRoute?.url && next?.socket === this.sleevedRoute?.socket) return;
-    this.sleevedRoute = next;
-    if (!this.running) return;
-    this.lyricsWatcher?.stop();
-    // The other sleeved's first message is a new song, whose cover is sampled from there
-    this.track = undefined;
-    this.watchLyrics();
-  }
-
-  watchLyrics() {
-    const { daemon } = this;
-    this.lyricsWatcher = this.followLyrics({
-      ...(this.sleevedRoute ? { socket: this.sleevedRoute.socket } : {}),
-      logger: daemon.logger,
-      onMessage: message => {
-        if (message?.type === 'playback') return daemon.enqueue(() => this.musicMessage(message.playback?.state === 'playing'));
-        if (message?.type !== 'lyrics') return undefined;
-        const lyrics = hasLyrics(message);
-        return daemon.enqueue(() => this.lyricsMessage(message.key ?? null, lyrics));
-      },
-      onClose: () => daemon.enqueue(async () => {
-        await this.lyricsMessage(this.track ?? null, false);
-        await this.musicMessage(false);
-      })
-    });
-    this.lyricsWatcher.start();
+    this.nowPlaying.setRoute(route);
   }
 
   end() {
     this.running = false;
     this.workspaces?.stop();
     this.workspaces = null;
-    this.lyricsWatcher?.stop();
-    this.lyricsWatcher = null;
+    this.nowPlaying.release('auto');
     this.occupied = null;
-    this.track = undefined;
-    this.lyrics = null;
-    this.music = null;
-    this.cover = null;
     this.choice = null;
     this.held = null;
   }
@@ -165,40 +135,11 @@ export class AutoPreset {
     await this.decide();
   }
 
-  // A sleeved lyrics message: key names the song (a new one samples its cover), lyrics true, false or null (looking)
-  async lyricsMessage(key, lyrics) {
-    if (!this.running) return;
-    const newSong = key !== this.track;
-    this.track = key;
-    if (lyrics === true || lyrics === false) this.lyrics = lyrics;
-    else if (newSong) this.lyrics = null;
-    if (newSong) await this.sampleTheCover(key);
-    await this.decide();
-  }
-
-  // A sleeved playback message: whether a song plays (a pause or stop is silence)
-  async musicMessage(playing) {
-    if (!this.running || playing === this.music) return;
-    this.music = playing;
-    await this.decide();
-  }
-
   // A wallpaper loaded on a monitor: sampled (once per item) when it is the image followed
   async wallpaperLoaded(name) {
     if (!this.running || this.prefer !== 'wallpaper') return;
     await this.daemon.sampleScreen(name);
     await this.decide();
-  }
-
-  async sampleTheCover(key) {
-    this.cover = null;
-    try {
-      const url = await this.coverUrl(key, this.sleevedRoute);
-      const pixels = url ? await this.sampleArt(url) : null;
-      this.cover = pixels ? imageStats(pixels) : null;
-    } catch (error) {
-      this.daemon.logger.debug?.('No cover for the automatic preset', { error: error.message });
-    }
   }
 
   // What the wallpaper is like: the first monitor's sample, or null while none is sampled

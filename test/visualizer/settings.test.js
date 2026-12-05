@@ -221,7 +221,7 @@ describe('visualizer settings', () => {
     });
 
     it('rejects bad values, and a raw define of the color it pipes', () => {
-      expect(() => main({ palette: { source: 'album' } })).to.throw('visualizer.palette.source must be config, wallpaper, cycle, not "album"');
+      expect(() => main({ palette: { source: 'album' } })).to.throw('visualizer.palette.source must be config, wallpaper, cover, cycle, not "album"');
       expect(() => main({ palette: { pick: 'loud' } })).to.throw('visualizer.palette.pick must be vivid, dominant, complement');
       expect(() => main({ palette: { min_contrast: 30 } })).to.throw('visualizer.palette.min_contrast must be a contrast ratio from 1 to 21');
       expect(() => main({ palette: { colour: 1 } })).to.throw('visualizer.palette.colour must be one of the palette settings');

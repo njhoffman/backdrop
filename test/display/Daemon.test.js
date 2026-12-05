@@ -2037,6 +2037,31 @@ describe('Daemon', () => {
       expect(sampled).to.have.length(1);
     });
 
+    it('gives a cover palette the song\'s cover colors, the wallpaper\'s without one, and recolors on a new song', async () => {
+      db.addMedia({ kind: 'image', source: 'local', source_id: 1, path: '/m/a.png', width: 2560, height: 1440 });
+      await load('/m/a.png');
+      await daemon.sampling.get('DP-1')?.done;
+      const monitor = daemon.monitors.get('DP-1');
+      const bottom = { x: monitor.x, y: monitor.y + monitor.height * 3 / 4, width: monitor.width, height: monitor.height / 4 };
+      const fromCover = { ...instance, palette: { ...instance.palette, source: 'cover' } };
+      // No song yet: the wallpaper's red under it
+      expect(daemon.colorsFor(monitor, fromCover, bottom)).to.deep.equal({ fg: '#c80000ff' });
+      // A blue cover comes with a new song: every monitor is recolored, and the cover's blue is piped
+      daemon.visualizers.wantsCoverColors = true;
+      Object.assign(daemon.nowPlaying, {
+        followLyrics: () => ({ start() {}, stop() {} }),
+        coverUrl: async () => 'https://example.invalid/cover.jpg',
+        sampleArt: async () => Buffer.from(Array.from({ length: 16 }, () => [20, 40, 220]).flat())
+      });
+      daemon.nowPlaying.use('test');
+      recolored.length = 0;
+      await daemon.nowPlaying.lyricsMessage('spotify:1', true);
+      expect(recolored).to.deep.equal(['DP-1', 'HDMI-1']);
+      expect(daemon.colorsFor(monitor, fromCover, bottom)).to.deep.equal({ fg: '#1428dcff' });
+      // A wallpaper palette keeps the wallpaper's
+      expect(daemon.colorsFor(monitor, instance, bottom)).to.deep.equal({ fg: '#c80000ff' });
+    });
+
     it('samples on demand when an instance asks before the load sampled, and drops a sample a newer load replaced', async () => {
       wants = false;
       db.addMedia({ kind: 'image', source: 'local', source_id: 1, path: '/m/a.png', width: 2560, height: 1440 });

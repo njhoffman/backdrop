@@ -389,6 +389,26 @@ describe('VisualizerManager', () => {
     await manager.stop();
   });
 
+  it('tells the daemon while an instance takes its colors from the cover, and wants the wallpaper\'s for it and for any veil', async () => {
+    const told = [];
+    config.set('visualizer.presets', {
+      covered: { instances: [{ name: 'bars', module: 'bars', palette: { source: 'cover' } }] },
+      muting: { instances: [{ name: 'lyrics', engine: 'sleeve', sleeve: { background: 'muted@0.5' } }] }
+    });
+    const manager = makeManager({ onCoverColors: wanted => told.push(wanted) });
+    await manager.configure();
+    expect(told).to.deep.equal([]);
+    await manager.setPreset('covered');
+    expect(manager.wantsCoverColors).to.equal(true);
+    expect(manager.wantsWallpaperColors('DP-3')).to.equal(true);
+    await manager.setPreset('muting');
+    expect(manager.wantsWallpaperColors('DP-3')).to.equal(true);
+    await manager.setPreset('covered');
+    await manager.setEnabled(false);
+    expect(told).to.deep.equal([true, false, true, false]);
+    await manager.stop();
+  });
+
   describe('a look that hides the wallpaper', () => {
     let told;
     const hiding = () => {

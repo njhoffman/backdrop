@@ -850,10 +850,13 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       gap holds up (GLava reads once per frame) before designing the steps.
       The same loop gives slow effects: hue drift ("rainbow"), time-of-day palettes (warm evening, cool night), or a
       short brightness pulse on a track change.
-- [ ] **Colors from the album art.** (p3) [feature] Take the palette from the now-playing cover instead of the wallpaper
+- [x] **Colors from the album art.** (p3) [feature] Take the palette from the now-playing cover instead of the wallpaper
       (`visualizer.colors: album`): read `mpris:artUrl` through `playerctl metadata` on track change (Spotify, mpd
       via mpDris2, browsers), extract the dominant colors as for wallpapers, send them over the pipe. Fall back to
       the wallpaper palette when no art is available.
+      Done (3.29.0): `palette.source: cover`, the cover sampled once per song by `daemon/NowPlaying.js` (sleeved's follow,
+      moved out of AutoPreset so it runs for the colors with the automatic preset off), contrast kept against the
+      wallpaper under the instance, the wallpaper's colors without a cover; `cover <pick>` in the colors menu.
 - [x] **Several visualizers at once.** (p2) [feature] Allow a list of instances, each with its own module, placement,
       monitors, opacity and options: `visualizer.instances: [{ name: base, module: bars, placement: {anchor: bottom} },
       { name: ring, module: radial, placement: {anchor: center, width: 600, height: 600} }]`, the current single-section

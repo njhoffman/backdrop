@@ -1,4 +1,4 @@
-import { hex, mainColors, paletteColors, shownAverage, stripPixels, veilBackground } from '../../visualizer/palette.js';
+import { coverPaletteColors, hex, mainColors, paletteColors, shownAverage, stripPixels, veilBackground } from '../../visualizer/palette.js';
 import { resolveArea } from '../../visualizer/settings.js';
 
 // Visualizer colors from the wallpaper (visualizer.palette.source: wallpaper): each monitor's item is
@@ -18,7 +18,18 @@ export class WallpaperColors {
       return this.overlayColors(monitor, lyricsArea ? resolveArea(lyricsArea, geometry) : geometry);
     }
     // A fixed palette pipes its own colors
-    if (instance.palette && instance.palette.source !== 'wallpaper') return null;
+    const source = instance.palette?.source ?? 'wallpaper';
+    if (source !== 'wallpaper' && source !== 'cover') return null;
+    // The song's cover, kept readable over the wallpaper when that is sampled; without a cover, the wallpaper's colors
+    const cover = source === 'cover' ? this.daemon.nowPlaying?.coverPixels : null;
+    if (cover?.length) {
+      try {
+        return coverPaletteColors(cover, instance, this.backgroundUnder(monitor, geometry));
+      } catch (error) {
+        this.daemon.logger.warn('Visualizer colors failed', { monitor: monitor.name, instance: instance.name, error: error.message });
+        return null;
+      }
+    }
     const media = this.daemon.screens.get(monitor.name)?.media;
     if (!media) return null;
     const cached = this.daemon.samples.get(monitor.name);
@@ -33,6 +44,15 @@ export class WallpaperColors {
       this.daemon.logger.warn('Visualizer colors failed', { monitor: monitor.name, instance: instance.name, error: error.message });
       return null;
     }
+  }
+
+  // The average the wallpaper shows under a window now ([r, g, b]), or null while it is not sampled
+  backgroundUnder(monitor, geometry) {
+    const media = this.daemon.screens.get(monitor.name)?.media;
+    const cached = this.daemon.samples.get(monitor.name);
+    if (!media || cached?.mediaId !== media.id) return null;
+    const pixels = stripPixels(cached.sample, monitor, geometry);
+    return pixels.length ? shownAverage(pixels, this.shownDim(monitor, cached)) : null;
   }
 
   // What an overlay window has behind it, for the program drawing it to pick readable colors:

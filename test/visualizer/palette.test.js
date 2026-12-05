@@ -4,7 +4,7 @@ import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import {
-  visibleRegion, sampleMedia, stripPixels, mainColors, pickColors, ensureContrast, contrastRatio, shownAverage, veilBackground, veilKind, veilStrength, scaleVeil, DEFAULT_VEIL,
+  visibleRegion, sampleMedia, stripPixels, mainColors, pickColors, ensureContrast, contrastRatio, shownAverage, veilBackground, veilKind, veilStrength, coverPaletteColors, scaleVeil, DEFAULT_VEIL,
   paletteColors, toHsl, fromHsl, turnHue
 } from '../../src/visualizer/palette.js';
 
@@ -179,6 +179,21 @@ describe('visualizer palette', () => {
 
     it('round-trips HSL', () => {
       for (const color of [[220, 40, 40], [20, 200, 90], [128, 128, 128], [0, 0, 0]]) expect(fromHsl(toHsl(color))).to.deep.equal(color);
+    });
+  });
+
+  describe('coverPaletteColors', () => {
+    const cover = [...Array.from({ length: 12 }, () => [30, 30, 40]), ...Array.from({ length: 4 }, () => [40, 60, 230])];
+
+    it('picks from the cover, kept readable over the wallpaper when that is known, as is when not', () => {
+      const plain = coverPaletteColors(cover, instance({ fg: '#000000ff' }, { source: 'cover' }));
+      expect(plain.fg).to.equal('#283ce6ff');
+      const rgb = colors => [1, 3, 5].map(index => parseInt(colors.fg.slice(index, index + 2), 16));
+      const navy = [20, 30, 120];
+      expect(contrastRatio(rgb(plain), navy)).to.be.below(3);
+      expect(contrastRatio(rgb(coverPaletteColors(cover, instance({ fg: '#000000ff' }, { source: 'cover' }), navy)), navy)).to.be.at.least(3);
+      expect(coverPaletteColors([], instance({ fg: '#000000ff' }))).to.equal(null);
+      expect(coverPaletteColors(null, instance({ fg: '#000000ff' }))).to.equal(null);
     });
   });
 

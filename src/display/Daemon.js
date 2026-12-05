@@ -32,6 +32,7 @@ import { daemonLockPath, statePath, nextFiltersPath } from './runtimeFiles.js';
 import { FileLock } from '../utils/fileLock.js';
 import { Screensaver, IDLE_CHECK_MS, reservedPresets } from './daemon/Screensaver.js';
 import { AutoPreset } from './daemon/AutoPreset.js';
+import { NowPlaying } from './daemon/NowPlaying.js';
 import { ControlRequests } from './daemon/ControlRequests.js';
 import { ConfigChanges } from './daemon/ConfigChanges.js';
 import { WallpaperColors } from './daemon/WallpaperColors.js';
@@ -264,7 +265,11 @@ export class Daemon {
     this.bounce = new Bounce(this, { loadavg, cpus });
     this.smoothing = new Smooth(this, { loadavg, cpus });
     this.screensaver = new Screensaver(this);
-    this.autoPreset = new AutoPreset(this, autoPresetOptions);
+    // What sleeved says plays (daemon/NowPlaying.js), for the automatic preset and the cover's colors
+    const { watchWorkspaces: autoWorkspaces, ...follow } = autoPresetOptions;
+    this.nowPlaying = new NowPlaying(this, follow);
+    this.nowPlaying.subscribe(kind => (kind === 'cover' ? this.recolorFromCover() : undefined));
+    this.autoPreset = new AutoPreset(this, { watchWorkspaces: autoWorkspaces, nowPlaying: this.nowPlaying });
     this.audioRelay = new AudioRelay(this, audioRelay);
     this.loadInterval = loadInterval;
     this.queue = Promise.resolve();
@@ -276,6 +281,8 @@ export class Daemon {
       onOverlays: name => this.onOverlays(name),
       onWallpaper: () => this.enqueue(() => this.syncWallpaper()),
       onWallpaperPreset: name => this.enqueue(() => this.wallpaperPresets.follow(name)),
+      // An instance took its colors from the cover (palette.source: cover), or the last stopped: follow sleeved for it
+      onCoverColors: wanted => (wanted ? this.nowPlaying.use('colors') : this.nowPlaying.release('colors')),
       onSoftware: () => { this.writeState().catch(error => this.logger.warn('Failed to write the state', { error: error.message })); },
       ...(createVisualizer ? { create: createVisualizer } : {})
     });
@@ -858,6 +865,13 @@ export class Daemon {
     this.notePlaylistFallback(screen, mode);
   }
 
+  // A new song's cover: instances with palette.source: cover take its colors
+  async recolorFromCover() {
+    if (!this.visualizers.wantsCoverColors) return;
+    await Promise.all([...this.monitors.keys()].map(name => this.visualizers.recolor?.(name)))
+      .catch(error => this.logger.warn('Visualizer recolor failed', { error: error.message }));
+  }
+
   // Each wallpaper's dim and the music dim's fade (daemon/Dims.js)
   shownDim(media) {
     return this.dims.shownDim(media);
@@ -1192,6 +1206,7 @@ export class Daemon {
 
     await this.screensaver.leave();
     this.autoPreset.end();
+    this.nowPlaying.stop();
     await this.audioRelay.stop().catch(error => this.logger.warn('Failed to stop the audio relay', { error: error.message }));
     await this.bounce.stop();
     await this.smoothing.stop();

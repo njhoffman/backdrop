@@ -47,7 +47,8 @@ export const MODULES = ['bars', 'graph', 'radial', 'circle', 'wave'];
 export const AUDIO_BACKENDS = ['pulseaudio', 'fifo'];
 export const ANCHORS = ['bottom', 'top', 'left', 'right', 'center', 'fill'];
 const DIRECTIONS = { inward: 0, outward: 1 };
-export const PALETTE_SOURCES = ['config', 'wallpaper', 'cycle'];
+// cover: the now-playing song's cover (daemon/NowPlaying.js), the wallpaper's colors without one
+export const PALETTE_SOURCES = ['config', 'wallpaper', 'cover', 'cycle'];
 // palette.cycle when unset: one full turn of the hue with palette.source: cycle
 export const DEFAULT_CYCLE_SECONDS = 300;
 export const PALETTE_PICKS = ['vivid', 'dominant', 'complement'];
@@ -287,7 +288,7 @@ function paletteSettings(value, prefix) {
   };
 }
 
-// With palette.source: wallpaper or cycle, the module's foreground #define reads its colors from GLava's stdin
+// With palette.source: wallpaper, cover or cycle, the module's foreground #define reads its colors from GLava's stdin
 // (--pipe): `@fg:` for one color, `mix(@fg:, @fg2:, ...)` for a gradient, so each end can change. Returns
 // that #define and the configured colors as #rrggbbaa, which the visualizer sends as soon as it starts:
 // A piped value that never arrives stays unset, so a gradient fades to nothing (the manager sends them again once the window is up).
@@ -474,7 +475,7 @@ function instance(raw, prefix) {
       monitors: monitors(raw.monitors ?? 'all', layout, prefix),
       palette,
       // Nothing to wait for or fall back to, unlike GLava: sleeve keeps its own colors until some arrive
-      pipe: palette.source === 'wallpaper' ? {} : null,
+      pipe: palette.source === 'wallpaper' || palette.source === 'cover' ? {} : null,
       defines: {},
       requests: [],
       sleeve: sleeveSettings(raw.sleeve ?? {}, prefix)
@@ -508,7 +509,8 @@ function instance(raw, prefix) {
   // instances; with the wallpaper source set beside a define at one level the define is an error, as it says.
   const rawColor = raw.defines?.[PIPED_COLORS[module].define] !== undefined;
   const cycles = palette.source === 'cycle' && !rawColor;
-  const wallpaper = palette.source === 'wallpaper' && !(rawColor && /(^|\.)presets\./.test(prefix));
+  // The cover's colors are piped as the wallpaper's are
+  const wallpaper = (palette.source === 'wallpaper' || palette.source === 'cover') && !(rawColor && /(^|\.)presets\./.test(prefix));
   if (wallpaper || cycles || pipesFixedColors(module, raw)) {
     const piped = pipedColors(module, raw, prefix, palette.source);
     allDefines[piped.define[0]] = piped.define[1];

@@ -328,12 +328,23 @@ export function veilBackground(pixels, dim = 0, area = pixels, { mute = false } 
 export function paletteColors(sample, monitor, geometry, instance) {
   const pixels = stripPixels(sample, monitor, geometry);
   if (!pixels.length) return null;
+  return pipeColors(instance, mainColors(pixels), shownAverage(pixels, sample.dim));
+}
+
+// An instance's colors from the song's cover (palette.source: cover): picked from the cover's main colors as from the
+// wallpaper's, kept readable over background (what the wallpaper shows under the instance, [r, g, b]) when known
+export function coverPaletteColors(coverPixels, instance, background = null) {
+  if (!coverPixels?.length) return null;
+  return pipeColors(instance, mainColors(coverPixels), background);
+}
+
+function pipeColors(instance, main, background) {
   const { pick, minContrast } = instance.palette;
   const names = Object.keys(instance.pipe);
-  const background = shownAverage(pixels, sample.dim);
-  const picks = pickColors(mainColors(pixels), pick, names.length);
+  const picks = pickColors(main, pick, names.length);
   return Object.fromEntries(names.map((name, index) => {
     const alpha = instance.pipe[name].slice(7, 9);
-    return [name, `${hex(ensureContrast(picks[index], background, minContrast))}${alpha}`];
+    const picked = background ? ensureContrast(picks[index], background, minContrast) : picks[index];
+    return [name, `${hex(picked)}${alpha}`];
   }));
 }

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.29.0] - 2026-12-04
+
+### Added
+- Visualizer colors from the playing song's cover: `palette.source: cover` picks them from the cover as `wallpaper`
+  does from the wallpaper, kept readable over the wallpaper, and takes the wallpaper's colors while there is no cover.
+  The menu's colors offer `cover vivid`, `cover dominant` and `cover complement`.
+
+### Fixed
+- A `muted` or `auto@0.5` veil alone now has the wallpaper sampled for it, as `auto` had.
+
 ## [3.28.0] - 2026-12-04
 
 ### Added

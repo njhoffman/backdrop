@@ -849,8 +849,8 @@ export class MenuCommand {
       { icon: VISUALIZER_ICONS.position, label: 'position ▸', caption: look.anchor, key: 'l',
         run: () => this.pickMenu(instance, 'position', ANCHORS, look.anchor, anchor => ({ placement: { anchor } })) },
       ...(look.engine === 'projectm' ? [] : [
-        { icon: VISUALIZER_ICONS.colors, label: 'colors ▸', caption: look.palette.source === 'wallpaper' ? `wall ${look.palette.pick}` : look.palette.source === 'cycle' ? 'cycling' : 'fixed colors',
-          key: 'c', active: look.palette.source === 'wallpaper', run: () => this.colorsMenu(instance) }
+        { icon: VISUALIZER_ICONS.colors, label: 'colors ▸', caption: look.palette.source === 'wallpaper' ? `wall ${look.palette.pick}` : look.palette.source === 'cover' ? `cover ${look.palette.pick}` : look.palette.source === 'cycle' ? 'cycling' : 'fixed colors',
+          key: 'c', active: look.palette.source === 'wallpaper' || look.palette.source === 'cover', run: () => this.colorsMenu(instance) }
       ])
     ];
   }
@@ -922,22 +922,28 @@ export class MenuCommand {
       const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const wallpaper = look.palette.source === 'wallpaper';
+      const cover = look.palette.source === 'cover';
       const dot = color => `<span foreground="${color}">\u25cf</span>`;
       const entries = [
-        { icon: VISUALIZER_ICONS.colors, label: 'fixed', caption: 'fixed', active: !wallpaper, changes: { palette: { source: 'config' } } },
+        { icon: VISUALIZER_ICONS.colors, label: 'fixed', caption: 'fixed', active: !wallpaper && !cover, changes: { palette: { source: 'config' } } },
         ...PALETTE_PICKS.map(pick => ({
           icon: VISUALIZER_ICONS.colors, label: `wallpaper ${pick}`, caption: `wall ${pick}`, active: wallpaper && look.palette.pick === pick,
           changes: { palette: { source: 'wallpaper', pick } }
         })),
+        // The song's cover (the wallpaper's colors while there is none)
+        ...PALETTE_PICKS.map(pick => ({
+          icon: VISUALIZER_ICONS.colors, label: `cover ${pick}`, caption: `cover ${pick}`, active: cover && look.palette.pick === pick,
+          changes: { palette: { source: 'cover', pick } }
+        })),
         ...Object.entries(SWATCHES).map(([name, pair]) => {
           const colors = look.colors.length === 2 ? pair : [pair[1]];
           return {
-            icon: colors.map(dot).join(''), label: name, active: !wallpaper && JSON.stringify(look.colors) === JSON.stringify(colors),
+            icon: colors.map(dot).join(''), label: name, active: !wallpaper && !cover && JSON.stringify(look.colors) === JSON.stringify(colors),
             changes: { palette: { source: 'config' }, [look.module]: { [look.colorOption]: look.colors.length === 2 ? colors : colors[0] } }
           };
         })
       ];
-      const picked = await this.show({ prompt: 'colors', title: crumbs('customize', 'colors'), message: escapeMarkup(`colors: ${wallpaper ? `from the wallpaper (${look.palette.pick})` : look.colors.join(' to ')}`),
+      const picked = await this.show({ prompt: 'colors', title: crumbs('customize', 'colors'), message: escapeMarkup(`colors: ${wallpaper ? `from the wallpaper (${look.palette.pick})` : cover ? `from the song's cover (${look.palette.pick})` : look.colors.join(' to ')}`),
         columns: 5, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };

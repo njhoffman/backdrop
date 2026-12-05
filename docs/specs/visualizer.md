@@ -315,6 +315,18 @@ The `screensaver-instrumental` preset uses it: the `screensaver` preset's veil a
 lyrics area, under bars across the whole width and a ring over each half of the monitor below the panel's strip, the
 left ring following the left speaker and the right ring the right one, turning colors like the `screensaver` preset.
 
+## Colors from the song's cover
+
+With `palette.source: cover` (2026-12-04), an instance takes its colors from the now-playing song's cover as
+`wallpaper` takes them from the wallpaper: `palette.pick` from the cover's main colors (`coverPaletteColors` in
+`palette.js`), lightened or darkened to `min_contrast` against what the wallpaper shows under the instance once that is
+sampled, and over the same pipe, with no restart. Without a cover (no song, a player that names no art, a failed
+sample) it takes the wallpaper's colors. The cover comes from `daemon/NowPlaying.js`, the one follow of sleeved the
+automatic preset and the colors share: it runs while either needs it (the manager tells the daemon whether a
+wanted instance has `source: cover`, `onCoverColors`), samples each new song's cover once (from here, or the server's
+sleeved through the audio relay), and the daemon recolors every monitor when one arrives. The menu's colors offer
+`cover vivid`, `cover dominant` and `cover complement` beside the wallpaper's.
+
 ## Turning colors
 
 With `palette.source: cycle`, an instance's configured colors (`bars.colors`, `radial.colors` and the like) turn
