@@ -73,6 +73,14 @@ describe('DoctorCommand', () => {
     expect(errors.at(-1)).to.equal('1 failed, 1 warning');
   });
 
+  it('wants yt-dlp only when a wallpaper preset lists streams', async () => {
+    expect(byName((await doctor().check()).checks, 'yt-dlp')).to.equal(undefined);
+    config.set('display.wallpapers', { rain: { streams: ['https://www.youtube.com/watch?v=x'] } });
+    expect(byName((await doctor().check()).checks, 'yt-dlp')).to.include({ status: 'warn', hint: 'install yt-dlp' });
+    installed.add('yt-dlp');
+    expect(byName((await doctor().check()).checks, 'yt-dlp').status).to.equal('ok');
+  });
+
   it('wants pactl for an instance that follows one speaker', async () => {
     installed.delete('pactl');
     config.set('screensaver.preset_without_lyrics', null);

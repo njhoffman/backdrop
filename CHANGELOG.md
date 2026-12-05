@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.27.1] - 2026-12-04
+
+### Added
+- `backdrop doctor` warns when yt-dlp is missing and a wallpaper preset lists streams, which mpv needs it for on
+  YouTube and similar sites.
+
 ## [3.27.0] - 2026-12-04
 
 ### Added

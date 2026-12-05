@@ -595,9 +595,10 @@ Reviewed: 2026-11-27
       Done (3.27.0): replaced by wallpaper presets. The screensaver's presets name `3 star videos`; a wallpaper preset
       can list streams (`{ url, title, speed }`, `shuffle`, `video_duration`), played through mpv's yt-dlp hook.
       `screensaver.sources`/`streams` warn with what replaced them.
-- [ ] **`doctor` does not check yt-dlp for streams.** (p3) [feature] A wallpaper preset of streams needs mpv's yt-dlp
+- [x] **`doctor` does not check yt-dlp for streams.** (p3) [feature] A wallpaper preset of streams needs mpv's yt-dlp
       hook for YouTube links; nothing says when yt-dlp is missing, and the stream fails to load (dropped like any
       unplayable entry). Check it in `doctor` when `display.wallpapers` lists streams.
+      Done (3.27.1): a `tools` warning for yt-dlp when a wallpaper preset lists streams.
 - [ ] **Coexist with locker and DPMS.** (p3) [feature] Decide interaction with the screen locker and monitor sleep, and inhibit during fullscreen apps or media playback.
       Decide with the idle screensaver above: on 2026-11-04 there is no locker or idle tool running here and DPMS is off, so there is nothing to coexist with yet.
 - [x] **`ScreensaverCommand` has no tests.** (p3) [test] `src/commands/ScreensaverCommand.js` (on, off, toggle,

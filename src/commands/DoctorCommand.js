@@ -12,6 +12,7 @@ import { NVIDIA_DRIVER, PERSISTENCE_QUERY, encodeCounts, listReversed, parsePers
 import { neededSize } from '../display/bounce.js';
 import { canReadKernelLog } from '../display/kernelLog.js';
 import { SMOOTH_BELOW, SMOOTH_FPS, SMOOTH_GPU, listSmoothed, rifeModel, smoothedReady, stutters, wantsSmoothing } from '../library/smooth.js';
+import { wallpapersOf } from '../display/wallpapers.js';
 import { wantsJson } from '../utils/mediaView.js';
 import { out, fmt, displayPath, formatBytes } from '../utils/output.js';
 
@@ -34,7 +35,9 @@ const TOOLS = [
   { name: 'sleeve', need: 'the sleeve visualizer instances (docs/specs/sleeve.md)', wanted: config => Boolean(config.visualizer?.enabled) && enginesOf(config.visualizer).has('sleeve') },
   { name: 'notify-send', need: 'desktop notifications', wanted: config => config.display?.notify !== 'off' },
   { name: 'pactl', need: 'visualizer.only_while_playing, wallpaper_dim or an instance with channel: left/right', wanted: config => Boolean(config.visualizer?.only_while_playing || config.visualizer?.wallpaper_dim || (config.visualizer?.enabled && followsOneSpeaker(config.visualizer, [config.screensaver?.preset, config.screensaver?.preset_without_lyrics]))) },
-  { name: 'i3-msg', need: 'menu.workspace', wanted: config => config.menu?.workspace !== false }
+  { name: 'i3-msg', need: 'menu.workspace', wanted: config => config.menu?.workspace !== false },
+  // mpv plays YouTube and similar links through its yt-dlp hook; a direct media link plays without it
+  { name: 'yt-dlp', need: 'the streams of a wallpaper preset (display.wallpapers) on YouTube and similar sites', wanted: config => Object.values(wallpapersOf(config.display)).some(look => Array.isArray(look?.streams)) }
 ];
 
 // The first sleeve with the contract in docs/specs/sleeve.md
