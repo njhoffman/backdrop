@@ -284,6 +284,8 @@ export class Daemon {
     const follow = autoPresetOptions;
     this.nowPlaying = new NowPlaying(this, follow);
     this.nowPlaying.subscribe(kind => (kind === 'cover' ? this.recolorFromCover() : undefined));
+    // After the cover's colors, so a pulse fades back to them
+    this.nowPlaying.subscribe(kind => (kind === 'cover' ? this.songPulse() : undefined));
     this.autoPreset = new AutoPreset(this, { nowPlaying: this.nowPlaying });
     this.audioRelay = new AudioRelay(this, audioRelay);
     this.loadInterval = loadInterval;
@@ -299,6 +301,11 @@ export class Daemon {
       onWallpaperPreset: name => this.enqueue(() => this.wallpaperPresets.follow(name)),
       // An instance took its colors from the cover (palette.source: cover), or the last stopped: follow sleeved for it
       onCoverColors: wanted => (wanted ? this.nowPlaying.use('colors') : this.nowPlaying.release('colors')),
+      onSongs: wanted => {
+        // The song playing when the pulse is turned on is not a new one
+        this.pulsedSong = undefined;
+        return wanted ? this.nowPlaying.use('pulse') : this.nowPlaying.release('pulse');
+      },
       onSoftware: () => { this.writeState().catch(error => this.logger.warn('Failed to write the state', { error: error.message })); },
       ...(createVisualizer ? { create: createVisualizer } : {})
     });
@@ -887,6 +894,15 @@ export class Daemon {
     if (!this.visualizers.wantsCoverColors) return;
     await Promise.all([...this.monitors.keys()].map(name => this.visualizers.recolor?.(name)))
       .catch(error => this.logger.warn('Visualizer recolor failed', { error: error.message }));
+  }
+
+  // A new song pulses the visualizer's colors (palette.song_pulse): one sleeved names after another, not the first heard
+  async songPulse() {
+    const key = this.nowPlaying.track;
+    const before = this.pulsedSong;
+    this.pulsedSong = key;
+    if (!key || before === undefined || before === key || !this.visualizers.wantsSongs) return;
+    await this.visualizers.pulse?.().catch(error => this.logger.warn('Visualizer song pulse failed', { error: error.message }));
   }
 
   // Each wallpaper's dim and the music dim's fade (daemon/Dims.js)

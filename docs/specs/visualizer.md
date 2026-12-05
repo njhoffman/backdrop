@@ -376,6 +376,10 @@ visualizer:
     pick: vivid         # vivid (most colorful main color), dominant (largest) or complement (vivid, hue turned 180)
     min_contrast: 3     # contrast ratio (1-21) against the strip under the visualizer
     transition: 1.5     # seconds the colors fade to the next wallpaper's or cover's; 0 jumps (at most 30)
+    tint:               # colors mixed over the palette by the hour, the first range that holds winning
+      - { time: '19:00-22:00', tint: warm }               # warm (#ff8c3a), cool (#5a82ff) or a color
+      - { time: '22:00-06:00', tint: cool, amount: 0.3 }  # how far it mixes in, 0 to 1 (0.25)
+    song_pulse: 0.3     # a new song brightens the colors by this toward white, fading back over 1.5 s; 0 (the default) off
 ```
 
 `palette` is an instance setting, so instances and presets can set their own. On each load the daemon decodes
@@ -396,10 +400,21 @@ of what arrived together, so lines go out 100 ms apart. Lines written before GLa
 unset and the bars fading to nothing, so the manager writes the colors again once the window is up. A raw `defines` entry for the piped
 color is rejected. `status` shows each instance's current colors.
 
-A recolor (a new wallpaper or cover, a dim change) fades from the colors sent last to the new ones over
+A recolor (a new wallpaper or cover, a dim change) fades from the colors showing to the new ones over
 `palette.transition` (2026-12-04, `fadeColors`): each step writes every value once, a line gap apart, so a fade gets
-about 10 steps a second, 5 for a gradient, and its last step is the new colors exactly. A newer recolor cuts a fade
-short and fades from the colors it was heading for. Only GLava's piped colors fade: an instance's first colors, the
+about 10 steps a second, 5 for a gradient (25 a second with every value together on a GLava that batches lines), and
+its last step is the new colors exactly. A newer recolor cuts a fade short and fades on from the step it reached
+(`entry.shown`; until 3.59.0 from the colors the cut fade was heading for).
+
+`palette.tint` and `palette.song_pulse` (3.59.0) work on the piped colors of GLava instances, whatever the source,
+so they make an instance pipe its configured colors too. The tint of the hours (`tintFor`, the time ranges of
+`autoRules.js`) mixes into each color, keeping its alpha; `scheduleTint` sets a timer for the next start or end of
+any instance's tint and fades every monitor's colors over 30 s then. A song pulse starts at the colors brightened
+by `song_pulse` and fades back to them over 1.5 s (`pulse`), when sleeved names a song after another (the daemon's
+`songPulse`, on NowPlaying's `cover`, after the cover's own recolor, so the pulse fades back to the new cover's
+colors); NowPlaying runs for it as `pulse` while a wanted instance has one (`wantsSongs`). Colors that `cycle` do not
+pulse, their steps would cut it short. sleeve picks its own lyric colors and is not tinted. The fade's step stays
+40 ms, decided 2026-12-05: shorter only if a fade shows steps on the desktop. Only GLava's piped colors fade: an instance's first colors, the
 resend once its window is up and `cycle`'s steps are written at once, and sleeve picks its own text colors.
 
 ## One speaker

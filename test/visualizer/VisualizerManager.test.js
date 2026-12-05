@@ -1553,7 +1553,8 @@ describe('VisualizerManager', () => {
   describe('colors from the wallpaper', () => {
     let writes, colors;
     // Children with a stdin that records each write, and the time it came at
-    const pipedManager = () => makeManager({
+    const pipedManager = (extra = {}) => makeManager({
+      ...extra,
       pipeGap: 15,
       colorsFor: (target, instance, geometry) => colors?.(target, instance, geometry) ?? null,
       spawn: (file, args, options) => {
@@ -1618,14 +1619,107 @@ describe('VisualizerManager', () => {
       colors = () => ({ fg: '#ffffffff', fg2: '#a0a0a000' });
       await manager.recolor('DP-3');
       expect(writes.map(([, line]) => line)).to.deep.equal(['fg = #808080ff\n', 'fg2 = #60606080\n', 'fg = #ffffffff\n', 'fg2 = #a0a0a000\n']);
-      // A second change while the first fades: the first stops, the second fades from what was last sent
+      // A second change before the first wrote a step: the first stops, the second fades from what shows (the colors
+      // before the first), not from where the first was heading
       writes.length = 0;
       colors = () => ({ fg: '#000000ff', fg2: '#000000ff' });
       const first = manager.recolor('DP-3');
       colors = () => ({ fg: '#ff0000ff', fg2: '#ff0000ff' });
       await manager.recolor('DP-3');
       await first;
-      expect(writes.map(([, line]) => line)).to.deep.equal(['fg = #800000ff\n', 'fg2 = #800000ff\n', 'fg = #ff0000ff\n', 'fg2 = #ff0000ff\n']);
+      expect(writes.map(([, line]) => line)).to.deep.equal(['fg = #ff8080ff\n', 'fg2 = #d0505080\n', 'fg = #ff0000ff\n', 'fg2 = #ff0000ff\n']);
+      // One cut short partway: the next fades from the step it reached
+      writes.length = 0;
+      colors = () => ({ fg: '#000000ff', fg2: '#000000ff' });
+      const partway = manager.recolor('DP-3');
+      // Once its first step is written, both values
+      for (let waited = 0; writes.length < 2 && waited < 1000; waited += 1) await new Promise(resolve => setTimeout(resolve, 1));
+      colors = () => ({ fg: '#0000ffff', fg2: '#0000ffff' });
+      await manager.recolor('DP-3');
+      await partway;
+      expect(writes.map(([, line]) => line)).to.deep.equal(['fg = #800000ff\n', 'fg2 = #800000ff\n', 'fg = #400080ff\n', 'fg2 = #400080ff\n', 'fg = #0000ffff\n', 'fg2 = #0000ffff\n']);
+    });
+
+    describe('palette.tint and palette.song_pulse', () => {
+      let clock;
+      // A local time of day
+      const at = (hours, minutes = 0, secondsIn = 0) => { clock = new Date(2026, 11, 5, hours, minutes, secondsIn).getTime(); };
+      // This test's own child: an earlier test's can still be writing
+      const lines = () => writes.filter(([, , child]) => child === entry().child).map(([, line]) => line);
+
+      it('mixes the tint of the hours over the colors, keeping their alpha, and pipes configured colors for it', async () => {
+        config.set('visualizer.palette', { source: 'config', transition: 0, tint: [{ time: '19:00-22:00', tint: 'warm' }, { time: '22:00-06:00', tint: '#0000ff', amount: 0.5 }] });
+        at(20, 30);
+        manager = pipedManager({ now: () => clock });
+        await manager.configure();
+        await manager.sync();
+        await settled();
+        expect(lines().slice(0, 2)).to.deep.equal(['fg = #40230fff\n', 'fg2 = #66a3a8ff\n']);
+        at(23);
+        expect(manager.pipedColors(entry())).to.deep.equal({ fg: '#000080ff', fg2: '#1a55e6ff' });
+        at(12);
+        expect(manager.pipedColors(entry())).to.deep.equal({ fg: '#000000ff', fg2: '#33aaccff' });
+      });
+
+      it('recolors at the next edge of a tint\'s hours, fading over 30 s, and sets the timer again', async () => {
+        config.set('visualizer.palette', { source: 'config', transition: 0, tint: [{ time: '19:00-22:00', tint: 'warm' }] });
+        at(18, 59, 30);
+        manager = pipedManager({ now: () => clock });
+        const timers = [];
+        const realSetTimeout = globalThis.setTimeout;
+        globalThis.setTimeout = (fn, ms, ...rest) => {
+          if (ms > 20000) timers.push({ fn, ms });
+          return realSetTimeout(fn, Math.min(ms, 2147483647), ...rest);
+        };
+        try {
+          await manager.configure();
+          await manager.sync();
+          await settled();
+        } finally {
+          globalThis.setTimeout = realSetTimeout;
+        }
+        // 30 s to 19:00, and a margin
+        expect(timers.at(-1).ms).to.equal(30500);
+        const fades = [];
+        manager.recolor = async (name, fade) => { fades.push([name, fade]); };
+        at(19, 0, 1);
+        timers.at(-1).fn();
+        await new Promise(resolve => setImmediate(resolve));
+        expect(fades).to.deep.equal([...manager.monitors.keys()].map(name => [name, { seconds: 30 }]));
+        // The next edge, 22:00
+        expect(manager.tintTimer).to.not.equal(null);
+        clearTimeout(manager.tintTimer);
+        await manager.stop();
+        expect(manager.tintTimer).to.equal(null);
+      });
+
+      it('brightens a new song\'s colors by song_pulse and fades back, for the daemon to follow songs', async () => {
+        const songs = [];
+        config.set('visualizer.palette', { source: 'config', transition: 0, song_pulse: 0.5 });
+        manager = pipedManager({ pulseSeconds: 0.06, onSongs: wanted => songs.push(wanted) });
+        await manager.configure();
+        await manager.sync();
+        await settled();
+        expect(songs).to.deep.equal([true]);
+        expect(manager.wantsSongs).to.equal(true);
+        writes.length = 0;
+        await manager.pulse();
+        // Two steps from half way to white back to the colors
+        expect(lines()).to.deep.equal(['fg = #404040ff\n', 'fg2 = #66c0d9ff\n', 'fg = #000000ff\n', 'fg2 = #33aaccff\n']);
+        expect(logs.some(([, message]) => message === 'Visualizer song pulse')).to.equal(true);
+      });
+
+      it('does not pulse colors that cycle, nor follow songs without song_pulse', async () => {
+        const songs = [];
+        config.set('visualizer.palette', { source: 'cycle', transition: 0, song_pulse: 0.5 });
+        manager = pipedManager({ onSongs: wanted => songs.push(wanted) });
+        await manager.configure();
+        await manager.sync();
+        await settled();
+        expect(manager.wantsSongs).to.equal(false);
+        expect(songs).to.deep.equal([]);
+        manager.stopCycle();
+      });
     });
 
     describe('with a background (glava 1.17.1)', () => {

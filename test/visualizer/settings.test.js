@@ -161,6 +161,26 @@ describe('visualizer settings', () => {
   });
 
   describe('palette', () => {
+    it('reads tints by the hour (warm, cool or a color, 0.25 unless set) and a song pulse, piping colors for them', () => {
+      const tinted = main({ module: 'radial', palette: { tint: [{ time: '19:00-22:00', tint: 'warm' }, { time: '22:00-06:00', tint: '#0000FF', amount: 0.5 }], song_pulse: 0.3 } });
+      expect(tinted.palette.tint).to.deep.equal([{ time: '19:00-22:00', color: '#ff8c3aff', amount: 0.25 }, { time: '22:00-06:00', color: '#0000ffff', amount: 0.5 }]);
+      expect(tinted.palette.songPulse).to.equal(0.3);
+      // radial's color is piped only for them: the configured one, which they change
+      expect(tinted.pipe).to.not.equal(null);
+      expect(main({ module: 'radial' }).pipe).to.equal(null);
+      expect(main({ module: 'radial', palette: { song_pulse: 0.2 } }).pipe).to.not.equal(null);
+    });
+
+    it('rejects a tint without a time range, an unknown tint, an amount past 1 and a pulse past 1', () => {
+      const fails = (palette, message) => expect(() => main({ palette })).to.throw(message);
+      fails({ tint: { time: '19:00-22:00', tint: 'warm' } }, 'visualizer.palette.tint must be a list');
+      fails({ tint: [{ time: 'evening', tint: 'warm' }] }, 'visualizer.palette.tint[0].time must be a range of the day');
+      fails({ tint: [{ time: '19:00-22:00', tint: 'sepia' }] }, 'visualizer.palette.tint[0].tint must be warm, cool or a color');
+      fails({ tint: [{ time: '19:00-22:00', tint: 'cool', amount: 2 }] }, 'visualizer.palette.tint[0].amount must be a number from 0 to 1');
+      fails({ tint: [{ time: '19:00-22:00', tint: 'cool', hue: 3 }] }, 'hue');
+      fails({ song_pulse: 1.5 }, 'visualizer.palette.song_pulse must be a number from 0 to 1');
+    });
+
     it('pipes the configured colors with source: cycle, turning them every cycle (5 minutes unless set)', () => {
       const cycling = main({ palette: { source: 'cycle', cycle: '2m' }, bars: { colors: ['#000000', '#33aacc'] } });
       expect(cycling.palette).to.include({ source: 'cycle', cycle: 120 });
@@ -183,7 +203,7 @@ describe('visualizer settings', () => {
 
     it('pipes colors that are set, so they change with no restart', () => {
       const instance = main({});
-      expect(instance.palette).to.deep.equal({ source: 'config', pick: 'vivid', minContrast: 3, cycle: 300, transition: 1.5 });
+      expect(instance.palette).to.deep.equal({ source: 'config', pick: 'vivid', minContrast: 3, cycle: 300, transition: 1.5, tint: [], songPulse: 0 });
       expect(instance).to.deep.include({ pipe: { fg: '#33aaccff' }, pipeDefine: 'COLOR' });
       expect(instance.defines.COLOR).to.equal('@fg:#33aacc');
       expect(main({ module: 'wave', wave: { color: '#123456' } })).to.deep.include({ pipe: { fg: '#123456ff' }, pipeDefine: 'BASE_COLOR' });
@@ -203,7 +223,7 @@ describe('visualizer settings', () => {
 
     it('pipes the foreground color with source: wallpaper, sending the configured colors first', () => {
       const gradient = main({ palette: { source: 'wallpaper', pick: 'complement', min_contrast: 4.5 }, bars: { colors: ['#000000', '#33aacc80'] } });
-      expect(gradient.palette).to.deep.equal({ source: 'wallpaper', pick: 'complement', minContrast: 4.5, cycle: 300, transition: 1.5 });
+      expect(gradient.palette).to.deep.equal({ source: 'wallpaper', pick: 'complement', minContrast: 4.5, cycle: 300, transition: 1.5, tint: [], songPulse: 0 });
       // A space before each comma: GLava reads a default up to whitespace
       expect(gradient.defines.COLOR).to.equal('mix(@fg:#000000 , @fg2:#33aacc80 , clamp(d / GRADIENT, 0, 1))');
       expect(gradient.pipe).to.deep.equal({ fg: '#000000ff', fg2: '#33aacc80' });

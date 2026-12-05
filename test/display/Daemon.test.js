@@ -95,6 +95,24 @@ describe('Daemon', () => {
     await fs.remove(tempDir);
   });
 
+  it('pulses the visualizer on a song that follows another (after silence too), not the first heard, a repeat or none', async () => {
+    let pulses = 0;
+    const daemon = Object.create(Daemon.prototype);
+    Object.assign(daemon, {
+      logger: silentLogger, nowPlaying: { track: undefined },
+      visualizers: { wantsSongs: true, pulse: async () => { pulses++; } }
+    });
+    for (const [track, expected] of [['spotify:a', 0], ['spotify:a', 0], ['mpd:b', 1], [null, 1], ['mpd:c', 2], ['mpd:d', 3]]) {
+      daemon.nowPlaying.track = track;
+      await daemon.songPulse();
+      expect(pulses, String(track)).to.equal(expected);
+    }
+    daemon.visualizers.wantsSongs = false;
+    daemon.nowPlaying.track = 'mpd:e';
+    await daemon.songPulse();
+    expect(pulses).to.equal(3);
+  });
+
   describe('playlist filter', () => {
     it('notifies once when the filter leaves a monitor nothing, which plays everything, and again after a change', async () => {
       notifications.length = 0;

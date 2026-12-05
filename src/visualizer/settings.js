@@ -1,7 +1,7 @@
 import { seconds } from '../config/schema.js';
 import { CHANNELS } from './channels.js';
 import { BUILTIN_PRESETS } from './presets.js';
-import { ruleProblem } from './autoRules.js';
+import { ruleProblem, timeRange } from './autoRules.js';
 import { VEIL_KINDS, veilStrength } from './palette.js';
 
 // The visualizer config section, checked and normalized. Errors name the key, since the daemon only logs
@@ -111,6 +111,9 @@ export const PALETTE_PICKS = ['vivid', 'dominant', 'complement'];
 // palette.transition when unset: how long piped colors fade to the next wallpaper's or cover's; 0 jumps
 export const DEFAULT_TRANSITION_SECONDS = 1.5;
 const MAX_TRANSITION_SECONDS = 30;
+// palette.tint's named colors, and how far a tint mixes in when it gives no amount
+export const TINTS = { warm: '#ff8c3a', cool: '#5a82ff' };
+export const DEFAULT_TINT_AMOUNT = 0.25;
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -330,7 +333,7 @@ const PIPED_COLORS = {
 
 function paletteSettings(value, prefix) {
   const key = name => `${prefix}palette.${name}`;
-  knownKeys(`${prefix}palette`, value, ['source', 'pick', 'min_contrast', 'cycle', 'transition'], 'palette settings');
+  knownKeys(`${prefix}palette`, value, ['source', 'pick', 'min_contrast', 'cycle', 'transition', 'tint', 'song_pulse'], 'palette settings');
   const minContrast = value.min_contrast ?? 3;
   if (typeof minContrast !== 'number' || !(minContrast >= 1 && minContrast <= 21)) fail(key('min_contrast'), 'a contrast ratio from 1 to 21', minContrast);
   let cycle;
@@ -351,8 +354,26 @@ function paletteSettings(value, prefix) {
     pick: oneOf(key('pick'), value.pick ?? 'vivid', PALETTE_PICKS),
     minContrast,
     cycle,
-    transition
+    transition,
+    tint: tintList(key('tint'), value.tint ?? []),
+    songPulse: fraction(key('song_pulse'), value.song_pulse ?? 0)
   };
+}
+
+// palette.tint: colors mixed over the palette in hours of the day, the first range that holds winning, as
+// { time, color (#rrggbbff), amount }
+function tintList(key, value) {
+  const expected = 'a list of { time: a range of the day such as 22:00-06:00, tint: warm, cool or a color, amount: 0 to 1 }';
+  if (!Array.isArray(value)) fail(key, expected, value);
+  return value.map((item, index) => {
+    const at = `${key}[${index}]`;
+    if (!isObject(item)) fail(at, expected, item);
+    knownKeys(at, item, ['time', 'tint', 'amount'], 'tint settings');
+    if (!timeRange(item.time)) fail(`${at}.time`, 'a range of the day such as 22:00-06:00', item.time);
+    const hex = TINTS[item.tint] ?? (typeof item.tint === 'string' && /^#[0-9a-f]{6}$/i.test(item.tint) ? item.tint
+      : fail(`${at}.tint`, `${Object.keys(TINTS).join(', ')} or a color such as #ff8c3a`, item.tint));
+    return { time: item.time, color: `${hex.toLowerCase()}ff`, amount: fraction(`${at}.amount`, item.amount ?? DEFAULT_TINT_AMOUNT) };
+  });
 }
 
 // With palette.source: wallpaper, cover or cycle, the module's foreground #define reads its colors from GLava's stdin
@@ -616,7 +637,9 @@ function instance(raw, prefix) {
   const cycles = palette.source === 'cycle' && !rawColor;
   // The cover's colors are piped as the wallpaper's are
   const wallpaper = (palette.source === 'wallpaper' || palette.source === 'cover') && !(rawColor && /(^|\.)presets\./.test(prefix));
-  if (wallpaper || cycles || pipesFixedColors(module, raw)) {
+  // A tint or a song's pulse changes the configured colors too, so they are piped
+  const shifts = (palette.tint.length > 0 || palette.songPulse > 0) && !rawColor;
+  if (wallpaper || cycles || shifts || pipesFixedColors(module, raw)) {
     const piped = pipedColors(module, raw, prefix, palette.source);
     allDefines[piped.define[0]] = piped.define[1];
     pipe = piped.pipe;

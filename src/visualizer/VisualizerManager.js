@@ -2,6 +2,7 @@ import { withX11 } from '../display/x11.js';
 import { X11Watcher } from '../display/X11Watcher.js';
 import { readGlavaVersion } from './GlavaVisualizer.js';
 import { AudioWatcher } from './audio.js';
+import { inTimeRange, minuteOfDay, timeRange, untilNextBoundary } from './autoRules.js';
 import { PresetShots } from './PresetShots.js';
 import { ChannelSources, channelSource } from './channels.js';
 import { createVisualizer } from './index.js';
@@ -49,6 +50,16 @@ const SOURCE_ENGINES = ['glava', 'projectm'];
 // see, and GLava's two lines (PIPE_GAP_MS apart) are written well within it
 const CYCLE_STEP_MS = 250;
 
+// How long palette.tint's colors take to fade in or out at the edge of their hours, and a new song's pulse to fade
+// back (palette.song_pulse)
+const TINT_FADE_SECONDS = 30;
+const PULSE_SECONDS = 1.5;
+// A tint's timer fires this long after the minute it waits for, so that minute has begun
+const TINT_MARGIN_MS = 500;
+
+// A piped color t of the way to another's color, keeping its own alpha (#rrggbbaa)
+const towards = (value, color, t) => mixHex(value, `${color.slice(0, 7)}${value.slice(7)}`, t);
+
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // How long after a preset switch a window that appears still fades in (a GLava or sleeve page takes a moment to open
 // its window)
@@ -62,6 +73,11 @@ export function mixHex(a, b, t) {
   const parts = value => [1, 3, 5, 7].map(at => parseInt(value.slice(at, at + 2), 16));
   const [from, to] = [parts(a), parts(b)];
   return `#${from.map((value, index) => Math.round(value + (to[index] - value) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+
+// Whether an instance pulses on a new song: palette.song_pulse, and colors that do not cycle
+function pulses(instance) {
+  return instance.palette?.songPulse > 0 && instance.palette.source !== 'cycle' && instance.engine !== 'sleeve' && instance.engine !== 'projectm';
 }
 
 export function formatGeometry({ x, y, width, height }) {
@@ -116,7 +132,7 @@ export class VisualizerManager {
     restartDelay = 1000, stopGrace = 2000, windowAttempts = WINDOW_ATTEMPTS, windowDelay = WINDOW_DELAY_MS,
     settleDelay = SETTLE_MS, now = Date.now, create = createVisualizer,
     colorsFor = () => null, veilFor = () => null, lyricColorsFor = () => null, pipeGap = PIPE_GAP_MS, onMusicDim = () => {}, onOverlays = () => {},
-    sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onWallpaperPreset = () => {}, onCoverColors = () => {}, onSoftware = () => {}, cycleStep = CYCLE_STEP_MS,
+    sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onWallpaperPreset = () => {}, onCoverColors = () => {}, onSongs = () => {}, onSoftware = () => {}, cycleStep = CYCLE_STEP_MS, pulseSeconds = PULSE_SECONDS,
     channelSources = options => new ChannelSources(options), presetShots = options => new PresetShots(options),
     windowWatcher = options => new X11Watcher(options), watchDebounce = WATCH_DEBOUNCE_MS, fadeStep = FADE_STEP_MS,
     glavaVersion = readGlavaVersion
@@ -124,7 +140,7 @@ export class VisualizerManager {
     Object.assign(this, {
       config, logger, monitors, screens, spawn, kill, exec, x11, audioWatcher,
       restartDelay, stopGrace, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, lyricColorsFor, pipeGap, onMusicDim, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset, onCoverColors,
-      onSoftware, cycleStep
+      onSongs, onSoftware, cycleStep, pulseSeconds
     });
     // The one-speaker remap sources for instances with channel: left or right, and whether any were made
     this.channelSources = channelSources({ exec, logger });
@@ -245,13 +261,27 @@ export class VisualizerManager {
     return (this.settings?.instances ?? []).some(instance => instance.palette?.source === 'cover' && monitors.some(monitor => this.wanted(instance, monitor)));
   }
 
-  // Tells the daemon when hidesWallpaper, wallpaperPreset or wantsCoverColors changed
+  // Whether a wanted GLava instance pulses on a new song (palette.song_pulse) while the visualizer is on, for the daemon
+  // to follow songs
+  get wantsSongs() {
+    if (!this.active) return false;
+    const monitors = [...this.monitors.values()];
+    return (this.settings?.instances ?? []).some(instance => pulses(instance) && monitors.some(monitor => this.wanted(instance, monitor)));
+  }
+
+  // Tells the daemon when hidesWallpaper, wallpaperPreset, wantsCoverColors or wantsSongs changed
   noteWallpaper() {
     const cover = this.wantsCoverColors;
     if (cover !== (this.reportedCover ?? false)) {
       this.reportedCover = cover;
       this.onCoverColors(cover);
     }
+    const songs = this.wantsSongs;
+    if (songs !== (this.reportedSongs ?? false)) {
+      this.reportedSongs = songs;
+      this.onSongs(songs);
+    }
+    this.scheduleTint();
     const preset = this.wallpaperPreset;
     if (preset !== this.reportedPreset) {
       this.reportedPreset = preset;
@@ -803,6 +833,7 @@ export class VisualizerManager {
   // colorLines gives its own lines, which need no pacing; otherwise GLava's, one line per value (see PIPE_GAP_MS).
   sendColors(entry, colors) {
     entry.colors = colors;
+    entry.shown = colors;
     // GLava is not reading (one before 1.16.5 stops while hidden): the newest colors go out once it drains
     if (entry.blocked) {
       entry.stale = true;
@@ -825,14 +856,17 @@ export class VisualizerManager {
   // Sends colors as sendColors does, fading from the ones sent last over the instance's palette.transition: one step
   // of every value per line gap, so about 10 steps a second, 5 for a gradient (fg and fg2). Only GLava's piped colors
   // fade; a newer send or fade cuts it short. Resolves once written.
-  fadeColors(entry, colors) {
-    const from = entry.colors;
-    const seconds = entry.instance.palette?.transition ?? 0;
+  // From the colors showing (a fade cut short leaves them partway), over palette.transition unless seconds says
+  fadeColors(entry, colors, { seconds = entry.instance.palette?.transition ?? 0, from = entry.shown ?? entry.colors } = {}) {
     const names = Object.keys(colors);
     const fades = seconds > 0 && from && !entry.adapter.colorLines && names.every(name => HEX.test(from[name] ?? '') && HEX.test(colors[name]));
     if (!fades || entry.blocked) return this.sendColors(entry, colors);
     entry.colors = colors;
-    const value = (name, step, steps) => `${name} = ${step === steps ? colors[name] : mixHex(from[name], colors[name], step / steps)}\n`;
+    const at = (name, step, steps) => (step === steps ? colors[name] : mixHex(from[name], colors[name], step / steps));
+    const value = (name, step, steps) => {
+      entry.shown = { ...entry.shown, [name]: at(name, step, steps) };
+      return `${name} = ${entry.shown[name]}\n`;
+    };
     // Every value of a step in one write for a glava that takes them together, FADE_STEP_MS apart; else one line per gap
     if (entry.adapter.batchesLines) {
       const steps = Math.max(1, Math.round((seconds * 1000) / this.fadeStep));
@@ -892,6 +926,8 @@ export class VisualizerManager {
       const period = instance.palette.cycle * 1000;
       colors = turnHue(instance.pipe, (((this.now() - this.cycleStart) % period) / period) * 360);
     }
+    const tint = this.tintFor(instance);
+    if (tint) colors = Object.fromEntries(Object.entries(colors).map(([name, value]) => [name, HEX.test(value) ? towards(value, tint.color, tint.amount) : value]));
     return entry.adapter.pipesBackground ? { ...colors, background: this.backgroundFor(entry) } : colors;
   }
 
@@ -902,6 +938,42 @@ export class VisualizerManager {
     const strength = veilStrength(background);
     if (strength === null) return background;
     return scaleVeil(this.veilFor(entry.monitor, entry.geometry, null, veilKind(background)) ?? DEFAULT_VEIL, strength);
+  }
+
+  // The tint palette.tint gives an instance now ({ color, amount }), or null outside its hours
+  tintFor(instance) {
+    const minute = minuteOfDay(this.now());
+    return instance.palette?.tint?.find(item => inTimeRange(minute, timeRange(item.time))) ?? null;
+  }
+
+  // A timer for the next start or end of any instance's tint, fading the colors over TINT_FADE_SECONDS then; set again
+  // with every change of what runs (noteWallpaper)
+  scheduleTint() {
+    clearTimeout(this.tintTimer);
+    this.tintTimer = null;
+    const ranges = (this.settings?.instances ?? []).flatMap(instance => (instance.palette?.tint ?? []).map(item => item.time));
+    const wait = this.active && !this.stopping ? untilNextBoundary(ranges, this.now()) : null;
+    if (wait === null) return;
+    this.tintTimer = setTimeout(() => {
+      this.tintTimer = null;
+      Promise.all([...this.monitors.keys()].map(name => this.recolor(name, { seconds: TINT_FADE_SECONDS })))
+        .catch(error => this.logger.warn('Visualizer tint failed', { error: error.message }))
+        .finally(() => this.scheduleTint());
+    }, wait + TINT_MARGIN_MS);
+    this.tintTimer.unref?.();
+  }
+
+  // A new song: each running GLava instance with palette.song_pulse brightens by it toward white and fades back to
+  // its colors over PULSE_SECONDS (a cycling one is left alone, its steps would cut the pulse short)
+  pulse() {
+    const pulsing = [...this.entries.values()].filter(entry => this.current(entry) && entry.instance.pipe && pulses(entry.instance) && !entry.adapter.colorLines);
+    return Promise.all(pulsing.map(entry => {
+      const colors = this.pipedColors(entry);
+      const amount = entry.instance.palette.songPulse;
+      const bright = Object.fromEntries(Object.entries(colors).map(([name, value]) => [name, name !== 'background' && HEX.test(value) ? towards(value, '#ffffff', amount) : value]));
+      this.logger.info('Visualizer song pulse', { monitor: entry.monitor.name, instance: entry.instance.name });
+      return this.fadeColors(entry, colors, { from: bright, seconds: this.pulseSeconds });
+    }));
   }
 
   startCycle() {
@@ -934,7 +1006,7 @@ export class VisualizerManager {
   // Asks colorsFor again for the instances on a monitor that take their colors from the wallpaper, and any
   // `auto` backgrounds there, after the
   // daemon loads a new item there or samples it; resolves once the new colors are written
-  recolor(name) {
+  recolor(name, fade = {}) {
     const changed = this.monitorEntries(name).flatMap(entry => {
       // The lyric colors after the veil, which they are worked out against
       const veil = [...this.reveil(entry), ...this.sleeve.relyric(entry)];
@@ -943,7 +1015,7 @@ export class VisualizerManager {
       const colors = this.pipedColors(entry);
       if (JSON.stringify(colors) === JSON.stringify(entry.colors)) return veil;
       this.logger.info('Visualizer colors', { monitor: name, instance: entry.instance.name, colors });
-      return [...veil, this.fadeColors(entry, colors)];
+      return [...veil, this.fadeColors(entry, colors, fade)];
     });
     return Promise.all(changed);
   }
@@ -1280,6 +1352,8 @@ export class VisualizerManager {
     // sync starts it again if an instance is still wanted
     this.sleeved?.stop();
     this.stopCycle();
+    clearTimeout(this.tintTimer);
+    this.tintTimer = null;
     const entries = [...this.entries.values()];
     this.entries.clear();
     await Promise.all(entries.map(entry => this.stopEntry(entry)));

@@ -861,6 +861,8 @@ Reviewed: 2026-12-05
       Done in 3.58.0 on nh.42: `layout` (`forkLayout`, every part set each time, since layouts add up) and `keys`
       (`forkKeys`, the whole set) draw menus of any shape in the open rofi; only the theme or `menu.rofi_args` opens
       a new one.
+      rofi nh.43 (2026-12-05) ends a -persist rofi once its stdout's reader is gone, so a SIGKILLed backdrop no longer
+      leaves a window holding the keyboard (charon gets it with the next fork push).
 
 ## 9. Music visualizer
 
@@ -936,10 +938,12 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       short brightness pulse on a track change.
       Done (3.30.0): `palette.transition` (1.5 s by default, 0 jumps) fades a recolor at the existing 100 ms line gap
       (`fadeColors`); hue drift was already `palette.source: cycle`. The rest is the item below.
-- [~] **Slow color effects, and a shorter line gap.** (p3) [feature] (added 2026-12-04) Left from the color transitions: time-of-day
+- [x] **Slow color effects, and a shorter line gap.** (p3) [feature] (added 2026-12-04) (done 2026-12-05 08:43) Left from the color transitions: time-of-day
       palettes (warm evening, cool night) and a short brightness pulse on a track change (`NowPlaying`'s 'lyrics' for a
       new song), through the same pipe. Also try GLava with lines closer than 100 ms on the desktop (it reads once a
       frame), for smoother fades; GLava opens no window under Xvfb, so it cannot be checked here.
+      Done in 3.59.0: `palette.tint` (by the hour, over any source, 30 s fades at its edges) and `palette.song_pulse`
+      (opt-in). The fade step stays 40 ms (decided 2026-12-05): shorter only if a fade shows steps on the desktop.
 - [x] **Colors from the album art.** (p3) [feature] (done 2026-12-04 20:22) Take the palette from the now-playing cover instead of the wallpaper
       (`visualizer.colors: album`): read `mpris:artUrl` through `playerctl metadata` on track change (Spotify, mpd
       via mpDris2, browsers), extract the dominant colors as for wallpapers, send them over the pipe. Fall back to

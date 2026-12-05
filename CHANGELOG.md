@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.59.0] - 2026-12-05
+
+### Added
+
+- `visualizer.palette.tint`: colors mixed over the visualizer's palette by the hour, e.g. warm in the evening and
+  cool at night (`{ time: 19:00-22:00, tint: warm }`, `cool`, or any color, with an `amount`), fading in and out
+  over 30 s at the edges of their hours. Works with any palette source.
+- `visualizer.palette.song_pulse`: a new song briefly brightens the visualizer's colors and fades them back over
+  1.5 s (off by default; 0.3 is a gentle pulse).
+
+### Changed
+
+- A color fade cut short by a newer one now goes on from the colors showing, so a quick wallpaper change no
+  longer makes the colors jump.
+
 ## [3.58.0] - 2026-12-05
 
 ### Changed
