@@ -770,10 +770,12 @@ Reviewed: 2026-11-27
       follows the wallpaper's brightness or saturation, besides a fixed color and today's sampled tint. Done in 3.26.0:
       `auto` already followed brightness (now `follows brightness` in the menu); `muted` goes neutral and stronger over
       a vivid wallpaper (`muting`).
-- [ ] **Visualizer menu, phase 6: the lyrics container's own background.** (p3) [feature] sleeve work: a cover or
+- [x] **Visualizer menu, phase 6: the lyrics container's own background.** (p3) [feature] sleeve work: a cover or
       veil behind the lyrics container alone (opacity, animation), then text options (size, color, fades). Exposed
       in the lyrics submenu once sleeve has it. Asked for in ~/git/sleeve/TODO.md (2026-12-04): "A background for the
       lyrics area alone" and "Lyric text options a page can set".
+      Done (3.31.0) against sleeve 0.57.0: `sleeve.lyrics_background`, the text and lyrics-background style names
+      (each sent only to a sleeve that takes it), and the lyrics slot's background, text size, color and glow.
 - [ ] **Visualizer menu, phase 7: rofi's persistent mode.** (p3) [feature] Once the rofi fork has live info and
       breadcrumbs (~/git/rofi/TODO.md), one rofi with `-persist` and `-control-socket` for the visualizer menus: info
       as the highlight moves, the path as breadcrumbs, screenshots per highlighted preset.

@@ -18,7 +18,7 @@ import { enterWorkspace, workspaceName } from '../utils/workspace.js';
 import { sendControl } from '../display/control.js';
 import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, coverShown, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { wallpapersOf } from '../display/wallpapers.js';
-import { REGIONS, VEILS, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_GLOWS, LYRICS_SIZES, REGIONS, VEILS, choiceName, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
 import { readWebInfo, webAddress } from '../web/info.js';
 
@@ -777,7 +777,7 @@ export class MenuCommand {
   // position and colors for the lyrics, which fill the page
   slotEntries(slot, look) {
     const entries = this.instanceEntries(slot.instance, look);
-    if (slot.slot === 'lyrics') return entries.filter(entry => entry.key !== 'l' && entry.key !== 'c');
+    if (slot.slot === 'lyrics') return [...entries.filter(entry => entry.key !== 'l' && entry.key !== 'c'), ...this.lyricsEntries(slot.instance, look)];
     const anchors = ANCHORS.map(anchor => `anchored ${anchor}`);
     const current = regionOf(look.rect) ?? (look.rect ? 'own area' : `anchored ${look.anchor}`);
     return entries.map(entry => (entry.key !== 'l' ? entry : {
@@ -785,6 +785,26 @@ export class MenuCommand {
       run: () => this.pickMenu(slot.instance, 'region', [...Object.keys(REGIONS), ...anchors], current,
         value => (REGIONS[value] ? { rect: REGIONS[value] } : { rect: null, placement: { anchor: value.replace('anchored ', '') } }))
     }));
+  }
+
+  // The lyrics' own background and text (sleeve 0.56.0 and 0.57.0), each a pick sent live
+  lyricsEntries(instance, look) {
+    const style = look.sleeve.style ?? {};
+    const named = (title, choices, current, toChanges) => () => this.pickMenu(instance, title, Object.keys(choices), current, name => toChanges(choices[name]));
+    const background = choiceName(LYRICS_BACKGROUNDS, look.sleeve.lyrics_background, 'none');
+    const size = style['--lyrics-scale'] ?? '1';
+    const color = choiceName(LYRICS_COLORS, style['--lyrics-color'], 'auto');
+    const glow = choiceName(LYRICS_GLOWS, style['--lyrics-current-glow'], 'none');
+    return [
+      { icon: VISUALIZER_ICONS.veil, label: 'background ▸', caption: `behind: ${background}`, key: 'u',
+        run: named('lyrics background', LYRICS_BACKGROUNDS, background, value => ({ sleeve: { lyrics_background: value } })) },
+      { icon: VISUALIZER_ICONS.lyrics, label: 'text size ▸', caption: `size ${size}`, key: 's',
+        run: () => this.pickMenu(instance, 'text size', LYRICS_SIZES, size, value => ({ sleeve: { style: { '--lyrics-scale': value } } })) },
+      { icon: VISUALIZER_ICONS.colors, label: 'text color ▸', caption: `text ${color}`, key: 't',
+        run: named('text color', LYRICS_COLORS, color, value => ({ sleeve: { style: { '--lyrics-color': value } } })) },
+      { icon: VISUALIZER_ICONS.lyrics, label: 'glow ▸', caption: `glow ${glow}`, key: 'h',
+        run: named('glow', LYRICS_GLOWS, glow, value => ({ sleeve: { style: { '--lyrics-current-glow': value } } })) }
+    ];
   }
 
   // One instance's own menu, with several: shown or hidden, then its settings; Escape goes back to the visualizer menu

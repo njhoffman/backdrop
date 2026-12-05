@@ -131,6 +131,25 @@ describe('SleeveVisualizer', () => {
       expect(old.display(monitor, { look: { style } }).args.slice(4)).to.deep.equal(['--style=--art-size=160']);
     });
 
+    // Before 0.56.0 sleeve refuses the lyric text's names, before 0.57.0 the lyrics background and its names
+    it('passes the lyric text styles from sleeve 0.56.0, and the lyrics background from 0.57.0', async () => {
+      const style = { '--art-size': '160', '--lyrics-scale': '1.3', '--lyrics-art-blur': '0' };
+      const background = adapterFor({ style, lyrics_background: 'cover@0.5' }, version('0.57.0'));
+      await background.prepare();
+      const args = background.command(monitor, geometry).args.slice(8);
+      expect(args).to.include.ordered.members(['--lyrics-background', 'cover@0.5']);
+      expect(args.filter(arg => arg.startsWith('--style'))).to.deep.equal(['--style=--art-size=160', '--style=--lyrics-scale=1.3', '--style=--lyrics-art-blur=0']);
+      expect(background.display(monitor, { look: { lyricsBackground: 'none' } }).args.slice(4)).to.deep.equal(['--lyrics-background', 'none']);
+      const text = adapterFor({ style, lyrics_background: 'cover@0.5' }, version('0.56.0'));
+      await text.prepare();
+      expect(text.command(monitor, geometry).args).to.not.include('--lyrics-background');
+      expect(text.command(monitor, geometry).args.filter(arg => arg.startsWith('--style'))).to.deep.equal(['--style=--art-size=160', '--style=--lyrics-scale=1.3']);
+      expect(text.display(monitor, { look: { lyricsBackground: 'cover', style } }).args.slice(4)).to.deep.equal(['--style=--art-size=160', '--style=--lyrics-scale=1.3']);
+      const old = adapterFor({ style }, version('0.55.1'));
+      await old.prepare();
+      expect(old.command(monitor, geometry).args.filter(arg => arg.startsWith('--style'))).to.deep.equal(['--style=--art-size=160']);
+    });
+
     // Before 0.53.0 sleeve refuses card, strip and center, and the page would not start: it gets the nearest it has
     it('gives an older sleeve the nearest panel it has for card, strip and center', async () => {
       const current = adapterFor({ now: 'card', now_position: 'center' }, version('0.53.0'));

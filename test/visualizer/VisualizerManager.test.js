@@ -981,6 +981,24 @@ describe('VisualizerManager', () => {
       await manager.stop();
     });
 
+    it('stills a cover behind the lyrics under load, as the window\'s, and moves it again after', async () => {
+      config.set('visualizer.sleeve', { background: '#10203099', lyrics_background: 'cover@0.6' });
+      const manager = sleeveManager();
+      await manager.configure();
+      await manager.sync();
+      const entry = manager.entries.values().next().value;
+      // A sleeve of 0.57.0 or later takes it
+      entry.adapter.lyricsLayer = true;
+      await manager.setLightened(true);
+      await new Promise(setImmediate);
+      expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--lyrics-background', '#0a0f1a99']);
+      expect(manager.shownLook(entry.instance.sleeve, entry)).to.include({ background: '#10203099', lyricsBackground: '#0a0f1a99' });
+      await manager.setLightened(false);
+      await new Promise(setImmediate);
+      expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--lyrics-background', 'cover@0.6']);
+      await manager.stop();
+    });
+
     it('keeps a blended cover see-through, and leaves other backgrounds alone', async () => {
       config.set('visualizer.sleeve', { background: 'cover@0.6' });
       const blended = sleeveManager();

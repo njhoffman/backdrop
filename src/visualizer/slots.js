@@ -109,3 +109,19 @@ export function slotOn(slot, look) {
   if (slot.slot === 'lyrics') return look.sleeve?.lyrics_area !== 'none';
   return true;
 }
+
+// The lyrics slot's own choices (sleeve 0.56.0 and 0.57.0; an older sleeve is not sent them): what lies behind the
+// lyrics area alone (sleeve.lyrics_background), the text's size, the color of the current line and the words sung,
+// and that line's glow (sleeve.style)
+export const LYRICS_BACKGROUNDS = {
+  none: 'none', 'dark veil': '#000000a0', 'light veil': '#ffffff24', cover: 'cover', 'faded cover': 'cover@0.6', 'soft cover': 'cover@0.35'
+};
+export const LYRICS_SIZES = ['0.8', '1', '1.2', '1.5', '2'];
+export const LYRICS_COLORS = { auto: 'auto', white: '#ffffff', warm: '#ffd8a8', cool: '#b8dcff', gold: '#ffd166' };
+export const LYRICS_GLOWS = { none: '0px', soft: '6px', strong: '14px' };
+
+// The name of a choice from its value, or 'own' for one the config set otherwise
+export function choiceName(choices, value, fallback) {
+  if (value === undefined || value === null) return fallback;
+  return Object.entries(choices).find(([, candidate]) => candidate === value)?.[0] ?? 'own';
+}

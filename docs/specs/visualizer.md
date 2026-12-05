@@ -67,7 +67,7 @@ touch the visualizer.
 
 sleeve's lyrics are a second engine, chosen per instance with `engine: sleeve` (the section's `engine` is the default): what it promises is in
 [sleeve.md](sleeve.md). Such an instance starts `sleeve shell --managed`, takes its options from `visualizer.sleeve` (`now`, `now_position`,
-`lyrics_align`, `lyrics_area` (or `none`, from sleeve 0.54.0: no lyrics at all), `now_area`, `background`, `cover` (`blurred`, `flow`, `swirl` or `sharp`: a whole cover look as sleeve's stylesheet variables, `SLEEVE_COVERS` in `settings.js`, which the menu (`b`, only where the background is the cover) and the web page pick live), `style` (sleeve's stylesheet variables, from sleeve 0.46.0, laid over the cover's), `map_below`, `no_sandbox`, `command`; only those set are passed, and `--map-below` is on by itself for a window filling its monitor), and ignores GLava's settings. A change to the look (all but the last three) goes over `sleeve ctl
+`lyrics_align`, `lyrics_area` (or `none`, from sleeve 0.54.0: no lyrics at all), `now_area`, `background`, `lyrics_background` (from sleeve 0.57.0: `none`, a color, `cover` or `cover@0.6` behind the lyrics area alone, over the window; still under load as the window's cover), `cover` (`blurred`, `flow`, `swirl` or `sharp`: a whole cover look as sleeve's stylesheet variables, `SLEEVE_COVERS` in `settings.js`, which the menu (`b`, only where the background is the cover) and the web page pick live), `style` (sleeve's stylesheet variables, from sleeve 0.46.0, laid over the cover's; the lyric text's `--lyrics-scale`, `--lyrics-color` and the like from 0.56.0, and the lyrics background's `--lyrics-background-*` and `--lyrics-art-*` from 0.57.0, each sent only to a sleeve that takes it, `SleeveVisualizer.styleNames`), `map_below`, `no_sandbox`, `command`; only those set are passed, and `--map-below` is on by itself for a window filling its monitor), and ignores GLava's settings. A change to the look (all but the last three) goes over `sleeve ctl
 display` with no restart, unless an option set at its start was removed, which only a restart can clear. On each start it resets what sleeved remembers of the
 page, and for silence it hides and shows rather than stopping. Status 2 means no use retrying, so the instance is given up on at once. With `palette.source:
 wallpaper` it gets one `{ background, main }` JSON line per change, as an overlay's colors in `state.json`. With the wallpaper off, a monitor with a sleeve instance is
@@ -373,7 +373,9 @@ when on, the instance's settings, with a region (`REGIONS`, a rect each: bottom 
 center, left third, right strip, beside lyrics, below beside lyrics) or an anchor for position. Disabled hides the
 instance (`visible: false`), keeping its settings; the veil and the lyrics are switched within sleeve first (see-through
 background, `lyrics_area: none`) and hide the page only when both are off, and lyrics turned back on take the preset's
-own area and panel. Turning on an empty slot adds an instance named for it (`visualizer-2`, `projectm`, `lyrics`,
+own area and panel. The lyrics slot also sets what lies behind the lyrics (`u`: none, a dark or light veil, the cover,
+faded or soft) and their text (`s` size, `t` color of the current line, `h` its glow), from sleeve 0.56.0 and 0.57.0
+(`LYRICS_BACKGROUNDS` and the like in `slots.js`). Turning on an empty slot adds an instance named for it (`visualizer-2`, `projectm`, `lyrics`,
 `slotInstance`) through a live change naming its engine: `applyLive` appends a live entry for a name the look lacks
 only when it names its engine, so a change kept from a preset switched away from adds nothing. A live value of `null`
 unsets a key (a rect given up for an anchor). `save preset` keeps added instances, without the nulls and without added

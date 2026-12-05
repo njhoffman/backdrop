@@ -12,11 +12,20 @@ export const SLEEVE_POSITIONS = ['top-left', 'top-center', 'top-right', 'center-
 export const SLEEVE_ALIGNS = ['left', 'center', 'right'];
 // A lyrics area of none leaves the lyrics out (sleeve 0.54.0), for a preset showing only the panel or the cover
 export const SLEEVE_NO_LYRICS = 'none';
+// The lyric text's names in `--style` (sleeve 0.56.0) and the lyrics background's (0.57.0); an older sleeve refuses
+// them, so they go only to one that takes them (SleeveVisualizer)
+export const SLEEVE_TEXT_STYLE = /^--lyrics-(?:scale|color|color-coming|weight|current-weight|current-glow|fade-top|fade-bottom|clear-top|clear-bottom)$/;
+export const SLEEVE_BACKGROUND_STYLE = /^--lyrics-(?:background|art|flow|swirl)-[a-z][a-z0-9-]*$/;
 // The stylesheet variables sleeve (0.46.0) takes from `--style`, by its own rules (docs/specs/sleeve.md, Style): the
 // cover and its animation, the scrim behind the lyrics, the now-playing panel's size and margin (0.49.0), all but the two it works out itself; values that cannot
 // leave a CSS declaration or load anything
-const SLEEVE_STYLE_NAME = /^--(?:art|flow|swirl)-[a-z][a-z0-9-]*$|^--lyrics-scrim(?:-[a-z][a-z0-9-]*)?$|^--now-(?:scale|margin)$/;
-const SLEEVE_STYLE_COMPUTED = ['--art-layer-opacity', '--lyrics-scrim-alpha'];
+// The lyric text (0.56.0): its size, colors, weights, the current line's glow and the edge fades; and the lyrics
+// background's cover and edge (0.57.0), --lyrics-art-* and the like standing for the window's --art-* on that layer
+const SLEEVE_STYLE_NAME = new RegExp([
+  '^--(?:art|flow|swirl)-[a-z][a-z0-9-]*$', '^--lyrics-scrim(?:-[a-z][a-z0-9-]*)?$', '^--now-(?:scale|margin)$',
+  `^(?:${SLEEVE_TEXT_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_BACKGROUND_STYLE.source.slice(1, -1)})$`
+].join('|'));
+const SLEEVE_STYLE_COMPUTED = ['--art-layer-opacity', '--lyrics-scrim-alpha', '--lyrics-veil'];
 const SLEEVE_STYLE_VALUE = /^[a-z0-9 .,%()#+-]{0,100}$/i;
 // sleeve's cover looks by name (`sleeve.cover`): each sets every variable that makes the look, so a switch from one
 // to another leaves nothing of the first, and `style` lays over it. blurred is sleeve's own default, its swirl
@@ -391,6 +400,13 @@ function sleeveBackground(key, value) {
   return value;
 }
 
+function lyricsBackground(key, value) {
+  const blend = typeof value === 'string' ? /^cover@(\d*\.?\d+)$/.exec(value) : null;
+  const known = value === 'none' || value === 'transparent' || value === 'cover' || (typeof value === 'string' && /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value));
+  if (!known && !(blend && Number(blend[1]) <= 1)) fail(key, 'none, #rrggbb, #rrggbbaa, cover or cover@0.6', value);
+  return value === 'transparent' ? 'none' : value;
+}
+
 // Absolute root-window geometry of an area inside a window ({ x, y, width, height }), clipped to it as sleeve does
 // none (no lyrics) is the whole window, which is what the panel stands over then
 export function resolveArea(value, window) {
@@ -428,13 +444,15 @@ function sleeveSettings(given, prefix) {
   // A key a live change set to null is unset (the menu's lyrics slot turned back on); only sleeve's own keys, so a
   // null style variable is still refused
   const raw = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== null));
-  knownKeys(key, raw, ['now', 'now_position', 'lyrics_align', 'lyrics_area', 'now_area', 'background', 'cover', 'style', 'map_below', 'no_sandbox', 'command'], 'sleeve settings');
+  knownKeys(key, raw, ['now', 'now_position', 'lyrics_align', 'lyrics_area', 'now_area', 'background', 'lyrics_background', 'cover', 'style', 'map_below', 'no_sandbox', 'command'], 'sleeve settings');
   const cover = raw.cover === undefined || raw.cover === null ? null : oneOf(`${key}.cover`, raw.cover, Object.keys(SLEEVE_COVERS));
   const style = raw.style === undefined ? null : sleeveStyle(`${key}.style`, raw.style);
   return {
     lyricsArea: raw.lyrics_area === undefined ? null : area(`${key}.lyrics_area`, raw.lyrics_area, true),
     nowArea: raw.now_area === undefined ? null : area(`${key}.now_area`, raw.now_area),
     background: raw.background === undefined ? null : sleeveBackground(`${key}.background`, raw.background),
+    // Behind the lyrics area alone (sleeve 0.57.0): none, a color, cover or cover@0.6
+    lyricsBackground: raw.lyrics_background === undefined ? null : lyricsBackground(`${key}.lyrics_background`, raw.lyrics_background),
     cover,
     // The cover's variables with style's over them
     style: cover ? { ...SLEEVE_COVERS[cover], ...style } : style,

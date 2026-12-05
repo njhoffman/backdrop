@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.31.0] - 2026-12-04
+
+### Added
+- A background for the lyrics alone (sleeve 0.57.0): `sleeve.lyrics_background` (`none`, a color, `cover` or
+  `cover@0.6`), still under load as the window's cover; and the lyric text's style names (sleeve 0.56.0), such as
+  `--lyrics-scale`, `--lyrics-color` and `--lyrics-current-glow`. An older sleeve is not sent them.
+- The visualizer menu's lyrics slot sets them: background (`u`), text size (`s`), text color (`t`) and glow (`h`).
+
 ## [3.30.1] - 2026-12-04
 
 ### Changed

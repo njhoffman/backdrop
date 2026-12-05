@@ -7,7 +7,7 @@ import { DEFAULT_VEIL, scaleVeil, veilKind, veilStrength } from './palette.js';
 
 // What sleeve can change on a running page; an option set at its start and now unset cannot be, since a
 // reset goes back to the start options
-const SLEEVE_LOOK = ['now', 'nowPosition', 'lyricsAlign', 'lyricsArea', 'nowArea', 'background'];
+const SLEEVE_LOOK = ['now', 'nowPosition', 'lyricsAlign', 'lyricsArea', 'nowArea', 'background', 'lyricsBackground'];
 // style is a map that sleeve merges name by name: compared by its content, and each name a start option of its own
 const sameStyle = (from, to) => JSON.stringify(Object.entries(from ?? {}).sort()) === JSON.stringify(Object.entries(to ?? {}).sort());
 export const changedLook = (from, to) => SLEEVE_LOOK.some(key => from?.[key] !== to?.[key]) || !sameStyle(from?.style, to?.style);
@@ -41,15 +41,22 @@ export class SleevePages {
   // An instance's sleeve settings as they should show now
   shownLook(sleeve, entry) {
     const strength = veilStrength(sleeve.background);
-    if (strength !== null) return { ...sleeve, background: scaleVeil(entry.veil ?? DEFAULT_VEIL, strength) };
-    return this.manager.lightened ? { ...sleeve, background: stillBackground(sleeve.background) } : sleeve;
+    const { lightened } = this.manager;
+    // A cover behind the lyrics goes still under load as the window's does
+    const lyrics = lightened && sleeve.lyricsBackground ? { lyricsBackground: stillBackground(sleeve.lyricsBackground) } : {};
+    if (strength !== null) return { ...sleeve, ...lyrics, background: scaleVeil(entry.veil ?? DEFAULT_VEIL, strength) };
+    return lightened ? { ...sleeve, ...lyrics, background: stillBackground(sleeve.background) } : sleeve;
   }
 
   // The system load turned the lightened state on or off: covers become a still color, or move again
   lighten(on) {
     for (const entry of this.manager.entries.values()) {
-      const background = entry.instance.sleeve?.background;
-      if (background?.startsWith('cover')) this.display(entry, { look: { background: on ? stillBackground(background) : background } });
+      const { background, lyricsBackground } = entry.instance.sleeve ?? {};
+      const look = {
+        ...(background?.startsWith('cover') ? { background: on ? stillBackground(background) : background } : {}),
+        ...(lyricsBackground?.startsWith('cover') ? { lyricsBackground: on ? stillBackground(lyricsBackground) : lyricsBackground } : {})
+      };
+      if (Object.keys(look).length) this.display(entry, { look });
     }
   }
 

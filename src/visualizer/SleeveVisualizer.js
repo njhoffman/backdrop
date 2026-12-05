@@ -1,6 +1,6 @@
 import { run } from '../display/Monitors.js';
 import { DEFAULT_VEIL, scaleVeil, veilStrength } from './palette.js';
-import { SLEEVE_NO_LYRICS } from './settings.js';
+import { SLEEVE_BACKGROUND_STYLE, SLEEVE_NO_LYRICS, SLEEVE_TEXT_STYLE } from './settings.js';
 
 // The first sleeve with --lyrics-area, --now-area, --background and --map-below
 const LAYER_VERSION = [0, 36];
@@ -17,6 +17,11 @@ const OLDER_LAYOUT = { card: 'full', strip: 'minimal', center: 'center-left' };
 // The first sleeve that leaves the lyrics out for a lyrics area of none; an older one refuses it, so the option is left
 // out for it and its lyrics fill the window
 const NO_LYRICS_VERSION = [0, 54];
+// The first sleeve that takes the lyric text's names in --style (SLEEVE_TEXT_STYLE); an older one refuses them
+const TEXT_STYLE_VERSION = [0, 56];
+// The first sleeve with --lyrics-background and its names in --style (SLEEVE_BACKGROUND_STYLE); an older one refuses
+// them, and the page would not start
+const LYRICS_BACKGROUND_VERSION = [0, 57];
 
 const atLeast = (version, [major, minor]) => {
   const [a, b] = version.split('.').map(Number);
@@ -35,6 +40,9 @@ export class SleeveVisualizer {
     this.route = route;
     this.layer = false;
     this.styled = false;
+    // Until the version is known, neither: an older sleeve would refuse them and the page would not start
+    this.textStyled = false;
+    this.lyricsLayer = false;
     // Until a version is known, what is set goes as it is
     this.layouts = true;
     this.noLyrics = true;
@@ -63,6 +71,8 @@ export class SleeveVisualizer {
     this.nowStyled = Boolean(version) && atLeast(version, NOW_STYLE_VERSION);
     this.layouts = !version || atLeast(version, LAYOUT_VERSION);
     this.noLyrics = !version || atLeast(version, NO_LYRICS_VERSION);
+    this.textStyled = Boolean(version) && atLeast(version, TEXT_STYLE_VERSION);
+    this.lyricsLayer = Boolean(version) && atLeast(version, LYRICS_BACKGROUND_VERSION);
     const { lyricsArea, nowArea, background, mapBelow } = this.instance.sleeve;
     if (version && !this.layer && (lyricsArea || nowArea || background || mapBelow)) {
       throw new Error(`visualizer.sleeve areas, background and map_below need sleeve ${LAYER_VERSION.join('.')}.0 or later (found ${version})`);
@@ -88,7 +98,7 @@ export class SleeveVisualizer {
   // geometry is absolute in the root window: { x, y, width, height }
   // veil: what an `auto` background is now at full strength, when known
   command(monitor, { x, y, width, height }, veil = null) {
-    const { lyricsAlign, nowArea, style, noSandbox } = this.instance.sleeve;
+    const { lyricsAlign, nowArea, style, noSandbox, lyricsBackground } = this.instance.sleeve;
     const { now, nowPosition, lyricsArea } = this.fitted(this.instance.sleeve);
     const strength = veilStrength(this.instance.sleeve.background);
     const background = strength === null ? this.instance.sleeve.background : scaleVeil(veil ?? DEFAULT_VEIL, strength);
@@ -105,7 +115,8 @@ export class SleeveVisualizer {
         ...(lyricsArea ? ['--lyrics-area', lyricsArea] : []),
         ...(nowArea ? ['--now-area', nowArea] : []),
         ...(background ? ['--background', background] : []),
-        ...(this.styled ? styleArgs(style, this.nowStyled) : []),
+        ...(this.lyricsLayer && lyricsBackground ? ['--lyrics-background', lyricsBackground] : []),
+        ...(this.styled ? styleArgs(style, this.styleNames()) : []),
         ...(this.mapsBelow(monitor, { width, height }) ? ['--map-below'] : []),
         ...(noSandbox ? ['--no-sandbox'] : [])
       ]
@@ -115,6 +126,11 @@ export class SleeveVisualizer {
   // sleeve takes the colors behind its window whole, one JSON object a line, and picks its text colors from them
   colorLines(colors) {
     return colors?.background ? [`${JSON.stringify(colors)}\n`] : [];
+  }
+
+  // Which of the later --style names this sleeve takes (styleArgs)
+  styleNames() {
+    return { now: this.nowStyled, text: this.textStyled, background: this.lyricsLayer };
   }
 
   // `sleeve ctl display` for the running page: reset forgets earlier changes for it, back to its start options;
@@ -133,7 +149,8 @@ export class SleeveVisualizer {
         ...(fitted.lyricsArea ? ['--lyrics-area', fitted.lyricsArea] : []),
         ...(look?.nowArea ? ['--now-area', look.nowArea] : []),
         ...(look?.background ? ['--background', look.background] : []),
-        ...(this.styled ? styleArgs(look?.style, this.nowStyled) : []),
+        ...(this.lyricsLayer && look?.lyricsBackground ? ['--lyrics-background', look.lyricsBackground] : []),
+        ...(this.styled ? styleArgs(look?.style, this.styleNames()) : []),
         ...(visible === undefined ? [] : [visible ? '--show' : '--hide'])
       ]
     };
@@ -142,6 +159,8 @@ export class SleeveVisualizer {
 
 // sleeve's --style NAME=VALUE, once for each name; an empty value drops a name an earlier change set. now: whether this
 // sleeve takes the panel's names (NOW_STYLE_VERSION)
-function styleArgs(style, now = true) {
-  return Object.entries(style ?? {}).filter(([name]) => now || !NOW_STYLE_NAME.test(name)).flatMap(([name, value]) => [`--style=${name}=${value}`]);
+// names: which of the later names this sleeve takes ({ now, text, background }); the rest are left out
+function styleArgs(style, { now = true, text = true, background = true } = {}) {
+  const taken = name => (now || !NOW_STYLE_NAME.test(name)) && (text || !SLEEVE_TEXT_STYLE.test(name)) && (background || !SLEEVE_BACKGROUND_STYLE.test(name));
+  return Object.entries(style ?? {}).filter(([name]) => taken(name)).flatMap(([name, value]) => [`--style=${name}=${value}`]);
 }

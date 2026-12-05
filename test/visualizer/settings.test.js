@@ -366,7 +366,7 @@ describe('visualizer settings', () => {
     it('takes the sleeve settings, leaving unset ones out', () => {
       const [item] = visualizerSettings({ engine: 'sleeve', sleeve: { now: 'full', lyrics_align: 'center', no_sandbox: true, command: '/opt/sleeve' } }).instances;
       expect(item.sleeve).to.deep.equal({
-        now: 'full', nowPosition: null, lyricsAlign: 'center', lyricsArea: null, nowArea: null, background: null, cover: null, style: null, mapBelow: null, noSandbox: true, command: '/opt/sleeve'
+        now: 'full', nowPosition: null, lyricsAlign: 'center', lyricsArea: null, nowArea: null, background: null, lyricsBackground: null, cover: null, style: null, mapBelow: null, noSandbox: true, command: '/opt/sleeve'
       });
     });
 
@@ -377,6 +377,19 @@ describe('visualizer settings', () => {
       expect(visualizerSettings({ engine: 'sleeve', sleeve: { now: 'card', now_position: 'center' } }).instances[0].sleeve).to.include({ now: 'card', nowPosition: 'center' });
       expect(visualizerSettings({ engine: 'sleeve', sleeve: { now: 'strip' } }).instances[0].sleeve.now).to.equal('strip');
       expect(() => visualizerSettings({ engine: 'sleeve', sleeve: { color: 'red' } })).to.throw('visualizer.sleeve');
+    });
+
+    it('takes a lyrics background (sleeve 0.57.0), and the lyric text\'s and that background\'s style names', () => {
+      const sleeve = given => visualizerSettings({ engine: 'sleeve', sleeve: given }).instances[0].sleeve;
+      for (const value of ['none', '#000000', '#10203080', 'cover', 'cover@0.5']) expect(sleeve({ lyrics_background: value }).lyricsBackground).to.equal(value);
+      expect(sleeve({ lyrics_background: 'transparent' }).lyricsBackground).to.equal('none');
+      for (const value of ['auto', 'cover@2', 'red', 3]) {
+        expect(() => sleeve({ lyrics_background: value }), String(value)).to.throw('visualizer.sleeve.lyrics_background must be none, #rrggbb');
+      }
+      const style = { '--lyrics-scale': '1.4', '--lyrics-color': '#ffd8a8', '--lyrics-current-glow': '8px', '--lyrics-background-radius': '24px', '--lyrics-art-blur': '0' };
+      expect(sleeve({ style }).style).to.deep.equal(style);
+      expect(() => sleeve({ style: { '--lyrics-veil': '#000' } })).to.throw('visualizer.sleeve.style');
+      expect(() => sleeve({ style: { '--lyrics-size': '2' } })).to.throw('visualizer.sleeve.style');
     });
 
     it('takes wallpaper colors with nothing piped to wait for', () => {

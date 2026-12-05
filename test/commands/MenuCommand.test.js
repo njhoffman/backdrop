@@ -948,7 +948,25 @@ describe('MenuCommand', () => {
         // Back as the preset has them
         { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { lyrics_area: '33%x100%+0+0', now: 'full' } } } }
       ]);
-      expect(captions(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['enabled', 'full', 'top-left', 'left', 'opacity 0.8']);
+      expect(captions(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['enabled', 'full', 'top-left', 'left', 'opacity 0.8', 'behind: none', 'size 1', 'text auto', 'glow none']);
+    });
+
+    it('sets the lyrics\' own background, text size, color and glow from the lyrics slot', async () => {
+      vis.instances = ['page'];
+      config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { background: 'cover', now: 'full', lyrics_area: '33%x100%+0+0', lyrics_background: 'cover@0.6', style: { '--lyrics-color': '#123456' } } }]);
+      picks = ['customize ▸', 'lyrics ▸', 'background ▸', 'dark veil', 'text size ▸', '1.5', 'text color ▸', 'warm', 'glow ▸', 'soft', null, null, null];
+      await open().open({ page: 'visualizer' });
+      const lyrics = shown.find(menu => menu.prompt === 'lyrics');
+      expect(captions(lyrics).slice(-4)).to.deep.equal(['behind: faded cover', 'size 1', 'text own', 'glow none']);
+      const background = shown.find(menu => menu.prompt === 'lyrics background');
+      expect(background.entries.map(entry => entry.label)).to.deep.equal(['none', 'dark veil', 'light veil', 'cover', 'faded cover', 'soft cover']);
+      expect(background.entries.find(entry => entry.active).label).to.equal('faded cover');
+      expect(requests).to.deep.equal([
+        { visualizer_set: { instance: 'page', changes: { sleeve: { lyrics_background: '#000000a0' } } } },
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-scale': '1.5' } } } } },
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-color': '#ffd8a8' } } } } },
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-current-glow': '6px' } } } } }
+      ]);
     });
 
     it('adds a sleeve page for the veil alone when the preset has none', async () => {
