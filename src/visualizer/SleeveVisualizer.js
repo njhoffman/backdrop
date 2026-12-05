@@ -23,29 +23,67 @@ const TEXT_STYLE_VERSION = [0, 56];
 // them, and the page would not start
 const LYRICS_BACKGROUND_VERSION = [0, 57];
 
+const parts = version => (/^\d+\.\d+/.test(version ?? '') ? version.split('.').map(Number) : null);
 const atLeast = (version, [major, minor]) => {
-  const [a, b] = version.split('.').map(Number);
+  const [a, b] = parts(version);
   return a > major || (a === major && b >= minor);
 };
+// The older of two versions, either of which may be unknown (null)
+export function olderVersion(one, other) {
+  const [a, b] = [parts(one), parts(other)];
+  if (!a) return b ? other : null;
+  if (!b) return one;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) < (b[i] ?? 0) ? one : other;
+  }
+  return one;
+}
 
 // sleeve's synced lyrics behind the visualizer adapter, for one instance of the visualizer section; the
 // contract is docs/specs/sleeve.md. Only the options set are passed, since an option given wins over the
 // user's ~/.config/sleeve/style.css. route gives the server's sleeved while the audio relay follows it
-// ({ url, socket, page }, AudioRelay.useSleeved), or null for the one here.
+// ({ url, socket, page }, AudioRelay.useSleeved), or null for the one here. sleevedVersion gives the version the
+// sleeved the page loads from said in its hello (null until it has): with the relay that is the server's, which
+// takes the `ctl display` changes and serves the page, so what is sent is gated on the older of it and the shell here.
 export class SleeveVisualizer {
-  constructor(settings, instance, { exec = run, route = () => null } = {}) {
+  constructor(settings, instance, { exec = run, route = () => null, sleevedVersion = () => null } = {}) {
     this.settings = settings;
     this.instance = instance;
     this.exec = exec;
     this.route = route;
-    this.layer = false;
-    this.styled = false;
-    // Until the version is known, neither: an older sleeve would refuse them and the page would not start
-    this.textStyled = false;
-    this.lyricsLayer = false;
-    // Until a version is known, what is set goes as it is
-    this.layouts = true;
-    this.noLyrics = true;
+    this.sleevedVersion = sleevedVersion;
+    // `sleeve --version` here, from prepare; null until then or without an answer
+    this.version = null;
+  }
+
+  // The version every option is gated on
+  get versionInUse() {
+    return olderVersion(this.version, this.sleevedVersion());
+  }
+
+  // Each feature by the version that brought it. Without a known version the options that only change the look are
+  // left out (an older sleeve would refuse them and the page would not start), and what is set otherwise goes as it is.
+  known(since) {
+    const version = this.versionInUse;
+    return Boolean(version) && atLeast(version, since);
+  }
+
+  assumed(since) {
+    const version = this.versionInUse;
+    return !version || atLeast(version, since);
+  }
+
+  get layer() { return this.known(LAYER_VERSION); }
+  get styled() { return this.known(STYLE_VERSION); }
+  get nowStyled() { return this.known(NOW_STYLE_VERSION); }
+  get layouts() { return this.assumed(LAYOUT_VERSION); }
+  get noLyrics() { return this.assumed(NO_LYRICS_VERSION); }
+  get textStyled() { return this.known(TEXT_STYLE_VERSION); }
+  get lyricsLayer() { return this.known(LYRICS_BACKGROUND_VERSION); }
+
+  // What the gates give now, to tell whether a version learned later changes what a page was started with
+  get features() {
+    return [this.layer, this.styled, this.nowStyled, this.layouts, this.noLyrics, this.textStyled, this.lyricsLayer].join();
   }
 
   // now, nowPosition and lyricsArea as this sleeve takes them
@@ -66,15 +104,9 @@ export class SleeveVisualizer {
   // reports it.
   async prepare() {
     const version = await Promise.resolve().then(() => this.exec(this.file, ['--version'])).then(text => text.trim(), () => null);
-    this.layer = Boolean(version) && atLeast(version, LAYER_VERSION);
-    this.styled = Boolean(version) && atLeast(version, STYLE_VERSION);
-    this.nowStyled = Boolean(version) && atLeast(version, NOW_STYLE_VERSION);
-    this.layouts = !version || atLeast(version, LAYOUT_VERSION);
-    this.noLyrics = !version || atLeast(version, NO_LYRICS_VERSION);
-    this.textStyled = Boolean(version) && atLeast(version, TEXT_STYLE_VERSION);
-    this.lyricsLayer = Boolean(version) && atLeast(version, LYRICS_BACKGROUND_VERSION);
+    this.version = parts(version) ? version : null;
     const { lyricsArea, nowArea, background, mapBelow } = this.instance.sleeve;
-    if (version && !this.layer && (lyricsArea || nowArea || background || mapBelow)) {
+    if (this.version && !atLeast(this.version, LAYER_VERSION) && (lyricsArea || nowArea || background || mapBelow)) {
       throw new Error(`visualizer.sleeve areas, background and map_below need sleeve ${LAYER_VERSION.join('.')}.0 or later (found ${version})`);
     }
   }

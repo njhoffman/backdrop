@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { SleeveVisualizer } from '../../src/visualizer/SleeveVisualizer.js';
+import { SleeveVisualizer, olderVersion } from '../../src/visualizer/SleeveVisualizer.js';
 import { createVisualizer } from '../../src/visualizer/index.js';
 import { visualizerSettings } from '../../src/visualizer/settings.js';
 
@@ -148,6 +148,21 @@ describe('SleeveVisualizer', () => {
       const old = adapterFor({ style }, version('0.55.1'));
       await old.prepare();
       expect(old.command(monitor, geometry).args.filter(arg => arg.startsWith('--style'))).to.deep.equal(['--style=--art-size=160']);
+    });
+
+    it('gates on the older of the shell here and the sleeved the page loads from', async () => {
+      let remote = null;
+      const adapter = new SleeveVisualizer(visualizerSettings({ engine: 'sleeve', sleeve: { lyrics_background: 'cover' } }), visualizerSettings({ engine: 'sleeve', sleeve: { lyrics_background: 'cover' } }).instances[0],
+        { exec: async () => '0.57.1\n', sleevedVersion: () => remote });
+      await adapter.prepare();
+      expect(adapter.lyricsLayer).to.equal(true);
+      remote = '0.56.3';
+      expect(adapter).to.include({ versionInUse: '0.56.3', lyricsLayer: false, textStyled: true });
+      remote = '0.60.0';
+      expect(adapter.versionInUse).to.equal('0.57.1');
+      expect(olderVersion(null, '0.5.0')).to.equal('0.5.0');
+      expect(olderVersion('0.10.0', '0.9.9')).to.equal('0.9.9');
+      expect(olderVersion('junk', null)).to.equal(null);
     });
 
     // Before 0.53.0 sleeve refuses card, strip and center, and the page would not start: it gets the nearest it has

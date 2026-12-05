@@ -143,6 +143,8 @@ export class VisualizerManager {
     this.relaySource = null;
     // The server's sleeved while the audio relay follows its lyrics ({ url, socket, page }), or null (setSleevedRoute)
     this.sleevedRoute = null;
+    // The version the watched sleeved said in its hello (the server's with the relay); null until it has
+    this.sleevedVersion = null;
     // Changes from the visualizer menu by instance name, over the preset until the daemon exits or a reset
     this.live = {};
     this.prepared = false;
@@ -164,7 +166,7 @@ export class VisualizerManager {
     try {
       const settings = this.relayed(visualizerSettings(this.config.get().visualizer, this.settingsOptions()));
       const runtimeDir = this.config.get().paths.runtime;
-      const adapters = new Map(settings.instances.map(instance => [instance.name, this.create(settings, instance, { runtimeDir, exec: this.exec, route: () => this.sleevedRoute })]));
+      const adapters = new Map(settings.instances.map(instance => [instance.name, this.create(settings, instance, { runtimeDir, exec: this.exec, route: () => this.sleevedRoute, sleevedVersion: () => this.sleevedVersion })]));
       const prepared = this.override ?? settings.enabled;
       if (prepared) for (const adapter of adapters.values()) await adapter.prepare();
       Object.assign(this, { settings, adapters, prepared, error: null });
@@ -462,6 +464,8 @@ export class VisualizerManager {
   async setSleevedRoute(route) {
     if (route?.url === this.sleevedRoute?.url && route?.socket === this.sleevedRoute?.socket) return;
     this.sleevedRoute = route;
+    // Another sleeved, whose hello says its own version
+    this.sleevedVersion = null;
     if (this.stopping) return;
     this.logger.info('Lyrics from', { sleeved: route?.url ?? 'here' });
     this.sleeved?.stop();
@@ -561,8 +565,27 @@ export class VisualizerManager {
     this.sleeve.show();
   }
 
-  remindSleeved() {
-    this.sleeve.remind();
+  // sleeved said hello: it may have forgotten every change, and its version may take fewer options than the pages
+  // were started with (the relay's server running an older sleeve), which a restart under the new gates puts right
+  async remindSleeved(version = null) {
+    const pages = [...this.entries].filter(([, entry]) => entry.adapter?.features !== undefined);
+    const before = pages.map(([, entry]) => entry.adapter.features);
+    this.sleevedVersion = version;
+    if (!pages.some(([, entry], index) => entry.adapter.features !== before[index])) {
+      this.sleeve.remind();
+      return;
+    }
+    if (this.stopping) return;
+    this.logger.info('Restarting sleeve pages for the sleeved they load from', { version });
+    try {
+      for (const [key, entry] of pages) {
+        this.entries.delete(key);
+        await this.stopEntry(entry);
+      }
+      await this.sync();
+    } catch (error) {
+      this.logger.error('Visualizer failed to restart its sleeve pages', { error: error.message });
+    }
   }
 
   // Stops instances whose monitor is gone or moved, or that the settings or silence no longer want, then

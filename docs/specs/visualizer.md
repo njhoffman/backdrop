@@ -173,9 +173,10 @@ others `lyrics-blurred-soft-tinted`), or `lyrics-veil` over the wallpaper. Witho
 An image is tagged by brightness (`dark` below 0.25 mean luma, `bright` above 0.6, else `mid`) and color, from chroma
 (the brightest channel less the darkest) rather than HSL saturation, which rates a pale cream as colorful: `grayscale`
 when under 2% of its pixels have chroma over 0.12 (a black and white photo with one red band is 7%, and so not black
-and white), `colorful` when over 35% have chroma over 0.3, else `muted`. The cover is sampled from the player's art URL
-(`playerctl metadata mpris:artUrl`, `sampleCover` in `palette.js`) when sleeved names a new song, or from the server's
-sleeved while the audio relay's client follows its lyrics (`docs/specs/audio-relay.md`); the wallpaper from
+and white), `colorful` when over 35% have chroma over 0.3, else `muted`. The cover is sampled from sleeved's
+`/art/current?key=` (`sampleCover` in `palette.js`) when sleeved names a new song: the one here (port 6620), which finds it
+for any player (the MPRIS art URL, a picture in the file, a cover in the folder, so MPD too), or the server's while the
+audio relay's client follows its lyrics (`docs/specs/audio-relay.md`); the wallpaper from
 the daemon's sample of each load. Rules are first match wins: `visualizer.auto.rules` in the config, checked like the
 rest of the section, then the built-in ones. The daemon switches only when the pick changes, and a preset kept in the
 menu's load (`keep`, sent as a `hold` control request; presets only tried there, or set by `backdrop visualizer

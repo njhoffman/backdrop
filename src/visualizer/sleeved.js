@@ -19,7 +19,7 @@ export function hasLyrics(message) {
 }
 
 // Stays connected to sleeved so as to notice it starting. sleeved forgets every `sleeve ctl display` change when it
-// restarts, and every connection starts with a hello message, so onHello means a sleeved that may have forgotten
+// restarts, and every connection starts with a hello message, so onHello(version) means a sleeved that may have forgotten
 // them (see docs/specs/sleeve.md). A connection that fails or closes tries again every retry ms, for as long as it takes.
 export class SleevedWatcher {
   // onMessage, when given, gets every message after the greeting's hello, parsed; onClose, a connection lost or
@@ -87,7 +87,9 @@ export class SleevedWatcher {
 
   hello(line) {
     try {
-      if (JSON.parse(line).type === 'hello') this.onHello();
+      const message = JSON.parse(line);
+      // sleeved's version, so that a client sends it only what it takes; null from one that does not say
+      if (message.type === 'hello') this.onHello(typeof message.version === 'string' ? message.version : null);
     } catch (error) {
       this.logger?.debug('Unexpected first message from sleeved', { error: error.message });
     }

@@ -1,6 +1,10 @@
 import { imageStats } from '../../visualizer/autoRules.js';
 import { sampleCover } from '../../visualizer/palette.js';
+import { SLEEVED_PORT } from '../../audio/SleevedTunnel.js';
 import { SleevedWatcher, hasLyrics } from '../../visualizer/sleeved.js';
+
+// sleeved here, where the page loads from without the relay (sleeve's DEFAULT_URL)
+const LOCAL_SLEEVED = `http://127.0.0.1:${SLEEVED_PORT}/`;
 
 // The URL of the cover the server's sleeved serves for the song a lyrics message names, through the audio relay's
 // tunnel (route.url). sleeved names the song "player:track key" in lyrics messages and takes the track key alone at
@@ -18,10 +22,10 @@ export function serverArtUrl(url, key) {
 export class NowPlaying {
   constructor(daemon, {
     followLyrics = options => new SleevedWatcher(options),
-    // The cover of the song key names: the server's sleeved's while the relay follows it (route), else the player's here
-    coverUrl = async (key, route) => (route
-      ? serverArtUrl(route.url, key)
-      : (await daemon.exec('playerctl', ['metadata', 'mpris:artUrl'])).trim()),
+    // The cover of the song key names, from the sleeved that named it: the server's while the relay follows it (route),
+    // else the one here. sleeved finds it for any player (the MPRIS URL, a picture in the file, a cover in the folder),
+    // where playerctl would ask whichever MPRIS player it picks, and none under MPD
+    coverUrl = async (key, route) => serverArtUrl(route ? route.url : LOCAL_SLEEVED, key),
     sampleArt = url => sampleCover(url)
   } = {}) {
     Object.assign(this, { daemon, followLyrics, coverUrl, sampleArt });

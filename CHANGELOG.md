@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.31.1] - 2026-12-04
+
+### Fixed
+- `visualizer.sleeve.style` refuses `--swirl-tint-color`, which sleeve works out itself and refuses: a style holding it
+  kept the sleeve page from starting.
+- The song's cover (for the automatic preset and `palette.source: cover`) comes from sleeve's daemon instead of
+  playerctl, so it is found under MPD too, and never from another player such as a browser.
+- With the audio relay, sleeve pages get only the options the server's sleeve takes as well as the one here: an older
+  sleeve on the server refused a change holding newer ones (the lyrics background, the lyric text styles) whole, and
+  pages it started with them start again without them.
+
 ## [3.31.0] - 2026-12-04
 
 ### Added

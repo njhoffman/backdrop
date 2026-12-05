@@ -81,11 +81,11 @@ describe('AutoPreset', () => {
     expect(execs).to.be.empty;
     expect(preset.cover).to.not.equal(null);
 
-    // Back here: the same song's next message is still a new song, its cover asked of the player here
+    // Back here: the same song's next message is still a new song, its cover asked of sleeved here, not a player
     preset.setSleevedRoute(null);
     await onMessage(song('spotify:/com/spotify/track/abc', null));
-    expect(sampled.at(-1)).to.equal('file:///music/cover.jpg');
-    expect(execs).to.deep.equal([['playerctl', 'metadata', 'mpris:artUrl']]);
+    expect(sampled.at(-1)).to.equal('http://127.0.0.1:6620/art/current?key=%2Fcom%2Fspotify%2Ftrack%2Fabc');
+    expect(execs).to.be.empty;
   });
 
   it('builds the server\'s cover URL from the track key alone, and none from a key with no player', () => {

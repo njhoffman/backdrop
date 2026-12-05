@@ -6,7 +6,7 @@ import path from 'path';
 import { SleevedWatcher, hasLyrics, sleevedSocket } from '../../src/visualizer/sleeved.js';
 
 describe('SleevedWatcher', () => {
-  let dir, socket, server, watcher, hellos;
+  let dir, socket, server, watcher, hellos, versions;
   const until = async check => { for (let i = 0; i < 200 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 10)); expect(check()).to.equal(true); };
   const listen = greeting => new Promise(resolve => {
     const clients = [];
@@ -24,7 +24,8 @@ describe('SleevedWatcher', () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-sleeved-'));
     socket = path.join(dir, 's.sock');
     hellos = 0;
-    watcher = new SleevedWatcher({ onHello: () => hellos++, socket, retry: 10 });
+    versions = [];
+    watcher = new SleevedWatcher({ onHello: version => { hellos++; versions.push(version); }, socket, retry: 10 });
   });
 
   afterEach(async () => {
@@ -70,6 +71,8 @@ describe('SleevedWatcher', () => {
     await until(() => hellos === 1);
     await new Promise(resolve => setTimeout(resolve, 40));
     expect(hellos).to.equal(1);
+    // sleeved's version, for the options it takes
+    expect(versions).to.deep.equal(['0.37.0']);
   });
 
   it('takes a hello split across chunks', async () => {

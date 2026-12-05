@@ -175,8 +175,10 @@ Since 0.46.0, `--style NAME=VALUE` on `sleeve shell` and `sleeve ctl display`, o
 | `--lyrics-*` text | since 0.56.0: `--lyrics-scale` (the text's size, 1 as the area gives it), `--lyrics-color` (the current line and the words sung) and `--lyrics-color-coming` (the lines and words to come), each `auto` or `#rrggbb`, `--lyrics-weight` (every line, 700), `--lyrics-current-weight`, `--lyrics-current-glow` (a length, `0px`), and the edge fades `--lyrics-fade-top` (20%), `--lyrics-fade-bottom` (24%), `--lyrics-clear-top` (8%), `--lyrics-clear-bottom` (0%). A fixed color is kept whatever is behind it; sleeve strengthens its shadow as contrast falls |
 | `--lyrics-background-*`, `--lyrics-art-*`, `--lyrics-flow-*`, `--lyrics-swirl-*` | since 0.57.0, with `--lyrics-background`: its edge (`--lyrics-background-edge`, a fade in from each side, `0%` hard) and corner radius (`--lyrics-background-radius`), and its cover's look, each name standing for the window's `--art-*`, `--flow-*` or `--swirl-*` of the same name on that layer alone |
 
-`src/renderer/style.css` in sleeve lists each with its default. A sleeve older than a name's version takes it and ignores it. sleeve refuses (status 1 from `ctl`, 2 from `shell`) any other name,
-`--art-layer-opacity`, `--lyrics-scrim-alpha` and (since 0.57.0) `--lyrics-veil` (it works those out), and a value with anything but letters, digits, spaces and
+`src/renderer/style.css` in sleeve lists each with its default. A sleeve older than a name's version does not know it and refuses it, as any name it does not take, so backdrop sends
+each only to a sleeve of that version or later: the older of `sleeve --version` here and the version in the hello of the
+sleeved the page loads from (the server's with the audio relay), restarting its pages when a hello lowers it. sleeve refuses (status 1 from `ctl`, 2 from `shell`) any other name,
+`--art-layer-opacity`, `--lyrics-scrim-alpha`, (since 0.50.0) `--swirl-tint-color` and (since 0.57.0) `--lyrics-veil` (it works those out), and a value with anything but letters, digits, spaces and
 `. , % ( ) # + -`, `url(` among them, or over 100 characters. Pass `NAME=VALUE` joined to the flag (`--style=--art-size=512`) or after it.
 
 - A change merges with the page's earlier changes name by name; an empty value (`--style=--art-size=`) drops a name a change set. A name

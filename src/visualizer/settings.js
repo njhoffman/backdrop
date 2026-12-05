@@ -25,7 +25,7 @@ const SLEEVE_STYLE_NAME = new RegExp([
   '^--(?:art|flow|swirl)-[a-z][a-z0-9-]*$', '^--lyrics-scrim(?:-[a-z][a-z0-9-]*)?$', '^--now-(?:scale|margin)$',
   `^(?:${SLEEVE_TEXT_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_BACKGROUND_STYLE.source.slice(1, -1)})$`
 ].join('|'));
-const SLEEVE_STYLE_COMPUTED = ['--art-layer-opacity', '--lyrics-scrim-alpha', '--lyrics-veil'];
+const SLEEVE_STYLE_COMPUTED = ['--art-layer-opacity', '--lyrics-scrim-alpha', '--lyrics-veil', '--swirl-tint-color'];
 const SLEEVE_STYLE_VALUE = /^[a-z0-9 .,%()#+-]{0,100}$/i;
 // sleeve's cover looks by name (`sleeve.cover`): each sets every variable that makes the look, so a switch from one
 // to another leaves nothing of the first, and `style` lays over it. blurred is sleeve's own default, its swirl

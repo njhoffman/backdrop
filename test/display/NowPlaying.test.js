@@ -97,4 +97,11 @@ describe('NowPlaying', () => {
     await watchers[0].options.onMessage({ type: 'playback', playback: { state: 'paused' } });
     expect(later).to.deep.equal(['music']);
   });
+
+  it('takes the cover from sleeved here, by the song\'s key, and the server\'s while the relay follows it', async () => {
+    const now = new NowPlaying(daemon);
+    expect(await now.coverUrl('mpd:/music/a b.flac', null)).to.equal('http://127.0.0.1:6620/art/current?key=%2Fmusic%2Fa%20b.flac');
+    expect(await now.coverUrl('spotify:track:1', { url: 'http://127.0.0.1:41234/' })).to.equal('http://127.0.0.1:41234/art/current?key=track%3A1');
+    expect(await now.coverUrl('nokey', null)).to.equal(null);
+  });
 });

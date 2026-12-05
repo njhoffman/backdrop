@@ -389,6 +389,8 @@ describe('visualizer settings', () => {
       const style = { '--lyrics-scale': '1.4', '--lyrics-color': '#ffd8a8', '--lyrics-current-glow': '8px', '--lyrics-background-radius': '24px', '--lyrics-art-blur': '0' };
       expect(sleeve({ style }).style).to.deep.equal(style);
       expect(() => sleeve({ style: { '--lyrics-veil': '#000' } })).to.throw('visualizer.sleeve.style');
+      // sleeve works it out from the cover since 0.50.0, and refuses it
+      expect(() => sleeve({ style: { '--swirl-tint-color': '#000' } })).to.throw('visualizer.sleeve.style');
       expect(() => sleeve({ style: { '--lyrics-size': '2' } })).to.throw('visualizer.sleeve.style');
     });
 

@@ -1177,6 +1177,31 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       every swirl preset rather than a preset of its own. A saturation boost only for pale covers would beat a fixed vivid
       preset (sleeve would measure the cover's colorfulness, as it does its detail).
 
+- [x] **sleeve refuses --swirl-tint-color.** (p2) [bug] sleeve works it out since 0.50.0 and refuses it, so a style
+      holding it made `sleeve shell` exit 2; `visualizer.sleeve.style` passed it. Done (3.31.1): refused like the other
+      computed names, and docs/specs/sleeve.md says an older sleeve refuses a newer name rather than ignoring it.
+- [x] **The cover from the local sleeved, not playerctl.** (p2) [bug] `NowPlaying`'s cover here comes from
+      `playerctl metadata mpris:artUrl` with no player named: nothing under MPD, and maybe another player's (a
+      browser). sleeved serves the playing key's cover at `/art/current?key=` (the MPRIS URL, an embedded picture, a
+      cover file in the folder): use `serverArtUrl` against the local sleeved too.
+      Done (3.31.1): `NowPlaying.coverUrl` asks sleeved here at 127.0.0.1:6620 (sleeve's default URL, which the page
+      uses too), so playerctl is no longer needed for covers.
+- [x] **Gate sleeve features on the sleeved the page loads from.** (p2) [bug] The version gates in
+      `SleeveVisualizer` read the local `sleeve --version`, but with the audio relay `ctl display` goes to the
+      server's sleeved; an older one there refuses a whole display holding `lyricsBackground` or a newer style name,
+      and `SleevePages.remind` then loses its `visible: false` too. sleeved's hello carries its `version` (sleeve
+      docs/protocol.md), which `SleevedWatcher.hello` drops: gate on the lower of the two while the relay routes.
+      Done (3.31.1): `onHello(version)`, `manager.sleevedVersion` (forgotten on a route change), the adapter's gates
+      as getters over `olderVersion`, and a hello that changes them restarts the sleeve pages (`remindSleeved`).
+- [ ] **Track keys from playback messages.** (p3) [refactor] `serverArtUrl` cuts the key from a lyrics message's
+      `player:key` at the first colon; a playback message's `track.key` is the key itself, with no parsing to get wrong.
+- [ ] **Follow songs through sleeved in the screensaver.** (p3) [refactor] `trackWatcher.js` follows songs with
+      `playerctl --all-players --follow`, which misses MPD and reacts to any player (a browser tab); the screensaver
+      already has a `SleevedWatcher` whose key changes are the songs sleeve shows.
+- [ ] **Cover colors from sleeved.** (p3) [idea] sleeve could serve a cover's colors (`GET /art/colors?key=`), so
+      `palette.js` need not run ffmpeg and k-means on each cover. Filed in sleeve's TODO as wanted only if backdrop
+      asks: a decision for the user (it moves the sampling, and `imageStats` still needs pixels for the auto preset).
+
 ## 11. Two machines
 
 minerva (the always-on desktop, NVIDIA) is the source of truth; charon (the laptop) offloads encodes to it and syncs

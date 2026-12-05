@@ -981,6 +981,39 @@ describe('VisualizerManager', () => {
       await manager.stop();
     });
 
+    it('starts its pages again for an older sleeved than the shell here, and only reminds one that takes as much', async () => {
+      config.set('visualizer.sleeve', { lyrics_background: 'cover@0.6', style: { '--lyrics-scale': '1.2' } });
+      let told;
+      const manager = sleeveManager({
+        sleevedWatcher: ({ onHello }) => { told = onHello; return { start() {}, stop() {} }; },
+        exec: async (file, args) => {
+          if (args[0] === '--version') return '0.57.0\n';
+          if (file === 'xdotool' && windows.has(args[2])) return `${windows.get(args[2])}\n`;
+          if (args[0] === 'ctl') { ctl.push(args.slice(2)); return ''; }
+          throw new Error('exit 1');
+        }
+      });
+      await manager.configure();
+      await manager.sync();
+      await new Promise(setImmediate);
+      expect(spawned).to.have.length(1);
+      expect(spawned[0].args).to.include('--lyrics-background').and.include('--style=--lyrics-scale=1.2');
+      // The same version: what it forgot, nothing restarted
+      ctl.length = 0;
+      await told('0.57.0');
+      expect(spawned).to.have.length(1);
+      expect(ctl.at(-1)).to.include('--lyrics-background');
+      // The relay's server runs 0.55: the page starts again without what that sleeved would refuse
+      await told('0.55.2');
+      expect(spawned).to.have.length(2);
+      expect(spawned[1].args).to.not.include('--lyrics-background');
+      expect(spawned[1].args.join(' ')).to.not.include('--lyrics-scale');
+      // Another sleeved forgets the version it said
+      await manager.setSleevedRoute({ url: 'http://127.0.0.1:41234/', socket: '/run/peer.sock' });
+      expect(manager.sleevedVersion).to.equal(null);
+      await manager.stop();
+    });
+
     it('stills a cover behind the lyrics under load, as the window\'s, and moves it again after', async () => {
       config.set('visualizer.sleeve', { background: '#10203099', lyrics_background: 'cover@0.6' });
       const manager = sleeveManager();
@@ -988,7 +1021,7 @@ describe('VisualizerManager', () => {
       await manager.sync();
       const entry = manager.entries.values().next().value;
       // A sleeve of 0.57.0 or later takes it
-      entry.adapter.lyricsLayer = true;
+      entry.adapter.version = '0.57.0';
       await manager.setLightened(true);
       await new Promise(setImmediate);
       expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--lyrics-background', '#0a0f1a99']);
