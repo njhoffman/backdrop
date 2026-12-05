@@ -363,10 +363,20 @@ describe('visualizer settings', () => {
       expect(() => visualizerSettings({ module: 'nope' })).to.throw('visualizer.module');
     });
 
+    it('takes the sung words\' style, ease, color and glow (sleeve 0.67.0 to 0.69.0), and refuses other values', () => {
+      const [item] = visualizerSettings({ engine: 'sleeve', sleeve: {
+        lyrics_words: 'pop', lyrics_word_ease: 'ease-out', style: { '--lyrics-sung-color': '#ffd166', '--lyrics-sung-glow': '6px' }
+      } }).instances;
+      expect(item.sleeve).to.include({ lyricsWords: 'pop', lyricsWordEase: 'ease-out' });
+      expect(item.sleeve.style).to.deep.equal({ '--lyrics-sung-color': '#ffd166', '--lyrics-sung-glow': '6px' });
+      expect(() => visualizerSettings({ engine: 'sleeve', sleeve: { lyrics_words: 'shimmer' } })).to.throw('lyrics_words');
+      expect(() => visualizerSettings({ engine: 'sleeve', sleeve: { lyrics_word_ease: 'bounce' } })).to.throw('lyrics_word_ease');
+    });
+
     it('takes the sleeve settings, leaving unset ones out', () => {
       const [item] = visualizerSettings({ engine: 'sleeve', sleeve: { now: 'full', lyrics_align: 'center', no_sandbox: true, command: '/opt/sleeve' } }).instances;
       expect(item.sleeve).to.deep.equal({
-        now: 'full', nowPosition: null, lyricsAlign: 'center', lyricsArea: null, nowArea: null, background: null, lyricsBackground: null, cover: null, style: null, mapBelow: null, noSandbox: true, command: '/opt/sleeve'
+        now: 'full', nowPosition: null, lyricsAlign: 'center', lyricsWords: null, lyricsWordEase: null, lyricsArea: null, nowArea: null, background: null, lyricsBackground: null, cover: null, style: null, mapBelow: null, noSandbox: true, command: '/opt/sleeve'
       });
     });
 

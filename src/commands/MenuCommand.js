@@ -1,5 +1,5 @@
 import { checkSetting } from '../config/schema.js';
-import { spawn } from 'child_process';
+import { execFile, spawn } from 'child_process';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { DisplayService } from '../services/DisplayService.js';
@@ -16,10 +16,11 @@ import { formatAdjustments } from '../utils/mediaView.js';
 import { formatSetting } from '../utils/output.js';
 import { enterWorkspace, workspaceName } from '../utils/workspace.js';
 import { sendControl } from '../display/control.js';
-import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, coverShown, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
+import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EASES, SLEEVE_WORDS, coverShown, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { wallpapersOf } from '../display/wallpapers.js';
-import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_GLOWS, LYRICS_SIZES, REGIONS, VEILS, choiceName, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_GLOWS, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, REGIONS, VEILS, choiceName, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
+import { versionAtLeast } from '../visualizer/SleeveVisualizer.js';
 import { readWebInfo, webAddress } from '../web/info.js';
 
 // Opens an address in the desktop's browser, without waiting for it
@@ -38,6 +39,27 @@ function startWebServer() {
 
 export { MENU_STYLES } from '../config/schema.js';
 export const PANEL_THEME = fileURLToPath(new URL('../../share/rofi/backdrop-panel.rasi', import.meta.url));
+export const FORK_THEME = fileURLToPath(new URL('../../share/rofi/backdrop-fork.rasi', import.meta.url));
+// The banner for a preset without a screenshot yet, the shape of one, so the window keeps its size as the highlight moves
+export const NO_SHOT = fileURLToPath(new URL('../../share/rofi/no-shot.png', import.meta.url));
+
+// The rofi fork's (njhoffman/rofi) build that has everything forkView uses: per-row details (nh.16), breadcrumbs (nh.17),
+// per-row previews (nh.18), row steps (nh.22), disabled rows (nh.23), and details kept while the pointer is over a
+// button (nh.31). An older build, or rofi itself, gets panelView.
+export const FORK_SINCE = 31;
+
+// The fork's build number from `rofi -version` (its version ends in +nh.N), or 0 for any other rofi
+export function rofiFork(output) {
+  const match = /\+nh\.(\d+)/.exec(String(output ?? ''));
+  return match ? Number(match[1]) : 0;
+}
+
+// The installed rofi's fork build (rofiFork), 0 when rofi is not the fork or cannot be run
+export function readRofiFork() {
+  return new Promise(resolve => {
+    execFile('rofi', ['-version'], { timeout: 5000 }, (error, stdout) => resolve(error ? 0 : rofiFork(stdout)));
+  });
+}
 
 // Wallpaper videos only ever play slowed down, so +0.1 stops at 1 (see stepMenu)
 const SPEEDS = ['0.4', '0.5', '0.65', '0.75', '0.85', '1', '1.25', '1.5', '2', '-0.1', '+0.1'];
@@ -112,6 +134,80 @@ export function crumbs(...parts) {
 }
 
 const VIEW_WORDS = { fullscreen: 'full screen', background: 'behind windows' };
+
+// What each customize slot holds, for its details
+const SLOT_ABOUT = {
+  veil: "sleeve's page behind the visualizer: a tint from the wallpaper, or the song's cover, blurred, moving or sharp",
+  lyrics: "the song's synced lyrics and the now-playing panel, from sleeve",
+  projectm: "projectM's MilkDrop presets, changing as they go"
+};
+const GLAVA_ABOUT = 'a GLava visualizer: bars, graph, radial, circle or wave, in a region of the monitor';
+
+// The veils, for their details
+const VEIL_ABOUT = {
+  disabled: 'no veil: the wallpaper shows through as it is',
+  'follows brightness': 'a veil as dark or light as the wallpaper needs for the visualizer to stand out',
+  'light tint': 'half that veil, a light tint',
+  muting: 'a neutral veil over a vivid wallpaper, a tint of its hue over a muted one',
+  'cover blurred': "the song's cover, blurred, filling the monitor",
+  'cover sharp': "the song's cover itself, sharp and still",
+  'cover swirl': "two copies of the cover turning opposite ways, their colors mixing",
+  'cover flow': 'the blurred cover warping slowly',
+  'faded cover': 'the cover at 60%, the wallpaper under it'
+};
+
+// The choices of the pick menus, for their details: by the menu's name, then the value
+const PICK_ABOUT = {
+  now: {
+    lyrics: 'no panel: the lyrics alone', minimal: 'the title and artist, small', full: 'the cover, title, artist, album and progress',
+    card: 'a card with the cover and the title', strip: 'one line across the monitor with the cover and progress'
+  },
+  module: {
+    bars: 'bars rising with each band', graph: 'a filled graph of the spectrum', radial: 'bars around a circle',
+    circle: 'a ring that swells with the sound', wave: 'the waveform as a line'
+  },
+  cover: {
+    blurred: 'the cover blurred and dimmed', flow: 'the blurred cover warping slowly', swirl: 'two copies turning opposite ways',
+    sharp: 'the cover itself, sharp and still'
+  },
+  words: {
+    fill: 'a sweep of color through each word as it is sung', word: 'each word lit whole as it starts: easiest to read at a glance',
+    pop: 'each word lit whole, the one being sung lifting and brightening', underline: 'the line keeps its color and a bar sweeps under it',
+    none: 'whole lines only, even where the lyrics time each word'
+  },
+  'word ease': {
+    linear: 'the fill moves at an even pace', 'ease-out': 'quick at first, then slowing to the end of the word',
+    'ease-in-out': 'slow at both ends of the word', steps: 'a jump every two letters'
+  }
+};
+
+// The icon of a pick menu's choices, by its name; the rest (panel, align, position, region) are places
+const PICK_ICONS = {
+  module: 'module', now: 'module', cover: 'module', 'lyrics background': 'veil', 'text color': 'colors', 'sung color': 'colors',
+  'text size': 'lyrics', glow: 'lyrics', 'sung glow': 'lyrics', words: 'lyrics', 'word ease': 'duration'
+};
+
+// The palette picks, for their details
+const PICK_WORDS = { vivid: 'its most vivid colors', dominant: 'the colors most of it has', complement: 'colors opposite its own, to stand out' };
+
+// A preset's details after its name: its description (else its summary), then the summary, how its moving cover is
+// drawn and its notes, dimmed, and whether it has a screenshot yet
+function presetAbout(name, info) {
+  const lines = [escapeMarkup(info.description ?? info.summary ?? '')];
+  if (info.description && info.summary) lines.push(`<span alpha="70%">${escapeMarkup(info.summary)}</span>`);
+  if (info.animation) lines.push(`<span alpha="70%">${escapeMarkup(info.animation)}</span>`);
+  for (const line of info.details ?? []) lines.push(escapeMarkup(line));
+  if (!info.shot) lines.push(`<span alpha="70%">${escapeMarkup(name === null ? 'No screenshot of no preset' : 'No screenshot yet: one is taken after 30 s of it with sound, on a monitor no window covers')}</span>`);
+  return lines.join('\n');
+}
+
+// The choice a step moves to from current in a list: the next or the one before, stopping at the ends; an unknown
+// current starts from the first
+function stepChoice(list, current, delta) {
+  const index = list.indexOf(current);
+  if (index === -1) return list[0];
+  return list[Math.max(0, Math.min(list.length - 1, index + delta))];
+}
 const AUTO_VIEWS = Object.keys(VIEW_WORDS);
 const AUTO_VIEW_WORDS = VIEW_WORDS;
 
@@ -175,31 +271,49 @@ export function askText(extraArgs = [], spawnProcess = spawn) {
 // The main menu is a fixed grid of this many columns, so buttons and their keys never move
 const MAIN_COLUMNS = 5;
 
+// The fork's exit codes: a click on a breadcrumb (the theme's action, kb-custom-17), and a row step down or up
+// (kb-custom-18 and -19); menu keys use kb-custom-1 to -16
+const CRUMB_EXIT = 26;
+const STEP_DOWN_EXIT = 27;
+const STEP_UP_EXIT = 28;
+const MAX_KEYS = 16;
+
 // Runs rofi -dmenu on the given input and resolves to the picked index, { key } for one of keys, or null
 // when dismissed. -format i returns the index, so labels never have to be parsed back; -no-custom rejects
 // typed text. keys are bound to kb-custom-1.., which make rofi exit with 10..; Tab moves between entries
 // by default, so it is unbound first. A single click runs an entry: rofi's default selects on click and
-// accepts on double click.
-function runRofi(args, input, spawnProcess, keys = []) {
+// accepts on double click. With fork, -format 'i v' adds the value of what closed the menu: the crumb clicked
+// ({ crumb }) or the row step ({ step, index }).
+function runRofi(args, input, spawnProcess, keys = [], { fork = false } = {}) {
+  if (keys.length > MAX_KEYS) throw new Error(`A menu binds at most ${MAX_KEYS} keys, not ${keys.length}`);
   const keyArgs = ['-me-select-entry', '', '-me-accept-entry', 'MousePrimary',
     ...keys.flatMap((key, index) => [`-kb-custom-${index + 1}`, key])];
   if (keys.includes('Tab')) keyArgs.unshift('-kb-element-next', '');
   return new Promise((resolve, reject) => {
-    const child = spawnProcess('rofi', ['-dmenu', '-i', '-no-custom', '-format', 'i', ...keyArgs, ...args],
+    const child = spawnProcess('rofi', ['-dmenu', '-i', '-no-custom', '-format', fork ? 'i v' : 'i', ...keyArgs, ...args],
       { stdio: ['pipe', 'pipe', 'ignore'] });
     let output = '';
     child.stdout.on('data', chunk => { output += chunk; });
     child.on('error', error => reject(error.code === 'ENOENT' ? new Error('rofi is not installed') : error));
     child.on('close', code => {
+      const [first = '', value = ''] = output.replace(/\n$/, '').split(' ');
+      const index = /^\d+$/.test(first) ? Number(first) : null;
       // rofi exits 1 when dismissed with Escape
       if (code === 1) resolve(null);
+      else if (fork && code === CRUMB_EXIT && /^\d+$/.test(value)) resolve({ crumb: Number(value) });
+      else if (fork && (code === STEP_DOWN_EXIT || code === STEP_UP_EXIT) && index !== null) resolve({ step: code === STEP_UP_EXIT ? 1 : -1, index });
       // rofi prints the entry under the cursor with a key too, for a key acting on it (the preset menu's inspect)
-      else if (code >= 10 && code < 10 + keys.length) resolve(/^\d+$/.test(output.trim()) ? { key: keys[code - 10], index: Number(output.trim()) } : { key: keys[code - 10] });
-      else if (code === 0 && /^\d+$/.test(output.trim())) resolve(Number(output.trim()));
+      else if (code >= 10 && code < 10 + keys.length) resolve(index !== null ? { key: keys[code - 10], index } : { key: keys[code - 10] });
+      else if (code === 0 && index !== null) resolve(index);
       else reject(new Error(`rofi exited with code ${code}`));
     });
     child.stdin.end(input);
   });
+}
+
+// A menu's title: its own, else the path to it
+function menuTitle(menu) {
+  return menu.title ?? (menu.path ? menu.path.join('  ›  ') : menu.prompt);
 }
 
 // Keys to bind for a menu: its buttons' keys, then the menu-wide ones
@@ -243,14 +357,15 @@ const PANEL_COLUMNS = 7;
 // A button with an image (drawn by rofi as the entry's icon) has no glyph line. Highlighted buttons have a bold
 // caption, and ones that do not apply to the item are drawn faded. The icon is markup itself (a glyph, or a
 // colored swatch span), so it is not escaped.
-function buttonMarkup(entry) {
+function buttonMarkup(entry, { faded = true } = {}) {
   const clean = text => escapeMarkup(text).replace(/\|/g, '¦');
   const caption = clean(entry.caption ?? entry.label);
   const key = entry.key ? `<span alpha="55%">${escapeMarkup(entry.key)}</span>  ` : '';
-  const glyph = entry.image ? '' : `<span font_size="x-large">${entry.icon || ' '}</span>\n`;
+  // No glyph line for an entry with a picture, or one that leaves out its icon (plain: one line, the fork's preset names)
+  const glyph = entry.image || entry.icon === null ? '' : `<span font_size="x-large">${entry.icon || ' '}</span>\n`;
   const detail = entry.detail ? `\n<span font_size="small" alpha="70%">${clean(entry.detail)}</span>` : '';
   const text = `${glyph}${key}${entry.active ? `<b>${caption}</b>` : caption}${detail}`;
-  return entry.disabled ? `<span alpha="35%">${text}</span>` : text;
+  return entry.disabled && faded ? `<span alpha="35%">${text}</span>` : text;
 }
 
 // An entry's markup with its image as rofi's icon (a row option: \0icon\x1f<path>)
@@ -262,6 +377,88 @@ function buttonRow(entry) {
 const IMAGE_SIZE = '112px';
 // The banner's height with banner: 'tall', for a 16:9 picture across the window's 728 px: padding is half of it
 const TALL_BANNER = '205px';
+
+// Text for a row option of the fork (\0name\x1fvalue): rows are split on |, and options on \0 and \x1f
+function rowText(text) {
+  return String(text).replace(/\|/g, '¦').replace(/[\0\x1f]/g, '');
+}
+
+// The details for a button: its full label in bold and what it says about itself (markup), then the menu's own text,
+// dimmed; padded to lines, so every button's details take the same height and the window stays still
+function detailsMarkup(entry, message, lines = 0) {
+  const about = entry.about ?? defaultAbout(entry);
+  const own = `<b>${escapeMarkup(entry.label)}</b>${about ? `  ${about}` : ''}`;
+  // Line by line, each of the message's dimmed on its own, so cutting it short leaves no tag open
+  const all = [...own.split('\n'), ...(message ? message.split('\n').map(line => `<span alpha="60%">${line}</span>`) : [])];
+  const shown = lines ? all.slice(0, lines) : all;
+  return [...shown, ...Array(Math.max(0, lines - shown.length)).fill('')].join('\n');
+}
+
+// What a button without its own about says: its value (detail, or a caption other than its label), that Enter opens its
+// choices (a label ending in ▸), and that Left and Right step it
+function defaultAbout(entry) {
+  const name = entry.label.replace(/ ▸$/, '');
+  const value = entry.detail ?? (entry.caption && entry.caption !== name ? entry.caption : null);
+  const parts = [
+    ...(value ? [`now <b>${escapeMarkup(value)}</b>`] : []),
+    ...(entry.label.endsWith(' ▸') ? ['Enter opens its choices'] : []),
+    ...(entry.step && !entry.disabled ? ['Left and Right step it'] : [])
+  ];
+  return parts.join('  ·  ');
+}
+
+// A button as the fork's row: its markup, then its details, the picture to show while it is highlighted, and whether
+// it is disabled or steps with Left and Right
+function forkRow(entry, { details, preview }) {
+  const options = [['details', details], ...(preview ? [['preview', preview]] : []), ...(entry.image ? [['icon', entry.image]] : []),
+    ...(entry.disabled ? [['disabled', 'true']] : []), ...(entry.step && !entry.disabled ? [['step', '1']] : [])];
+  return `${buttonMarkup(entry, { faded: false })}\0${options.map(([name, value]) => `${name}\x1f${rowText(value)}`).join('\x1f')}`;
+}
+
+// How many lines the details take at least, to fit most buttons without the window growing
+const DETAILS_LINES = 4;
+const DETAILS_MAX = 8;
+
+// The panel on the rofi fork (FORK_THEME): as panelView, but the info box shows the highlighted button's details
+// (detailsMarkup) with the menu's message under them, the path to the menu is a breadcrumb a click goes back along
+// ({ crumb }), the status is a line under it, disabled buttons are rofi's, and buttons with a step change with Left
+// and Right ({ step, index }). A menu whose buttons have pictures of their own (entry.preview, a preset's screenshot)
+// shows the highlighted one's as its banner, the item's for those without; else the banner is the item's picture.
+export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME) {
+  return menu => {
+    const lines = Math.ceil(menu.entries.length / (menu.columns ?? PANEL_COLUMNS));
+    const columns = Math.ceil(menu.entries.length / lines);
+    const images = menu.entries.some(entry => entry.image);
+    // Lines a button takes: its glyph (unless every one leaves it out), key and caption, and its detail line
+    const glyphs = menu.entries.some(entry => entry.icon !== null);
+    const height = (glyphs ? 3 : 1) + (menu.entries.some(entry => entry.detail) ? 1 : 0) - (images && menu.entries.every(entry => entry.image) ? 1 : 0);
+    const pictures = menu.entries.some(entry => entry.preview);
+    const message = menu.message?.trim() ? menu.message : null;
+    // The details take the lines of the longest, up to DETAILS_MAX: one longer is cut short rather than the window growing
+    const detailLines = Math.min(DETAILS_MAX, Math.max(DETAILS_LINES, ...menu.entries.map(entry => detailsMarkup(entry, message).split('\n').length)));
+    const rows = menu.entries.map(entry => forkRow(entry, {
+      details: detailsMarkup(entry, message, detailLines),
+      preview: pictures ? entry.preview ?? menu.preview ?? null : null
+    }));
+    const path = menu.path ?? [menuTitle(menu)];
+    const banner = pictures
+      ? ['-theme-str', 'mainbox { children: [ "preview", "inputbar", "info", "listview" ]; }']
+      : menu.preview
+        ? ['-theme-str', `box-banner { background-image: url(${rasiString(menu.preview)}, width); }`,
+          ...(menu.banner === 'tall' ? ['-theme-str', `box-banner { padding: ${TALL_BANNER} 0px; }`] : [])]
+        // No picture: no empty banner
+        : ['-theme-str', 'mainbox { children: [ "inputbar", "info", "listview" ]; }'];
+    return runRofi([
+      '-markup-rows', '-sep', '|', '-eh', String(height), '-theme', theme,
+      ...(images ? ['-show-icons', '-theme-str', `element-icon { size: ${IMAGE_SIZE}; }`] : []),
+      '-theme-str', `listview { columns: ${columns}; lines: ${lines}; }`,
+      '-theme-str', `textbox-status { content: ${rasiMarkup(menu.status?.join('  ·  ') || ' ')}; }`,
+      ...banner,
+      '-breadcrumb', path.map(part => String(part).replace(/\//g, '∕')).join('/'),
+      '-p', menuTitle(menu), ...activeArgs(menu), ...extraArgs
+    ], rows.join('|'), spawnProcess, menuKeys(menu), { fork: true });
+  };
+}
 
 // A grid of buttons under a preview banner, titled with the item's file name, with the item's details and
 // the menu's status side by side. Entries hold a line break, so they are separated by | instead; three
@@ -280,7 +477,7 @@ export function panelView(extraArgs = [], spawnProcess = spawn, theme = PANEL_TH
       '-theme-str', `textbox-status { content: ${rasiMarkup(menu.status?.join('\n') || ' ')}; }`,
       ...(menu.preview ? ['-theme-str', `preview { background-image: url(${rasiString(menu.preview)}, width); }`] : []),
       ...(menu.banner === 'tall' ? ['-theme-str', `preview { padding: ${TALL_BANNER} 0px; }`] : []),
-      '-p', menu.title ?? menu.prompt, '-mesg', menu.message || ' ', ...activeArgs(menu), ...extraArgs
+      '-p', menuTitle(menu), '-mesg', menu.message || ' ', ...activeArgs(menu), ...extraArgs
     ], menu.entries.map(buttonRow).join('|'), spawnProcess, menuKeys(menu));
   };
 }
@@ -304,8 +501,21 @@ async function done(action) {
 export class MenuCommand {
   constructor(config, database, logger, {
     display, rating, view, thumbnail = thumbnailFor, workspace = enterWorkspace, ask, control = sendControl,
-    openUrl = openInBrowser, startWeb = startWebServer, webInfo = runtimeDir => readWebInfo(runtimeDir)
+    openUrl = openInBrowser, startWeb = startWebServer, webInfo = runtimeDir => readWebInfo(runtimeDir), rofiVersion = readRofiFork, fork,
+    sleeveVersion = () => new Promise(resolve => execFile('sleeve', ['--version'], { timeout: 5000 }, (error, stdout) => resolve(error ? null : stdout.trim())))
   } = {}) {
+    // The installed sleeve's version, read once when the lyrics slot opens: its word options need 0.67.0 to 0.69.0
+    this.readSleeveVersion = sleeveVersion;
+    this.sleeveVersion = undefined;
+    // The rofi fork's build (rofiFork), read when the menu opens: from FORK_SINCE the panel is forkView
+    this.rofiVersion = rofiVersion;
+    // fork: whether the menus are built for the fork's view (details, previews, steps), for an injected view
+    this.forkOption = fork;
+    this.fork = false;
+    // The menus open (show), the crumb clicked to go back to, and the button last highlighted in each menu
+    this.stack = [];
+    this.unwindTo = null;
+    this.selection = new Map();
     this.openUrl = openUrl;
     this.startWeb = startWeb;
     this.webInfo = webInfo;
@@ -339,7 +549,8 @@ export class MenuCommand {
   viewFor(style) {
     if (this.view) return this.view;
     const args = this.config.get().menu?.rofi_args ?? [];
-    return style === 'panel' ? panelView(args) : minimalView(args);
+    if (style !== 'panel') return minimalView(args);
+    return this.fork ? forkView(args) : panelView(args);
   }
 
   // Each menu resolves to { quit: true }, { monitor } to retarget, or {} to show the main menu again.
@@ -355,6 +566,7 @@ export class MenuCommand {
       const workspace = workspaceName(this.config.get().menu?.workspace);
       // The filters are checked here, so a mistyped query fails before the menu opens or is stored
       matchFilters(this.database, options);
+      this.fork = this.forkOption ?? (!this.view && style === 'panel' && (await this.rofiVersion()) >= FORK_SINCE);
       this.current = { style, show: this.viewFor(style) };
       monitor = (await this.control.targetMonitor(options.monitor)).name;
       await resolveNextFilters(this.config.get().paths.runtime, options, { persist: true });
@@ -471,8 +683,37 @@ export class MenuCommand {
     return lines;
   }
 
-  show(menu) {
-    return this.current.show(menu);
+  // Draws a menu and resolves to what was picked: an index, { key, index? }, null when dismissed, or { again: true } when
+  // the menu is to be drawn again, after a button's step ran or its own breadcrumb was clicked.
+  // The menus open from one another, so the path to this one is a stack of menus by id (menu.id, else its prompt): one
+  // drawn again cuts what was above it, a new one goes on top; menu.crumb names it in the path (else its prompt).
+  // A click on an earlier crumb closes this menu as Escape does, and every menu drawn after it until that crumb's, so
+  // the menus go back there whatever they do on Escape.
+  // The highlight starts on the button picked or stepped last in a menu of the same id, unless the menu names its own.
+  async show(menu) {
+    const id = menu.id ?? menu.prompt;
+    const found = this.stack.findIndex(level => level.id === id);
+    const depth = found === -1 ? this.stack.length : found;
+    this.stack.length = depth;
+    if (this.unwindTo !== null && depth > this.unwindTo) return null;
+    this.unwindTo = null;
+    this.stack.push({ id, crumb: String(menu.crumb ?? menu.prompt) });
+    const remembered = this.selection.get(id);
+    const selected = Number.isInteger(menu.selected) || !Number.isInteger(remembered) || remembered >= menu.entries.length ? menu.selected : remembered;
+    const picked = await this.current.show({ ...menu, selected, path: this.stack.map(level => level.crumb) });
+    const index = Number.isInteger(picked) ? picked : picked?.index;
+    if (Number.isInteger(index)) this.selection.set(id, index);
+    if (picked?.crumb !== undefined) {
+      if (picked.crumb >= depth) return { again: true };
+      this.unwindTo = picked.crumb;
+      return null;
+    }
+    if (picked?.step) {
+      const entry = menu.entries[picked.index];
+      if (entry?.step && !entry.disabled) await this.attempt(() => done(entry.step(picked.step)));
+      return { again: true };
+    }
+    return picked;
   }
 
   // The web interface's Now playing page in the browser: the running server's address (with its token, which the page
@@ -501,27 +742,43 @@ export class MenuCommand {
     const other = otherMode(chosen);
     const hold = getModeHold(this.database);
     const held = Boolean(hold && hold !== chosen);
+    const stars = value => `${value} star${value === 1 ? '' : 's'}`;
+    const none = 'nothing from the library plays here';
     const keep = value => ({
       icon: ICONS.keep, label: `keep ${value}`, key: String(value), disabled: !media, active: item.rating?.rating === value,
+      about: escapeMarkup(!media ? none : item.rating?.rating === value ? `its rating now: ${stars(value)}` : `rates it ${stars(value)} and keeps it in the library`),
       run: () => done(this.rating.keep(value, target))
     });
+    const speed = video ? media.speed : null;
     const entries = [
-      { icon: ICONS.next, label: 'next', key: 'n', disabled: off, run: () => done(this.display.next(target)) },
+      { icon: ICONS.next, label: 'next', key: 'n', disabled: off, about: escapeMarkup(off ? 'the wallpaper is off (w turns it on)' : `plays the next item on ${monitor}, by the playlist and order`),
+        run: () => done(this.display.next(target)) },
       keep(1), keep(2), keep(3),
       { icon: ICONS.speed, label: 'speed ▸', caption: video && media.speed !== 1 ? `speed ${media.speed}` : 'speed', key: 'v',
-        disabled: !video, active: video && media.speed !== 1, run: () => this.stepMenu(monitor, 'speed', SPEEDS) },
-      { icon: ICONS.prev, label: 'prev', key: 'p', disabled: off, run: () => done(this.display.prev({ monitor })) },
-      { icon: ICONS.skip, label: 'skip', key: 's', disabled: !media, run: () => done(this.rating.skip(target)) },
-      { icon: ICONS.undo, label: 'undo', key: 'u', run: () => done(this.rating.undo()) },
-      { icon: ICONS[other], label: `mode: switch to ${other}s`, caption: held ? `mode, held: ${hold}s` : 'mode', key: 'm', active: held, run: () => done(this.display.mode(other, { monitor })) },
+        disabled: !video, active: video && media.speed !== 1,
+        about: escapeMarkup(video ? `the video's speed: ${speed}. Left and Right step it by 0.1, Enter opens the speeds and bounce` : 'only a video has a speed'),
+        step: delta => this.display.speed(this.step('speed', delta > 0 ? '+0.1' : '-0.1', speed), { monitor }),
+        run: () => this.stepMenu(monitor, 'speed', SPEEDS) },
+      { icon: ICONS.prev, label: 'prev', key: 'p', disabled: off, about: escapeMarkup(off ? 'the wallpaper is off (w turns it on)' : `goes back to the item before on ${monitor}`),
+        run: () => done(this.display.prev({ monitor })) },
+      { icon: ICONS.skip, label: 'skip', key: 's', disabled: !media, about: escapeMarkup(media ? 'rates it skipped, its file going to the trash, and plays the next' : none),
+        run: () => done(this.rating.skip(target)) },
+      { icon: ICONS.undo, label: 'undo', key: 'u', about: escapeMarkup('undoes the last rating, moving its file back'), run: () => done(this.rating.undo()) },
+      { icon: ICONS[other], label: `mode: switch to ${other}s`, caption: held ? `mode, held: ${hold}s` : 'mode', key: 'm', active: held,
+        about: escapeMarkup(`plays only ${other}s on every monitor${held ? `; the load holds ${hold}s for now` : `, instead of ${chosen}s`}`),
+        run: () => done(this.display.mode(other, { monitor })) },
       { icon: ICONS.dim, label: 'dim ▸', caption: media?.dim ? `dim ${media.dim}` : 'dim', key: 'd',
-        disabled: !media, active: Boolean(media?.dim), run: () => this.stepMenu(monitor, 'dim', DIMS) }
+        disabled: !media, active: Boolean(media?.dim),
+        about: escapeMarkup(media ? `darkens this item: ${media.dim ?? 0}%. Left and Right step it by 10, Enter opens the levels` : none),
+        step: delta => this.display.dim(delta > 0 ? '+10' : '-10', { monitor }),
+        run: () => this.stepMenu(monitor, 'dim', DIMS) }
     ];
     const keys = [QUIT_KEY, VISUALIZER_KEY, WEB_KEY, ...(monitors.length > 1 ? [MONITOR_KEY] : []), ...(off ? [WALLPAPER_KEY] : []), PLAYLIST_KEY];
 
-    const picked = await this.show({ prompt: 'backdrop', title: item.title, message: item.message, preview: item.preview,
-      status: await this.status(monitor, monitors), entries, keys, columns: MAIN_COLUMNS });
+    const picked = await this.show({ prompt: 'backdrop', id: 'backdrop', title: item.title, message: item.message, preview: item.preview,
+      status: await this.status(monitor, monitors), entries, keys, columns: MAIN_COLUMNS, crumb: item.title });
     if (picked === null || picked.key === QUIT_KEY) return { quit: true };
+    if (picked.again) return {};
     if (picked.key === MONITOR_KEY) return this.attempt(() => this.monitorMenu(monitor));
     if (picked.key === VISUALIZER_KEY) return this.attempt(() => this.visualizerMenu(monitor));
     if (picked.key === WALLPAPER_KEY) return this.attempt(() => done(this.display.start({ wallpaper: true })));
@@ -537,20 +794,35 @@ export class MenuCommand {
     for (;;) {
       const item = await this.describe(monitor);
       if (!item.media) return {};
-      const current = kind === 'speed' ? item.media.speed : item.media.dim;
+      const current = kind === 'speed' ? item.media.speed ?? 1 : item.media.dim ?? 0;
       const prompt = `${kind} (now ${current})`;
+      // Left and Right on any of them step the value: by 0.1 for the speed, 10 for the dim
+      const [down, up] = kind === 'speed' ? ['-0.1', '+0.1'] : ['-10', '+10'];
+      const step = delta => this.display[kind](this.step(kind, delta > 0 ? up : down, current), { monitor });
+      const about = value => {
+        if (/^[+-]/.test(value)) return `${Number(value) > 0 ? 'raises' : 'lowers'} it by ${value.slice(1)}${kind === 'dim' ? '%' : ''}`;
+        if (Number(value) === current) return `the ${kind} now`;
+        return kind === 'speed' ? `plays the video at ${value} times its speed` : Number(value) ? `darkens the item by ${value}%` : 'shows the item undimmed';
+      };
       const entries = values.map(value => ({
-        icon: ICONS[kind], label: value, active: Number(value) === current && !/^[+-]/.test(value)
+        icon: ICONS[kind], label: value, active: Number(value) === current && !/^[+-]/.test(value), step,
+        about: escapeMarkup(`${about(value)}   (now ${current}; Left and Right step it)`)
       }));
       // The speed panel also turns the video's bounce on and off (backwards at its end, then forwards)
       const bouncing = kind === 'speed' && bounces(item.media, this.config.get().display);
       // While its reversed copy is made, the caption says so
       const reversing = bouncing && bounceState(item.media, this.config.get()) === 'reversing';
-      if (kind === 'speed') entries.push({ icon: ICONS.bounce, label: 'bounce', caption: reversing ? 'reversing' : 'bounce', active: bouncing });
-      const picked = await this.show({ prompt, title: `${item.title}  ·  ${prompt}`, message: item.message, preview: item.preview,
+      if (kind === 'speed') {
+        entries.push({ icon: ICONS.bounce, label: 'bounce', caption: reversing ? 'reversing' : 'bounce', active: bouncing,
+          about: escapeMarkup(bouncing
+            ? `on${reversing ? ', its reversed copy being made' : ''}: the video plays backwards at its end, then forwards again. Enter turns it off`
+            : 'off: plays the video backwards at its end, then forwards again (a reversed copy is made first)') });
+      }
+      const picked = await this.show({ prompt, id: kind, crumb: `${kind} ${current}`, title: `${item.title}  ·  ${prompt}`, message: item.message, preview: item.preview,
         entries, keys: [QUIT_KEY], columns: kind === 'speed' ? SPEED_COLUMNS : entries.length });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
       if (picked === values.length) {
         await this.display.bounce(bouncing ? 'off' : 'on', { monitor });
         continue;
@@ -574,13 +846,14 @@ export class MenuCommand {
     const single = filter && !filter.query && !filter.keywords && filter.tag?.length === 1 ? filter.tag[0] : null;
     const tags = this.database.getTagCounts(PLAYLIST_TAGS, { statuses: DISPLAY_STATUSES });
     const entries = [
-      { icon: ICONS.everything, label: 'everything', active: !filter },
-      ...tags.map(({ tag, count }) => ({ icon: ICONS.tag, label: tag, caption: `${tag}  ${count}`, active: tag === single }))
+      { icon: ICONS.everything, label: 'everything', active: !filter, about: escapeMarkup(!filter ? 'playing now: every item that fits the monitors' : 'plays every item again, dropping the filter') },
+      ...tags.map(({ tag, count }) => ({ icon: ICONS.tag, label: tag, caption: `${tag}  ${count}`, active: tag === single,
+        about: escapeMarkup(`${tag === single ? 'playing now: ' : 'plays only '}the ${count} item${count === 1 ? '' : 's'} tagged ${tag}`) }))
     ];
     const message = escapeMarkup(`playlist: ${describePlaylistFilter(filter) ?? 'everything'}  (a tag plays only items with it; backdrop playlist combines them)`);
     const picked = await this.show({ prompt: 'playlist', title: 'playlist  ·  play only one tag', message,
       columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY] });
-    if (picked === null) return {};
+    if (picked === null || picked.again) return {};
     if (picked.key === QUIT_KEY) return { quit: true };
     const tag = picked === 0 ? null : tags[picked - 1].tag;
     if (tag === null ? !filter : tag === single) return {};
@@ -593,9 +866,10 @@ export class MenuCommand {
     const { monitors } = await this.control.state();
     const message = escapeMarkup(`Target for the menu's actions: ${current}`);
     const picked = await this.show({ prompt: 'monitor', title: 'monitor', message, columns: monitors.length,
-      entries: monitors.map(monitor => ({ icon: ICONS.monitor, label: monitor.name, active: monitor.name === current })),
+      entries: monitors.map(monitor => ({ icon: ICONS.monitor, label: monitor.name, active: monitor.name === current,
+        about: escapeMarkup(`${monitor.name === current ? 'the target now' : 'makes it the target'}${monitor.width ? `: ${monitor.width}x${monitor.height}` : ''}${monitor.socket === null ? ', wallpaper off' : ''}`) })),
       keys: [QUIT_KEY] });
-    if (picked === null) return {};
+    if (picked === null || picked.again) return {};
     if (picked.key === QUIT_KEY) return { quit: true };
     return { monitor: monitors[picked].name };
   }
@@ -617,20 +891,31 @@ export class MenuCommand {
       const auto = state.auto ?? { enabled: false, prefer: 'wallpaper' };
       const entries = [
         { icon: VISUALIZER_ICONS.power, label: on ? 'turn off' : 'turn on', caption: on ? 'on' : 'off', detail: 'visualizer', key: 'e', active: on,
+          about: escapeMarkup(on ? 'stops the visualizer on every monitor; the wallpaper keeps playing' : 'starts the visualizer over the wallpaper, with the preset below'),
           run: () => this.sendVisualizer(state, { visualizer: !on }) },
         { icon: VISUALIZER_ICONS.preset, label: 'load preset ▸', caption: 'load preset', detail: options.preset ?? 'none', key: 'p', active: Boolean(options.preset),
+          about: `now <b>${escapeMarkup(options.preset ?? 'none')}</b>  ·  ${escapeMarkup('tries each preset as you pick it, with its screenshot and what it shows')}`,
           run: () => this.presetMenu(state, section, options.preset) },
         { icon: VISUALIZER_ICONS.auto, label: auto.enabled ? 'auto preset off' : 'auto preset on', caption: 'auto preset',
           detail: auto.enabled ? auto.preset ?? 'choosing' : 'off', key: 'u', active: Boolean(auto.enabled),
+          about: escapeMarkup(auto.enabled
+            ? `on, showing ${auto.preset ?? 'nothing yet'}: picks the preset from full screen, lyrics, music and the picture. Enter turns it off`
+            : 'picks the preset by itself from full screen, lyrics, music and the picture, by the rules'),
           run: () => this.sendVisualizer(state, { auto: !auto.enabled }) },
         { icon: VISUALIZER_ICONS.reset, label: 'reset preset', key: 'r', disabled: !changed,
+          about: escapeMarkup(changed ? `drops the changes made here, back to ${options.preset ?? 'the config'} as saved` : 'nothing changed from the preset'),
           run: () => this.sendVisualizer(state, { visualizer_reset: true }) },
         { icon: VISUALIZER_ICONS.save, label: 'save preset ▸', caption: 'save preset', key: 's', disabled: !changed,
+          about: escapeMarkup(changed ? 'writes the look with its changes into the config as a preset, under its name or a new one' : 'nothing changed to save'),
           run: () => this.savePreset(state, section, options) },
         // A rule for the automatic preset: only a preset that is saved as it shows
         { icon: VISUALIZER_ICONS.rule, label: 'save auto ▸', caption: 'save auto', detail: options.preset ?? undefined, key: 'a',
-          disabled: !options.preset || changed, run: () => this.saveAutoMenu(state, options.preset) },
-        { icon: VISUALIZER_ICONS.customize, label: 'customize ▸', caption: 'customize', key: 'c', run: () => this.customizeMenu(monitor) }
+          disabled: !options.preset || changed,
+          about: escapeMarkup(!options.preset ? 'load a preset first' : changed ? 'save or reset the changes first: a rule gives a saved preset' : `a rule for the automatic preset: when to show ${options.preset}`),
+          run: () => this.saveAutoMenu(state, options.preset) },
+        { icon: VISUALIZER_ICONS.customize, label: 'customize ▸', caption: 'customize', key: 'c',
+          about: escapeMarkup('changes the look live: the wallpaper, the visualizer, lyrics, veil and the rest, slot by slot'),
+          run: () => this.customizeMenu(monitor) }
       ];
       const item = await this.describe(monitor);
       const message = visualizer.error
@@ -640,6 +925,7 @@ export class MenuCommand {
         status: this.presetStatus(options), entries, keys: [QUIT_KEY], columns: entries.length });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
       const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
       if (!entry || entry.disabled) continue;
       const result = await this.attempt(entry.run);
@@ -665,18 +951,23 @@ export class MenuCommand {
         // own wallpaper switch is `backdrop start|stop --wallpaper`; here a stopped one says so.
         { icon: VISUALIZER_ICONS.wallpaper, label: 'wallpaper ▸', caption: 'wallpaper', key: 'w',
           detail: wallpaper ? wallpaperWords(lookWallpaper(section, options)) : 'stopped', active: wallpaper && lookWallpaper(section, options) !== false,
+          about: wallpaper ? `now <b>${escapeMarkup(wallpaperWords(lookWallpaper(section, options)))}</b>  ·  ${escapeMarkup('what plays under the visualizer with this look: none, your playlist, or a wallpaper preset')}`
+            : escapeMarkup('the wallpaper is stopped (backdrop start --wallpaper)'),
           run: () => this.wallpaperMenu(state) },
         { icon: VISUALIZER_ICONS.prefer, label: follows === 'cover' ? 'follow wallpaper' : 'follow cover', caption: 'auto follows', detail: follows, key: 'f',
+          about: `now <b>${follows}</b>  ·  ${escapeMarkup(`the automatic preset and the colors go by the ${follows === 'cover' ? "song's cover" : 'wallpaper'}; Enter switches to the ${follows === 'cover' ? 'wallpaper' : 'cover'}`)}`,
           run: () => this.sendVisualizer(state, { prefer: follows === 'cover' ? 'wallpaper' : 'cover' }) },
         ...slots.map(slot => {
           const look = slot.instance ? instanceLook(section, options, slot.instance) : null;
           const shown = slotOn(slot, look);
           return { icon: slotIcon(slot), label: `${slot.label} ▸`, caption: slot.label, detail: shown ? slotDetail(slot, look) : 'disabled', active: shown,
+            about: `${shown ? `<b>${escapeMarkup(slotDetail(slot, look))}</b>${slot.instance ? escapeMarkup(`  (${slot.instance}, ${look.engine})`) : ''}` : '<b>disabled</b>'}  ·  ${escapeMarkup(SLOT_ABOUT[slot.slot] ?? GLAVA_ABOUT)}`,
             key: slot.key, run: () => this.slotMenu(monitor, slot.slot) };
         }),
         // Instances no slot holds (a second sleeve or projectM, a fifth GLava): their own menus, as before
         ...instances.filter(item => !slotted.has(item.name)).map(item => ({
           icon: VISUALIZER_ICONS.instance, label: `${item.name} ▸`, caption: item.name, detail: item.visible ? item.module : 'hidden', active: item.visible,
+          about: escapeMarkup(`${item.visible ? `shown, ${item.module}` : 'hidden'}: an instance no slot holds; Enter opens its own settings`),
           run: () => this.instanceMenu(monitor, item.name)
         }))
       ];
@@ -685,6 +976,7 @@ export class MenuCommand {
         status: this.presetStatus(options), entries, keys: [QUIT_KEY], columns: 5 });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
       const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
       if (!entry || entry.disabled) continue;
       const result = await this.attempt(entry.run);
@@ -701,8 +993,9 @@ export class MenuCommand {
     const choices = [false, true, ...Object.keys(wallpapersOf(this.config.get().display))];
     const picked = await this.show({ prompt: 'wallpaper', title: crumbs('customize', 'wallpaper'),
       message: escapeMarkup(`wallpaper: ${wallpaperWords(current)}`), columns: 4, keys: [QUIT_KEY],
-      entries: choices.map(value => ({ icon: VISUALIZER_ICONS.wallpaper, label: wallpaperWords(value), active: value === current })) });
-    if (picked === null) return {};
+      entries: choices.map(value => ({ icon: VISUALIZER_ICONS.wallpaper, label: wallpaperWords(value), active: value === current,
+        about: escapeMarkup(`${value === current ? 'in force: ' : ''}${value === false ? 'no wallpaper under the visualizer while this look is in force' : value === true ? 'your own playlist under the visualizer' : `the ${value} wallpaper preset (display.wallpapers) while this look is in force`}`) })) });
+    if (picked === null || picked.again) return {};
     if (picked.key === QUIT_KEY) return { quit: true };
     if (choices[picked] === current) return {};
     return this.changeVisualizer(LOOK_KEY, { wallpaper: choices[picked] });
@@ -722,8 +1015,10 @@ export class MenuCommand {
       const look = slot.instance ? instanceLook(section, options, slot.instance) : null;
       const on = slotOn(slot, look);
       const context = { slot, look, on, instances, section, options };
+      if (slot.slot === 'lyrics' && this.sleeveVersion === undefined) this.sleeveVersion = await this.readSleeveVersion();
       const entries = slot.slot === 'veil' ? this.veilEntries(context) : [
         { icon: VISUALIZER_ICONS.power, label: on ? 'disable' : 'enable', caption: on ? 'enabled' : 'disabled', key: 'e', active: on,
+          about: escapeMarkup(on ? `hides the ${slot.label} for this look` : slot.instance ? `shows the ${slot.label} again` : `adds the ${slot.label} to this look`),
           run: () => (on ? this.disableSlot(context) : this.enableSlot(context)) },
         ...(on ? this.slotEntries(slot, look) : [])
       ];
@@ -733,6 +1028,7 @@ export class MenuCommand {
         status, entries, keys: [QUIT_KEY], columns: Math.min(entries.length, 6) });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
       const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
       if (!entry || entry.disabled) continue;
       const result = await this.attempt(entry.run);
@@ -747,6 +1043,7 @@ export class MenuCommand {
     const lyricsOn = Boolean(look) && look.sleeve?.lyrics_area !== 'none';
     return Object.entries(VEILS).map(([label, sleeve], index) => ({
       icon: VISUALIZER_ICONS.veil, label, active: label === current, key: index ? undefined : 'e',
+      about: escapeMarkup(`${label === current ? 'in force: ' : ''}${VEIL_ABOUT[label] ?? `sleeve's ${label} background behind the visualizer`}`),
       run: () => {
         if (label === 'disabled') return look ? this.changeVisualizer(slot.instance, { sleeve, ...(lyricsOn ? {} : { visible: false }) }) : {};
         if (!slot.instance) return this.changeVisualizer(slotName(slot, instances), deepMergeSleeve(slotInstance(slot, { what: 'veil' }), sleeve));
@@ -782,6 +1079,7 @@ export class MenuCommand {
     const current = regionOf(look.rect) ?? (look.rect ? 'own area' : `anchored ${look.anchor}`);
     return entries.map(entry => (entry.key !== 'l' ? entry : {
       icon: VISUALIZER_ICONS.position, label: 'region ▸', caption: current, key: 'l',
+      about: `now <b>${escapeMarkup(current)}</b>  ·  ${escapeMarkup('where on the monitor it draws: a region of the screen, or anchored to an edge or corner')}`,
       run: () => this.pickMenu(slot.instance, 'region', [...Object.keys(REGIONS), ...anchors], current,
         value => (REGIONS[value] ? { rect: REGIONS[value] } : { rect: null, placement: { anchor: value.replace('anchored ', '') } }))
     }));
@@ -795,15 +1093,53 @@ export class MenuCommand {
     const size = style['--lyrics-scale'] ?? '1';
     const color = choiceName(LYRICS_COLORS, style['--lyrics-color'], 'auto');
     const glow = choiceName(LYRICS_GLOWS, style['--lyrics-current-glow'], 'none');
+    const words = look.sleeve.lyrics_words ?? 'fill';
+    const ease = look.sleeve.lyrics_word_ease ?? 'linear';
+    const sungColor = choiceName(LYRICS_SUNG_COLORS, style['--lyrics-sung-color'], 'auto');
+    const sungGlow = choiceName(LYRICS_SUNG_GLOWS, style['--lyrics-sung-glow'], 'none');
+    // A choice Left and Right step through, sent at once like a pick
+    const stepped = (choices, current, toChanges) => delta => this.changeVisualizer(instance, toChanges(stepChoice(choices, current, delta)));
+    const value = (now, text) => `now <b>${escapeMarkup(now)}</b>  ·  ${escapeMarkup(text)}`;
+    // Options the installed sleeve does not take yet stay in place, disabled, saying which sleeve they need
+    const needs = since => (versionAtLeast(this.sleeveVersion, since) ? null : `needs sleeve ${since.join('.')}.0 or later${this.sleeveVersion ? ` (found ${this.sleeveVersion})` : ''}`);
+    const gated = (entry, since) => {
+      const missing = needs(since);
+      return missing ? { ...entry, disabled: true, about: escapeMarkup(missing), step: undefined } : entry;
+    };
     return [
       { icon: VISUALIZER_ICONS.veil, label: 'background ▸', caption: `behind: ${background}`, key: 'u',
+        about: value(background, 'behind the lyrics alone: a veil or the cover. Left and Right step it'),
+        step: stepped(Object.keys(LYRICS_BACKGROUNDS), background, name => ({ sleeve: { lyrics_background: LYRICS_BACKGROUNDS[name] } })),
         run: named('lyrics background', LYRICS_BACKGROUNDS, background, value => ({ sleeve: { lyrics_background: value } })) },
       { icon: VISUALIZER_ICONS.lyrics, label: 'text size ▸', caption: `size ${size}`, key: 's',
+        about: value(size, 'the size of the lyric text, times what the area gives it. Left and Right step it'),
+        step: stepped(LYRICS_SIZES, size, value => ({ sleeve: { style: { '--lyrics-scale': value } } })),
         run: () => this.pickMenu(instance, 'text size', LYRICS_SIZES, size, value => ({ sleeve: { style: { '--lyrics-scale': value } } })) },
       { icon: VISUALIZER_ICONS.colors, label: 'text color ▸', caption: `text ${color}`, key: 't',
+        about: value(color, 'the current line and the words sung: auto picks light or dark by what is behind. Left and Right step it'),
+        step: stepped(Object.keys(LYRICS_COLORS), color, name => ({ sleeve: { style: { '--lyrics-color': LYRICS_COLORS[name] } } })),
         run: named('text color', LYRICS_COLORS, color, value => ({ sleeve: { style: { '--lyrics-color': value } } })) },
       { icon: VISUALIZER_ICONS.lyrics, label: 'glow ▸', caption: `glow ${glow}`, key: 'h',
-        run: named('glow', LYRICS_GLOWS, glow, value => ({ sleeve: { style: { '--lyrics-current-glow': value } } })) }
+        about: value(glow, 'a glow around the current line. Left and Right step it'),
+        step: stepped(Object.keys(LYRICS_GLOWS), glow, name => ({ sleeve: { style: { '--lyrics-current-glow': LYRICS_GLOWS[name] } } })),
+        run: named('glow', LYRICS_GLOWS, glow, value => ({ sleeve: { style: { '--lyrics-current-glow': value } } })) },
+      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'words ▸', caption: `words ${words}`, key: 'w',
+        about: value(words, `how the words being sung show: ${PICK_ABOUT.words[words] ?? words}. Left and Right step it`),
+        step: stepped(SLEEVE_WORDS, words, next => ({ sleeve: { lyrics_words: next } })),
+        run: () => this.pickMenu(instance, 'words', SLEEVE_WORDS, words, next => ({ sleeve: { lyrics_words: next } })) }, [0, 67]),
+      gated({ icon: VISUALIZER_ICONS.duration, label: 'word ease ▸', caption: `ease ${ease}`, key: 'k',
+        disabled: words === 'none',
+        about: words === 'none' ? escapeMarkup('whole lines show: no word moves') : value(ease, `how the fill and the bar move through a word: ${PICK_ABOUT['word ease'][ease] ?? ease}. Left and Right step it`),
+        step: words === 'none' ? undefined : stepped(SLEEVE_WORD_EASES, ease, next => ({ sleeve: { lyrics_word_ease: next } })),
+        run: () => this.pickMenu(instance, 'word ease', SLEEVE_WORD_EASES, ease, next => ({ sleeve: { lyrics_word_ease: next } })) }, [0, 69]),
+      gated({ icon: VISUALIZER_ICONS.colors, label: 'sung color ▸', caption: `sung ${sungColor}`, key: 'y',
+        about: value(sungColor, 'the words as they are sung, apart from the rest of the line: auto keeps the text color. Left and Right step it'),
+        step: stepped(Object.keys(LYRICS_SUNG_COLORS), sungColor, name => ({ sleeve: { style: { '--lyrics-sung-color': LYRICS_SUNG_COLORS[name] } } })),
+        run: named('sung color', LYRICS_SUNG_COLORS, sungColor, value => ({ sleeve: { style: { '--lyrics-sung-color': value } } })) }, [0, 68]),
+      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'sung glow ▸', caption: `sung glow ${sungGlow}`, key: 'j',
+        about: value(sungGlow, 'a glow around the words being sung, in their color. Left and Right step it'),
+        step: stepped(Object.keys(LYRICS_SUNG_GLOWS), sungGlow, name => ({ sleeve: { style: { '--lyrics-sung-glow': LYRICS_SUNG_GLOWS[name] } } })),
+        run: named('sung glow', LYRICS_SUNG_GLOWS, sungGlow, value => ({ sleeve: { style: { '--lyrics-sung-glow': value } } })) }, [0, 68])
     ];
   }
 
@@ -818,6 +1154,7 @@ export class MenuCommand {
       const item = await this.describe(monitor);
       const entries = [
         { icon: VISUALIZER_ICONS.power, label: look.visible ? 'hide' : 'show', caption: look.visible ? 'shown' : 'hidden', key: 'e', active: look.visible,
+          about: escapeMarkup(look.visible ? `hides ${instance} for this look` : `shows ${instance} again`),
           run: () => this.changeVisualizer(instance, { visible: !look.visible }) },
         ...this.instanceEntries(instance, look)
       ];
@@ -825,6 +1162,7 @@ export class MenuCommand {
         status: this.visualizerStatus(state, instance, look, options), entries, keys: [QUIT_KEY], columns: 5 });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
       const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
       if (!entry || entry.disabled) continue;
       const result = await this.attempt(entry.run);
@@ -849,20 +1187,30 @@ export class MenuCommand {
       ] : look.engine === 'projectm' ? [
         // projectM draws its own presets: its frame rate (its main cost) and how long each preset shows
         { icon: VISUALIZER_ICONS.fps, label: 'fps ▸', caption: `fps ${look.projectm.fps}`, key: 'm',
+          about: `now <b>${look.projectm.fps}</b>  ·  ${escapeMarkup("frames a second, projectM's main cost. Left and Right step it by 5")}`,
+          step: delta => this.changeVisualizer(instance, { projectm: { fps: stepValue(delta > 0 ? '+5' : '-5', look.projectm.fps, { min: 1, digits: 0 }) } }),
           run: () => this.visualizerStep(instance, 'fps', FPS_STEPS, current => current.projectm.fps,
             (value, current) => ({ projectm: { fps: stepValue(value, current, { min: 1, digits: 0 }) } })) },
         { icon: VISUALIZER_ICONS.duration, label: 'preset time ▸', caption: `${look.projectm.preset_duration}s each`, key: 'n',
+          about: `now <b>${look.projectm.preset_duration}s</b>  ·  ${escapeMarkup('how long each projectM preset shows. Left and Right step it by 10 s')}`,
+          step: delta => this.changeVisualizer(instance, { projectm: { preset_duration: stepValue(delta > 0 ? '+10' : '-10', look.projectm.preset_duration, { min: 2, digits: 0 }) } }),
           run: () => this.visualizerStep(instance, 'duration', PRESET_DURATIONS, current => current.projectm.preset_duration,
             (value, current) => ({ projectm: { preset_duration: stepValue(value, current, { min: 2, digits: 0 }) } })) }
       ] : [
         { icon: VISUALIZER_ICONS.module, label: 'module ▸', caption: look.module, key: 'm',
+          about: `now <b>${escapeMarkup(look.module)}</b>  ·  ${escapeMarkup(`${PICK_ABOUT.module[look.module] ?? 'its own module'}. Left and Right step through the modules`)}`,
+          step: delta => this.changeVisualizer(instance, { module: stepChoice(MODULES, look.module, delta) }),
           run: () => this.pickMenu(instance, 'module', MODULES, look.module, module => ({ module })) }
       ]),
       { icon: VISUALIZER_ICONS.opacity, label: 'opacity ▸', caption: `opacity ${look.opacity}`, key: 'o',
+        about: `now <b>${look.opacity}</b>  ·  ${escapeMarkup('how much of it shows over the wallpaper, 0.05 to 1. Left and Right step it by 0.1')}`,
+        step: delta => this.changeVisualizer(instance, { opacity: stepValue(delta > 0 ? '+0.1' : '-0.1', look.opacity, { min: 0.05, max: 1 }) }),
         run: () => this.visualizerStep(instance, 'opacity', OPACITIES, current => current.opacity,
           (value, current) => ({ opacity: stepValue(value, current, { min: 0.05, max: 1 }) })) },
       ...(look.engine === 'sleeve' || look.engine === 'projectm' ? [] : [
         { icon: VISUALIZER_ICONS.amplify, label: 'amplify ▸', caption: `amplify ${look.amplify}`, key: 'a',
+          about: `now <b>${look.amplify}</b>  ·  ${escapeMarkup('how high the sound drives it. Left and Right step it by 25')}`,
+          step: delta => this.changeVisualizer(instance, { [look.module]: { amplify: stepValue(delta > 0 ? '+25' : '-25', look.amplify, { min: 10, digits: 0 }) } }),
           run: () => this.visualizerStep(instance, 'amplify', AMPLIFIES, current => current.amplify,
             (value, current, now) => ({ [now.module]: { amplify: stepValue(value, current, { min: 10, digits: 0 }) } })) }
       ]),
@@ -910,9 +1258,10 @@ export class MenuCommand {
   // One choice from values (modules, anchors), applied, then back to the visualizer menu
   async pickMenu(instance, name, values, current, toChanges) {
     const picked = await this.show({ prompt: name, title: crumbs('customize', name), message: escapeMarkup(`${name}: ${current}`),
-      columns: values.length, entries: values.map(value => ({ icon: VISUALIZER_ICONS[name === 'module' ? 'module' : 'position'], label: value, active: value === current })),
+      columns: Math.min(values.length, 6), entries: values.map(value => ({ icon: VISUALIZER_ICONS[PICK_ICONS[name] ?? 'position'], label: value, active: value === current,
+        about: escapeMarkup(`${value === current ? 'in force' : `sets ${name} to ${value}`}${PICK_ABOUT[name]?.[value] ? `: ${PICK_ABOUT[name][value]}` : ''}`) })),
       keys: [QUIT_KEY] });
-    if (picked === null) return {};
+    if (picked === null || picked.again) return {};
     if (picked.key === QUIT_KEY) return { quit: true };
     if (values[picked] === current) return {};
     return this.changeVisualizer(instance, toChanges(values[picked]));
@@ -925,11 +1274,17 @@ export class MenuCommand {
       const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const current = read(look);
-      const picked = await this.show({ prompt: `${name} (now ${current})`, title: crumbs('customize', `${name} ${current}`), message: escapeMarkup(`${name}: ${current}`),
-        columns: values.length, entries: values.map(value => ({ icon: VISUALIZER_ICONS[name], label: value, active: Number(value) === current && !/^[+-]/.test(value) })),
+      // Left and Right on any button apply its menu's smallest steps
+      const [down, up] = [values.find(value => /^-/.test(value)), values.find(value => /^\+/.test(value))];
+      const step = down && up ? delta => this.changeVisualizer(instance, toChanges(delta > 0 ? up : down, current, look)) : undefined;
+      const picked = await this.show({ prompt: `${name} (now ${current})`, id: `${instance} ${name}`, crumb: `${name} ${current}`,
+        title: crumbs('customize', `${name} ${current}`), message: escapeMarkup(`${name}: ${current}`),
+        columns: values.length, entries: values.map(value => ({ icon: VISUALIZER_ICONS[name], label: value, active: Number(value) === current && !/^[+-]/.test(value), step,
+          about: escapeMarkup(`${/^[+-]/.test(value) ? `${value[0] === '+' ? 'raises' : 'lowers'} it by ${value.slice(1)}` : Number(value) === current ? 'the value now' : `sets it to ${value}`}   (now ${current}${step ? '; Left and Right step it' : ''})`) })),
         keys: [QUIT_KEY] });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
       const changes = toChanges(values[picked], current, look);
       await this.changeVisualizer(instance, changes);
     }
@@ -945,20 +1300,24 @@ export class MenuCommand {
       const cover = look.palette.source === 'cover';
       const dot = color => `<span foreground="${color}">\u25cf</span>`;
       const entries = [
-        { icon: VISUALIZER_ICONS.colors, label: 'fixed', caption: 'fixed', active: !wallpaper && !cover, changes: { palette: { source: 'config' } } },
+        { icon: VISUALIZER_ICONS.colors, label: 'fixed', caption: 'fixed', active: !wallpaper && !cover, changes: { palette: { source: 'config' } },
+          about: escapeMarkup(`the colors the look sets: ${look.colors.join(' to ') || 'the module\'s own'}`) },
         ...PALETTE_PICKS.map(pick => ({
           icon: VISUALIZER_ICONS.colors, label: `wallpaper ${pick}`, caption: `wall ${pick}`, active: wallpaper && look.palette.pick === pick,
+          about: escapeMarkup(`from each wallpaper as it loads: ${PICK_WORDS[pick]}`),
           changes: { palette: { source: 'wallpaper', pick } }
         })),
         // The song's cover (the wallpaper's colors while there is none)
         ...PALETTE_PICKS.map(pick => ({
           icon: VISUALIZER_ICONS.colors, label: `cover ${pick}`, caption: `cover ${pick}`, active: cover && look.palette.pick === pick,
+          about: escapeMarkup(`from the song's cover (the wallpaper's while there is none): ${PICK_WORDS[pick]}`),
           changes: { palette: { source: 'cover', pick } }
         })),
         ...Object.entries(SWATCHES).map(([name, pair]) => {
           const colors = look.colors.length === 2 ? pair : [pair[1]];
           return {
             icon: colors.map(dot).join(''), label: name, active: !wallpaper && !cover && JSON.stringify(look.colors) === JSON.stringify(colors),
+            about: `${colors.map(color => `<span foreground="${color}">${color}</span>`).join(' to ')}  ·  ${escapeMarkup('fixed colors')}`,
             changes: { palette: { source: 'config' }, [look.module]: { [look.colorOption]: look.colors.length === 2 ? colors : colors[0] } }
           };
         })
@@ -967,6 +1326,7 @@ export class MenuCommand {
         columns: 5, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
       await this.changeVisualizer(instance, entries[picked].changes);
     }
   }
@@ -991,15 +1351,19 @@ export class MenuCommand {
       const tried = current !== active;
       const offset = tried ? 1 : 0;
       const deletable = Object.keys(section.presets ?? {}).filter(name => name !== current && name !== section.preset);
+      // On the rofi fork each button carries its preset's description as its details and its screenshot as the banner
+      // while highlighted; elsewhere the names alone, and i shows one in full
+      const described = name => (this.fork ? { about: presetAbout(name, about(name)), preview: about(name).shot?.path ?? NO_SHOT } : {});
       const entries = [
-        ...(tried ? [{ icon: VISUALIZER_ICONS.save, label: 'keep', caption: `keep ${current ?? 'none'}` }] : []),
-        // Names alone: a preset's description and screenshot show in the info window with i
-        ...values.map(name => ({ icon: VISUALIZER_ICONS.look, label: name ?? 'none', active: name === current }))
+        ...(tried ? [{ icon: VISUALIZER_ICONS.save, label: 'keep', caption: `keep ${current ?? 'none'}`, ...described(current),
+          ...(this.fork ? { about: `${escapeMarkup(`keeps ${current ?? 'none'}, which the automatic preset then holds`)}\n${presetAbout(current, about(current))}` } : {}) }] : []),
+        // One line each on the fork, the picture being the banner's; else under the same icon
+        ...values.map(name => ({ icon: this.fork ? null : VISUALIZER_ICONS.look, label: name ?? 'none', active: name === current, ...described(name) }))
       ];
       const hint = tried ? `trying ${current ?? 'none'}: pick it again or keep to keep it, Escape for ${active ?? 'none'}` : `preset: ${active ?? 'none'}`;
-      const keys = `${INSPECT_KEY} describes the one under the cursor${deletable.length ? `, ${DELETE_KEY} deletes a saved one` : ''}`;
-      const menu = { prompt: 'load', title: crumbs('presets'), message: escapeMarkup(`${hint}  (${keys})`),
-        columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY, INSPECT_KEY, ...(deletable.length ? [DELETE_KEY] : [])] };
+      const keys = [...(this.fork ? [] : [`${INSPECT_KEY} describes the one under the cursor`]), ...(deletable.length ? [`${DELETE_KEY} deletes a saved one`] : [])].join(', ');
+      const menu = { prompt: 'load', crumb: 'presets', title: crumbs('presets'), message: escapeMarkup(keys ? `${hint}  (${keys})` : hint),
+        columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY, ...(this.fork ? [] : [INSPECT_KEY]), ...(deletable.length ? [DELETE_KEY] : [])] };
       if (inspected !== null) Object.assign(menu, this.inspection(values[inspected], about(values[inspected]), hint), { selected: inspected + offset });
       const picked = await this.show(menu);
       if (picked === null) {
@@ -1011,6 +1375,7 @@ export class MenuCommand {
         return {};
       }
       if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
       if (picked.key === DELETE_KEY) return this.deletePresetMenu(deletable);
       if (picked.key === INSPECT_KEY) {
         const index = Number.isInteger(picked.index) ? picked.index - offset : -1;
@@ -1034,11 +1399,7 @@ export class MenuCommand {
   // The preset menu's inspection of one preset: its name, description and summary as the message, then how its moving
   // cover is drawn and its notes, and its screenshot as a banner tall enough for all of it
   inspection(name, info, hint) {
-    const lines = [`<b>${escapeMarkup(name ?? 'none')}</b>  ${escapeMarkup(info.description ?? info.summary ?? '')}`];
-    if (info.description && info.summary) lines.push(`<span alpha="70%">${escapeMarkup(info.summary)}</span>`);
-    if (info.animation) lines.push(`<span alpha="70%">${escapeMarkup(info.animation)}</span>`);
-    for (const line of info.details ?? []) lines.push(escapeMarkup(line));
-    if (!info.shot) lines.push(`<span alpha="70%">${escapeMarkup(name === null ? 'No screenshot of no preset' : 'No screenshot yet: one is taken after 30 s of it with sound, on a monitor no window covers')}</span>`);
+    const lines = [`<b>${escapeMarkup(name ?? 'none')}</b>  ${presetAbout(name, info)}`];
     lines.push(escapeMarkup(`${hint}  (${INSPECT_KEY} or Escape to go back to the list)`));
     return { title: crumbs('presets', name ?? 'none'), message: lines.join('\n'), ...(info.shot ? { preview: info.shot.path, banner: 'tall' } : {}) };
   }
@@ -1047,12 +1408,14 @@ export class MenuCommand {
   async deletePresetMenu(names) {
     const picked = await this.show({ prompt: 'delete preset', title: crumbs('presets', 'delete'),
       message: escapeMarkup('Removed from the config file; a preset saved over a built-in one goes back to the built-in'),
-      columns: Math.min(names.length, 5), entries: names.map(name => ({ icon: VISUALIZER_ICONS.reset, label: name })), keys: [QUIT_KEY] });
-    if (picked === null) return {};
+      columns: Math.min(names.length, 5), entries: names.map(name => ({ icon: VISUALIZER_ICONS.reset, label: name,
+        about: escapeMarkup(`removes ${name} from the config file (a confirmation follows)`) })), keys: [QUIT_KEY] });
+    if (picked === null || picked.again) return {};
     if (picked.key === QUIT_KEY) return { quit: true };
     const name = names[picked];
     const sure = await this.show({ prompt: 'delete?', title: `delete preset ${name}?`, message: escapeMarkup(`Delete ${name} from the config file?`),
-      columns: 2, entries: [{ icon: VISUALIZER_ICONS.reset, label: 'delete' }, { icon: VISUALIZER_ICONS.save, label: 'keep it' }], keys: [QUIT_KEY] });
+      columns: 2, entries: [{ icon: VISUALIZER_ICONS.reset, label: 'delete', about: escapeMarkup(`deletes ${name} for good`) },
+        { icon: VISUALIZER_ICONS.save, label: 'keep it', about: escapeMarkup('keeps it and goes back') }], keys: [QUIT_KEY] });
     if (sure !== 0) return sure?.key === QUIT_KEY ? { quit: true } : {};
     await this.visualizer.deletePreset(name);
     return {};
@@ -1083,12 +1446,14 @@ export class MenuCommand {
         ...conditions.map(condition => ({
           icon: condition.icon, label: `${condition.name} ▸`, caption: condition.caption ?? condition.name, key: condition.key,
           detail: when[condition.name] === null ? 'any' : condition.words(when[condition.name]), active: when[condition.name] !== null,
+          about: `now <b>${escapeMarkup(when[condition.name] === null ? 'any' : condition.words(when[condition.name]))}</b>  ·  ${escapeMarkup(`Enter steps through any, ${condition.values.map(condition.words).join(', ')}`)}`,
           run: () => {
             const cycle = [null, ...condition.values];
             when[condition.name] = cycle[(cycle.indexOf(when[condition.name]) + 1) % cycle.length];
           }
         })),
-        { icon: VISUALIZER_ICONS.save, label: 'save rule', caption: 'save rule', detail: preset, key: 's', disabled: !Object.keys(chosen).length, save: true }
+        { icon: VISUALIZER_ICONS.save, label: 'save rule', caption: 'save rule', detail: preset, key: 's', disabled: !Object.keys(chosen).length, save: true,
+          about: escapeMarkup(Object.keys(chosen).length ? `gives ${preset} ${describeWhen(chosen)}` : 'pick at least one condition first') }
       ];
       const lines = [
         `<b>${escapeMarkup(preset)}</b>  when  <b>${escapeMarkup(Object.keys(chosen).length ? describeWhen(chosen) : 'pick at least one condition')}</b>`,
@@ -1098,6 +1463,7 @@ export class MenuCommand {
       const picked = await this.show({ prompt: 'save auto', title: crumbs('save auto', preset), message: lines.join('\n'), entries, keys: [QUIT_KEY], columns: entries.length });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
       const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
       if (!entry || entry.disabled) continue;
       if (entry.save) {
@@ -1121,7 +1487,8 @@ export class MenuCommand {
     if (!PRESET_NAME.test(name)) throw new Error(`A preset name is letters, digits, - and _, not "${name}"`);
     if (!picked && await this.visualizer.presetExists(name)) {
       const choice = await this.show({ prompt: 'replace?', title: crumbs('save preset', name), message: escapeMarkup(`A preset named ${name} exists`),
-        columns: 2, entries: [{ icon: VISUALIZER_ICONS.save, label: 'replace' }, { icon: VISUALIZER_ICONS.reset, label: 'keep it' }], keys: [QUIT_KEY] });
+        columns: 2, entries: [{ icon: VISUALIZER_ICONS.save, label: 'replace', about: escapeMarkup(`writes the look over ${name}`) },
+          { icon: VISUALIZER_ICONS.reset, label: 'keep it', about: escapeMarkup(`leaves ${name} as it is`) }], keys: [QUIT_KEY] });
       if (choice !== 0) return choice?.key === QUIT_KEY ? { quit: true } : {};
     }
     await this.visualizer.savePreset(name, { replace: true });

@@ -12,6 +12,9 @@ describe('visualizer slots', () => {
     expect(slots.map(slot => slot.key)).to.deep.equal(['v', 'l', 'p', '1', '2', '3', '4']);
     // A section with no instances list: its one GLava instance is visualizer 1
     expect(slotsOf(lookInstances({})).find(slot => slot.slot === 'visualizer-1').instance).to.equal('main');
+    // An instance named for a slot holds it, the rest filling the others in order
+    const named = slotsOf([{ name: 'visualizer-2', engine: 'glava' }, { name: 'main', engine: 'glava' }, { name: 'ring', engine: 'glava' }]);
+    expect(named.filter(slot => slot.engine === 'glava').map(slot => slot.instance)).to.deep.equal(['main', 'visualizer-2', 'ring', null]);
   });
 
   it('names an added instance for its slot, apart from the names the look has', () => {

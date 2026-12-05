@@ -6,7 +6,7 @@ import os from 'os';
 import path from 'path';
 import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
-import { askText, MenuCommand, minimalView, panelView, PANEL_THEME } from '../../src/commands/MenuCommand.js';
+import { askText, FORK_THEME, forkView, MenuCommand, minimalView, NO_SHOT, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
 import { setMode, setModeHold } from '../../src/display/Playlist.js';
 import { readNextFilters } from '../../src/display/nextFilters.js';
 import { stillFor, thumbnailFor } from '../../src/library/thumbnail.js';
@@ -43,6 +43,9 @@ describe('MenuCommand', () => {
       if (!picks.length) return { key: 'q' };
       const pick = picks.shift();
       if (pick?.inspect) return { key: 'i', index: menu.entries.findIndex(entry => entry.label === pick.inspect) };
+      // { stepOn: label, step: 1 } presses Right (-1 Left) on that entry, as the rofi fork reports it
+      if (pick?.stepOn) return { step: pick.step, index: menu.entries.findIndex(entry => entry.label === pick.stepOn) };
+      if (typeof pick === 'function') return pick(menu);
       if (pick === null || typeof pick === 'object') return pick;
       const index = menu.entries.findIndex(entry => entry.label === pick);
       if (index === -1) throw new Error(`no entry ${pick} in ${menu.entries.map(entry => entry.label).join(', ')}`);
@@ -340,6 +343,19 @@ describe('MenuCommand', () => {
     expect(notifications.every(args => args.includes('--urgency=critical'))).to.be.true;
   });
 
+  const entryOf = (menu, label) => menu.entries.find(item => item.label === label);
+
+  it('steps the speed and dim from the main menu with Left and Right, the highlight staying on the button', async () => {
+    picks = [{ stepOn: 'speed ▸', step: 1 }, { stepOn: 'dim ▸', step: -1 }, { stepOn: 'next', step: 1 }, { key: 'q' }];
+    await command.open({});
+    expect(display.speed.firstCall.args).to.deep.equal(['+0.1', { monitor: 'DP-1' }]);
+    expect(display.dim.firstCall.args).to.deep.equal(['-10', { monitor: 'DP-1' }]);
+    // A button without a step does nothing
+    expect(display.next.called).to.be.false;
+    expect(shown.map(menu => menu.selected)).to.deep.equal([undefined, 4, 9, 0]);
+    expect(entryOf(shown[0], 'speed ▸').about).to.include("the video's speed: 0.8");
+  });
+
   describe('views', () => {
     function fakeSpawn(code, output = '', error = null) {
       const calls = [];
@@ -380,6 +396,63 @@ describe('MenuCommand', () => {
       // Escape, or nothing typed
       expect(await askText([], fakeSpawn(1).spawn)('save preset', null, ['ring'])).to.equal(null);
       expect(await askText([], fakeSpawn(0, '-1 \n').spawn)('save preset', null, [])).to.equal(null);
+    });
+
+    it('reads the rofi fork\'s build from rofi -version, 0 for any other rofi', () => {
+      expect(rofiFork('Version: 2.1.2-dev+nh.38 (next)')).to.equal(38);
+      expect(rofiFork('Version: 1.7.5')).to.equal(0);
+      expect(rofiFork(null)).to.equal(0);
+    });
+
+    it('fork: each button\'s details, the path as breadcrumbs, the status line, disabled and stepping rows', async () => {
+      const { spawn, calls } = fakeSpawn(0, '1 \n');
+      const forked = { ...menu, path: ['a "b".mp4', 'speed/dim'], entries: [
+        ...menu.entries.slice(0, 2), { label: 'a|b <c>', disabled: true, about: 'nothing <b>here</b>' }, { label: 'size', step: () => {} }
+      ] };
+      expect(await forkView([], spawn)(forked)).to.equal(1);
+      const { args } = calls[0];
+      const after = flag => args[args.indexOf(flag) + 1];
+      expect(after('-format')).to.equal('i v');
+      expect(after('-theme')).to.equal(FORK_THEME);
+      // A slash in a crumb is not taken for the separator
+      expect(after('-breadcrumb')).to.equal('a "b".mp4/speed∕dim');
+      expect(args).to.include('textbox-status { content: "random  <b>on</b>  ·  tags  &quot;sea&quot; it&apos;s a&#92;b"; }');
+      expect(args).to.include('box-banner { background-image: url("/t/1 \\"x\\".jpg", width); }');
+      expect(args).to.not.include('-mesg');
+      const rows = calls[0].input().split('|');
+      expect(rows).to.have.length(4);
+      // Details: the full label in bold, what it says, then the menu's message dimmed, padded to the same lines
+      const [, details] = rows[0].split('\0details\x1f');
+      expect(details.split('\n')[0]).to.equal('<b>keep 1</b>');
+      expect(details.split('\n')[1]).to.equal('<span alpha="60%">msg</span>');
+      expect(details.split('\n')).to.have.length(4);
+      // A button without its own words says its value and that Enter opens its choices
+      expect(rows[1]).to.include('<b>speed ▸</b>  now <b>speed 0.8</b>  ·  Enter opens its choices');
+      // A | in a label is not a row separator; disabled is rofi's state, not faded markup
+      expect(rows[2]).to.include('<b>a¦b &lt;c&gt;</b>  nothing <b>here</b>').and.include('\x1fdisabled\x1ftrue').and.not.include('alpha="35%"');
+      expect(rows[3]).to.include('\x1fstep\x1f1').and.include('Left and Right step it');
+    });
+
+    it('fork: a menu whose buttons have pictures shows the highlighted one\'s as the banner, the item\'s for the rest', async () => {
+      const { spawn, calls } = fakeSpawn(0, '0 \n');
+      await forkView([], spawn)({ ...menu, entries: [{ label: 'ring', preview: '/shots/ring.jpg' }, { label: 'none', preview: NO_SHOT }, { label: 'keep' }] });
+      const rows = calls[0].input().split('|');
+      expect(rows[0]).to.include('\x1fpreview\x1f/shots/ring.jpg');
+      expect(rows[1]).to.include(`\x1fpreview\x1f${NO_SHOT}`);
+      expect(rows[2]).to.include('\x1fpreview\x1f/t/1 "x".jpg');
+      expect(calls[0].args).to.include('mainbox { children: [ "preview", "inputbar", "info", "listview" ]; }');
+    });
+
+    it('fork: resolves a row step to { step, index } and a breadcrumb click to { crumb }', async () => {
+      expect(await forkView([], fakeSpawn(28, '3 +1\n').spawn)(menu)).to.deep.equal({ step: 1, index: 3 });
+      expect(await forkView([], fakeSpawn(27, '0 -1\n').spawn)(menu)).to.deep.equal({ step: -1, index: 0 });
+      expect(await forkView([], fakeSpawn(26, '-1 0\n').spawn)(menu)).to.deep.equal({ crumb: 0 });
+      expect(await forkView([], fakeSpawn(11, '2 \n').spawn)(menu)).to.deep.equal({ key: '0', index: 2 });
+      expect(await forkView([], fakeSpawn(1).spawn)(menu)).to.be.null;
+      // The plain panel knows neither
+      let caught;
+      try { await panelView([], fakeSpawn(28, '3 +1\n').spawn)(menu); } catch (error) { caught = error; }
+      expect(caught.message).to.equal('rofi exited with code 28');
     });
 
     it('minimal: one line per entry with its icon and key, the status under the message', async () => {
@@ -580,7 +653,7 @@ describe('MenuCommand', () => {
     // { text, picked } for a listed name)
     const ask = async (prompt, message, choices) => { asked.push(prompt); asked.choices = choices; return asked.answer ?? null; };
     const open = (overrides = {}) => new MenuCommand(config, db, silentLogger, {
-      display, rating, thumbnail, workspace, view: command.view, control: sendControl, ask, ...overrides
+      display, rating, thumbnail, workspace, view: command.view, control: sendControl, ask, sleeveVersion: async () => '0.69.0', ...overrides
     });
     const captions = menu => menu.entries.map(entry => entry.caption ?? entry.label);
     const entryOf = (menu, label) => menu.entries.find(item => item.label === label);
@@ -783,6 +856,24 @@ describe('MenuCommand', () => {
       expect(tried.selected).to.equal(tried.entries.indexOf(entryOf(tried, 'wave')));
     });
 
+    it('on the rofi fork gives every preset its description as details and its screenshot as the banner, without i', async () => {
+      const thumbs = path.join(runtime, 'thumbs');
+      config.set('paths.thumbnails', thumbs);
+      await fs.outputFile(path.join(thumbs, 'visualizer-ring.jpg'), 'jpeg');
+      picks = ['load preset ▸', 'wave', null, null, null];
+      await open({ fork: true }).open({ page: 'visualizer' });
+      const [grid, tried] = shown.filter(menu => menu.prompt === 'load');
+      expect(grid.keys).to.not.include('i');
+      expect(grid.message).to.not.include('i describes');
+      expect(entryOf(grid, 'ring')).to.include({ preview: path.join(thumbs, 'visualizer-ring.jpg') });
+      expect(entryOf(grid, 'ring').about).to.include('A radial ring in the middle of the screen').and.include('radial center');
+      // No screenshot yet: a placeholder the size of one, so the window keeps its size
+      expect(entryOf(grid, 'wave')).to.include({ preview: NO_SHOT });
+      expect(entryOf(grid, 'wave').about).to.include('No screenshot yet');
+      expect(entryOf(tried, 'keep').about).to.include('keeps wave');
+      expect(grid).to.include({ crumb: 'presets' });
+    });
+
     // A swirl look's i also says how its cover moves and what the long look at it showed
     it('shows how a look\'s cover moves and its notes with i', async () => {
       config.set('paths.thumbnails', path.join(runtime, 'empty'));
@@ -792,6 +883,42 @@ describe('MenuCommand', () => {
       expect(soft.title).to.equal('visualizer  ›  presets  ›  lyrics-blurred-soft');
       expect(soft.message).to.include('CSS swirl (Sunamu\'s, full-resolution cover): layers 2x the screen, brightness 0.75')
         .and.include('blur 50px').and.include('Seen over 80 s on 1440p').and.include('The top pick.');
+    });
+
+    it('goes back along the breadcrumbs: a crumb closes every menu after it, its own draws it again', async () => {
+      // visualizer > customize > visualizer 1 > colors: a click on customize (crumb 1), then on its own crumb, then out
+      picks = ['customize ▸', 'visualizer 1 ▸', 'colors ▸', { crumb: 1 }, { crumb: 1 }, null, null];
+      await open({ fork: true }).open({ page: 'visualizer' });
+      expect(shown.map(menu => menu.prompt)).to.deep.equal(['visualizer', 'customize', 'visualizer 1', 'colors', 'customize', 'customize', 'visualizer']);
+      expect(shown[3].path).to.deep.equal(['visualizer', 'customize', 'visualizer 1', 'colors']);
+      expect(shown[4].path).to.deep.equal(['visualizer', 'customize']);
+      expect(requests).to.deep.equal([]);
+    });
+
+    it('steps a setting in place with Left and Right, drawing the menu again on the same button', async () => {
+      picks = ['customize ▸', 'visualizer 1 ▸', { stepOn: 'opacity ▸', step: 1 }, { stepOn: 'amplify ▸', step: -1 }, { stepOn: 'module ▸', step: 1 }, null, null, null];
+      await open({ fork: true }).open({ page: 'visualizer' });
+      expect(requests).to.deep.equal([
+        { visualizer_set: { instance: 'main', changes: { opacity: 0.9 } } },
+        { visualizer_set: { instance: 'main', changes: { bars: { amplify: 275 } } } },
+        { visualizer_set: { instance: 'main', changes: { module: 'graph' } } }
+      ]);
+      const slots = shown.filter(menu => menu.prompt === 'visualizer 1');
+      expect(slots.map(menu => menu.selected)).to.deep.equal([undefined, 2, 3, 1]);
+      expect(captions(slots[1])).to.include('opacity 0.9');
+    });
+
+    it('leaves the word options disabled for a sleeve before them, saying which it needs', async () => {
+      vis.instances = ['page'];
+      config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full' } }]);
+      picks = ['customize ▸', 'lyrics ▸', { stepOn: 'words ▸', step: 1 }, null, null, null];
+      await open({ sleeveVersion: async () => '0.67.4', fork: true }).open({ page: 'visualizer' });
+      const lyrics = shown.find(menu => menu.prompt === 'lyrics');
+      expect(entryOf(lyrics, 'words ▸').disabled).to.not.equal(true);
+      expect(entryOf(lyrics, 'word ease ▸')).to.include({ disabled: true, about: 'needs sleeve 0.69.0 or later (found 0.67.4)' });
+      expect(entryOf(lyrics, 'sung color ▸')).to.include({ disabled: true });
+      // The step went to the next style
+      expect(requests).to.deep.equal([{ visualizer_set: { instance: 'page', changes: { sleeve: { lyrics_words: 'word' } } } }]);
     });
 
     it('picks the look\'s wallpaper under customize: none, my playlist, or a wallpaper preset', async () => {
@@ -929,6 +1056,161 @@ describe('MenuCommand', () => {
       expect(entryOf(shown.findLast(menu => menu.prompt === 'customize'), 'visualizer 2 ▸').detail).to.equal('radial · top');
     });
 
+    describe('every customize slot, button and choice', () => {
+      // The looks walked: GLava alone (the other slots empty, to be added), and sleeve, projectM and two GLava
+      // instances, on a sleeve with every word option and on one with none of them
+      const LOOKS = {
+        'GLava alone': { instances: null, sleeve: '0.69.0' },
+        'sleeve, projectM and GLava': {
+          instances: [
+            { name: 'page', engine: 'sleeve', sleeve: { background: 'cover', now: 'full', lyrics_area: '33%x100%+0+0' } },
+            { name: 'milk', engine: 'projectm' }, { name: 'main' }, { name: 'ring', module: 'radial', placement: { anchor: 'top' } }
+          ],
+          sleeve: '0.69.0'
+        },
+        'an older sleeve': { instances: [{ name: 'page', engine: 'sleeve', sleeve: { now: 'minimal' } }], sleeve: '0.66.0' }
+      };
+
+      const setLook = look => {
+        if (look.instances) {
+          config.set('visualizer.instances', look.instances);
+          vis.instances = look.instances.map(item => item.name);
+        }
+      };
+
+      // Walks one slot: every button of its menu in turn, and under each every choice it opens, re-entering a pick
+      // menu (which goes back after one pick) until each of its choices was sent. Resolves to what was seen.
+      async function walkSlot(look, slotLabel) {
+        setLook(look);
+        const seen = { buttons: [], leaves: {} };
+        let buttons = null;
+        let button = null;
+        let remaining = null;
+        const view = menu => {
+          shown.push(menu);
+          if (menu.prompt === 'visualizer') return seen.done ? { key: 'q' } : menu.entries.findIndex(entry => entry.label === 'customize ▸');
+          if (menu.prompt === 'customize') {
+            if (seen.done) return null;
+            const index = menu.entries.findIndex(entry => entry.label === `${slotLabel} ▸`);
+            if (index === -1) throw new Error(`no ${slotLabel} slot`);
+            return index;
+          }
+          if (menu.id === undefined && menu.prompt === slotLabel) {
+            // An empty slot is enabled first and its buttons read again; disable goes last, since it hides the rest
+            if (!seen.enabled && menu.entries.some(entry => entry.label === 'enable')) {
+              seen.enabled = true;
+              seen.buttons.push('enable');
+              return menu.entries.findIndex(entry => entry.label === 'enable');
+            }
+            if (!buttons) {
+              const labels = menu.entries.filter(entry => !entry.disabled && entry.run !== undefined).map(entry => entry.label);
+              buttons = [...labels.filter(label => label !== 'disable'), ...labels.filter(label => label === 'disable')];
+            }
+            if (button && remaining === null) button = null;
+            if (!button) {
+              button = buttons.shift();
+              if (!button) {
+                seen.done = true;
+                return null;
+              }
+              seen.buttons.push(button);
+            }
+            const index = menu.entries.findIndex(entry => entry.label === button);
+            if (index === -1) {
+              // An action that changed its own label (enable, disable): done
+              button = null;
+              return view(menu);
+            }
+            if (!button.endsWith(' ▸')) {
+              button = null;
+              return index;
+            }
+            if (remaining?.length === 0) {
+              button = null;
+              remaining = null;
+              return view(menu);
+            }
+            return index;
+          }
+          // A choice menu under the button: each choice once, then back
+          // The choice in force last, so the look ends as it began and later buttons see it (word ease needs words)
+          remaining ??= [...menu.entries.filter(entry => !entry.active), ...menu.entries.filter(entry => entry.active)].map(entry => entry.label);
+          seen.leaves[button] ??= menu.entries.map(entry => entry.label);
+          const next = remaining.shift();
+          if (next === undefined) {
+            remaining = [];
+            return null;
+          }
+          return menu.entries.findIndex(entry => entry.label === next);
+        };
+        const command = new MenuCommand(config, db, silentLogger, {
+          display, rating, thumbnail, workspace, view, control: sendControl, ask, sleeveVersion: async () => look.sleeve, fork: true
+        });
+        await command.open({ page: 'visualizer' });
+        return seen;
+      }
+
+      for (const [name, look] of Object.entries(LOOKS)) {
+        for (const slot of ['veil', 'lyrics', 'projectM', 'visualizer 1', 'visualizer 2']) {
+          it(`${name}: ${slot}`, async () => {
+            // Enabled first where it was empty, so its settings show too
+            const seen = await walkSlot(look, slot);
+            expect(notifications, notifications.map(item => item.join(' ')).join('\n')).to.be.empty;
+            expect(requests.filter(request => request.refuse)).to.be.empty;
+            // Every choice of every button that opens some was sent
+            for (const [button, labels] of Object.entries(seen.leaves)) expect(labels, button).to.not.be.empty;
+            expect(Object.keys(seen.leaves)).to.have.members(seen.buttons.filter(button => button.endsWith(' ▸')));
+            // An empty slot turned on shows its own settings, not another slot's
+            if (seen.buttons[0] === 'enable' && slot !== 'veil') expect(seen.buttons.length, slot).to.be.above(2);
+            expect(requests.length, slot).to.be.at.least(slot === 'veil' ? 9 : 30);
+            // Every button and choice says what it does
+            for (const menu of shown.filter(item => item.entries)) {
+              for (const entry of menu.entries) {
+                const about = entry.about ?? '';
+                expect(about || entry.detail || entry.caption, `${menu.prompt}: ${entry.label}`).to.be.a('string').and.not.empty;
+              }
+            }
+          });
+        }
+      }
+
+      it('steps every button that has a step with Left and Right, each sending a change the settings take', async () => {
+        for (const look of Object.values(LOOKS)) {
+          setLook(look);
+          for (const slot of ['lyrics', 'projectM', 'visualizer 1']) {
+            requests.length = 0;
+            let stepped = null;
+            let slotMenu = null;
+            const queue = [];
+            // Right then Left on each button with a step, the slot menu drawn again after each
+            const stepper = menu => {
+              slotMenu = menu;
+              if (stepped === null) {
+                for (const entry of menu.entries.filter(item => item.step && !item.disabled)) queue.push([entry.label, 1], [entry.label, -1]);
+                stepped = queue.map(([label]) => label);
+              }
+              const next = queue.shift();
+              if (!next) return null;
+              picks.unshift(stepper);
+              return { step: next[1], index: menu.entries.findIndex(entry => entry.label === next[0]) };
+            };
+            const enable = menu => {
+              const index = menu.entries.findIndex(entry => entry.label === 'enable');
+              return index === -1 ? stepper(menu) : index;
+            };
+            picks = ['customize ▸', `${slot} ▸`, enable, stepper, null, null];
+            const command = open({ sleeveVersion: async () => look.sleeve, fork: true });
+            await command.open({ page: 'visualizer' });
+            expect(slotMenu, slot).to.not.equal(null);
+            expect(notifications, notifications.map(item => item.join(' ')).join('\n')).to.be.empty;
+            const changes = requests.filter(request => request.visualizer_set);
+            expect(stepped, slot).to.not.be.empty;
+            expect(changes.length, `${slot}: ${stepped.join(', ')}`).to.be.at.least(stepped.length);
+          }
+        }
+      });
+    });
+
     it('switches the veil and the lyrics within one sleeve page, hiding it only when both are off', async () => {
       vis.instances = ['page'];
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { background: 'cover', now: 'full', lyrics_area: '33%x100%+0+0' } }]);
@@ -948,7 +1230,8 @@ describe('MenuCommand', () => {
         // Back as the preset has them
         { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { lyrics_area: '33%x100%+0+0', now: 'full' } } } }
       ]);
-      expect(captions(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['enabled', 'full', 'top-left', 'left', 'opacity 0.8', 'behind: none', 'size 1', 'text auto', 'glow none']);
+      expect(captions(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['enabled', 'full', 'top-left', 'left', 'opacity 0.8', 'behind: none', 'size 1', 'text auto', 'glow none',
+        'words fill', 'ease linear', 'sung auto', 'sung glow none']);
     });
 
     it('sets the lyrics\' own background, text size, color and glow from the lyrics slot', async () => {
@@ -957,7 +1240,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'background ▸', 'dark veil', 'text size ▸', '1.5', 'text color ▸', 'warm', 'glow ▸', 'soft', null, null, null];
       await open().open({ page: 'visualizer' });
       const lyrics = shown.find(menu => menu.prompt === 'lyrics');
-      expect(captions(lyrics).slice(-4)).to.deep.equal(['behind: faded cover', 'size 1', 'text own', 'glow none']);
+      expect(captions(lyrics).slice(-8, -4)).to.deep.equal(['behind: faded cover', 'size 1', 'text own', 'glow none']);
       const background = shown.find(menu => menu.prompt === 'lyrics background');
       expect(background.entries.map(entry => entry.label)).to.deep.equal(['none', 'dark veil', 'light veil', 'cover', 'faded cover', 'soft cover']);
       expect(background.entries.find(entry => entry.active).label).to.equal('faded cover');

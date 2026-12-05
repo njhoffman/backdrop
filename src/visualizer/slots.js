@@ -60,7 +60,12 @@ export function veilOf(sleeve = {}) {
 // through the preset's own instance menus.
 export function slotsOf(instances = []) {
   const first = engine => instances.find(item => item.engine === engine)?.name ?? null;
-  const glava = instances.filter(item => item.engine === 'glava').map(item => item.name);
+  // A GLava instance named for a slot (visualizer-2, as enabling that slot names it) holds that slot; the others fill
+  // the rest in order, so turning on visualizer 2 with visualizer 1 empty does not land in visualizer 1
+  const named = Array.from({ length: GLAVA_SLOTS }, (_, index) => `visualizer-${index + 1}`);
+  const own = instances.filter(item => item.engine === 'glava').map(item => item.name);
+  const others = own.filter(name => !named.includes(name));
+  const glava = named.map(name => (own.includes(name) ? name : others.shift() ?? null));
   const sleeve = first('sleeve');
   return [
     { slot: 'veil', label: 'veil', key: 'v', engine: 'sleeve', instance: sleeve },
@@ -119,6 +124,9 @@ export const LYRICS_BACKGROUNDS = {
 export const LYRICS_SIZES = ['0.8', '1', '1.2', '1.5', '2'];
 export const LYRICS_COLORS = { auto: 'auto', white: '#ffffff', warm: '#ffd8a8', cool: '#b8dcff', gold: '#ffd166' };
 export const LYRICS_GLOWS = { none: '0px', soft: '6px', strong: '14px' };
+// The words being sung (sleeve 0.68.0): auto keeps --lyrics-color; the glow is in their own color
+export const LYRICS_SUNG_COLORS = { auto: 'auto', white: '#ffffff', gold: '#ffd166', rose: '#ff9eb5', mint: '#9ef0c8', sky: '#8ecbff' };
+export const LYRICS_SUNG_GLOWS = { none: '0px', soft: '6px', strong: '14px' };
 
 // The name of a choice from its value, or 'own' for one the config set otherwise
 export function choiceName(choices, value, fallback) {

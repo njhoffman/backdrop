@@ -98,7 +98,7 @@ touch the visualizer.
 
 sleeve's lyrics are a second engine, chosen per instance with `engine: sleeve` (the section's `engine` is the default): what it promises is in
 [sleeve.md](sleeve.md). Such an instance starts `sleeve shell --managed`, takes its options from `visualizer.sleeve` (`now`, `now_position`,
-`lyrics_align`, `lyrics_area` (or `none`, from sleeve 0.54.0: no lyrics at all), `now_area`, `background`, `lyrics_background` (from sleeve 0.57.0: `none`, a color, `cover` or `cover@0.6` behind the lyrics area alone, over the window; still under load as the window's cover), `cover` (`blurred`, `flow`, `swirl` or `sharp`: a whole cover look as sleeve's stylesheet variables, `SLEEVE_COVERS` in `settings.js`, which the menu (`b`, only where the background is the cover) and the web page pick live), `style` (sleeve's stylesheet variables, from sleeve 0.46.0, laid over the cover's; the lyric text's `--lyrics-scale`, `--lyrics-color` and the like from 0.56.0, and the lyrics background's `--lyrics-background-*` and `--lyrics-art-*` from 0.57.0, each sent only to a sleeve that takes it, `SleeveVisualizer.styleNames`), `map_below`, `no_sandbox`, `command`; only those set are passed, and `--map-below` is on by itself for a window filling its monitor), and ignores GLava's settings. A change to the look (all but the last three) goes over `sleeve ctl
+`lyrics_align`, `lyrics_words` and `lyrics_word_ease` (from sleeve 0.67.0 and 0.69.0, left out for an older one), `lyrics_area` (or `none`, from sleeve 0.54.0: no lyrics at all), `now_area`, `background`, `lyrics_background` (from sleeve 0.57.0: `none`, a color, `cover` or `cover@0.6` behind the lyrics area alone, over the window; still under load as the window's cover), `cover` (`blurred`, `flow`, `swirl` or `sharp`: a whole cover look as sleeve's stylesheet variables, `SLEEVE_COVERS` in `settings.js`, which the menu (`b`, only where the background is the cover) and the web page pick live), `style` (sleeve's stylesheet variables, from sleeve 0.46.0, laid over the cover's; the lyric text's `--lyrics-scale`, `--lyrics-color` and the like from 0.56.0, and the lyrics background's `--lyrics-background-*` and `--lyrics-art-*` from 0.57.0, the sung words' `--lyrics-sung-color` and `--lyrics-sung-glow` from 0.68.0, each sent only to a sleeve that takes it, `SleeveVisualizer.styleNames`), `map_below`, `no_sandbox`, `command`; only those set are passed, and `--map-below` is on by itself for a window filling its monitor), and ignores GLava's settings. A change to the look (all but the last three) goes over `sleeve ctl
 display` with no restart, unless an option set at its start was removed, which only a restart can clear. On each start it resets what sleeved remembers of the
 page, and for silence it hides and shows rather than stopping. Status 2 means no use retrying, so the instance is given up on at once. With `palette.source:
 wallpaper` it gets one `{ background, main }` JSON line per change, as an overlay's colors in `state.json`. With the wallpaper off, a monitor with a sleeve instance is
@@ -394,14 +394,15 @@ under the label; `reset preset` and `save preset`, both only with live changes; 
 force and no live changes; and `customize`. While the automatic
 preset is on, the message says what it picked, the rule that matched (its `reason`, or a rule from the config) and what
 it saw (`autoLines`: full screen or behind windows, timed lyrics or not, the image followed and how it was tagged),
-and a preset held from load. Titles carry the path (`visualizer  ›  customize  ›  ring`, `crumbs`) until rofi can show
-breadcrumbs. `customize` (`customizeMenu`) holds the look's wallpaper (`w`, `wallpaperMenu`: disabled, my playlist, or a wallpaper
+and a preset held from load. Titles carry the path (`visualizer  ›  customize  ›  ring`, `crumbs`) on a plain rofi; on
+the fork the path is a breadcrumb (below). `customize` (`customizeMenu`) holds the look's wallpaper (`w`, `wallpaperMenu`: disabled, my playlist, or a wallpaper
 preset, below; `stopped` while the daemon's wallpaper is stopped), the image the automatic preset follows (`f`, the
 cover or the wallpaper), and the slots (`src/visualizer/slots.js`, 2026-12-04): veil (`v`), lyrics (`l`), projectM
 (`p`) and visualizer 1 to 4 (`1`-`4`), each with what it shows, or `disabled`, on a small line. Slots are a view over
 the instances of the look in force, which keep their names: the first sleeve instance holds the veil (its `background`)
 and the lyrics (its lyrics area and now-playing panel), the first projectM instance projectM, and GLava instances fill
-visualizer 1 to 4 in order. An instance no slot holds (a second sleeve or projectM, a fifth GLava) keeps an entry of
+visualizer 1 to 4: one named for a slot (`visualizer-2`, as enabling that slot names it) in that slot, the others in
+order in the rest. An instance no slot holds (a second sleeve or projectM, a fifth GLava) keeps an entry of
 its own opening `instanceMenu` as before. A slot's menu (`slotMenu`) starts with `disabled`: the veil lists sleeve
 backgrounds (`VEILS`: disabled, follows brightness, light tint, muting, the cover blurred, sharp, swirled or flowing, faded cover,
 dark), the others an enable switch and,
@@ -411,7 +412,12 @@ instance (`visible: false`), keeping its settings; the veil and the lyrics are s
 background, `lyrics_area: none`) and hide the page only when both are off, and lyrics turned back on take the preset's
 own area and panel. The lyrics slot also sets what lies behind the lyrics (`u`: none, a dark or light veil, the cover,
 faded or soft) and their text (`s` size, `t` color of the current line, `h` its glow), from sleeve 0.56.0 and 0.57.0
-(`LYRICS_BACKGROUNDS` and the like in `slots.js`). Turning on an empty slot adds an instance named for it (`visualizer-2`, `projectm`, `lyrics`,
+(`LYRICS_BACKGROUNDS` and the like in `slots.js`), and how the words being sung show: `w` their style (`lyrics_words`,
+sleeve 0.67.0: fill, word, pop, underline, none), `k` how the fill moves through a word (`lyrics_word_ease`, 0.69.0:
+linear, ease-out, ease-in-out, steps; disabled for `none`), `y` their color and `j` their glow (`--lyrics-sung-color`
+and `--lyrics-sung-glow` in `style`, 0.68.0). The menu reads `sleeve --version` once when the lyrics slot opens and
+leaves an option the installed sleeve lacks in place, disabled, its details naming the sleeve it needs; the adapter
+sends each only to a sleeve that takes it (`SleeveVisualizer.words`, `sungStyled`, `wordEase`). Turning on an empty slot adds an instance named for it (`visualizer-2`, `projectm`, `lyrics`,
 `slotInstance`) through a live change naming its engine: `applyLive` appends a live entry for a name the look lacks
 only when it names its engine, so a change kept from a preset switched away from adds nothing. A live value of `null`
 unsets a key (a rect given up for an anchor). `save preset` keeps added instances, without the nulls and without added
@@ -420,8 +426,10 @@ show or hide that instance alone (its `visible`, false stopping it while the oth
 amplify, position (anchor) and colors (palette source and pick, or a fixed swatch for the module's color option),
 or sleeve's and projectM's own settings, as `{ visualizer_set: { instance, changes } }`. Load switches to each preset
 picked at once and keeps the list open to try the next; picking the one in force again, or keep, keeps it, and
-Escape goes back to the preset in force on opening. Its buttons carry the names alone. rofi reports no change of
-focus, so `i` describes the preset under the cursor: the views return `{ key, index }` for a bound key, and the menu
+Escape goes back to the preset in force on opening. Its buttons carry the names alone. On the rofi fork (below) each
+carries its description, summary, cover animation and notes as its details and its screenshot as the banner while
+highlighted (`share/rofi/no-shot.png` for one without, the same shape, so the window keeps its size), and there is no
+`i`. A plain rofi reports no change of focus, so `i` describes the preset under the cursor: the views return `{ key, index }` for a bound key, and the menu
 draws again with that entry selected (`-selected-row`), its name, description and summary as the message and its
 screenshot as a 728x410 banner, until Escape or `i` on it again; a pick meanwhile keeps describing what is tried. A sleeve instance's status shows the colors last sent to it:
 the background under it and the picture's main colors. The manager keeps these changes by instance (`live`, in `state.json`'s visualizer
@@ -436,6 +444,29 @@ the active preset with the changes (`lookAsPreset`) to `visualizer.presets.<name
 lines into the file (`spliceYaml` in `ConfigManager.js`), so the file's comments and layout stay; it then sends
 `{ reload_config, visualizer_reset, preset }` so the daemon switches to the saved preset in one reload. An
 existing name, the built-in ones included, is replaced only after a confirmation.
+
+### On the rofi fork
+
+With the rofi fork (njhoffman/rofi, `rofi -version` ending in `+nh.N`, N at least `FORK_SINCE`, 31), read when the menu
+opens, the panel style draws through `forkView` and `share/rofi/backdrop-fork.rasi` (`menu.style: panel`; the minimal
+style is unchanged). Every button carries details (`\0details`), which the info box shows while it is highlighted or
+under the pointer: its full label in bold (the grid cuts long ones short), what it does and its value (`entry.about`,
+else `now <value>` from its caption or small line, that Enter opens its choices, that Left and Right step it), then the
+menu's own message, dimmed. Each menu pads them to the same lines (at least 4, at most 8, cutting a longer one), so the
+window does not move as the highlight does. The title row is the path to the menu as rofi breadcrumbs (`-breadcrumb`),
+with the status on a smaller line under it. `MenuCommand.show` keeps the path as a stack of the menus open by id
+(`menu.id`, else the prompt; `menu.crumb` names it): a menu drawn again cuts what was above it. A click on a crumb (the
+theme's `action: kb-custom-17`, exit 26, `-format 'i v'` giving its index) closes the menu, and every menu drawn after
+it returns at once as on Escape, until the crumb's menu, which draws again; its own crumb redraws it.
+
+Buttons with a setting that has an order step it in place with Left and Right (`\0step`, exits 27 and 28 with the
+highlight's index): the main menu's speed (by 0.1) and dim (by 10), each value in the speed and dim menus, a slot's
+opacity, amplify, module, fps and preset time, the lyrics' background, text size, color, glow, word style, ease and sung
+color and glow (`stepChoice` through the choices), and each value of an instance's step menus. `show` runs the entry's
+`step(delta)` and draws the menu again on the same button: the highlight in each menu (by id) starts on the button last
+picked or stepped. Disabled buttons are rofi's own state (`\0disabled`), highlighted but inert. A menu with a picture
+shows it in a box (`box-banner`, its background); one whose buttons have their own (the presets) uses rofi's preview
+widget, the highlighted button's picture (`\0preview`), 225px high; one with neither has no banner.
 
 `save auto` (`saveAutoMenu`) makes a rule giving the preset in force to a moment: one button per condition (view,
 lyrics, music, the image followed, an image tag), each starting from what the automatic preset saw last (`state.json`

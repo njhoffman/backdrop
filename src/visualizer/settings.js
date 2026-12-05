@@ -16,6 +16,12 @@ export const SLEEVE_NO_LYRICS = 'none';
 // them, so they go only to one that takes them (SleeveVisualizer)
 export const SLEEVE_TEXT_STYLE = /^--lyrics-(?:scale|color|color-coming|weight|current-weight|current-glow|fade-top|fade-bottom|clear-top|clear-bottom)$/;
 export const SLEEVE_BACKGROUND_STYLE = /^--lyrics-(?:background|art|flow|swirl)-[a-z][a-z0-9-]*$/;
+// The color and glow of the words being sung (sleeve 0.68.0), apart from the rest of the current line
+export const SLEEVE_SUNG_STYLE = /^--lyrics-sung-(?:color|glow)$/;
+// How the words being sung show (sleeve 0.67.0) and how the fill moves through each (0.69.0): the page's own options,
+// like the alignment
+export const SLEEVE_WORDS = ['fill', 'word', 'pop', 'underline', 'none'];
+export const SLEEVE_WORD_EASES = ['linear', 'ease-out', 'ease-in-out', 'steps'];
 // The stylesheet variables sleeve (0.46.0) takes from `--style`, by its own rules (docs/specs/sleeve.md, Style): the
 // cover and its animation, the scrim behind the lyrics, the now-playing panel's size and margin (0.49.0), all but the two it works out itself; values that cannot
 // leave a CSS declaration or load anything
@@ -23,7 +29,8 @@ export const SLEEVE_BACKGROUND_STYLE = /^--lyrics-(?:background|art|flow|swirl)-
 // background's cover and edge (0.57.0), --lyrics-art-* and the like standing for the window's --art-* on that layer
 const SLEEVE_STYLE_NAME = new RegExp([
   '^--(?:art|flow|swirl)-[a-z][a-z0-9-]*$', '^--lyrics-scrim(?:-[a-z][a-z0-9-]*)?$', '^--now-(?:scale|margin)$',
-  `^(?:${SLEEVE_TEXT_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_BACKGROUND_STYLE.source.slice(1, -1)})$`
+  `^(?:${SLEEVE_TEXT_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_BACKGROUND_STYLE.source.slice(1, -1)})$`,
+  `^(?:${SLEEVE_SUNG_STYLE.source.slice(1, -1)})$`
 ].join('|'));
 const SLEEVE_STYLE_COMPUTED = ['--art-layer-opacity', '--lyrics-scrim-alpha', '--lyrics-veil', '--swirl-tint-color'];
 const SLEEVE_STYLE_VALUE = /^[a-z0-9 .,%()#+-]{0,100}$/i;
@@ -444,7 +451,7 @@ function sleeveSettings(given, prefix) {
   // A key a live change set to null is unset (the menu's lyrics slot turned back on); only sleeve's own keys, so a
   // null style variable is still refused
   const raw = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== null));
-  knownKeys(key, raw, ['now', 'now_position', 'lyrics_align', 'lyrics_area', 'now_area', 'background', 'lyrics_background', 'cover', 'style', 'map_below', 'no_sandbox', 'command'], 'sleeve settings');
+  knownKeys(key, raw, ['now', 'now_position', 'lyrics_align', 'lyrics_words', 'lyrics_word_ease', 'lyrics_area', 'now_area', 'background', 'lyrics_background', 'cover', 'style', 'map_below', 'no_sandbox', 'command'], 'sleeve settings');
   const cover = raw.cover === undefined || raw.cover === null ? null : oneOf(`${key}.cover`, raw.cover, Object.keys(SLEEVE_COVERS));
   const style = raw.style === undefined ? null : sleeveStyle(`${key}.style`, raw.style);
   return {
@@ -461,6 +468,8 @@ function sleeveSettings(given, prefix) {
     now: raw.now === undefined ? null : oneOf(`${key}.now`, raw.now, SLEEVE_NOW),
     nowPosition: raw.now_position === undefined ? null : oneOf(`${key}.now_position`, raw.now_position, SLEEVE_POSITIONS),
     lyricsAlign: raw.lyrics_align === undefined ? null : oneOf(`${key}.lyrics_align`, raw.lyrics_align, SLEEVE_ALIGNS),
+    lyricsWords: raw.lyrics_words === undefined ? null : oneOf(`${key}.lyrics_words`, raw.lyrics_words, SLEEVE_WORDS),
+    lyricsWordEase: raw.lyrics_word_ease === undefined ? null : oneOf(`${key}.lyrics_word_ease`, raw.lyrics_word_ease, SLEEVE_WORD_EASES),
     noSandbox: boolean(`${key}.no_sandbox`, raw.no_sandbox ?? false),
     command: raw.command === undefined ? null : text(`${key}.command`, raw.command, 'a path')
   };

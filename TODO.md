@@ -776,6 +776,18 @@ Reviewed: 2026-12-05
       lyrics area alone" and "Lyric text options a page can set".
       Done (3.31.0) against sleeve 0.57.0: `sleeve.lyrics_background`, the text and lyrics-background style names
       (each sent only to a sleeve that takes it), and the lyrics slot's background, text size, color and glow.
+- [x] **Menus on the rofi fork's row features.** (p2) [feature] (added 2026-12-05) (done 2026-12-05 03:31) Every button gets details that follow the
+      highlight in the info box (full label, what it does, the value), the preset list shows each preset's description and
+      screenshot as it is highlighted (no `i` mode), breadcrumbs replace the title path, disabled buttons are rofi's own,
+      and numeric settings step with Left/Right in place. The lyrics slot adds sleeve's word style, word ease and sung-word
+      color and glow. Each submenu combination tested. Gated on `rofi -version` `+nh.N`; the persistent window stays
+      phase 7.
+      Done (3.35.0): `forkView` and `share/rofi/backdrop-fork.rasi` from nh.31, the walk over every customize slot,
+      button and choice found visualizer 2 turned on with visualizer 1 empty landing in visualizer 1 (fixed in
+      `slotsOf`).
+- [ ] **Web page: sleeve's word options.** (p3) [feature] (added 2026-12-05) The web Visualizer page offers the lyrics'
+      alignment but not `lyrics_words`, `lyrics_word_ease` or the sung color and glow the menu now sets (sleeve 0.67.0 to
+      0.69.0); add them to `share/web/visualizer.js` behind the same version gates.
 - [ ] **Visualizer menu, phase 7: rofi's persistent mode.** (p3) [feature] (added 2026-12-04) Once the rofi fork has live info and
       breadcrumbs (~/git/rofi/TODO.md), one rofi with `-persist` and `-control-socket` for the visualizer menus: info
       as the highlight moves, the path as breadcrumbs, screenshots per highlighted preset.

@@ -195,9 +195,13 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   rating and display commands from `rofi -dmenu`, and the visualizer (`menu visualizer` or `z`: live `visualizer_set`
   control requests, presets saved with `ConfigManager.setInFile`, which splices lines and keeps comments); it builds menus as data and draws them with `panelView`
   (theme `share/rofi/backdrop-panel.rasi`, thumbnails from `src/library/thumbnail.js` in `paths.thumbnails`,
-  which the daemon also makes on each load) or `minimalView`; with i3 it shows an empty workspace while open
+  which the daemon also makes on each load) or `minimalView`, and on the rofi fork (`+nh.N` from `FORK_SINCE`, `readRofiFork`) with
+  `forkView` (theme `share/rofi/backdrop-fork.rasi`: each entry's `about` as row details, breadcrumbs from `show`'s stack of
+  menus, `step(delta)` entries stepped with Left/Right, previews); with i3 it shows an empty workspace while open
   (`src/utils/workspace.js`, `menu.workspace`); views bind entry keys to `-kb-custom-N` and resolve
-  to an index, `{ key }` or null; tests inject a `view`. `--json` goes through `mediaJson`/`playingJson` (`src/utils/mediaView.js`,
+  to an index, `{ key }`, `{ step, index }`, `{ crumb }` or null, which `show` turns into `{ again: true }` (a menu draws
+  itself again) after running a step or for a crumb; tests inject a `view` (and `fork: true` for the fork's menus), and
+  `BACKDROP_MENU_SHOTS=1` keeps the screenshots of `test/commands/menu.integration.test.js`. `--json` goes through `mediaJson`/`playingJson` (`src/utils/mediaView.js`,
   format in `docs/specs/json.md`) and `setJsonOutput`, which moves every other stdout line to stderr.
   `SystemdCommand` prints a user unit like `CompletionCommand` prints scripts (which complete `--query`/`--tag` from the
   database with `sqlite3`, or the hidden `complete-values` command without it). `DoctorCommand` only reads: tools, X,

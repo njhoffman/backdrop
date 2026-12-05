@@ -1,0 +1,86 @@
+/*
+ * backdrop menu, panel style, for the rofi fork (njhoffman/rofi, `rofi -version` ending in +nh.N): the panel theme
+ * with the info box following the highlight. The details widget shows the highlighted button's details (its full
+ * label, what it does, its value) and the menu's own text under them; the path to the menu shows as breadcrumbs over
+ * the status line; disabled buttons are rofi's own state. backdrop picks this theme when rofi has the features
+ * (src/commands/MenuCommand.js, FORK_FEATURES) and the plain panel theme otherwise.
+ */
+
+@import "backdrop-panel.rasi"
+
+/* The banner: the playing item's picture (box-banner, a background image), or in a menu whose buttons have pictures,
+   the highlighted one's (rofi's preview widget); backdrop picks one per menu */
+mainbox {
+    children: [ "box-banner", "inputbar", "info", "listview" ];
+}
+
+box-banner {
+    expand:           false;
+    padding:          100px 0px;
+    border-radius:    8px;
+    background-color: @background-alt;
+}
+
+/* The panel theme's banner is a box called preview; the fork's preview widget is an image, its size the picture's
+   height (squared: false keeps its shape): 16:9 screenshots 400x225, centered on the banner's background */
+preview {
+    expand:           false;
+    padding:          6px 0px;
+    size:             225px;
+    squared:          false;
+    border-radius:    8px;
+    background-color: @background-alt;
+}
+
+/* The path to the menu, and under it the status (the preset, random, filters, the monitor) in a smaller line */
+inputbar {
+    orientation: vertical;
+    children:    [ "breadcrumb", "textbox-status" ];
+    spacing:     4px;
+}
+
+breadcrumb {
+    expand:         true;
+    vertical-align: 0.5;
+    font:           "JetBrainsMono Nerd Font Bold 12";
+    /* A click on a crumb goes back to that menu: rofi exits with kb-custom-17 and the crumb's index */
+    action:         "kb-custom-17";
+    cursor:         pointer;
+}
+
+crumb {
+    text-color: @muted;
+}
+
+crumb selected {
+    text-color: @foreground;
+}
+
+crumb-separator {
+    content:    "  ›  ";
+    text-color: @muted;
+}
+
+textbox-status {
+    expand:           false;
+    horizontal-align: 0;
+    font:             "JetBrainsMono Nerd Font 9";
+    text-color:       @muted;
+}
+
+/* The highlighted button's details; backdrop pads each button's to the same lines, so the window does not move as the
+   highlight does */
+info {
+    children: [ "details" ];
+}
+
+details {
+    expand:         true;
+    hide-empty:     false;
+    markup:         true;
+    vertical-align: 0;
+}
+
+element normal.disabled,
+element alternate.disabled { text-color: @muted; }
+element selected.disabled  { background-color: @background; text-color: @muted; border: 1px solid; border-color: @selected; }

@@ -1,6 +1,6 @@
 import { run } from '../display/Monitors.js';
 import { DEFAULT_VEIL, scaleVeil, veilStrength } from './palette.js';
-import { SLEEVE_BACKGROUND_STYLE, SLEEVE_NO_LYRICS, SLEEVE_TEXT_STYLE } from './settings.js';
+import { SLEEVE_BACKGROUND_STYLE, SLEEVE_NO_LYRICS, SLEEVE_SUNG_STYLE, SLEEVE_TEXT_STYLE } from './settings.js';
 
 // The first sleeve with --lyrics-area, --now-area, --background and --map-below
 const LAYER_VERSION = [0, 36];
@@ -22,6 +22,12 @@ const TEXT_STYLE_VERSION = [0, 56];
 // The first sleeve with --lyrics-background and its names in --style (SLEEVE_BACKGROUND_STYLE); an older one refuses
 // them, and the page would not start
 const LYRICS_BACKGROUND_VERSION = [0, 57];
+// The first sleeve with --lyrics-words, the words being sung lit whole, popping or underlined; the first with the sung
+// words' color and glow in --style (SLEEVE_SUNG_STYLE); the first with --lyrics-word-ease. An older one refuses each,
+// and the page would not start, so it is left out for it (the words fill as before)
+const WORDS_VERSION = [0, 67];
+const SUNG_STYLE_VERSION = [0, 68];
+const WORD_EASE_VERSION = [0, 69];
 
 const parts = version => (/^\d+\.\d+/.test(version ?? '') ? version.split('.').map(Number) : null);
 const atLeast = (version, [major, minor]) => {
@@ -82,10 +88,13 @@ export class SleeveVisualizer {
   get noLyrics() { return this.assumed(NO_LYRICS_VERSION); }
   get textStyled() { return this.known(TEXT_STYLE_VERSION); }
   get lyricsLayer() { return this.known(LYRICS_BACKGROUND_VERSION); }
+  get words() { return this.known(WORDS_VERSION); }
+  get sungStyled() { return this.known(SUNG_STYLE_VERSION); }
+  get wordEase() { return this.known(WORD_EASE_VERSION); }
 
   // What the gates give now, to tell whether a version learned later changes what a page was started with
   get features() {
-    return [this.layer, this.styled, this.nowStyled, this.layouts, this.noLyrics, this.textStyled, this.lyricsLayer].join();
+    return [this.layer, this.styled, this.nowStyled, this.layouts, this.noLyrics, this.textStyled, this.lyricsLayer, this.words, this.sungStyled, this.wordEase].join();
   }
 
   // now, nowPosition and lyricsArea as this sleeve takes them
@@ -132,7 +141,7 @@ export class SleeveVisualizer {
   // geometry is absolute in the root window: { x, y, width, height }
   // veil: what an `auto` background is now at full strength, when known
   command(monitor, { x, y, width, height }, veil = null) {
-    const { lyricsAlign, nowArea, style, noSandbox, lyricsBackground } = this.instance.sleeve;
+    const { lyricsAlign, lyricsWords, lyricsWordEase, nowArea, style, noSandbox, lyricsBackground } = this.instance.sleeve;
     const { now, nowPosition, lyricsArea } = this.fitted(this.instance.sleeve);
     const strength = veilStrength(this.instance.sleeve.background);
     const background = strength === null ? this.instance.sleeve.background : scaleVeil(veil ?? DEFAULT_VEIL, strength);
@@ -146,6 +155,8 @@ export class SleeveVisualizer {
         ...(now ? ['--now', now] : []),
         ...(nowPosition ? ['--now-position', nowPosition] : []),
         ...(lyricsAlign ? ['--lyrics-align', lyricsAlign] : []),
+        ...(this.words && lyricsWords ? ['--lyrics-words', lyricsWords] : []),
+        ...(this.wordEase && lyricsWordEase ? ['--lyrics-word-ease', lyricsWordEase] : []),
         ...(lyricsArea ? ['--lyrics-area', lyricsArea] : []),
         ...(nowArea ? ['--now-area', nowArea] : []),
         ...(background ? ['--background', background] : []),
@@ -164,7 +175,7 @@ export class SleeveVisualizer {
 
   // Which of the later --style names this sleeve takes (styleArgs)
   styleNames() {
-    return { now: this.nowStyled, text: this.textStyled, background: this.lyricsLayer };
+    return { now: this.nowStyled, text: this.textStyled, background: this.lyricsLayer, sung: this.sungStyled };
   }
 
   // `sleeve ctl display` for the running page: reset forgets earlier changes for it, back to its start options;
@@ -180,6 +191,8 @@ export class SleeveVisualizer {
         ...(fitted.now ? ['--preset', fitted.now] : []),
         ...(fitted.nowPosition ? ['--position', fitted.nowPosition] : []),
         ...(look?.lyricsAlign ? ['--align', look.lyricsAlign] : []),
+        ...(this.words && look?.lyricsWords ? ['--words', look.lyricsWords] : []),
+        ...(this.wordEase && look?.lyricsWordEase ? ['--word-ease', look.lyricsWordEase] : []),
         ...(fitted.lyricsArea ? ['--lyrics-area', fitted.lyricsArea] : []),
         ...(look?.nowArea ? ['--now-area', look.nowArea] : []),
         ...(look?.background ? ['--background', look.background] : []),
@@ -193,8 +206,9 @@ export class SleeveVisualizer {
 
 // sleeve's --style NAME=VALUE, once for each name; an empty value drops a name an earlier change set. now: whether this
 // sleeve takes the panel's names (NOW_STYLE_VERSION)
-// names: which of the later names this sleeve takes ({ now, text, background }); the rest are left out
-function styleArgs(style, { now = true, text = true, background = true } = {}) {
-  const taken = name => (now || !NOW_STYLE_NAME.test(name)) && (text || !SLEEVE_TEXT_STYLE.test(name)) && (background || !SLEEVE_BACKGROUND_STYLE.test(name));
+// names: which of the later names this sleeve takes ({ now, text, background, sung }); the rest are left out
+function styleArgs(style, { now = true, text = true, background = true, sung = true } = {}) {
+  const taken = name => (now || !NOW_STYLE_NAME.test(name)) && (text || !SLEEVE_TEXT_STYLE.test(name))
+    && (background || !SLEEVE_BACKGROUND_STYLE.test(name)) && (sung || !SLEEVE_SUNG_STYLE.test(name));
   return Object.entries(style ?? {}).filter(([name]) => taken(name)).flatMap(([name, value]) => [`--style=${name}=${value}`]);
 }

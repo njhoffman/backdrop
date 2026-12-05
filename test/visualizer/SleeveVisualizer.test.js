@@ -150,6 +150,33 @@ describe('SleeveVisualizer', () => {
       expect(old.command(monitor, geometry).args.filter(arg => arg.startsWith('--style'))).to.deep.equal(['--style=--art-size=160']);
     });
 
+    // Before 0.67.0 sleeve refuses --lyrics-words, before 0.68.0 the sung words' names, before 0.69.0 --lyrics-word-ease
+    it('passes the word style from sleeve 0.67.0, the sung color and glow from 0.68.0 and the word ease from 0.69.0', async () => {
+      const style = { '--lyrics-scale': '1.2', '--lyrics-sung-color': '#ffd166', '--lyrics-sung-glow': '6px' };
+      const sleeve = { style, lyrics_words: 'pop', lyrics_word_ease: 'ease-out' };
+      const look = { lyricsWords: 'underline', lyricsWordEase: 'steps', style };
+      const styles = args => args.filter(arg => arg.startsWith('--style'));
+      const newest = adapterFor(sleeve, version('0.69.0'));
+      await newest.prepare();
+      const args = newest.command(monitor, geometry).args;
+      expect(args.join(' ')).to.include('--lyrics-words pop --lyrics-word-ease ease-out');
+      expect(styles(args)).to.deep.equal(['--style=--lyrics-scale=1.2', '--style=--lyrics-sung-color=#ffd166', '--style=--lyrics-sung-glow=6px']);
+      expect(newest.display(monitor, { look }).args.slice(4, 8)).to.deep.equal(['--words', 'underline', '--word-ease', 'steps']);
+      const sung = adapterFor(sleeve, version('0.68.2'));
+      await sung.prepare();
+      expect(sung.command(monitor, geometry).args).to.include('--lyrics-words').and.not.include('--lyrics-word-ease');
+      expect(styles(sung.command(monitor, geometry).args)).to.have.length(3);
+      expect(sung.display(monitor, { look }).args).to.include('--words').and.not.include('--word-ease');
+      const words = adapterFor(sleeve, version('0.67.0'));
+      await words.prepare();
+      expect(words.command(monitor, geometry).args).to.include('--lyrics-words');
+      expect(styles(words.command(monitor, geometry).args)).to.deep.equal(['--style=--lyrics-scale=1.2']);
+      const old = adapterFor(sleeve, version('0.66.0'));
+      await old.prepare();
+      expect(old.command(monitor, geometry).args).to.not.include('--lyrics-words');
+      expect(old.display(monitor, { look }).args).to.not.include('--words');
+    });
+
     it('gates on the older of the shell here and the sleeved the page loads from', async () => {
       let remote = null;
       const adapter = new SleeveVisualizer(visualizerSettings({ engine: 'sleeve', sleeve: { lyrics_background: 'cover' } }), visualizerSettings({ engine: 'sleeve', sleeve: { lyrics_background: 'cover' } }).instances[0],

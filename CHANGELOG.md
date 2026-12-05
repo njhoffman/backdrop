@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.35.0] - 2026-12-05
+
+### Added
+
+- With the rofi fork (`rofi -version` ending in `+nh.31` or later) the panel menus show the highlighted button's details
+  in the info box: its full label (the grid cuts long ones short), what it does and its value, with the menu's own text
+  under them. The path to the menu is a breadcrumb; a click on a crumb goes back to that menu.
+- On the fork, the preset list shows each preset's description, summary and notes and its screenshot as you move
+  through it, without `i`.
+- On the fork, settings with an order step in place with Left and Right, the menu staying on the button: speed and dim
+  in the main menu, and opacity, amplify, module, fps, preset time and the lyrics' background, size, colors and glow under
+  customize.
+- The lyrics slot sets how the words being sung show (`w`: fill, word, pop, underline or none, sleeve 0.67.0), how the
+  fill moves through a word (`k`, 0.69.0), and their color and glow (`y`, `j`, 0.68.0). The config keys are
+  `sleeve.lyrics_words`, `sleeve.lyrics_word_ease`, and `--lyrics-sung-color` and `--lyrics-sung-glow` in
+  `sleeve.style`. Each goes only to a sleeve that takes it, and the menu says which sleeve an option needs.
+
+### Fixed
+
+- Turning on visualizer 2 (or 3, 4) under customize with visualizer 1 empty put the new visualizer in visualizer 1.
+
 ## [3.34.2] - 2026-12-05
 
 ### Changed
