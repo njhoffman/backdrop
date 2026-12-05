@@ -1,4 +1,4 @@
-import { DEFAULT_VEIL, scaleVeil, veilKind, veilStrength } from './palette.js';
+import { DEFAULT_VEIL, LYRIC_ROLES, scaleVeil, veilKind, veilStrength, wallpaperLyrics } from './palette.js';
 
 // sleeve's pages as VisualizerManager runs them: what each shows (`sleeve ctl display`), the veil worked out from
 // the wallpaper for a `background: auto`, a still color for a cover while the system is busy, and hiding the lyrics
@@ -40,6 +40,11 @@ export class SleevePages {
 
   // An instance's sleeve settings as they should show now
   shownLook(sleeve, entry) {
+    const shown = this.shownBackground(sleeve, entry);
+    return wallpaperLyrics(sleeve) ? { ...shown, style: this.lyricStyle(sleeve.style, entry) } : shown;
+  }
+
+  shownBackground(sleeve, entry) {
     const strength = veilStrength(sleeve.background);
     const { lightened } = this.manager;
     // A cover behind the lyrics goes still under load as the window's does
@@ -111,8 +116,11 @@ export class SleevePages {
   started(entry) {
     const { instance } = entry;
     const covered = this.manager.lightened && instance.sleeve.background?.startsWith('cover');
+    // Lyric colors from the wallpaper are not in the start options (they are not known by name there)
+    const colored = wallpaperLyrics(instance.sleeve);
+    if (colored) this.relyric(entry, { send: false });
     entry.shown = this.manager.sleeveShown;
-    this.display(entry, { reset: true, ...(entry.shown ? {} : { visible: false }), ...(covered ? { look: this.shownLook(instance.sleeve, entry) } : {}) });
+    this.display(entry, { reset: true, ...(entry.shown ? {} : { visible: false }), ...(covered || colored ? { look: this.shownLook(instance.sleeve, entry) } : {}) });
   }
 
   // Tells a running sleeve page about a change. In the background and best effort: without sleeved there is
@@ -126,6 +134,29 @@ export class SleevePages {
       else this.manager.logger.warn('sleeve ctl display failed', { instance: entry.instance.name, error: error.message });
     });
     return entry.displaying;
+  }
+
+  // style with each `wallpaper` lyric color as the page's colors give it, or empty (sleeve's own) while none are known
+  lyricStyle(style, entry) {
+    if (!style) return style;
+    return Object.fromEntries(Object.entries(style).map(([name, value]) => (value === 'wallpaper' && LYRIC_ROLES[name]
+      ? [name, entry.lyricColors?.[LYRIC_ROLES[name].role] ?? '']
+      : [name, value])));
+  }
+
+  // Works out a page's `wallpaper` lyric colors again, against its veil; a list of what to wait for, empty when they
+  // stay as they are. send: false only records them, for a caller that sends the look itself
+  relyric(entry, { send = true } = {}) {
+    const sleeve = entry.instance.sleeve;
+    if (!wallpaperLyrics(sleeve)) return [];
+    const veil = veilStrength(sleeve.background) === null ? null : scaleVeil(entry.veil ?? DEFAULT_VEIL, veilStrength(sleeve.background));
+    const colors = this.manager.lyricColorsFor(entry.monitor, entry.geometry, sleeve.lyricsArea, veil);
+    if (JSON.stringify(colors ?? null) === JSON.stringify(entry.lyricColors ?? null)) return [];
+    entry.lyricColors = colors;
+    if (!send) return [];
+    this.manager.logger.info('Visualizer lyric colors', { monitor: entry.monitor.name, instance: entry.instance.name, colors });
+    const style = Object.fromEntries(Object.entries(sleeve.style ?? {}).filter(([name, value]) => value === 'wallpaper' && LYRIC_ROLES[name]));
+    return [this.display(entry, { look: { style: this.lyricStyle(style, entry) } })];
   }
 
   // Works out a sleeve `auto` background again; a list of what to wait for, empty when it stays as it is

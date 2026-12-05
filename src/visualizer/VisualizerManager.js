@@ -5,7 +5,7 @@ import { AudioWatcher } from './audio.js';
 import { PresetShots } from './PresetShots.js';
 import { ChannelSources, channelSource } from './channels.js';
 import { createVisualizer } from './index.js';
-import { DEFAULT_VEIL, scaleVeil, turnHue, veilKind, veilStrength } from './palette.js';
+import { DEFAULT_VEIL, scaleVeil, turnHue, veilKind, veilStrength, wallpaperLyrics } from './palette.js';
 import { SleevedWatcher } from './sleeved.js';
 import { SleevePages, changedLook, lostStartOption, styleChange } from './SleevePages.js';
 import { deepMerge, fileLook, layoutFor, resolveGeometry, visualizerSettings } from './settings.js';
@@ -115,7 +115,7 @@ export class VisualizerManager {
     audioWatcher = options => new AudioWatcher(options),
     restartDelay = 1000, stopGrace = 2000, windowAttempts = WINDOW_ATTEMPTS, windowDelay = WINDOW_DELAY_MS,
     settleDelay = SETTLE_MS, now = Date.now, create = createVisualizer,
-    colorsFor = () => null, veilFor = () => null, pipeGap = PIPE_GAP_MS, onMusicDim = () => {}, onOverlays = () => {},
+    colorsFor = () => null, veilFor = () => null, lyricColorsFor = () => null, pipeGap = PIPE_GAP_MS, onMusicDim = () => {}, onOverlays = () => {},
     sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onWallpaperPreset = () => {}, onCoverColors = () => {}, onSoftware = () => {}, cycleStep = CYCLE_STEP_MS,
     channelSources = options => new ChannelSources(options), presetShots = options => new PresetShots(options),
     windowWatcher = options => new X11Watcher(options), watchDebounce = WATCH_DEBOUNCE_MS, fadeStep = FADE_STEP_MS,
@@ -123,7 +123,7 @@ export class VisualizerManager {
   }) {
     Object.assign(this, {
       config, logger, monitors, screens, spawn, kill, exec, x11, audioWatcher,
-      restartDelay, stopGrace, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, pipeGap, onMusicDim, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset, onCoverColors,
+      restartDelay, stopGrace, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, lyricColorsFor, pipeGap, onMusicDim, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset, onCoverColors,
       onSoftware, cycleStep
     });
     // The one-speaker remap sources for instances with channel: left or right, and whether any were made
@@ -434,7 +434,10 @@ export class VisualizerManager {
           entry.veil = this.veilFor(entry.monitor, entry.geometry, instance.sleeve.lyricsArea, kind);
           entry.veilKind = kind;
         }
-        this.display(entry, { look: { ...this.shownLook(instance.sleeve, entry), style: styleChange(entry.instance.sleeve.style, instance.sleeve.style) } });
+        const style = styleChange(entry.instance.sleeve.style, instance.sleeve.style);
+        entry.instance = instance;
+        this.sleeve.relyric(entry, { send: false });
+        this.display(entry, { look: { ...this.shownLook(instance.sleeve, entry), style: style && this.sleeve.lyricStyle(style, entry) } });
       }
       entry.instance = instance;
       entry.adapter.instance = instance;
@@ -933,7 +936,8 @@ export class VisualizerManager {
   // daemon loads a new item there or samples it; resolves once the new colors are written
   recolor(name) {
     const changed = this.monitorEntries(name).flatMap(entry => {
-      const veil = this.reveil(entry);
+      // The lyric colors after the veil, which they are worked out against
+      const veil = [...this.reveil(entry), ...this.sleeve.relyric(entry)];
       // A cycling instance changes with every step anyway
       if (!entry.instance.pipe || entry.instance.palette?.source === 'cycle') return veil;
       const colors = this.pipedColors(entry);
@@ -956,6 +960,7 @@ export class VisualizerManager {
     const monitor = this.monitors.get(name);
     if (!monitor) return false;
     return this.overlaysOn(name).length > 0 || (this.settings?.instances ?? []).some(instance => (['wallpaper', 'cover'].includes(instance.palette?.source) || veilStrength(instance.sleeve?.background) !== null
+      || wallpaperLyrics(instance.sleeve)
       || veilStrength(instance.background) !== null) && this.wanted(instance, monitor));
   }
 

@@ -4,7 +4,7 @@ import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import {
-  visibleRegion, sampleMedia, stripPixels, mainColors, sleeveClusters, pickColors, ensureContrast, contrastRatio, shownAverage, veilBackground, veilKind, veilStrength, coverPaletteColors, scaleVeil, DEFAULT_VEIL, VEIL_KINDS, withStrength, strengthOf,
+  visibleRegion, sampleMedia, stripPixels, mainColors, sleeveClusters, pickColors, ensureContrast, contrastRatio, shownAverage, veilBackground, veilKind, veilStrength, coverPaletteColors, scaleVeil, DEFAULT_VEIL, VEIL_KINDS, withStrength, strengthOf, lyricColors, wallpaperLyrics,
   paletteColors, toHsl, fromHsl, turnHue
 } from '../../src/visualizer/palette.js';
 
@@ -266,6 +266,41 @@ describe('visualizer palette', () => {
       expect(scaleVeil('#0a0f1a99', 0.5)).to.equal('#0a0f1a4d');
       expect(scaleVeil('#0a0f1a99', 1)).to.equal('#0a0f1a99');
       expect(scaleVeil('#0a0f1aff', 0)).to.equal('#0a0f1a00');
+    });
+  });
+
+  describe('lyricColors', () => {
+    const rgb = value => [1, 3, 5].map(at => parseInt(value.slice(at, at + 2), 16));
+    const darkBlue = { background: '#101828', main: [{ color: '#1a2a6a', share: 0.6 }, { color: '#303030', share: 0.4 }] };
+
+    it('tints every role with the wallpaper\'s hue, light over a dark picture and readable against it', () => {
+      const colors = lyricColors(darkBlue);
+      expect(Object.keys(colors)).to.deep.equal(['text', 'coming', 'current', 'sung', 'word']);
+      for (const [role, value] of Object.entries(colors)) {
+        const [hue, , lightness] = toHsl(rgb(value));
+        expect(hue, role).to.be.closeTo(toHsl(rgb('#1a2a6a'))[0], 3);
+        expect(lightness, role).to.be.above(0.6);
+        expect(contrastRatio(rgb(value), rgb('#101828')), role).to.be.at.least(4.5);
+      }
+      // The word sung the most colorful, the lines to come the least
+      const saturation = role => toHsl(rgb(colors[role]))[1];
+      expect(saturation('word')).to.be.above(saturation('text'));
+      expect(saturation('coming')).to.be.below(saturation('text'));
+    });
+
+    it('goes dark over a bright picture, counts the veil over it, and gives nothing for a gray one', () => {
+      const pale = { background: '#f0e8d8', main: [{ color: '#e09040', share: 0.5 }] };
+      expect(toHsl(rgb(lyricColors(pale).text))[2]).to.be.below(0.4);
+      // A dark veil over the same picture turns the text light
+      expect(toHsl(rgb(lyricColors(pale, '#000000e0').text))[2]).to.be.above(0.6);
+      expect(lyricColors({ background: '#404040', main: [{ color: '#444448', share: 1 }] })).to.equal(null);
+      expect(lyricColors(null)).to.equal(null);
+    });
+
+    it('knows a page that takes them', () => {
+      expect(wallpaperLyrics({ style: { '--lyrics-color': 'wallpaper' } })).to.equal(true);
+      expect(wallpaperLyrics({ style: { '--lyrics-color': 'auto', '--art-size': 'wallpaper' } })).to.equal(false);
+      expect(wallpaperLyrics(undefined)).to.equal(false);
     });
   });
 

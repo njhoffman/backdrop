@@ -1,4 +1,4 @@
-import { coverPaletteColors, hex, mainColors, paletteColors, shownAverage, stripPixels, veilBackground, VEIL_KINDS } from '../../visualizer/palette.js';
+import { coverPaletteColors, hex, mainColors, paletteColors, shownAverage, stripPixels, veilBackground, VEIL_KINDS, lyricColors } from '../../visualizer/palette.js';
 import { resolveArea } from '../../visualizer/settings.js';
 
 // Visualizer colors from the wallpaper (visualizer.palette.source: wallpaper): each monitor's item is
@@ -74,6 +74,13 @@ export class WallpaperColors {
       background: hex(shownAverage(pixels, dim)),
       main: mainColors(pixels).map(({ color, share }) => ({ color: hex(color), share: Math.round(share * 1000) / 1000 }))
     };
+  }
+
+  // The lyric colors a sleeve page's `wallpaper` values take (palette.lyricColors), from what is under its lyrics seen
+  // through its veil, or null while nothing is known (sampling starts) or the wallpaper has no color to give
+  lyricColorsFor(monitor, geometry, lyricsArea = null, veil = null) {
+    const overlay = this.overlayColors(monitor, lyricsArea ? resolveArea(lyricsArea, geometry) : geometry);
+    return overlay ? lyricColors(overlay, veil) : null;
   }
 
   // The dim mpv shows now (the item's, `backdrop dim` since, or the music dim); the sample's own is the item's

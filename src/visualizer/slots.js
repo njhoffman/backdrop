@@ -147,12 +147,13 @@ const LYRIC_PALETTE = {
   lavender: '#d4c2ff', violet: '#b69cff', cool: '#b8dcff', sky: '#8ecbff', aqua: '#7ee7f0', mint: '#9ef0c8', lime: '#d2f58a',
   gold: '#ffd166', silver: '#c8ccd4'
 };
-export const LYRICS_COLORS = { auto: 'auto', ...LYRIC_PALETTE };
+// wallpaper: a tint of the wallpaper's hue under the lyrics, worked out by the daemon on each load (palette.lyricColors)
+export const LYRICS_COLORS = { auto: 'auto', wallpaper: 'wallpaper', ...LYRIC_PALETTE };
 // The lines still to come: auto fades the text color; a fixed one shows as given, so the darker ones read as further off
-export const LYRICS_COMING_COLORS = { auto: 'auto', ...LYRIC_PALETTE, grey: '#9aa0aa', slate: '#7c8696', dusk: '#8a7fa8' };
+export const LYRICS_COMING_COLORS = { auto: 'auto', wallpaper: 'wallpaper', ...LYRIC_PALETTE, grey: '#9aa0aa', slate: '#7c8696', dusk: '#8a7fa8' };
 export const LYRICS_GLOWS = { none: '0px', soft: '6px', strong: '14px' };
 // The words being sung (sleeve 0.68.0): auto keeps --lyrics-color; the glow is in their own color
-export const LYRICS_SUNG_COLORS = { auto: 'auto', ...LYRIC_PALETTE };
+export const LYRICS_SUNG_COLORS = { auto: 'auto', wallpaper: 'wallpaper', ...LYRIC_PALETTE };
 // Gradients for the same three colors, from sleeve 0.76.0: 2 to 4 #rrggbb stops left to right across each row of a
 // line, after an optional CSS angle (90deg is left to right). Light stops, as for the solid colors, and names apart
 // from theirs. An older sleeve ignores the value and shows auto, so the menu offers them only from that version.

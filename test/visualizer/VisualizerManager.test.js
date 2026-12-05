@@ -1084,6 +1084,43 @@ describe('VisualizerManager', () => {
       });
     });
 
+    it('sends lyric colors from the wallpaper, worked out through the veil, never the word itself', async () => {
+      config.set('visualizer.sleeve', { background: 'auto@0.5', style: { '--lyrics-color': 'wallpaper', '--lyrics-sung-color': 'wallpaper', '--lyrics-scale': '1.2' } });
+      let colors = null;
+      const asked = [];
+      const manager = sleeveManager({
+        veilFor: () => '#20100a80',
+        lyricColorsFor: (monitor, geometry, area, veil) => { asked.push(veil); return colors; },
+        exec: async (file, args) => {
+          if (args[0] === '--version') return '0.77.0\n';
+          if (file === 'xdotool' && windows.has(args[2])) return `${windows.get(args[2])}\n`;
+          if (args[0] === 'ctl') { ctl.push(args.slice(2)); return ''; }
+          throw new Error('exit 1');
+        }
+      });
+      await manager.configure();
+      await manager.sync();
+      await new Promise(setImmediate);
+      expect(manager.wantsWallpaperColors('DP-3')).to.equal(true);
+      // The start options leave the lyric colors to sleeve until they are known; the other names go as before
+      expect(spawned[0].args.filter(arg => arg.startsWith('--style'))).to.deep.equal(['--style=--lyrics-scale=1.2']);
+      expect(spawned[0].args.join(' ')).to.not.include('wallpaper');
+      expect(ctl.flat().join(' ')).to.not.include('wallpaper');
+
+      colors = { text: '#e0d4f0', coming: '#c8c0d8', current: '#d8c4f4', sung: '#b08ee8', word: '#c4a4f8' };
+      await manager.recolor('DP-3');
+      // Worked out against the veil as shown (auto@0.5 halves its alpha)
+      expect(asked.at(-1)).to.equal('#20100a40');
+      expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--style=--lyrics-color=#e0d4f0', '--style=--lyrics-sung-color=#b08ee8']);
+      const sent = ctl.length;
+      await manager.recolor('DP-3');
+      expect(ctl).to.have.length(sent);
+      // A page sleeved forgot is reminded with the colors, not the word
+      const entry = manager.entries.values().next().value;
+      expect(manager.shownLook(entry.instance.sleeve, entry).style).to.deep.equal({ '--lyrics-color': '#e0d4f0', '--lyrics-sung-color': '#b08ee8', '--lyrics-scale': '1.2' });
+      await manager.stop();
+    });
+
     it('halves an auto@0.5 veil, from the default on and through each new wallpaper', async () => {
       config.set('visualizer.sleeve', { background: 'auto@0.5' });
       let veil = null;

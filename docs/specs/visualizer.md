@@ -351,6 +351,16 @@ change to it.
 
 ## Colors from the wallpaper
 
+A sleeve page's lyric colors can come from the wallpaper too (2026-12-05): `wallpaper` as the value of `--lyrics-color`,
+`--lyrics-color-coming`, `--lyrics-current-color`, `--lyrics-sung-color` or `--lyrics-word-color` (the lyrics and words
+menus offer it beside `auto`). `palette.lyricColors` takes the hue of the most colorful main color under the lyrics area
+(the overlay sample, after the dim), seen through the page's veil when it has one, and gives each role its saturation and
+lightness (`LYRIC_ROLES`: the text pale, the lines to come paler, the current line, the sung words and the word being
+sung deeper), light over a dark background and dark over a light one, each kept at 4.5:1 against it; a gray wallpaper
+gives none, and sleeve's own colors stay. The word never reaches sleeve: the start options leave those names out
+(`styleArgs`), `SleevePages.relyric` works the colors out after the veil on each sample and sends them with
+`sleeve ctl display`, and `shownLook` (what a page sleeved forgot is reminded of) carries them.
+
 With `palette.source: wallpaper`, a visualizer takes its foreground colors from the wallpaper under it and
 changes them on every load, without a restart:
 

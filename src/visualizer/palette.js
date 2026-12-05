@@ -200,6 +200,51 @@ export function ensureContrast(color, background, ratio) {
   return extremes.sort((a, b) => contrastRatio(b, background) - contrastRatio(a, background))[0];
 }
 
+// The lyric colors that `wallpaper` names (a sleeve style value): each role's style name, and its saturation and
+// lightness as light text (dark text mirrors the lightness). The text is a pale tint of the wallpaper's hue, the lines to
+// come paler, the current line and the sung words deeper, the word being sung the most colorful.
+export const LYRIC_ROLES = {
+  '--lyrics-color': { role: 'text', saturation: 0.35, lightness: 0.86 },
+  '--lyrics-color-coming': { role: 'coming', saturation: 0.25, lightness: 0.8 },
+  '--lyrics-current-color': { role: 'current', saturation: 0.55, lightness: 0.82 },
+  '--lyrics-sung-color': { role: 'sung', saturation: 0.8, lightness: 0.72 },
+  '--lyrics-word-color': { role: 'word', saturation: 0.9, lightness: 0.76 }
+};
+// Whether a sleeve instance's settings take any lyric color from the wallpaper
+export const wallpaperLyrics = sleeve => Object.entries(sleeve?.style ?? {}).some(([name, value]) => value === 'wallpaper' && LYRIC_ROLES[name]);
+// Least chroma (0-255) of the wallpaper's most colorful main color for its hue to mean anything: below it, no colors
+const LYRIC_MIN_CHROMA = 20;
+// Contrast every lyric color keeps against what is behind it (WCAG's for body text)
+const LYRIC_CONTRAST = 4.5;
+
+// A #rrggbbaa veil over an [r, g, b] background, as shown
+function overVeil(background, veil) {
+  if (typeof veil !== 'string' || !/^#[0-9a-f]{8}$/i.test(veil)) return background;
+  const color = [1, 3, 5].map(at => parseInt(veil.slice(at, at + 2), 16));
+  const alpha = parseInt(veil.slice(7, 9), 16) / 255;
+  return background.map((value, index) => Math.round(value * (1 - alpha) + color[index] * alpha));
+}
+
+// The lyric colors from the wallpaper behind the lyrics (overlayColors: { background, main } as #rrggbb), seen through
+// veil (#rrggbbaa) when the page has one: { text, coming, current, sung, word } as #rrggbb, in the hue of its most
+// colorful main color, light over a dark background and dark over a light one, each kept at 4.5:1 against it; null
+// when the wallpaper has no color to take (sleeve's own then stays)
+export function lyricColors(overlay, veil = null) {
+  if (!overlay?.background || !overlay.main?.length) return null;
+  const rgb = value => [1, 3, 5].map(at => parseInt(value.slice(at, at + 2), 16));
+  const background = overVeil(rgb(overlay.background), veil);
+  const main = overlay.main.map(({ color, share }) => ({ color: rgb(color), share }));
+  const usable = main.filter(cluster => cluster.share >= MIN_SHARE);
+  const [best] = (usable.length ? usable : main).sort((a, b) => chroma(b.color) * b.share ** 0.25 - chroma(a.color) * a.share ** 0.25);
+  if (chroma(best.color) < LYRIC_MIN_CHROMA) return null;
+  const [hue] = toHsl(best.color);
+  const light = relativeLuminance(background) < 0.18;
+  return Object.fromEntries(Object.values(LYRIC_ROLES).map(({ role, saturation, lightness }) => {
+    const color = ensureContrast(fromHsl([hue, saturation, light ? lightness : 1 - lightness]), background, LYRIC_CONTRAST);
+    return [role, hex(color)];
+  }));
+}
+
 // count colors from the main colors by rule: dominant (largest share first), vivid (most colorful first,
 // small specks discounted) or complement (the vivid picks with their hue turned halfway round). With fewer
 // main colors than needed, the last pick is repeated lighter or darker.

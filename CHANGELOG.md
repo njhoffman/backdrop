@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.48.0] - 2026-12-05
+
+### Added
+
+- Lyric colors from the wallpaper: `wallpaper` as the text, coming, line, sung or word color (in the lyrics and words
+  menus, or `--lyrics-color: wallpaper` in the config) tints the lyrics with the wallpaper's hue on each load, light or
+  dark enough to read over it and its veil.
+
 ## [3.47.0] - 2026-12-05
 
 ### Added

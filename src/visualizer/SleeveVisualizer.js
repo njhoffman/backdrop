@@ -215,5 +215,6 @@ export class SleeveVisualizer {
 function styleArgs(style, { now = true, text = true, background = true, sung = true, word = true } = {}) {
   const taken = name => (now || !NOW_STYLE_NAME.test(name)) && (text || !SLEEVE_TEXT_STYLE.test(name))
     && (background || !SLEEVE_BACKGROUND_STYLE.test(name)) && (sung || !SLEEVE_SUNG_STYLE.test(name)) && (word || !SLEEVE_WORD_STYLE.test(name));
-  return Object.entries(style ?? {}).filter(([name]) => taken(name)).flatMap(([name, value]) => [`--style=${name}=${value}`]);
+  // A lyric color from the wallpaper is not a value sleeve knows: the manager sends the color once it is worked out
+  return Object.entries(style ?? {}).filter(([name, value]) => taken(name) && value !== 'wallpaper').flatMap(([name, value]) => [`--style=${name}=${value}`]);
 }

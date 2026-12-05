@@ -986,7 +986,7 @@ describe('MenuCommand', () => {
       ]);
       const textMenu = shown.find(menu => menu.prompt === 'text color');
       const labels = textMenu.entries.map(entry => entry.label);
-      expect(labels.slice(0, 2)).to.deep.equal(['auto', 'white']);
+      expect(labels.slice(0, 3)).to.deep.equal(['auto', 'wallpaper', 'white']);
       expect(labels).to.include.members(['gold', 'sunset', 'rainbow']);
       const sunset = textMenu.entries.find(entry => entry.label === 'sunset');
       expect(sunset.icon.match(/\u2588/g)).to.have.length(4);

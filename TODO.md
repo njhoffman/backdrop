@@ -810,8 +810,8 @@ Reviewed: 2026-12-05
       a new name (`--lyrics-backing-opacity` is the backing vocals). Add steppers gated on its version when it lands.
 - [x] **Slow pan and zoom on still images.** (p2) [feature] (added 2026-12-05) (done 2026-12-05 06:01) A slow drift and zoom over an image's
       duration, as a setting off by default.
-- [ ] **Lyric colors from the wallpaper.** (p2) [feature] (added 2026-12-05) A `wallpaper` choice for the text, line
-      and word colors from the daemon's wallpaper sample; needs sleeve to take colors live.
+- [x] **Lyric colors from the wallpaper.** (p2) [feature] (added 2026-12-05) (done 2026-12-05 06:07) A `wallpaper` choice for the
+      text, line and word colors from the daemon's wallpaper sample, sent live with `sleeve ctl display`.
 - [ ] **Time-of-day rules.** (p2) [feature] (added 2026-12-05) A time condition for the automatic preset's rules
       (night: dimmer and calmer).
 - [ ] **Smoother song changes in sleeve.** (p3) [feature] (added 2026-12-05) A crossfade of the cover and lyric colors
