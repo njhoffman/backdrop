@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.55.0] - 2026-12-05
+
+### Added
+
+- The web Visualizer page shows a sleeve page's lyrics, words, backing, opacity and now panel settings, in five
+  groups, with the same choices as the rofi menu: the background and its opacity, edge and corners, text size and
+  colors, the song fade, the sung words' style, ease, colors, glow, size and lift, the soft backings, each part's
+  opacity and the now panel's styling. A setting the installed sleeve lacks shows disabled, naming the version it
+  needs.
+
 ## [3.54.0] - 2026-12-05
 
 ### Added

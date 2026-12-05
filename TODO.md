@@ -827,9 +827,13 @@ Reviewed: 2026-12-05
       gradients for about 0.76.0 and will send the syntax, how each `--lyrics-words` style takes it, and the shadow rule.
       Then add gradient choices to `LYRICS_COLORS` (and the sung and coming colors if sleeve takes them there), gated on
       that version like the word options, with a swatch of the stops.
-- [ ] **Web page: sleeve's word options.** (p3) [feature] (added 2026-12-05) The web Visualizer page offers the lyrics'
+- [x] **Web page: sleeve's word options.** (p3) [feature] (added 2026-12-05) (done 2026-12-05 07:22) The web Visualizer page offers the lyrics'
       alignment but not `lyrics_words`, `lyrics_word_ease` or the sung color and glow the menu now sets (sleeve 0.67.0 to
       0.69.0); add them to `share/web/visualizer.js` behind the same version gates.
+- [ ] **Menu from styleFields.** (p3) [refactor] (added 2026-12-05) `src/visualizer/styleFields.js` lists the sleeve
+      settings with their choices and changes for the web page, and `MenuCommand`'s lyrics, words, backing, opacity and
+      now panel menus build the same from the same constants. Build the menus' entries from the fields too (keys, icons
+      and steps laid over them), so a new sleeve option is added once.
 - [ ] **Visualizer menu, phase 7: rofi's persistent mode.** (p3) [feature] (added 2026-12-04) Once the rofi fork has live info and
       breadcrumbs (~/git/rofi/TODO.md), one rofi with `-persist` and `-control-socket` for the visualizer menus: info
       as the highlight moves, the path as breadcrumbs, screenshots per highlighted preset.

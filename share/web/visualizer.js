@@ -95,7 +95,7 @@ function addCard(name) {
   return card;
 }
 
-function renderCard(card, { name, look, changed, sent, yaml }, { choices, running }) {
+function renderCard(card, { name, look, changed, sent, yaml, fields = null }, { choices, running }) {
   const sleeve = look.engine === 'sleeve';
   const projectm = look.engine === 'projectm';
   card.classList.toggle('sleeve', sleeve);
@@ -157,7 +157,49 @@ function renderCard(card, { name, look, changed, sent, yaml }, { choices, runnin
   card.querySelector('.yaml-settings').textContent = yaml.settings || '(defaults only)';
   card.querySelector('.yaml-changes').value = yaml.live;
   card.querySelector('.sent').textContent = sent ? `Last sent: ${Object.values(sent).map(color => color.slice(0, 7)).join(' to ')}` : '';
-  for (const control of card.querySelectorAll('select, input, button')) control.disabled = !running;
+  // The sleeve fields' own state comes from renderFields alone, which also disables what the installed sleeve lacks
+  for (const control of card.querySelectorAll('select, input, button')) {
+    if (!control.closest('.style-fields')) control.disabled = !running;
+  }
+  renderFields(card, fields, choices.sleeve.groups ?? [], running);
+}
+
+// A sleeve instance's fields in their groups, each a select of its choices; a group's open state survives a render. A
+// field the installed sleeve does not take, or that waits on another (a halo size with no halo), is disabled, saying why.
+function renderFields(card, fields, groups, running) {
+  const box = card.querySelector('.style-fields');
+  box.hidden = !fields;
+  if (!fields) return;
+  for (const group of groups) {
+    let details = box.querySelector(`details[data-group="${group}"]`);
+    if (!details) {
+      details = document.createElement('details');
+      details.dataset.group = group;
+      const summary = document.createElement('summary');
+      summary.textContent = `${group[0].toUpperCase()}${group.slice(1)}`;
+      const grid = document.createElement('div');
+      grid.className = 'settings';
+      details.append(summary, grid);
+      box.append(details);
+    }
+    details.querySelector('.settings').replaceChildren(...fields.filter(item => item.group === group).map(item => {
+      const label = document.createElement('label');
+      const select = document.createElement('select');
+      select.dataset.field = item.id;
+      // A value no choice names shows as itself and sends nothing
+      select.append(...item.choices.map(choice => new Option(choice.name, choice.name)));
+      select.value = item.current;
+      select.disabled = !running || Boolean(item.disabled);
+      label.append(`${item.label} `, select);
+      if (item.disabled) {
+        const note = document.createElement('span');
+        note.className = 'muted small';
+        note.textContent = item.disabled;
+        label.append(note);
+      }
+      return label;
+    }));
+  }
 }
 
 function lookOf(card) {
@@ -171,6 +213,12 @@ function bindCard(card) {
     if (target.type === 'color') {
       const colors = [...card.querySelectorAll('.color-inputs input')].map(input => input.value);
       change(instance(), colorChanges(colors, lookOf(card)), card);
+      return;
+    }
+    if (target.dataset.field) {
+      const item = view.instances.find(entry => entry.name === instance()).fields.find(entry => entry.id === target.dataset.field);
+      const choice = item?.choices.find(entry => entry.name === target.value);
+      if (choice?.changes) change(instance(), choice.changes, card);
       return;
     }
     const { setting } = target.dataset;

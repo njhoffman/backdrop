@@ -4,6 +4,7 @@ import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import sinon from 'sinon';
+import { styleFields } from '../../src/visualizer/styleFields.js';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { WebServer } from '../../src/web/server.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
@@ -82,6 +83,8 @@ function killOwnChrome() {
 // page, so a desktop bus slow to answer failed both tests on their 60 s timeout. A missing socket is refused at once.
 const NO_BUS = 'unix:path=/nonexistent/backdrop-test-bus';
 
+const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'top-left', lyrics_align: 'left', lyrics_background: '#000000a0', style: {} } };
+
 (executablePath && chromium ? describe : describe.skip)('web pages in a browser', function () {
   this.timeout(60000);
   const token = 'browser-test-token-0123456789';
@@ -142,10 +145,14 @@ const NO_BUS = 'unix:path=/nonexistent/backdrop-test-bus';
           { name: 'wave', source: 'built in', description: null, summary: 'wave fill', screenshot: null }],
         none: { summary: 'bars bottom' },
         instances: [{ name: 'main', changed: false, sent: null, yaml: { settings: 'opacity: 0.8\n', live: '' },
-          look: { module: 'bars', opacity: 0.8, anchor: 'bottom', palette: { source: 'config', pick: 'vivid' }, amplify: 200, colors: ['#000000', '#33aacc'], colorOption: 'colors' } }],
-        choices: { modules: ['bars', 'radial'], anchors: ['bottom', 'top'], picks: ['vivid'], swatches: { ocean: ['#003a5c', '#33aacc'] }, sleeve: { now: [], positions: [], aligns: [], covers: [] } }
+          look: { module: 'bars', opacity: 0.8, anchor: 'bottom', palette: { source: 'config', pick: 'vivid' }, amplify: 200, colors: ['#000000', '#33aacc'], colorOption: 'colors' } },
+        // A sleeve page with its fields, on a sleeve before the song fade
+        { name: 'page', changed: false, sent: null, yaml: { settings: '', live: '' }, fields: styleFields(SLEEVE_LOOK, '0.80.0'),
+          look: { ...SLEEVE_LOOK, opacity: 1, anchor: 'bottom', palette: { source: 'config', pick: 'vivid' }, colors: ['#ffffff'], colorOption: 'colors' } }],
+        choices: { modules: ['bars', 'radial'], anchors: ['bottom', 'top'], picks: ['vivid'], swatches: { ocean: ['#003a5c', '#33aacc'] }, sleeve: { now: ['full', 'lyrics'], positions: ['top-left'], aligns: ['left'], covers: [], groups: ['lyrics', 'words', 'backing', 'opacity', 'now panel'] } }
       }),
-      setPreset: sinon.stub().resolves()
+      setPreset: sinon.stub().resolves(),
+      change: sinon.stub().resolves()
     };
     const settings = {
       describe: sinon.stub().resolves({ path: '/home/me/.config/backdrop/config.yaml', errors: [], warnings: [], fields: [
@@ -228,7 +235,17 @@ const NO_BUS = 'unix:path=/nonexistent/backdrop-test-bus';
     page = await open('/visualizer');
     await page.waitForSelector('.instance .instance-name');
     expect(await page.textContent('.instance-name')).to.equal('main');
-    expect(await page.$$eval('.swatch .dot', dots => dots.map(dot => dot.style.background))).to.have.length(2);
+    expect(await page.$$eval('.instance:first-child .swatch .dot', dots => dots.map(dot => dot.style.background))).to.have.length(2);
+    // The sleeve page's fields in their groups: one the installed sleeve lacks is disabled, saying why; a pick sends
+    // the changes the service gave for it
+    expect(await page.$$eval('.instance[data-instance="page"] .style-fields summary', items => items.map(item => item.textContent)))
+      .to.deep.equal(['Lyrics', 'Words', 'Backing', 'Opacity', 'Now panel']);
+    expect(await page.$eval('[data-instance="page"] [data-field="song_fade"]', select => [select.disabled, select.parentElement.querySelector('.small').textContent]))
+      .to.deep.equal([true, 'needs sleeve 0.81.0 or later (found 0.80.0)']);
+    await page.$eval('[data-instance="page"] details[data-group="opacity"]', details => { details.open = true; });
+    await page.selectOption('[data-instance="page"] [data-field="opacity_lyrics_past_opacity"]', '0.5');
+    await page.waitForFunction(() => !document.querySelector('.instance.busy'));
+    expect(visualizer.change.lastCall.args).to.deep.equal(['page', { sleeve: { style: { '--lyrics-past-opacity': '0.5' } } }]);
     // The presets with their screenshots and descriptions, the one in force pressed
     await page.waitForFunction(() => document.querySelector('.preset-shot img')?.complete);
     expect(await page.$$eval('.preset-card', cards => cards.map(card => [card.querySelector('strong').textContent, card.querySelector('.small').textContent, card.getAttribute('aria-pressed')])))

@@ -31,7 +31,7 @@ describe('VisualizerService', () => {
     await fs.remove(dir);
   });
 
-  const make = (config = makeConfig({ 'paths.runtime': dir }), options = {}) => new VisualizerService({ config, logger: silentLogger, control, send, ...options });
+  const make = (config = makeConfig({ 'paths.runtime': dir }), options = {}) => new VisualizerService({ config, logger: silentLogger, control, send, sleeveVersion: async () => '0.81.0', ...options });
 
   it('describes each instance\'s look, the presets and the choices', async () => {
     const view = await make().describe();
@@ -59,6 +59,29 @@ describe('VisualizerService', () => {
     expect(details.wave.shot).to.equal(null);
     const view = await make(config).describe();
     expect(view.presets.find(preset => preset.name === 'ring').screenshot).to.equal(details.ring.shot.mtime);
+  });
+
+  it('gives a sleeve instance its fields, reading sleeve\'s version once a minute and not at all without one', async () => {
+    let reads = 0;
+    let time = 0;
+    const sleeveVersion = async () => { reads++; return '0.78.0'; };
+    const config = makeConfig({ 'paths.runtime': dir, 'visualizer.instances': [{ name: 'page', engine: 'sleeve' }, { name: 'bars', module: 'bars' }] });
+    state.visualizer.instances = ['page', 'bars'];
+    const service = make(config, { sleeveVersion, now: () => time });
+    const view = await service.describe();
+    expect(view.sleeveVersion).to.equal('0.78.0');
+    expect(view.choices.sleeve.groups).to.include('now panel');
+    const [page, bars] = view.instances;
+    expect(bars.fields).to.equal(null);
+    expect(page.fields.find(item => item.id === 'opacity_lyrics_opacity').disabled).to.equal(null);
+    expect(page.fields.find(item => item.id === 'song_fade').disabled).to.equal('needs sleeve 0.81.0 or later (found 0.78.0)');
+    await service.describe();
+    expect(reads).to.equal(1);
+    time = 61000;
+    await service.describe();
+    expect(reads).to.equal(2);
+    await make(makeConfig({ 'paths.runtime': dir }), { sleeveVersion }).describe();
+    expect(reads).to.equal(2);
   });
 
   it('describes the config\'s visualizer while the daemon is stopped, and refuses changes then', async () => {

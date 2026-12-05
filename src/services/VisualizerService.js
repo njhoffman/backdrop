@@ -1,4 +1,5 @@
 import YAML from 'yaml';
+import { execFile } from 'child_process';
 import { sendControl } from '../display/control.js';
 import { DisplayControl } from '../display/DisplayControl.js';
 import { reservedMessage, reservedPresets } from '../display/daemon/Screensaver.js';
@@ -6,6 +7,7 @@ import fs from 'fs-extra';
 import { presetShot, presetShotPath } from '../visualizer/PresetShots.js';
 import { ruleProblem, sameWhen } from '../visualizer/autoRules.js';
 import { BUILTIN_PRESETS } from '../visualizer/presets.js';
+import { STYLE_GROUPS, styleFields } from '../visualizer/styleFields.js';
 import {
   ANCHORS, MODULES, PALETTE_PICKS, deepMerge, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, instanceLook, instanceRaw, lookAsPreset, presetInfo, presetsOf, presetSummary, visualizerSettings
 } from '../visualizer/settings.js';
@@ -21,16 +23,32 @@ export const SWATCHES = {
   violet: ['#2a0a4a', '#b07cff'], gold: ['#4a3200', '#ffd166'], mono: ['#202020', '#e0e0e0']
 };
 export const PRESET_NAME = /^[A-Za-z0-9_-]+$/;
+// How long a read of `sleeve --version` is kept, for the web server that runs for days while sleeve is upgraded
+const SLEEVE_VERSION_MS = 60000;
+const readSleeveVersion = () => new Promise(resolve => execFile('sleeve', ['--version'], { timeout: 5000 },
+  (error, stdout) => resolve(error ? null : stdout.trim() || null)));
 
 export class VisualizerService {
   // reload: read the config file's visualizer section again before each call, for a long-running caller (the web
   // server) that must see presets saved since it started and edits made by hand
-  constructor({ config, database, logger, control, send = sendControl, reload = false }) {
+  // sleeveVersion: reads the installed sleeve's version (null without one), for the page's sleeve fields
+  constructor({ config, database, logger, control, send = sendControl, reload = false, sleeveVersion = readSleeveVersion, now = () => Date.now() }) {
     this.config = config;
+    this.readSleeveVersion = sleeveVersion;
+    this.now = now;
+    this.sleeveRead = null;
     this.reload = reload;
     this.logger = logger;
     this.control = control ?? new DisplayControl({ config, database });
     this.sendControl = send;
+  }
+
+  // The installed sleeve's version, read again after SLEEVE_VERSION_MS
+  async sleeveVersion() {
+    if (!this.sleeveRead || this.now() - this.sleeveRead.at > SLEEVE_VERSION_MS) {
+      this.sleeveRead = { at: this.now(), version: await this.readSleeveVersion().catch(() => null) };
+    }
+    return this.sleeveRead.version;
   }
 
   get section() {
@@ -66,6 +84,8 @@ export class VisualizerService {
     const sent = name => state?.monitors?.flatMap(monitor => monitor.visualizers ?? []).find(item => item.instance === name)?.colors ?? null;
     const own = section.presets ?? {};
     const details = await this.presetDetails();
+    const looks = names.map(name => [name, instanceLook(section, options, name)]);
+    const sleeveVersion = looks.some(([, look]) => look.engine === 'sleeve') ? await this.sleeveVersion() : null;
     return {
       running: Boolean(state),
       enabled: state ? Boolean(state.visualizer?.enabled) : Boolean(section.enabled),
@@ -85,13 +105,16 @@ export class VisualizerService {
       none: { summary: presetSummary(section, null) },
       changed: Object.keys(options.live).length > 0,
       // yaml: the instance's settings as they apply now and its live changes alone, for the page's Advanced box
-      instances: names.map(name => ({
-        name, look: instanceLook(section, options, name), changed: Boolean(options.live[name]), sent: sent(name),
+      // fields: a sleeve instance's lyrics, words, backing, opacity and now panel settings (styleFields), null for others
+      sleeveVersion,
+      instances: looks.map(([name, look]) => ({
+        name, look, changed: Boolean(options.live[name]), sent: sent(name),
+        fields: look.engine === 'sleeve' ? styleFields(look, sleeveVersion) : null,
         yaml: { settings: toYaml(instanceRaw(section, options, name)), live: options.live[name] ? toYaml(options.live[name]) : '' }
       })),
       choices: {
         modules: MODULES, anchors: ANCHORS, picks: PALETTE_PICKS, swatches: SWATCHES,
-        sleeve: { now: SLEEVE_NOW, positions: SLEEVE_POSITIONS, aligns: SLEEVE_ALIGNS, covers: Object.keys(SLEEVE_COVERS) }
+        sleeve: { now: SLEEVE_NOW, positions: SLEEVE_POSITIONS, aligns: SLEEVE_ALIGNS, covers: Object.keys(SLEEVE_COVERS), groups: STYLE_GROUPS }
       }
     };
   }
