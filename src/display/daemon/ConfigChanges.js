@@ -73,11 +73,14 @@ export class ConfigChanges {
     if (this.daemon.config.userConfig && fresh.userConfig) this.daemon.config.userConfig = fresh.userConfig;
 
     if (JSON.stringify(next.visualizer) !== JSON.stringify(settings.visualizer)) {
+      // The automatic preset's rules apply at its next pick; one now, so a rule saved from the menu takes effect
+      const rulesChanged = JSON.stringify(next.visualizer?.auto ?? null) !== JSON.stringify(settings.visualizer?.auto ?? null);
       settings.visualizer = next.visualizer;
       // Opacity and the wallpaper color pick apply to the running instances; other changes restart them
       await this.daemon.visualizers.refresh();
       await this.daemon.writeState();
       this.daemon.logger.info('Visualizer reloaded after a config change', this.daemon.visualizers.summary());
+      if (rulesChanged) await this.daemon.autoPreset?.decide?.();
       // Problems only found when starting it, such as missing GLava shaders
       if (this.daemon.visualizers.error) {
         await notifyError(`Visualizer off: ${this.daemon.visualizers.error}`, { logger: this.daemon.logger });

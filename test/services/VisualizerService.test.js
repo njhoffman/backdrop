@@ -192,6 +192,27 @@ describe('VisualizerService', () => {
       expect(await fs.readFile(file, 'utf8')).to.include('calm:');
     });
 
+    it('saves a rule for the automatic preset first, replacing one for the same moment', async () => {
+      const service = make(config, { reload: true });
+      const playing = { view: 'fullscreen', music: true };
+      expect(await service.saveAutoRule(playing, 'party')).to.deep.equal({ rule: { when: playing, preset: 'party' }, replaced: null });
+      expect(sent.at(-1)).to.deep.equal({ reload_config: true });
+      await service.saveAutoRule({ view: 'background' }, 'bars');
+      expect(config.get().visualizer.auto.rules.map(rule => rule.preset)).to.deep.equal(['bars', 'party']);
+      // The same moment, its conditions in another order: replaced, and moved first
+      expect((await service.saveAutoRule({ music: true, view: 'fullscreen' }, 'ring')).replaced).to.equal('party');
+      expect(config.get().visualizer.auto.rules).to.deep.equal([
+        { when: { music: true, view: 'fullscreen' }, preset: 'ring' }, { when: { view: 'background' }, preset: 'bars' }
+      ]);
+      const text = await fs.readFile(file, 'utf8');
+      expect(text).to.include('# keep this comment').and.include('auto:\n    rules:\n');
+      let caught;
+      try { await service.saveAutoRule({}, 'ring'); } catch (error) { caught = error; }
+      expect(caught.message).to.equal('Not a rule: needs at least one condition');
+      try { await service.saveAutoRule({ view: 'fullscreen' }, 'nope'); } catch (error) { caught = error; }
+      expect(caught.message).to.equal('Not a rule: preset must be one of the presets, not "nope"');
+    });
+
     it('reads presets saved by hand since it started when reload is on', async () => {
       const service = make(config, { reload: true });
       await fs.appendFile(file, '  presets:\n    dusk:\n      opacity: 0.3\n');

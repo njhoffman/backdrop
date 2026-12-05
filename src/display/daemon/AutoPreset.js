@@ -43,6 +43,8 @@ export class AutoPreset {
     this.occupied = null;
     this.track = undefined;
     this.lyrics = null;
+    // Whether sleeved says a song plays; null until it has said
+    this.music = null;
     this.cover = null;
     this.choice = null;
     this.held = null;
@@ -89,11 +91,15 @@ export class AutoPreset {
       ...(this.sleevedRoute ? { socket: this.sleevedRoute.socket } : {}),
       logger: daemon.logger,
       onMessage: message => {
+        if (message?.type === 'playback') return daemon.enqueue(() => this.musicMessage(message.playback?.state === 'playing'));
         if (message?.type !== 'lyrics') return undefined;
         const lyrics = hasLyrics(message);
         return daemon.enqueue(() => this.lyricsMessage(message.key ?? null, lyrics));
       },
-      onClose: () => daemon.enqueue(() => this.lyricsMessage(this.track ?? null, false))
+      onClose: () => daemon.enqueue(async () => {
+        await this.lyricsMessage(this.track ?? null, false);
+        await this.musicMessage(false);
+      })
     });
     this.lyricsWatcher.start();
   }
@@ -107,6 +113,7 @@ export class AutoPreset {
     this.occupied = null;
     this.track = undefined;
     this.lyrics = null;
+    this.music = null;
     this.cover = null;
     this.choice = null;
     this.held = null;
@@ -169,6 +176,13 @@ export class AutoPreset {
     await this.decide();
   }
 
+  // A sleeved playback message: whether a song plays (a pause or stop is silence)
+  async musicMessage(playing) {
+    if (!this.running || playing === this.music) return;
+    this.music = playing;
+    await this.decide();
+  }
+
   // A wallpaper loaded on a monitor: sampled (once per item) when it is the image followed
   async wallpaperLoaded(name) {
     if (!this.running || this.prefer !== 'wallpaper') return;
@@ -199,7 +213,7 @@ export class AutoPreset {
   get moment() {
     const prefer = this.prefer;
     const stats = prefer === 'cover' ? this.cover : this.wallpaper;
-    return { view: this.view, lyrics: this.lyrics, prefer, image: imageTags(stats), stats };
+    return { view: this.view, lyrics: this.lyrics, music: this.music, prefer, image: imageTags(stats), stats };
   }
 
   get rules() {
@@ -221,9 +235,9 @@ export class AutoPreset {
       this.held = null;
     }
     const choice = choosePreset(moment, this.rules);
-    this.choice = choice ? { ...choice, moment: { view: moment.view, lyrics: moment.lyrics, prefer: moment.prefer, image: moment.image } } : null;
+    this.choice = choice ? { ...choice, moment: { view: moment.view, lyrics: moment.lyrics, music: moment.music, prefer: moment.prefer, image: moment.image } } : null;
     if (!choice || !daemon.visualizers.active || choice.preset === daemon.visualizers.presetOverride) return;
-    daemon.logger.info('Automatic preset', { preset: choice.preset, reason: choice.reason, view: moment.view, lyrics: moment.lyrics, prefer: moment.prefer, image: moment.image });
+    daemon.logger.info('Automatic preset', { preset: choice.preset, reason: choice.reason, view: moment.view, lyrics: moment.lyrics, music: moment.music, prefer: moment.prefer, image: moment.image });
     try {
       await daemon.visualizers.setPreset(choice.preset);
       await daemon.writeState();

@@ -178,6 +178,23 @@ rest of the section, then the built-in ones. The daemon switches only when the p
 menu's load (`keep`, sent as a `hold` control request; presets only tried there, or set by `backdrop visualizer
 preset`, are not recorded) holds until the next song or a change between full screen and behind windows. While on, the screensaver leaves its looks to it. `state.json`'s `auto` says what it picked and why.
 
+A rule's `when` takes `view` (`fullscreen`, `background`), `lyrics` and `music` (true or false), `prefer` (`cover`,
+`wallpaper`) and `image` (a tag or a list of tags, all of which must apply); a condition left out fits anything.
+`music` is whether sleeved says a song plays (its `playback` messages; a pause, a stop, no word yet or sleeved gone
+count as silent), so a rule can keep a look for silence apart from one for music. A saved change to the rules alone
+restarts nothing: the daemon takes the section in and the automatic preset picks again at once (`ConfigChanges.apply`).
+
+```yaml
+visualizer:
+  auto:
+    rules:
+      - when: { view: fullscreen, music: false }
+        preset: cover-only
+        reason: nothing playing
+      - when: { view: fullscreen, lyrics: true, image: [grayscale, dark] }
+        preset: lyrics-sharp-duotone
+```
+
 ## Audio-only display
 
 Every built-in preset with a sleeve instance sets `only_while_playing` (`presets.js`; none with `audio: fifo`, which
@@ -275,7 +292,8 @@ refuses the request), so the plain desktop shows only what the section or its ow
 
 `backdrop menu visualizer`, or `z` in the main menu, is about presets (`MenuCommand.visualizerMenu`): on/off;
 `load preset` and `auto preset`, each with the preset in force (or the automatic pick, `off` while off) on a small line
-under the label; `reset preset` and `save preset`, both only with live changes; and `customize`. While the automatic
+under the label; `reset preset` and `save preset`, both only with live changes; `save auto`, only with a preset in
+force and no live changes; and `customize`. While the automatic
 preset is on, the message says what it picked, the rule that matched (its `reason`, or a rule from the config) and what
 it saw (`autoLines`: full screen or behind windows, timed lyrics or not, the image followed and how it was tagged),
 and a preset held from load. Titles carry the path (`visualizer  ›  customize  ›  ring`, `crumbs`) until rofi can show
@@ -302,6 +320,14 @@ the active preset with the changes (`lookAsPreset`) to `visualizer.presets.<name
 lines into the file (`spliceYaml` in `ConfigManager.js`), so the file's comments and layout stay; it then sends
 `{ reload_config, visualizer_reset, preset }` so the daemon switches to the saved preset in one reload. An
 existing name, the built-in ones included, is replaced only after a confirmation.
+
+`save auto` (`saveAutoMenu`) makes a rule giving the preset in force to a moment: one button per condition (view,
+lyrics, music, the image followed, an image tag), each starting from what the automatic preset saw last (`state.json`
+`auto.moment`; `any` for what it did not know) and stepping through `any` and its values, and `save rule`, refused
+until one condition is chosen. The message says the moment in words (`describeWhen`) and whether a rule for the same
+moment exists and is replaced. `VisualizerService.saveAutoRule` writes the rules to `visualizer.auto.rules` with the
+new one first (the first that fits wins), dropping a rule with the same conditions in any order (`sameWhen`), and
+sends `reload_config`.
 
 ## Opacity
 

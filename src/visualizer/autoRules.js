@@ -62,7 +62,7 @@ export const AUTO_RULES = [
   { when: { view: 'fullscreen', lyrics: false, prefer: 'cover' }, preset: 'cover-radials', reason: 'the cover, no lyrics' }
 ];
 
-const RULE_KEYS = ['view', 'lyrics', 'prefer', 'image'];
+const RULE_KEYS = ['view', 'lyrics', 'music', 'prefer', 'image'];
 
 // A rule's problem as a message, or null: config rules are checked like the rest of the visualizer section
 export function ruleProblem(rule, presets) {
@@ -74,19 +74,22 @@ export function ruleProblem(rule, presets) {
   if (when.view !== undefined && !VIEWS.includes(when.view)) return `when.view must be ${VIEWS.join(' or ')}`;
   if (when.prefer !== undefined && !PREFERENCES.includes(when.prefer)) return `when.prefer must be ${PREFERENCES.join(' or ')}`;
   if (when.lyrics !== undefined && typeof when.lyrics !== 'boolean') return 'when.lyrics must be true or false';
+  if (when.music !== undefined && typeof when.music !== 'boolean') return 'when.music must be true or false';
   const images = when.image === undefined ? [] : [when.image].flat();
   for (const tag of images) if (!IMAGE_TAGS.includes(tag)) return `when.image must be among ${IMAGE_TAGS.join(', ')}`;
   if (rule.reason !== undefined && typeof rule.reason !== 'string') return 'reason must be text';
   return null;
 }
 
-// Whether a rule fits the moment: { view, lyrics, prefer, image: tags of the preferred image }. Lyrics not known yet
-// count as none, so a look with lyrics waits for them; every image tag a rule names must be the image's
+// Whether a rule fits the moment: { view, lyrics, music, prefer, image: tags of the preferred image }. Lyrics not known
+// yet count as none, so a look with lyrics waits for them; music is whether sleeved says a song plays (not known
+// counts as silent); every image tag a rule names must be the image's
 export function ruleFits(rule, moment) {
   const when = rule.when ?? {};
   if (when.view !== undefined && when.view !== moment.view) return false;
   if (when.prefer !== undefined && when.prefer !== moment.prefer) return false;
   if (when.lyrics !== undefined && when.lyrics !== (moment.lyrics === true)) return false;
+  if (when.music !== undefined && when.music !== (moment.music === true)) return false;
   if (when.image !== undefined && ![when.image].flat().every(tag => (moment.image ?? []).includes(tag))) return false;
   return true;
 }
@@ -98,10 +101,18 @@ export function choosePreset(moment, rules = AUTO_RULES) {
   return rule ? { preset: rule.preset, reason: rule.reason ?? describeWhen(rule.when) } : null;
 }
 
-function describeWhen(when = {}) {
+// Whether two rules' conditions name the same moment, whatever the order of their keys and image tags
+export function sameWhen(a = {}, b = {}) {
+  const sorted = value => JSON.stringify(Object.keys(value).sort().map(key => [key, [value[key]].flat().sort()]));
+  return sorted(a) === sorted(b);
+}
+
+// A rule's conditions in words, e.g. "full screen, lyrics, music playing"; "always" for none
+export function describeWhen(when = {}) {
   const parts = [];
   if (when.view) parts.push(when.view === 'fullscreen' ? 'full screen' : 'behind windows');
   if (when.lyrics !== undefined) parts.push(when.lyrics ? 'lyrics' : 'no lyrics');
+  if (when.music !== undefined) parts.push(when.music ? 'music playing' : 'silent');
   if (when.prefer) parts.push(`the ${when.prefer === 'cover' ? 'cover' : 'wallpaper'} preferred`);
   if (when.image) parts.push([when.image].flat().join(' and '));
   return parts.join(', ') || 'always';

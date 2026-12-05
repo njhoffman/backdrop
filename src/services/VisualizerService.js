@@ -4,6 +4,7 @@ import { DisplayControl } from '../display/DisplayControl.js';
 import { reservedMessage, reservedPresets } from '../display/daemon/Screensaver.js';
 import fs from 'fs-extra';
 import { presetShot, presetShotPath } from '../visualizer/PresetShots.js';
+import { ruleProblem, sameWhen } from '../visualizer/autoRules.js';
 import { BUILTIN_PRESETS } from '../visualizer/presets.js';
 import {
   ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, instanceLook, instanceRaw, lookAsPreset, presetInfo, presetsOf, presetSummary, visualizerSettings
@@ -226,6 +227,30 @@ export class VisualizerService {
     if (state) await this.send(state, { reload_config: true });
     this.logger.info('Visualizer preset deleted', { preset: name });
     return { name, restored: Boolean(BUILTIN_PRESETS[name]) };
+  }
+
+  // The menu's save auto: gives preset to a moment (when: { view, lyrics, music, prefer, image }) as a rule in
+  // visualizer.auto.rules. A rule for the same moment is replaced; a new one goes first, since the first that fits wins
+  // and the config's rules come before the built-in ones. The daemon reloads the config and the automatic preset picks
+  // again. Returns { rule, replaced: the preset the moment had, or null }.
+  async saveAutoRule(when, preset) {
+    await this.refresh();
+    const section = this.section;
+    const rule = { when, preset };
+    const problem = Object.keys(when ?? {}).length ? ruleProblem(rule, Object.keys(presetsOf(section))) : 'needs at least one condition';
+    if (problem) throw new Error(`Not a rule: ${problem}`);
+    const rules = section.auto?.rules ?? [];
+    const same = item => sameWhen(item.when, when);
+    const replaced = rules.find(same)?.preset ?? null;
+    const next = [rule, ...rules.filter(item => !same(item))];
+    await this.config.setInFile(['visualizer', 'auto', 'rules'], next);
+    // In memory too, for a caller that does not read the file again (the menu, which shows what a save replaces)
+    this.config.set('visualizer.auto', { ...(section.auto ?? {}), rules: next });
+    await this.refresh();
+    const state = await this.control.state({ required: false });
+    if (state) await this.send(state, { reload_config: true });
+    this.logger.info('Automatic preset rule saved', { when, preset, replaced });
+    return { rule, replaced };
   }
 }
 

@@ -44,3 +44,31 @@ describe('ConfigChanges.applySettings', () => {
     expect(config.get().audio_relay).to.include({ enabled: true, peer: 'charon' });
   });
 });
+
+describe('ConfigChanges.apply', () => {
+  it('has the automatic preset pick again when its rules change, without restarting for the rest', async () => {
+    const config = makeConfig();
+    const calls = [];
+    let fresh = makeConfig();
+    const daemon = {
+      config, logger: silentLogger, stopping: false,
+      readConfig: async () => fresh,
+      writeState: async () => { calls.push('writeState'); },
+      visualizers: { error: null, refresh: async () => { calls.push('refresh'); }, summary: () => ({}) },
+      autoPreset: { decide: async () => { calls.push('decide'); } },
+      audioRelay: { reconfigure: async () => {} },
+      load: { reconfigure: async () => {} }
+    };
+    fresh.set('visualizer.auto', { rules: [{ when: { music: true }, preset: 'party' }] });
+    await new ConfigChanges(daemon).apply();
+    expect(calls).to.deep.equal(['refresh', 'writeState', 'decide']);
+    expect(config.get().visualizer.auto.rules[0].preset).to.equal('party');
+
+    // Another visualizer change leaves the pick alone
+    calls.length = 0;
+    fresh = makeConfig();
+    fresh.set('visualizer', { ...structuredClone(config.get().visualizer), opacity: 0.5 });
+    await new ConfigChanges(daemon).apply();
+    expect(calls).to.deep.equal(['refresh', 'writeState']);
+  });
+});

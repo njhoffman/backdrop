@@ -181,6 +181,28 @@ describe('AutoPreset', () => {
     expect(failure.message).to.equal('prefer must be cover, wallpaper or toggle, not both');
   });
 
+  it('follows whether sleeved says a song plays, and picks again when that changes', async () => {
+    const rules = [
+      { when: { view: 'fullscreen', music: true }, preset: 'party', reason: 'playing' },
+      { when: { view: 'fullscreen', music: false }, preset: 'subtle', reason: 'silent' }
+    ];
+    const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, rules });
+    const { preset, hooks } = auto(daemon);
+    preset.begin();
+    await hooks.workspaces(new Set());
+    await hooks.lyrics(song('a', [{ text: 'la' }]));
+    // Not said yet: silent
+    expect(daemon.presets.at(-1)).to.equal('subtle');
+    await hooks.lyrics({ type: 'playback', playback: { state: 'playing' } });
+    expect(daemon.presets.at(-1)).to.equal('party');
+    expect(preset.summary().moment).to.include({ music: true });
+    await hooks.lyrics({ type: 'playback', playback: { state: 'paused' } });
+    expect(daemon.presets.at(-1)).to.equal('subtle');
+    // Nothing playing at all
+    await hooks.lyrics({ type: 'playback', playback: null });
+    expect(preset.music).to.equal(false);
+  });
+
   it('samples the wallpaper when it follows one and none is sampled yet', async () => {
     const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true } });
     const sampled = [];

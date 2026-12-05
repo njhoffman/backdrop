@@ -45,6 +45,19 @@ describe('autoRules', () => {
     expect(choosePreset({ view: 'fullscreen' }, [])).to.equal(null);
   });
 
+  it('tells music playing from silence, a moment not known yet counting as silent', () => {
+    const rules = [
+      { when: { view: 'fullscreen', music: true }, preset: 'party' },
+      { when: { view: 'fullscreen', music: false }, preset: 'subtle' }
+    ];
+    expect(choosePreset({ view: 'fullscreen', music: true }, rules)).to.deep.equal({ preset: 'party', reason: 'full screen, music playing' });
+    expect(choosePreset({ view: 'fullscreen', music: false }, rules)).to.deep.equal({ preset: 'subtle', reason: 'full screen, silent' });
+    expect(choosePreset({ view: 'fullscreen', music: null }, rules).preset).to.equal('subtle');
+    // Rules that leave music out fit either
+    expect(ruleFits({ when: { view: 'fullscreen' }, preset: 'ring' }, { view: 'fullscreen', music: true })).to.equal(true);
+    expect(ruleProblem({ when: { music: 'loud' }, preset: 'ring' }, Object.keys(BUILTIN_PRESETS))).to.equal('when.music must be true or false');
+  });
+
   it('names only presets there are, and checks a rule\'s conditions', () => {
     const presets = Object.keys(BUILTIN_PRESETS);
     for (const rule of AUTO_RULES) expect(ruleProblem(rule, presets), rule.preset).to.equal(null);

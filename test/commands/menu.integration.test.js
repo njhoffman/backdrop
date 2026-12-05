@@ -315,7 +315,7 @@ async function startXvfb(attempts = 3) {
       });
       await command.open({ page: 'visualizer' });
       // Visualizer keys: e p u r s c, then q, from 10; customize's: w f m o a l c, then q
-      expect(runs.map(run => run.code)).to.deep.equal([15, 16, 0, 1, 13, 1, 1, 1]);
+      expect(runs.map(run => run.code)).to.deep.equal([16, 16, 0, 1, 13, 1, 1, 1]);
       expect(sent).to.deep.equal([{ visualizer_set: { instance: 'main', changes: { palette: { source: 'config' } } } }]);
       cleanStderr();
     } finally {

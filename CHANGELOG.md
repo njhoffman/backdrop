@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.23.0] - 2026-12-04
+
+### Added
+- The visualizer menu's `save auto` (`a`) gives the preset in force to a moment as a rule for the automatic preset:
+  view, timed lyrics, music playing or silent, the image followed and an image tag, each starting from what the
+  automatic preset saw last and stepping through any and its values. A rule for the same moment is replaced, and the
+  new one is tried first. Enabled with a preset in force and no unsaved changes.
+- Automatic preset rules take `music: true|false`: whether sleeved says a song plays, so silence can have its own look.
+  The menu's auto info shows it under "saw".
+
+### Changed
+- A saved change to `visualizer.auto.rules` has the automatic preset pick again at once, without restarting anything.
+
 ## [3.22.0] - 2026-12-04
 
 ### Changed

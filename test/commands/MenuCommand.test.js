@@ -601,11 +601,11 @@ describe('MenuCommand', () => {
       await open().open();
       const [main, customize] = [shown[1], shown[2]];
       expect(main).to.include({ prompt: 'visualizer', title: 'visualizer' });
-      expect(captions(main)).to.deep.equal(['on', 'load preset', 'auto preset', 'reset preset', 'save preset', 'customize']);
+      expect(captions(main)).to.deep.equal(['on', 'load preset', 'auto preset', 'reset preset', 'save preset', 'save auto', 'customize']);
       // The preset in force and the automatic one under their labels
-      expect(main.entries.map(entry => entry.detail)).to.deep.equal(['visualizer', 'none', 'off', undefined, undefined, undefined]);
-      // Nothing changed: nothing to reset or save
-      expect(main.entries.filter(entry => entry.disabled).map(entry => entry.caption ?? entry.label)).to.deep.equal(['reset preset', 'save preset']);
+      expect(main.entries.map(entry => entry.detail)).to.deep.equal(['visualizer', 'none', 'off', undefined, undefined, undefined, undefined]);
+      // Nothing changed: nothing to reset or save; no preset: no rule to save
+      expect(main.entries.filter(entry => entry.disabled).map(entry => entry.caption ?? entry.label)).to.deep.equal(['reset preset', 'save preset', 'save auto']);
       expect(main.status).to.deep.equal(['preset  <b>none</b>']);
       // Each button its own icon
       expect(new Set(main.entries.map(entry => entry.icon)).size).to.equal(main.entries.length);
@@ -644,7 +644,45 @@ describe('MenuCommand', () => {
       expect(entryOf(colorsMenu, 'ember').icon).to.equal('<span foreground="#3d0c02">●</span><span foreground="#ff7a33">●</span>');
       const changed = shown.filter(item => item.prompt === 'visualizer').at(-2);
       expect(changed.status.at(-1)).to.equal('changed  <b>until restart (r resets)</b>');
-      expect(changed.entries.filter(entry => entry.disabled)).to.deep.equal([]);
+      // Changes to save; a rule only for a preset saved as it shows
+      expect(changed.entries.filter(entry => entry.disabled).map(entry => entry.caption)).to.deep.equal(['save auto']);
+    });
+
+    it('saves a rule for the automatic preset from what it saw, each condition stepping through any and its values', async () => {
+      vis.preset = 'ring';
+      display.control.state = sinon.stub().callsFake(async () => ({
+        monitors, visualizer: vis, auto: { enabled: true, moment: { view: 'fullscreen', lyrics: false, music: true, prefer: 'cover', image: ['grayscale', 'dark'] } }
+      }));
+      // lyrics: false -> any; image: any -> grayscale; then save
+      picks = [{ key: 'a' }, { key: 'l' }, { key: 'i' }, { key: 's' }, null];
+      await open().open({ page: 'visualizer' });
+      const rule = shown.filter(menu => menu.prompt === 'save auto');
+      expect(rule[0].title).to.equal('visualizer  ›  save auto  ›  ring');
+      expect(rule[0].entries.map(entry => entry.detail)).to.deep.equal(['full screen', 'no lyrics', 'playing', 'follows cover', 'any', 'ring']);
+      expect(rule[0].message).to.include('<b>full screen, no lyrics, music playing, the cover preferred</b>').and.include('a new rule');
+      expect(rule.at(-1).entries.map(entry => entry.detail)).to.deep.equal(['full screen', 'any', 'playing', 'follows cover', 'grayscale', 'ring']);
+      expect(config.get().visualizer.auto.rules).to.deep.equal([{ when: { view: 'fullscreen', music: true, prefer: 'cover', image: 'grayscale' }, preset: 'ring' }]);
+      expect(await fs.readFile(configFile, 'utf8')).to.include('# kept').and.include('auto:');
+      expect(requests.at(-1)).to.deep.equal({ reload_config: true });
+    });
+
+    it('offers save auto only for a preset showing as saved, and says which rule a save replaces', async () => {
+      vis.preset = 'ring';
+      vis.live = { main: { opacity: 0.4 } };
+      picks = [null];
+      await open().open({ page: 'visualizer' });
+      expect(shown[0].entries.find(entry => entry.caption === 'save auto').disabled).to.equal(true);
+
+      vis.live = {};
+      config.set('visualizer.auto', { rules: [{ when: { view: 'background' }, preset: 'wave' }] });
+      shown.length = 0;
+      // Nothing seen yet: every condition any, and save refused until one is chosen
+      picks = [{ key: 'a' }, { key: 's' }, { key: 'v' }, { key: 'v' }, null, null];
+      await open().open({ page: 'visualizer' });
+      const rule = shown.filter(menu => menu.prompt === 'save auto');
+      expect(rule[0].entries.at(-1).disabled).to.equal(true);
+      expect(rule.at(-1).message).to.include('behind windows').and.include('replaces the rule giving it wave');
+      expect(config.get().visualizer.auto.rules).to.have.length(1);
     });
 
     it('checks a change before sending it, and reports one the daemon refused', async () => {

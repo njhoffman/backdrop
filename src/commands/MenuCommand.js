@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import { DisplayService } from '../services/DisplayService.js';
 import { RatingService } from '../services/RatingService.js';
 import { PRESET_NAME, SWATCHES, VisualizerService } from '../services/VisualizerService.js';
+import { describeWhen, IMAGE_TAGS, sameWhen } from '../visualizer/autoRules.js';
 import { DISPLAY_STATUSES, MODE_KINDS, describePlaylistFilter, getChosenMode, getModeHold, getPlaylistFilter, otherMode, randomOrder } from '../display/Playlist.js';
 import { bounceState, bounces } from '../display/bounce.js';
 import { readNextFilters, resolveNextFilters } from '../display/nextFilters.js';
@@ -76,7 +77,8 @@ const INSPECT_KEY = 'i';
 const VISUALIZER_ICONS = {
   power: '\uf011', wallpaper: '\uf03e', preset: '\uf07c', module: '\uf1b2', opacity: '\uf042', amplify: '\uf028',
   position: '\uf047', colors: '\uf1fc', reset: '\uf0e2', save: '\uf0c7', instance: '\uf001', fps: '\uf0e4', duration: '\uf017',
-  auto: '\uf0d0', prefer: '\uf0ec', customize: '\uf1de', look: '\uf03a'
+  auto: '\uf0d0', prefer: '\uf0ec', customize: '\uf1de', look: '\uf03a', rule: '\uf0e7', view: '\uf2d2', lyrics: '\uf130',
+  music: '\uf001', image: '\uf1c5'
 };
 
 // A visualizer menu's title: the path to it, until rofi can show it as breadcrumbs
@@ -85,6 +87,9 @@ export function crumbs(...parts) {
 }
 
 const VIEW_WORDS = { fullscreen: 'full screen', background: 'behind windows' };
+const AUTO_VIEWS = Object.keys(VIEW_WORDS);
+const AUTO_VIEW_WORDS = VIEW_WORDS;
+
 
 // What the automatic preset saw and picked, as message lines: the preset, the rule that matched, and the moment
 export function autoLines(auto) {
@@ -95,7 +100,8 @@ export function autoLines(auto) {
   if (moment) {
     const lyrics = moment.lyrics === true ? 'timed lyrics' : moment.lyrics === false ? 'no timed lyrics' : 'lyrics unknown';
     const image = moment.image?.length ? `${moment.prefer ?? auto.prefer} ${moment.image.join(', ')}` : `${moment.prefer ?? auto.prefer}, not sampled`;
-    lines.push(field('saw', [VIEW_WORDS[moment.view] ?? moment.view, lyrics, image].filter(Boolean).join('  ·  ')));
+    const music = moment.music === true ? 'music playing' : moment.music === false ? 'silent' : null;
+    lines.push(field('saw', [VIEW_WORDS[moment.view] ?? moment.view, lyrics, music, image].filter(Boolean).join('  ·  ')));
   }
   if (auto.held) lines.push(field('held', `${auto.held} (kept in load, until the next song or view)`));
   return lines;
@@ -596,6 +602,9 @@ export class MenuCommand {
           run: () => this.sendVisualizer(state, { visualizer_reset: true }) },
         { icon: VISUALIZER_ICONS.save, label: 'save preset ▸', caption: 'save preset', key: 's', disabled: !changed,
           run: () => this.savePreset(state, section, options) },
+        // A rule for the automatic preset: only a preset that is saved as it shows
+        { icon: VISUALIZER_ICONS.rule, label: 'save auto ▸', caption: 'save auto', detail: options.preset ?? undefined, key: 'a',
+          disabled: !options.preset || changed, run: () => this.saveAutoMenu(state, options.preset) },
         { icon: VISUALIZER_ICONS.customize, label: 'customize ▸', caption: 'customize', key: 'c', run: () => this.customizeMenu(monitor) }
       ];
       const item = await this.describe(monitor);
@@ -895,6 +904,57 @@ export class MenuCommand {
     if (sure !== 0) return sure?.key === QUIT_KEY ? { quit: true } : {};
     await this.visualizer.deletePreset(name);
     return {};
+  }
+
+  // save auto: the moment to give preset to, as a rule for the automatic preset. Each condition is a button cycling
+  // through any and its values, starting from what the automatic preset saw last (any for what it did not know); save
+  // rule writes it (VisualizerService.saveAutoRule), replacing a rule for the same moment
+  async saveAutoMenu(state, preset) {
+    const seen = state.auto?.moment ?? {};
+    const known = (value, values) => (values.includes(value) ? value : null);
+    const when = {
+      view: known(seen.view, AUTO_VIEWS), lyrics: known(seen.lyrics, [true, false]), music: known(seen.music, [true, false]),
+      prefer: known(seen.prefer, ['cover', 'wallpaper']), image: null
+    };
+    const conditions = [
+      { name: 'view', key: 'v', icon: VISUALIZER_ICONS.view, values: AUTO_VIEWS, words: value => AUTO_VIEW_WORDS[value] },
+      { name: 'lyrics', key: 'l', icon: VISUALIZER_ICONS.lyrics, values: [true, false], words: value => (value ? 'timed lyrics' : 'no lyrics') },
+      { name: 'music', key: 'm', icon: VISUALIZER_ICONS.music, values: [true, false], words: value => (value ? 'playing' : 'silent') },
+      { name: 'prefer', key: 'f', icon: VISUALIZER_ICONS.prefer, values: ['cover', 'wallpaper'], words: value => `follows ${value}`, caption: 'follows' },
+      { name: 'image', key: 'i', icon: VISUALIZER_ICONS.image, values: IMAGE_TAGS, words: value => value }
+    ];
+    const rules = this.config.get().visualizer?.auto?.rules ?? [];
+    for (;;) {
+      const chosen = Object.fromEntries(Object.entries(when).filter(([, value]) => value !== null));
+      const same = rules.find(rule => sameWhen(rule.when ?? {}, chosen));
+      const entries = [
+        ...conditions.map(condition => ({
+          icon: condition.icon, label: `${condition.name} ▸`, caption: condition.caption ?? condition.name, key: condition.key,
+          detail: when[condition.name] === null ? 'any' : condition.words(when[condition.name]), active: when[condition.name] !== null,
+          run: () => {
+            const cycle = [null, ...condition.values];
+            when[condition.name] = cycle[(cycle.indexOf(when[condition.name]) + 1) % cycle.length];
+          }
+        })),
+        { icon: VISUALIZER_ICONS.save, label: 'save rule', caption: 'save rule', detail: preset, key: 's', disabled: !Object.keys(chosen).length, save: true }
+      ];
+      const lines = [
+        `<b>${escapeMarkup(preset)}</b>  when  <b>${escapeMarkup(Object.keys(chosen).length ? describeWhen(chosen) : 'pick at least one condition')}</b>`,
+        same ? escapeMarkup(`replaces the rule giving it ${same.preset}`) : escapeMarkup('a new rule, tried before the others'),
+        '<span alpha="70%">each button steps through any and its values; s saves</span>'
+      ];
+      const picked = await this.show({ prompt: 'save auto', title: crumbs('save auto', preset), message: lines.join('\n'), entries, keys: [QUIT_KEY], columns: entries.length });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
+      if (!entry || entry.disabled) continue;
+      if (entry.save) {
+        // A refused rule is notified and the menu stays, to change it
+        if ((await this.attempt(() => this.visualizer.saveAutoRule(chosen, preset))).rule) return {};
+        continue;
+      }
+      entry.run();
+    }
   }
 
   // Writes the active preset with the menu's changes into the config as a preset, keeping the file's other

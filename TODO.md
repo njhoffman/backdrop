@@ -748,9 +748,9 @@ Reviewed: 2026-11-27
       only with changes, listing saved names to replace or a new name typed; `customize` holding today's instance,
       wallpaper and follow controls until phase 3. Preset buttons without screenshots, `i` shows one in the info
       window; the title carries the path (`visualizer › presets`) until rofi has breadcrumbs.
-- [ ] **Visualizer menu, phase 2: save auto.** (p2) [feature] A `save auto` button, enabled with a preset in force
+- [x] **Visualizer menu, phase 2: save auto.** (p2) [feature] A `save auto` button, enabled with a preset in force
       and nothing unsaved, picking the moment to give it (view, lyrics, music playing or silent, image followed) and
-      writing a rule to `visualizer.auto.rules`. Needs a `music` criterion in autoRules.
+      writing a rule to `visualizer.auto.rules`. Needs a `music` criterion in autoRules. Done in 3.23.0.
 - [ ] **Visualizer menu, phase 3: customize preset.** (p2) [feature] Submenus over the preset's instances as slots
       (a view, no migration): wallpaper, veil, lyrics (with the now-playing panel), projectM (position, opacity),
       visualizer 1-4 (GLava: position, amplitude, shader options, many more colors including ones changing over
