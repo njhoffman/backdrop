@@ -4,7 +4,7 @@ import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import {
-  visibleRegion, sampleMedia, stripPixels, mainColors, sleeveClusters, pickColors, ensureContrast, contrastRatio, shownAverage, veilBackground, veilKind, veilStrength, coverPaletteColors, scaleVeil, DEFAULT_VEIL,
+  visibleRegion, sampleMedia, stripPixels, mainColors, sleeveClusters, pickColors, ensureContrast, contrastRatio, shownAverage, veilBackground, veilKind, veilStrength, coverPaletteColors, scaleVeil, DEFAULT_VEIL, VEIL_KINDS, withStrength, strengthOf,
   paletteColors, toHsl, fromHsl, turnHue
 } from '../../src/visualizer/palette.js';
 
@@ -239,6 +239,29 @@ describe('visualizer palette', () => {
       expect(['auto', 'auto@0.5', 'muted', 'muted@0.5', 'cover', null].map(veilKind)).to.deep.equal(['auto', 'auto', 'muted', 'muted', null, null]);
     });
 
+    it('knows every kind by name, with or without a strength', () => {
+      for (const kind of Object.keys(VEIL_KINDS)) {
+        expect(veilKind(kind)).to.equal(kind);
+        expect(veilKind(`${kind}@0.3`)).to.equal(kind);
+        expect(veilStrength(`${kind}@0.3`)).to.equal(0.3);
+      }
+      expect(veilKind('autos')).to.equal(null);
+      expect(veilKind('rich@x')).to.equal(null);
+    });
+
+    it('sets and reads a background\'s strength: a kind\'s or the cover\'s factor, a color\'s alpha', () => {
+      expect(withStrength('auto', 0.5)).to.equal('auto@0.5');
+      expect(withStrength('rich@0.5', 1)).to.equal('rich');
+      expect(withStrength('cover', 0.6)).to.equal('cover@0.6');
+      expect(withStrength('cover@0.6', 0.3)).to.equal('cover@0.3');
+      expect(withStrength('#000000a0', 0.2)).to.equal('#00000033');
+      expect(withStrength('#123456', 1)).to.equal('#123456ff');
+      expect(withStrength('none', 0.5)).to.equal('none');
+      expect(withStrength('auto', 7)).to.equal('auto');
+      expect(['auto', 'deep@0.4', 'cover', 'cover@0.35', '#000000a0', '#123456', 'none', 'transparent', null].map(strengthOf))
+        .to.deep.equal([1, 0.4, 1, 0.35, 0.63, 1, null, null, null]);
+    });
+
     it('scales only the alpha', () => {
       expect(scaleVeil('#0a0f1a99', 0.5)).to.equal('#0a0f1a4d');
       expect(scaleVeil('#0a0f1a99', 1)).to.equal('#0a0f1a99');
@@ -279,6 +302,23 @@ describe('visualizer palette', () => {
       // A muted picture (chroma under 0.3) is not muted further
       const soft = fill([150, 120, 110]);
       expect(veilBackground(soft, 0, soft, { mute: true })).to.equal(veilBackground(soft));
+    });
+
+    it('works out each kind: neutral has no hue, rich and complement tint differently, deep and gentle go further and less', () => {
+      const red = fill([200, 60, 50]);
+      const of = kind => parts(veilBackground(red, 0, red, VEIL_KINDS[kind]));
+      const spread = ({ rgb }) => Math.max(...rgb) - Math.min(...rgb);
+      expect(spread(of('neutral'))).to.be.below(2);
+      // The rich tint is more colorful than auto's; the complement leans away from red
+      expect(spread(of('rich'))).to.be.above(spread(of('auto')));
+      expect(of('complement').rgb[0]).to.be.below(Math.max(of('complement').rgb[1], of('complement').rgb[2]));
+      expect(of('deep').alpha).to.be.above(of('auto').alpha);
+      expect(of('gentle').alpha).to.be.below(of('auto').alpha);
+      // adaptive: the hue over a dark picture, neutral over a bright one
+      const darkRed = fill([90, 20, 15]);
+      const brightRed = fill([255, 200, 190]);
+      expect(spread(parts(veilBackground(darkRed, 0, darkRed, VEIL_KINDS.adaptive)))).to.equal(spread(parts(veilBackground(darkRed))));
+      expect(spread(parts(veilBackground(brightRed, 0, brightRed, VEIL_KINDS.adaptive)))).to.be.below(2);
     });
 
     it('lets a colorful part count for more than a large gray one', () => {

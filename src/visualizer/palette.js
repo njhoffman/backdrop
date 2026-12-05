@@ -235,19 +235,60 @@ export const hex = color => `#${color.map(value => Math.max(0, Math.min(255, val
 // A sleeve background of `auto`: its color and strength when nothing is known of the wallpaper yet
 export const DEFAULT_VEIL = '#0a0f1a99';
 
-// A sleeve background's veil strength: 1 for `auto` or `muted`, the factor for `auto@0.5` or `muted@0.5`, null for one
-// that is not a veil worked out from the wallpaper
+// The veils worked out from the wallpaper under them, by the background's name, as veilBackground's options. Each darkens
+// as much as the picture's brightness needs, and differs in its tint and how far it goes:
+// auto: the picture's hue, very dark; muted: going neutral and a little stronger over a vivid picture; neutral: no hue;
+// rich: a deeper, more colorful tint of the hue; complement: the opposite hue, which calms the picture's color;
+// adaptive: the hue over a dark picture, neutral over a bright one; deep: darker throughout, for busy pictures;
+// gentle: lighter throughout, keeping more of the picture
+export const VEIL_KINDS = {
+  auto: {},
+  muted: { mute: true },
+  neutral: { tint: 'neutral' },
+  rich: { tint: 'rich' },
+  complement: { tint: 'complement' },
+  adaptive: { tint: 'adaptive' },
+  deep: { target: 0.22, minAlpha: 0.5, maxAlpha: 0.92 },
+  gentle: { target: 0.5, minAlpha: 0.15, maxAlpha: 0.7 }
+};
+const VEIL_NAME = new RegExp(`^(${Object.keys(VEIL_KINDS).join('|')})(?:@(\\d*\\.?\\d+))?$`);
+
+// A sleeve background's veil strength: 1 for a kind (auto, muted, ...), the factor for `auto@0.5`, null for one that
+// is not a veil worked out from the wallpaper
 export function veilStrength(background) {
-  if (background === 'auto' || background === 'muted') return 1;
-  const strength = typeof background === 'string' ? /^(?:auto|muted)@(\d*\.?\d+)$/.exec(background) : null;
-  return strength ? Number(strength[1]) : null;
+  const match = typeof background === 'string' ? VEIL_NAME.exec(background) : null;
+  if (!match) return null;
+  return match[2] === undefined ? 1 : Number(match[2]);
 }
 
-// Which veil a sleeve background works out: 'auto' (follows brightness, tinted with the picture's hue), 'muted' (the
-// same, going neutral and a little stronger over a vivid picture), or null for one that is not such a veil
+// Which veil kind (VEIL_KINDS) a sleeve background works out, or null for one that is not such a veil
 export function veilKind(background) {
-  if (veilStrength(background) === null) return null;
-  return background.startsWith('muted') ? 'muted' : 'auto';
+  const match = typeof background === 'string' ? VEIL_NAME.exec(background) : null;
+  return match ? match[1] : null;
+}
+
+// A background with its strength set: a veil kind or cover as kind@strength (1: the kind alone), a color with its alpha;
+// anything else as it is
+export function withStrength(background, strength) {
+  const value = Math.round(Math.max(0, Math.min(1, strength)) * 100) / 100;
+  if (typeof background !== 'string') return background;
+  const kind = veilKind(background) ?? (/^cover(@|$)/.test(background) ? 'cover' : null);
+  if (kind) return value === 1 ? kind : `${kind}@${value}`;
+  const color = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(background);
+  if (color) return `#${color[1]}${Math.round(value * 255).toString(16).padStart(2, '0')}`;
+  return background;
+}
+
+// A background's strength as withStrength sets it: a color's alpha, a kind's or cover's factor; null for none
+export function strengthOf(background) {
+  if (typeof background !== 'string') return null;
+  const veil = veilStrength(background);
+  if (veil !== null) return veil;
+  const cover = /^cover(?:@(\d*\.?\d+))?$/.exec(background);
+  if (cover) return cover[1] === undefined ? 1 : Number(cover[1]);
+  const color = /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.exec(background);
+  if (color) return color[1] === undefined ? 1 : Math.round(parseInt(color[1], 16) / 255 * 100) / 100;
+  return null;
 }
 
 // A veil (#rrggbbaa) with its alpha times strength, the color as it was
@@ -277,14 +318,20 @@ const MUTE_FULL = 0.5;
 const MUTE_NEUTRAL = [0.05, 0.05, 0.05];
 const MUTE_ALPHA = 0.15;
 const MUTE_MAX_ALPHA = 0.9;
+// The rich veil's tint: more colorful and a little lighter than the default's
+const RICH_SATURATION = 0.7;
+const RICH_LIGHTNESS = 0.12;
+// The adaptive veil: the shown brightness (0-1) where its tint starts going neutral, and where it is neutral
+const ADAPT_FROM = 0.35;
+const ADAPT_FULL = 0.8;
 
 // An RGB color (0-1) from a hue in radians and the veil's saturation and lightness
-function veilTint(hue) {
-  const chroma = (1 - Math.abs(2 * VEIL_LIGHTNESS - 1)) * VEIL_SATURATION;
+function veilTint(hue, saturation = VEIL_SATURATION, lightness = VEIL_LIGHTNESS) {
+  const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
   const sector = (((hue / (Math.PI / 3)) % 6) + 6) % 6;
   const side = chroma * (1 - Math.abs((sector % 2) - 1));
   const base = [[chroma, side, 0], [side, chroma, 0], [0, chroma, side], [0, side, chroma], [side, 0, chroma], [chroma, 0, side]][Math.floor(sector)];
-  return base.map(value => value + VEIL_LIGHTNESS - chroma / 2);
+  return base.map(value => value + lightness - chroma / 2);
 }
 
 // A see-through background for pixels (as #rrggbbaa) that darkens them to about the same level whatever they are:
@@ -294,7 +341,7 @@ function veilTint(hue) {
 // mute (the `muted` veil, 2026-12-04): over a vivid picture the tint goes toward a neutral near-black and the veil up to
 // MUTE_ALPHA stronger, by the share of vivid pixels, so loud colors do not fight the lyrics; a muted picture keeps its
 // hue tint as `auto` gives it
-export function veilBackground(pixels, dim = 0, area = pixels, { mute = false } = {}) {
+export function veilBackground(pixels, dim = 0, area = pixels, { mute = false, tint: tinting = 'hue', target = VEIL_TARGET_LUMA, minAlpha = VEIL_MIN_ALPHA, maxAlpha = VEIL_MAX_ALPHA } = {}) {
   if (!pixels.length) return DEFAULT_VEIL;
   let hueX = 0;
   let hueY = 0;
@@ -308,11 +355,23 @@ export function veilBackground(pixels, dim = 0, area = pixels, { mute = false } 
     hueY += chroma * Math.sin(hue);
   }
   const colored = Math.hypot(hueX, hueY) / pixels.length >= VEIL_MIN_COLOR;
-  const tint = colored ? veilTint(Math.atan2(hueY, hueX)) : DEFAULT_VEIL.slice(1, 7).match(/../g).map(part => parseInt(part, 16) / 255);
+  const hue = Math.atan2(hueY, hueX);
+  const navy = DEFAULT_VEIL.slice(1, 7).match(/../g).map(part => parseInt(part, 16) / 255);
   const lumas = (area.length ? area : pixels).map(pixel => luma(pixel) / 255).sort((a, b) => a - b);
   const shown = lumas[Math.min(lumas.length - 1, Math.floor(lumas.length * VEIL_BRIGHT_SHARE))] * (1 - dim / 100);
-  const alpha = shown > VEIL_TARGET_LUMA ? (shown - VEIL_TARGET_LUMA) / (shown - luma(tint)) : 0;
-  let clamped = Math.min(VEIL_MAX_ALPHA, Math.max(VEIL_MIN_ALPHA, alpha));
+  let tint;
+  if (tinting === 'neutral') tint = MUTE_NEUTRAL;
+  else if (!colored) tint = navy;
+  else if (tinting === 'rich') tint = veilTint(hue, RICH_SATURATION, RICH_LIGHTNESS);
+  else if (tinting === 'complement') tint = veilTint(hue + Math.PI);
+  else tint = veilTint(hue);
+  // adaptive: the hue tint over a dark picture, going neutral as the picture is brighter
+  if (tinting === 'adaptive') {
+    const amount = Math.min(1, Math.max(0, (shown - ADAPT_FROM) / (ADAPT_FULL - ADAPT_FROM)));
+    tint = tint.map((value, index) => value + (MUTE_NEUTRAL[index] - value) * amount);
+  }
+  const alpha = shown > target ? (shown - target) / (shown - luma(tint)) : 0;
+  let clamped = Math.min(maxAlpha, Math.max(minAlpha, alpha));
   let shade = tint;
   if (mute) {
     const vivid = pixels.filter(pixel => Math.max(...pixel) - Math.min(...pixel) > MUTE_VIVID * 255).length / pixels.length;

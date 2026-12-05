@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.46.0] - 2026-12-05
+
+### Added
+
+- More veils: six more shades worked out from the wallpaper, each following how bright it is: neutral shade, rich
+  tint, complement tint, adaptive (the wallpaper's hue over a dark one, neutral over a bright one), deep shade and
+  gentle shade, as `background: neutral` and so on, with a strength such as `rich@0.6`.
+- Every cover animation the presets use is a veil and a `cover` choice of its own: slow-swirl, sunamu, sunamu-tinted,
+  soft, soft-tinted, offset, vivid, sharp-tinted, collage, collage-tinted and duotone. Fixed light shade and black
+  veils too.
+- The veil menu has a strength entry (Shift+H and Shift+L step it) that sets how strongly any veil shows. Switching to
+  another worked-out veil or cover keeps the strength. The lyrics menu has a background opacity entry for the
+  background behind the lyrics.
+
+### Removed
+
+- The light tint and faded cover veils: they are follows brightness and the cover at a lower strength.
+
 ## [3.45.0] - 2026-12-05
 
 ### Added

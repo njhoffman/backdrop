@@ -1,4 +1,4 @@
-import { coverPaletteColors, hex, mainColors, paletteColors, shownAverage, stripPixels, veilBackground } from '../../visualizer/palette.js';
+import { coverPaletteColors, hex, mainColors, paletteColors, shownAverage, stripPixels, veilBackground, VEIL_KINDS } from '../../visualizer/palette.js';
 import { resolveArea } from '../../visualizer/settings.js';
 
 // Visualizer colors from the wallpaper (visualizer.palette.source: wallpaper): each monitor's item is
@@ -85,7 +85,7 @@ export class WallpaperColors {
 
   // A sleeve `auto` background for a window, from what it covers and most of all what is under its lyrics, or null
   // while nothing is known, as for colorsFor
-  // kind: 'auto' or 'muted' (palette.veilKind)
+  // kind: one of palette.VEIL_KINDS (palette.veilKind)
   veilFor(monitor, geometry, lyricsArea = null, kind = 'auto') {
     const media = this.daemon.screens.get(monitor.name)?.media;
     if (!media) return null;
@@ -96,7 +96,7 @@ export class WallpaperColors {
     }
     const pixels = stripPixels(cached.sample, monitor, geometry);
     const area = lyricsArea ? stripPixels(cached.sample, monitor, resolveArea(lyricsArea, geometry)) : pixels;
-    return veilBackground(pixels, this.shownDim(monitor, cached), area, { mute: kind === 'muted' });
+    return veilBackground(pixels, this.shownDim(monitor, cached), area, VEIL_KINDS[kind] ?? {});
   }
 
   // Samples what a monitor shows (in the background, once per item) and recolors its visualizers

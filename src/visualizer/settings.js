@@ -2,6 +2,7 @@ import { seconds } from '../config/schema.js';
 import { CHANNELS } from './channels.js';
 import { BUILTIN_PRESETS } from './presets.js';
 import { ruleProblem } from './autoRules.js';
+import { VEIL_KINDS, veilStrength } from './palette.js';
 
 // The visualizer config section, checked and normalized. Errors name the key, since the daemon only logs
 // them and `backdrop visualizer reload` prints them.
@@ -44,8 +45,26 @@ const SLEEVE_STYLE_VALUE = /^[a-z0-9 .,%()#+-]{0,100}$/i;
 // variables too (used by the swirl alone).
 const BLURRED_COVER = {
   '--art-animation': 'none', '--art-size': '64', '--art-blur': '6', '--art-scale': '1.6', '--art-opacity': '0.6', '--art-dim': '0.45', '--art-saturation': '1.3',
-  '--swirl-period': '60', '--swirl-size': '2'
+  '--swirl-period': '60', '--swirl-size': '2',
+  // sleeve's own defaults for the swirls' other names, set so that every cover sets the same names and a switch from a
+  // Sunamu cover leaves none of its own behind
+  '--swirl-delay': '10', '--swirl-brightness': '0.5', '--swirl-timing': 'ease-in-out', '--swirl-blur': '180px', '--swirl-tint': 'none'
 };
+const SWIRL_COVER = {
+  ...BLURRED_COVER, '--art-animation': 'sleeve-art-swirl', '--art-opacity': '1', '--art-dim': '0', '--art-saturation': '1.5',
+  '--art-size': '160', '--art-blur': '2', '--swirl-period': '35', '--swirl-size': '1.2'
+};
+// Sunamu's background (sleeve's CSS port): two copies of the cover twice the window, blurred 180px at half brightness,
+// turning opposite ways once a minute, the second 10 s behind
+const SUNAMU_COVER = {
+  ...BLURRED_COVER, '--art-animation': 'sleeve-art-swirl-css', '--swirl-size': '2', '--swirl-period': '60', '--swirl-delay': '10',
+  '--swirl-timing': 'ease-in-out', '--art-dim': '0', '--swirl-tint': 'none', '--swirl-blur': '180px', '--swirl-brightness': '0.5',
+  '--art-saturation': '1.5', '--art-opacity': '1'
+};
+// Less blurred and brighter: soft shapes with edges that keep forming
+const SOFT_COVER = { ...SUNAMU_COVER, '--swirl-blur': '50px', '--swirl-brightness': '0.75', '--art-saturation': '1.25', '--art-opacity': '0.75' };
+// Unblurred copies turning evenly: the cover's own shapes in an exclusion collage
+const SHARP_SUNAMU_COVER = { ...SUNAMU_COVER, '--swirl-blur': '0px', '--swirl-brightness': '1', '--art-saturation': '1', '--art-opacity': '0.5', '--swirl-timing': 'linear' };
 export const SLEEVE_COVERS = {
   blurred: BLURRED_COVER,
   // The blurred cover warping slowly (WebGL)
@@ -54,12 +73,22 @@ export const SLEEVE_COVERS = {
   // extra veil. Sunamu's own sizes (layers twice the window, the cover drawn at 64 and blurred, a turn a minute) left
   // a still, even wash of a pale cover's colors (2026-11-27): smaller layers and a sharper cover show its shapes, and a
   // turn in 35 s moves visibly without hurry, at the same cost
-  swirl: {
-    ...BLURRED_COVER, '--art-animation': 'sleeve-art-swirl', '--art-opacity': '1', '--art-dim': '0', '--art-saturation': '1.5',
-    '--art-size': '160', '--art-blur': '2', '--swirl-period': '35', '--swirl-size': '1.2'
-  },
+  swirl: SWIRL_COVER,
   // The cover itself, sharp and still across the window; sleeve lays a scrim behind the lyrics over a busy one
-  sharp: { ...BLURRED_COVER, '--art-size': '512', '--art-blur': '0', '--art-scale': '1', '--art-opacity': '1', '--art-dim': '0.25' }
+  sharp: { ...BLURRED_COVER, '--art-size': '512', '--art-blur': '0', '--art-scale': '1', '--art-opacity': '1', '--art-dim': '0.25' },
+  // The swirl turning once a minute, as lyrics-blurred-slow has it
+  'slow-swirl': { ...SWIRL_COVER, '--swirl-period': '60' },
+  // Sunamu's background and the presets' variations on it (presets.js, `sunamu`), as covers any page can take
+  sunamu: SUNAMU_COVER,
+  'sunamu-tinted': { ...SUNAMU_COVER, '--swirl-tint': 'cover' },
+  soft: SOFT_COVER,
+  'soft-tinted': { ...SOFT_COVER, '--swirl-tint': 'cover' },
+  offset: { ...SUNAMU_COVER, '--swirl-delay': '30' },
+  vivid: { ...SUNAMU_COVER, '--art-saturation': '2.5' },
+  'sharp-tinted': { ...SHARP_SUNAMU_COVER, '--swirl-tint': 'cover' },
+  collage: { ...SHARP_SUNAMU_COVER, '--swirl-brightness': '1.4' },
+  'collage-tinted': { ...SHARP_SUNAMU_COVER, '--swirl-brightness': '1.4', '--swirl-tint': 'cover' },
+  duotone: { ...SHARP_SUNAMU_COVER, '--swirl-tint': '#4a6a9a' }
 };
 // Whether an instance's look (instanceLook) draws the cover, so that its cover can be picked: a veil or a
 // see-through page shows none
@@ -405,20 +434,23 @@ function area(key, value, none = false) {
   return value.trim();
 }
 
+const VEIL_NAMES = Object.keys(VEIL_KINDS).join(', ');
+
 function sleeveBackground(key, value) {
-  const blend = typeof value === 'string' ? /^(?:cover|auto|muted)@(\d*\.?\d+)$/.exec(value) : null;
-  const known = value === 'transparent' || value === 'auto' || value === 'muted' || value === 'cover' || (typeof value === 'string' && /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value));
-  if (!known && !(blend && Number(blend[1]) <= 1)) fail(key, 'transparent, auto, auto@0.5, muted, muted@0.5, #rrggbb, #rrggbbaa, cover or cover@0.6', value);
+  const blend = typeof value === 'string' ? /^cover@(\d*\.?\d+)$/.exec(value) : null;
+  const veil = veilStrength(value);
+  const known = value === 'transparent' || value === 'cover' || (veil !== null && veil <= 1) || (typeof value === 'string' && /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value));
+  if (!known && !(blend && Number(blend[1]) <= 1)) fail(key, `transparent, a veil from the wallpaper (${VEIL_NAMES}, with a strength such as auto@0.5), #rrggbb, #rrggbbaa, cover or cover@0.6`, value);
   return value;
 }
 
 // A GLava instance's window background (glava 1.17.1's --pipe=background): transparent, a color, or a veil worked
 // out from the wallpaper under the window as for sleeve (auto, muted, with a strength such as auto@0.5)
 function glavaBackground(key, value) {
-  const blend = typeof value === 'string' ? /^(?:auto|muted)@(\d*\.?\d+)$/.exec(value) : null;
   if (typeof value === 'string' && /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)) return value.length === 7 ? `${value.toLowerCase()}ff` : value.toLowerCase();
-  if (value === 'transparent' || value === 'auto' || value === 'muted' || (blend && Number(blend[1]) <= 1)) return value;
-  return fail(key, 'transparent, auto, auto@0.5, muted, muted@0.5, #rrggbb or #rrggbbaa', value);
+  const veil = veilStrength(value);
+  if (value === 'transparent' || (veil !== null && veil <= 1)) return value;
+  return fail(key, `transparent, a veil from the wallpaper (${VEIL_NAMES}, with a strength such as auto@0.5), #rrggbb or #rrggbbaa`, value);
 }
 
 // The word effects as sleeve takes them: none, or the effects named (a list, or words with spaces or commas between) in

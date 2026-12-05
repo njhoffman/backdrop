@@ -49,7 +49,12 @@ describe('visualizer slots', () => {
     expect(regionOf(null)).to.equal(null);
     expect(veilOf(undefined)).to.equal('disabled');
     expect(veilOf({ background: 'transparent' })).to.equal('disabled');
-    expect(veilOf({ background: 'auto@0.5' })).to.equal('light tint');
+    // A veil whatever its strength; a fixed shade by its alpha
+    expect(veilOf({ background: 'auto@0.5' })).to.equal('follows brightness');
+    expect(veilOf({ background: 'rich@0.3' })).to.equal('rich tint');
+    expect(veilOf({ background: 'cover@0.5', cover: 'soft-tinted' })).to.equal('cover soft-tinted');
+    expect(veilOf({ background: '#000000e6' })).to.equal('black');
+    expect(veilOf({ background: '#00000011' })).to.equal('#00000011');
     expect(veilOf({ background: 'cover', cover: 'swirl' })).to.equal('cover swirl');
     expect(veilOf({ background: 'cover' })).to.equal('cover');
     expect(veilOf({ background: '#123456' })).to.equal('#123456');

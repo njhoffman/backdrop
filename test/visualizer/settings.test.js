@@ -58,7 +58,7 @@ describe('visualizer settings', () => {
     // beside the colors the wallpaper fills, not one of them
     expect(background({ background: 'auto', palette: { source: 'wallpaper' } }).pipe).to.have.keys('fg');
     const fails = (value, message) => expect(() => visualizerSettings({ background: value })).to.throw(message);
-    fails('cover', 'visualizer.background must be transparent, auto, auto@0.5, muted, muted@0.5, #rrggbb or #rrggbbaa');
+    fails('cover', 'visualizer.background must be transparent, a veil from the wallpaper (auto, muted, neutral, rich, complement, adaptive, deep, gentle, with a strength such as auto@0.5), #rrggbb or #rrggbbaa');
     fails('auto@2', 'visualizer.background must be');
   });
 
@@ -732,7 +732,7 @@ describe('visualizer settings', () => {
       // Every look sets the same names, so a switch leaves nothing of the one before
       const names = Object.values(SLEEVE_COVERS).map(style => Object.keys(style).sort().join());
       expect(new Set(names).size).to.equal(1);
-      expect(() => sleeve({ cover: 'spin' })).to.throw('visualizer.sleeve.cover must be blurred, flow, swirl, sharp');
+      expect(() => sleeve({ cover: 'spin' })).to.throw('visualizer.sleeve.cover must be blurred, flow, swirl, sharp, slow-swirl');
     });
 
     it('rejects a background sleeve would refuse', () => {

@@ -1,3 +1,5 @@
+import { SLEEVE_COVERS } from './settings.js';
+
 // The visualizer menu's customize slots (2026-12-04): a fixed set of places a look can fill, as a view over the
 // instances of the preset in force, which keep their own names. The sleeve instance holds two slots, its background
 // (veil) and its lyrics with the now-playing panel; projectM one; GLava instances fill visualizer 1 to 4 in order.
@@ -30,29 +32,37 @@ export function regionOf(rect) {
   return found ? found[0] : null;
 }
 
-// Sleeve's backgrounds as veils, disabled (see-through) first: the sleeve settings each sets. The cover looks draw the
-// album cover behind the page in one of sleeve's ways (SLEEVE_COVERS); a fixed look leaves sleeve's own.
+// Sleeve's backgrounds as veils, disabled (see-through) first: the sleeve settings each sets. The shades worked out from
+// the wallpaper under them come next (palette.VEIL_KINDS: their tint and strength follow its brightness), then fixed
+// shades, then the cover looks, which draw the album cover behind the page in each of the ways SLEEVE_COVERS has; a
+// fixed look leaves sleeve's own.
 export const VEILS = {
   disabled: { background: 'transparent' },
   'follows brightness': { background: 'auto', cover: null },
-  'light tint': { background: 'auto@0.5', cover: null },
   // Neutral over a vivid wallpaper, the hue tint over a muted one (palette.veilBackground's mute)
   muting: { background: 'muted', cover: null },
-  'cover blurred': { background: 'cover', cover: 'blurred' },
-  'cover sharp': { background: 'cover', cover: 'sharp' },
-  'cover swirl': { background: 'cover', cover: 'swirl' },
-  'cover flow': { background: 'cover', cover: 'flow' },
-  'faded cover': { background: 'cover@0.6', cover: null },
-  dark: { background: '#000000b3', cover: null }
+  'neutral shade': { background: 'neutral', cover: null },
+  'rich tint': { background: 'rich', cover: null },
+  'complement tint': { background: 'complement', cover: null },
+  adaptive: { background: 'adaptive', cover: null },
+  'deep shade': { background: 'deep', cover: null },
+  'gentle shade': { background: 'gentle', cover: null },
+  'light shade': { background: '#00000066', cover: null },
+  dark: { background: '#000000b3', cover: null },
+  black: { background: '#000000e6', cover: null },
+  ...Object.fromEntries(Object.keys(SLEEVE_COVERS).map(cover => [`cover ${cover}`, { background: 'cover', cover }]))
 };
 
 // The veil a sleeve's settings are, by name ('disabled' for none or see-through; 'cover' for the cover in sleeve's own
 // way), or the background itself for one of its own
+// whatever its strength (auto@0.6 is follows brightness, cover@0.5 with the swirl cover swirl); a fixed shade by its color
+// and alpha, since those are what tell them apart
 export function veilOf(sleeve = {}) {
   const { background, cover } = sleeve ?? {};
   if (background === null || background === undefined || background === 'transparent') return 'disabled';
-  if (background === 'cover') return cover ? `cover ${cover}` : 'cover';
-  return Object.entries(VEILS).find(([, value]) => value.background === background)?.[0] ?? background;
+  const base = String(background).replace(/@\d*\.?\d+$/, '');
+  if (base === 'cover') return cover ? `cover ${cover}` : 'cover';
+  return Object.entries(VEILS).find(([, value]) => value.background === background || value.background === base)?.[0] ?? background;
 }
 
 // Each slot with its instance: [{ slot, label, key, engine, instance: name or null, index }] in menu order. instances

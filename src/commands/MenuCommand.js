@@ -16,6 +16,7 @@ import { formatAdjustments } from '../utils/mediaView.js';
 import { formatSetting } from '../utils/output.js';
 import { enterWorkspace, workspaceName } from '../utils/workspace.js';
 import { sendControl } from '../display/control.js';
+import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EASES, SLEEVE_WORD_EFFECTS, SLEEVE_WORDS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { wallpapersOf } from '../display/wallpapers.js';
 import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES, LYRICS_GLOWS, NOW_MARGINS, NOW_SIZES, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRICS_WORD_GLOWS, LYRICS_WORD_LIFTS, LYRICS_WORD_SCALES, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
@@ -147,13 +148,29 @@ const GLAVA_ABOUT = 'a GLava visualizer: bars, graph, radial, circle or wave, in
 const VEIL_ABOUT = {
   disabled: 'no veil: the wallpaper shows through as it is',
   'follows brightness': 'a veil as dark or light as the wallpaper needs for the visualizer to stand out',
-  'light tint': 'half that veil, a light tint',
   muting: 'a neutral veil over a vivid wallpaper, a tint of its hue over a muted one',
+  'neutral shade': 'a gray shade, as strong as the wallpaper\'s brightness needs, with none of its hue',
+  'rich tint': 'a deeper, more colorful tint of the wallpaper\'s hue, as strong as its brightness needs',
+  'complement tint': 'a tint of the hue opposite the wallpaper\'s, which calms its colors',
+  adaptive: 'the wallpaper\'s hue over a dark wallpaper, going neutral as it gets brighter, its strength following',
+  'deep shade': 'darker than follows brightness throughout, for busy or bright wallpapers',
+  'gentle shade': 'lighter than follows brightness, keeping more of the wallpaper',
+  'light shade': 'a fixed light black shade', dark: 'a fixed dark shade', black: 'nearly black',
   'cover blurred': "the song's cover, blurred, filling the monitor",
   'cover sharp': "the song's cover itself, sharp and still",
-  'cover swirl': "two copies of the cover turning opposite ways, their colors mixing",
+  'cover swirl': 'two copies of the cover turning opposite ways, their colors mixing',
   'cover flow': 'the blurred cover warping slowly',
-  'faded cover': 'the cover at 60%, the wallpaper under it'
+  'cover slow-swirl': 'the swirl turning once a minute, calmer',
+  'cover sunamu': "Sunamu's background: two copies of the cover, heavily blurred, turning slowly; an even, drifting wash",
+  'cover sunamu-tinted': "Sunamu's background in one rich tone of the cover's dark accent",
+  'cover soft': 'soft patches of the cover\'s colors with edges that keep forming; the liveliest blurred look',
+  'cover soft-tinted': 'the soft look in one rich tone of the cover\'s dark accent',
+  'cover offset': "Sunamu's background with the second copy half a turn behind, for stronger colors where they meet",
+  'cover vivid': "Sunamu's background with the colors pushed richer, for pale covers",
+  'cover sharp-tinted': "unblurred copies turning evenly in the cover's dark accent: its shapes, faint, in deep fields",
+  'cover collage': 'unblurred bright copies: a busy, patterned collage of the cover; better as a screensaver',
+  'cover collage-tinted': 'the collage calmed toward one tone of the cover',
+  'cover duotone': 'unblurred copies in a fixed steel blue'
 };
 
 // The choices of the pick menus, for their details: by the menu's name, then the value
@@ -1075,18 +1092,31 @@ export class MenuCommand {
 
   // The veil's choices: each a sleeve background, applied at once; disabled leaves the page see-through, and hides it
   // when the lyrics are off too
+  // A strength entry comes first while a veil shows: its opacity, kept when another veil worked out from the wallpaper or
+  // another cover is picked
   veilEntries({ slot, look, instances }) {
     const current = look && look.visible !== false ? veilOf(look.sleeve) : 'disabled';
     const lyricsOn = Boolean(look) && look.sleeve?.lyrics_area !== 'none';
-    return Object.entries(VEILS).map(([label, sleeve], index) => ({
-      icon: VISUALIZER_ICONS.veil, label, active: label === current, key: index ? undefined : 'e',
+    const strength = current === 'disabled' ? null : strengthOf(look.sleeve?.background);
+    const strengthEntry = strength === null ? [] : [{
+      icon: VISUALIZER_ICONS.opacity, label: 'strength ▸', caption: `strength ${strength}`, key: 's',
+      about: `now <b>${strength}</b>  ·  ${escapeMarkup('how strongly the veil shows, 0.05 to 1 (its opacity, apart from the page\'s). Shift+H and Shift+L step it by 0.1')}`,
+      step: delta => this.changeVisualizer(slot.instance, { sleeve: { background: withStrength(look.sleeve.background, stepValue(delta > 0 ? '+0.1' : '-0.1', strength, { min: 0.05, max: 1 })) } }),
+      run: () => this.visualizerStep(slot.instance, 'strength', OPACITIES, now => strengthOf(now.sleeve?.background) ?? 1,
+        (value, now, nowLook) => ({ sleeve: { background: withStrength(nowLook.sleeve.background, stepValue(value, now, { min: 0.05, max: 1 })) } }))
+    }];
+    // A worked-out veil or cover keeps the strength set; a fixed shade is its own alpha
+    const keep = sleeve => (strength !== null && strength !== 1 && !/^#/.test(sleeve.background) && sleeve.background !== 'transparent'
+      ? { ...sleeve, background: withStrength(sleeve.background, strength) } : sleeve);
+    return [...strengthEntry, ...Object.entries(VEILS).map(([key, value]) => [key, keep(value)]).map(([label, sleeve]) => ({
+      icon: VISUALIZER_ICONS.veil, label, active: label === current, key: label === 'disabled' ? 'e' : undefined,
       about: escapeMarkup(`${label === current ? 'in force: ' : ''}${VEIL_ABOUT[label] ?? `sleeve's ${label} background behind the visualizer`}`),
       run: () => {
         if (label === 'disabled') return look ? this.changeVisualizer(slot.instance, { sleeve, ...(lyricsOn ? {} : { visible: false }) }) : {};
         if (!slot.instance) return this.changeVisualizer(slotName(slot, instances), deepMergeSleeve(slotInstance(slot, { what: 'veil' }), sleeve));
         return this.changeVisualizer(slot.instance, { visible: true, sleeve });
       }
-    }));
+    }))];
   }
 
   // Turns a slot on: adds an instance for an empty one, else shows its instance (for the lyrics, their area and panel
@@ -1207,6 +1237,7 @@ export class MenuCommand {
     const background = choiceName(LYRICS_BACKGROUNDS, look.sleeve.lyrics_background, 'none');
     const edge = choiceName(LYRICS_EDGES, style['--lyrics-background-edge'], 'hard');
     const corners = choiceName(LYRICS_CORNERS, style['--lyrics-background-radius'], 'square');
+    const backgroundStrength = strengthOf(look.sleeve.lyrics_background);
     // The edge and corners shape the background: with none there is nothing to shape
     const shaped = (entry, text) => (background === 'none'
       ? { ...entry, disabled: true, about: escapeMarkup(`${text}; pick a background first`), step: undefined }
@@ -1222,6 +1253,13 @@ export class MenuCommand {
         about: value(background, 'behind the lyrics alone: a veil or the cover. Shift+H and Shift+L step it'),
         step: stepped(Object.keys(LYRICS_BACKGROUNDS), background, name => ({ sleeve: { lyrics_background: LYRICS_BACKGROUNDS[name] } })),
         run: named('lyrics background', LYRICS_BACKGROUNDS, background, value => ({ sleeve: { lyrics_background: value } })) },
+      // No key, as corners: its opacity apart from the page's, as the veil's strength (a color's alpha, the cover's share)
+      shaped({ icon: VISUALIZER_ICONS.opacity, label: 'background opacity ▸', caption: `opacity ${backgroundStrength ?? 1}`,
+        about: value(backgroundStrength ?? 1, 'how strongly the background behind the lyrics shows, 0.05 to 1. Shift+H and Shift+L step it by 0.1'),
+        step: delta => this.changeVisualizer(instance, { sleeve: { lyrics_background: withStrength(look.sleeve.lyrics_background, stepValue(delta > 0 ? '+0.1' : '-0.1', backgroundStrength ?? 1, { min: 0.05, max: 1 })) } }),
+        run: () => this.visualizerStep(instance, 'opacity', OPACITIES, now => strengthOf(now.sleeve?.lyrics_background) ?? 1,
+          (picked, now, nowLook) => ({ sleeve: { lyrics_background: withStrength(nowLook.sleeve.lyrics_background, stepValue(picked, now, { min: 0.05, max: 1 })) } })) },
+      'the background\'s opacity'),
       shaped({ icon: VISUALIZER_ICONS.veil, label: 'edge ▸', caption: `edge ${edge}`, key: 'f',
         about: value(edge, 'how the background fades in from each side: hard has a sharp border, fade out leaves only the middle. Shift+H and Shift+L step it'),
         step: stepped(Object.keys(LYRICS_EDGES), edge, name => ({ sleeve: { style: { '--lyrics-background-edge': LYRICS_EDGES[name] } } })),
