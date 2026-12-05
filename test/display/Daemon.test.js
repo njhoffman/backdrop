@@ -205,6 +205,22 @@ describe('Daemon', () => {
       await daemon.stop();
     });
 
+    it('starts on the preset it is given, but not on one kept for the screensaver', async () => {
+      config.set('screensaver.preset', 'party');
+      let daemon = makeDaemon();
+      await daemon.start({ preset: 'ring' });
+      expect(daemon.visualizers.presetOverride).to.equal('ring');
+      await daemon.stop();
+      daemon = makeDaemon();
+      await daemon.start({ preset: 'party' });
+      expect(daemon.visualizers.presetOverride).to.equal(undefined);
+      await daemon.stop();
+      daemon = makeDaemon();
+      await daemon.start({ preset: null });
+      expect(daemon.visualizers.presetOverride).to.equal(null);
+      await daemon.stop();
+    });
+
     it('leaves a window on the root or in a desktop window where it is', async () => {
       const { daemon, moved } = placed({ 7000: 'desktop', 7001: 'root' });
       await daemon.start();

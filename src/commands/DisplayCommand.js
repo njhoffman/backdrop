@@ -48,7 +48,11 @@ export class DisplayCommand {
   async daemon(options = {}) {
     this.logger.enableConsole();
     await new Daemon({ config: this.config, database: this.database, logger: this.logger })
-      .run({ wallpaper: options.wallpaper ?? true, visualizer: options.visualizer ?? null });
+      .run({
+        wallpaper: options.wallpaper ?? true, visualizer: options.visualizer ?? null,
+        // --preset NAME starts on that preset, --no-preset on none; neither, on visualizer.preset
+        ...(options.preset === undefined ? {} : { preset: options.preset === false ? null : options.preset })
+      });
   }
 
   // Without flags, starts the daemon with the wallpaper and, if visualizer.enabled, the visualizer.

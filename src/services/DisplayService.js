@@ -80,6 +80,8 @@ export class DisplayService {
     const flags = parts
       ? [parts.includes('wallpaper') ? '--wallpaper' : '--no-wallpaper', parts.includes('visualizer') ? '--visualizer' : '--no-visualizer']
       : [];
+    // restart: the preset that was in force (null: none)
+    if (options.preset !== undefined) flags.push(...(options.preset === null ? ['--no-preset'] : ['--preset', options.preset]));
     const child = this.spawnProcess(process.execPath, [ENTRY_POINT, 'daemon', ...flags], { detached: true, stdio: 'ignore' });
     child.unref();
 
@@ -134,12 +136,10 @@ export class DisplayService {
     const visualizer = Boolean(state.visualizer?.enabled);
     const preset = state.visualizer?.preset ?? null;
     await this.stop({});
-    // Without parts the start gives the wallpaper and visualizer.enabled; others are named
+    // Without parts the start gives the wallpaper and visualizer.enabled; others are named. The preset in force goes to
+    // the new daemon's command line, which starts on it: no request after the start that a slow switch could outlast.
     const same = wallpaper && visualizer === Boolean(section.enabled);
-    const { state: started } = await this.start(same ? {} : { wallpaper, visualizer });
-    if (started && visualizer && preset !== (section.preset ?? null)) {
-      await this.sendRequest(this.runtimeDir, started, { preset }, { logfile: this.config.get().paths.logfile });
-    }
+    await this.start({ ...(same ? {} : { wallpaper, visualizer }), ...(visualizer && preset !== (section.preset ?? null) ? { preset } : {}) });
     return { from: state.version ?? null };
   }
 

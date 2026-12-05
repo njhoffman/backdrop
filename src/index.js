@@ -162,6 +162,9 @@ class BackdropApp {
       .option('--no-wallpaper', 'Start without wallpapers (backdrop start --wallpaper turns them on)')
       .option('--visualizer', 'Run the visualizer even if visualizer.enabled is false')
       .option('--no-visualizer', 'Do not run the visualizer even if visualizer.enabled is true')
+      // `backdrop restart` passes the preset that was in force, so the new daemon starts on it itself
+      .addOption(new Option('--preset <name>').hideHelp())
+      .addOption(new Option('--no-preset').hideHelp())
       .action(this.action(options => display.daemon(options)));
 
     const partOptions = command => command

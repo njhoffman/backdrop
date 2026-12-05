@@ -1122,12 +1122,13 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       preset: with the wallpaper followed it picks `lyrics-veil` but keeps the preset's veil; the wallpaper's sample
       (`daemon.samples`, `imageStats`) should set the veil's opacity (more over a bright one) and tint, as a live change
       the next pick drops.
-- [ ] **A restart's preset can time out while sleeved restarts.** (p3) [bug] `backdrop restart` starts the daemon, then
+- [x] **A restart's preset can time out while sleeved restarts.** (p3) [bug] `backdrop restart` starts the daemon, then
       sends the preset that was in force (`DisplayService.restart`, `sendRequest`). On 2026-11-28 sleeved was restarted a
       moment before, the switch to a sleeve look waited on it, and the request timed out ("The daemon did not answer"),
       leaving no preset; the same switch a moment later took 1 s. Wait for the daemon to report the preset applied for
       longer, or retry the request once, or have the daemon restore the preset itself at start (it knows it from its last
-      state) so the CLI sends nothing.
+      state) so the CLI sends nothing. Done in 3.25.1: restart passes it on the new daemon's command line (hidden
+      `daemon --preset`/`--no-preset`), which starts on it; state.json is gone by then.
 - [x] **Report a visualizer drawn without the GPU.** (p2) [feature] On 2026-12-04 the sharp lyrics looks stuttered with
       sleeve's Electron GPU process at 100% of one core: an unattended upgrade at 06:30 had installed NVIDIA's 580.196
       userspace over the loaded 580.178 kernel module ("Driver/library version mismatch"; `glxinfo` fails), so every GL

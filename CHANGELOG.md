@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.25.1] - 2026-12-04
+
+### Fixed
+- `backdrop restart` no longer loses the visualizer preset in force when switching to it is slow (sleeved just
+  restarted): the new daemon starts on that preset itself instead of being asked after it started.
+
 ## [3.25.0] - 2026-12-04
 
 ### Added

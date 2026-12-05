@@ -141,9 +141,9 @@ describe('DisplayService', () => {
       await fs.writeJson(path.join(dir, 'web.json'), { pid: process.ppid, port: 7737, token: 't' });
 
       const result = await service.restart({ ifStale: true, version: '2.94.3' });
-      // The wallpaper was off, so the parts are named; the live preset is switched to again
-      expect(calls).to.deep.equal(['stop', ['start', { wallpaper: false, visualizer: true }]]);
-      expect(sent).to.deep.equal([{ preset: 'ring' }]);
+      // The wallpaper was off, so the parts are named; the live preset goes to the new daemon, which starts on it
+      expect(calls).to.deep.equal(['stop', ['start', { wallpaper: false, visualizer: true, preset: 'ring' }]]);
+      expect(sent).to.deep.equal([]);
       expect(result.daemon).to.deep.equal({ from: '2.94.0' });
       expect(service.kill.firstCall.args).to.deep.equal([process.ppid, 'SIGTERM']);
       expect(spawned).to.deep.equal([['web']]);
@@ -162,6 +162,15 @@ describe('DisplayService', () => {
       expect(exec.args).to.deep.equal([['systemctl', ['--user', 'is-active', '--quiet', 'backdrop-web.service']], ['systemctl', ['--user', 'restart', 'backdrop-web.service']]]);
       expect(service.kill.called).to.be.false;
       expect(service.sendRequest.called).to.be.false;
+    });
+
+    it('starts the new daemon on the preset in force, or on none, through its command line', async () => {
+      const spawned = [];
+      const service = make({ kill: sinon.stub(), timeout: 0 });
+      service.spawnProcess = (file, args) => { spawned.push(args.slice(1)); return { unref() {}, on() {}, exitCode: null, signalCode: null, pid: 5 }; };
+      await service.start({ preset: 'ring' });
+      await service.start({ visualizer: true, preset: null });
+      expect(spawned).to.deep.equal([['daemon', '--preset', 'ring'], ['daemon', '--no-wallpaper', '--visualizer', '--no-preset']]);
     });
 
     it('leaves a daemon and web server on this version alone with --if-stale, and says when none runs', async () => {

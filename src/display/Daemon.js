@@ -30,7 +30,7 @@ import { cpuPercent } from './cpu.js';
 import { readGpuMemory } from './gpu.js';
 import { daemonLockPath, statePath, nextFiltersPath } from './runtimeFiles.js';
 import { FileLock } from '../utils/fileLock.js';
-import { Screensaver, IDLE_CHECK_MS } from './daemon/Screensaver.js';
+import { Screensaver, IDLE_CHECK_MS, reservedPresets } from './daemon/Screensaver.js';
 import { AutoPreset } from './daemon/AutoPreset.js';
 import { ControlRequests } from './daemon/ControlRequests.js';
 import { ConfigChanges } from './daemon/ConfigChanges.js';
@@ -318,7 +318,9 @@ export class Daemon {
     }
   }
 
-  async startUp({ wallpaper = true, visualizer = null } = {}) {
+  // preset: the visualizer preset to start on (null for none), as `backdrop restart` passes the one in force; a preset
+  // kept for the screensaver is not taken, since the screensaver is off at start
+  async startUp({ wallpaper = true, visualizer = null, preset } = {}) {
     // A daemon that died without stopping leaves its wallpapers and visualizers running; end them first
     await this.reap(this.runtimeDir);
 
@@ -341,6 +343,10 @@ export class Daemon {
     this.stopped = new Promise(resolve => { this.resolveStopped = resolve; });
     this.wallpaper = wallpaper;
     this.visualizers.override = visualizer;
+    if (preset !== undefined && !(preset !== null && reservedPresets(this.config.get(), false).includes(preset))) {
+      this.visualizers.presetOverride = preset;
+      this.logger.info('Starting on the preset in force before', { preset });
+    }
     await this.screensaver.begin();
     await this.load.begin();
     this.encodesPaused = this.readEncodesPaused();
