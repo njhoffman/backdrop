@@ -50,11 +50,11 @@ describe('autoRules', () => {
     expect(imageTags(null)).to.deep.equal([]);
   });
 
-  it('picks by the decision order: behind windows bars, then lyrics, the image preferred and what it is like', () => {
-    const pick = moment => choosePreset({ view: 'fullscreen', lyrics: true, prefer: 'cover', image: ['colorful', 'mid'], ...moment })?.preset;
-    expect(pick({ view: 'background' })).to.equal('bars');
+  it('picks by the decision order: bars on the desktop, then lyrics, the image preferred and what it is like', () => {
+    const pick = moment => choosePreset({ view: 'screensaver', lyrics: true, prefer: 'cover', image: ['colorful', 'mid'], ...moment })?.preset;
+    expect(pick({ view: 'desktop' })).to.equal('bars');
     // Behind windows never lyrics, even with them and a black and white cover
-    expect(pick({ view: 'background', image: ['grayscale', 'dark'] })).to.equal('bars');
+    expect(pick({ view: 'desktop', image: ['grayscale', 'dark'] })).to.equal('bars');
     // The user's first rule: a black and white cover, the cover preferred
     expect(pick({ image: ['grayscale', 'mid'] })).to.equal('lyrics-sharp-duotone');
     expect(pick({})).to.equal('lyrics-blurred-soft-tinted');
@@ -66,32 +66,37 @@ describe('autoRules', () => {
   });
 
   it('tries the config\'s rules first, matching every image tag a rule names', () => {
-    const mine = [{ when: { view: 'fullscreen', image: ['colorful', 'bright'] }, preset: 'lyrics-blurred-vivid', reason: 'bright and colorful' }];
-    const moment = { view: 'fullscreen', lyrics: true, prefer: 'cover', image: ['colorful', 'bright'] };
+    const mine = [{ when: { view: 'screensaver', image: ['colorful', 'bright'] }, preset: 'lyrics-blurred-vivid', reason: 'bright and colorful' }];
+    const moment = { view: 'screensaver', lyrics: true, prefer: 'cover', image: ['colorful', 'bright'] };
     expect(choosePreset(moment, [...mine, ...AUTO_RULES])).to.deep.equal({ preset: 'lyrics-blurred-vivid', reason: 'bright and colorful' });
     expect(ruleFits(mine[0], { ...moment, image: ['colorful', 'dark'] })).to.equal(false);
     // A rule without a reason is described by its conditions
-    expect(choosePreset({ view: 'background' }, [{ when: { view: 'background', lyrics: false }, preset: 'graph' }])).to.deep.equal({ preset: 'graph', reason: 'behind windows, no lyrics' });
-    expect(choosePreset({ view: 'fullscreen' }, [])).to.equal(null);
+    expect(choosePreset({ view: 'desktop' }, [{ when: { view: 'desktop', lyrics: false }, preset: 'graph' }])).to.deep.equal({ preset: 'graph', reason: 'the desktop, no lyrics' });
+    expect(choosePreset({ view: 'screensaver' }, [])).to.equal(null);
   });
 
   it('tells music playing from silence, a moment not known yet counting as silent', () => {
     const rules = [
-      { when: { view: 'fullscreen', music: true }, preset: 'party' },
-      { when: { view: 'fullscreen', music: false }, preset: 'subtle' }
+      { when: { view: 'screensaver', music: true }, preset: 'party' },
+      { when: { view: 'screensaver', music: false }, preset: 'subtle' }
     ];
-    expect(choosePreset({ view: 'fullscreen', music: true }, rules)).to.deep.equal({ preset: 'party', reason: 'full screen, music playing' });
-    expect(choosePreset({ view: 'fullscreen', music: false }, rules)).to.deep.equal({ preset: 'subtle', reason: 'full screen, silent' });
-    expect(choosePreset({ view: 'fullscreen', music: null }, rules).preset).to.equal('subtle');
+    expect(choosePreset({ view: 'screensaver', music: true }, rules)).to.deep.equal({ preset: 'party', reason: 'the screensaver, music playing' });
+    expect(choosePreset({ view: 'screensaver', music: false }, rules)).to.deep.equal({ preset: 'subtle', reason: 'the screensaver, silent' });
+    expect(choosePreset({ view: 'screensaver', music: null }, rules).preset).to.equal('subtle');
     // Rules that leave music out fit either
-    expect(ruleFits({ when: { view: 'fullscreen' }, preset: 'ring' }, { view: 'fullscreen', music: true })).to.equal(true);
+    expect(ruleFits({ when: { view: 'screensaver' }, preset: 'ring' }, { view: 'screensaver', music: true })).to.equal(true);
+    // The names before still read; a rule naming no view is for the screensaver
+    expect(ruleFits({ when: { view: 'fullscreen' }, preset: 'ring' }, { view: 'screensaver' })).to.equal(true);
+    expect(ruleFits({ when: { view: 'background' }, preset: 'ring' }, { view: 'desktop' })).to.equal(true);
+    expect(ruleFits({ when: { lyrics: true }, preset: 'ring' }, { view: 'desktop', lyrics: true })).to.equal(false);
+    expect(ruleFits({ when: { lyrics: true }, preset: 'ring' }, { view: 'screensaver', lyrics: true })).to.equal(true);
     expect(ruleProblem({ when: { music: 'loud' }, preset: 'ring' }, Object.keys(BUILTIN_PRESETS))).to.equal('when.music must be true or false');
   });
 
   it('names only presets there are, and checks a rule\'s conditions', () => {
     const presets = Object.keys(BUILTIN_PRESETS);
     for (const rule of AUTO_RULES) expect(ruleProblem(rule, presets), rule.preset).to.equal(null);
-    expect(ruleProblem({ when: { view: 'tv' }, preset: 'ring' }, presets)).to.equal('when.view must be fullscreen or background');
+    expect(ruleProblem({ when: { view: 'tv' }, preset: 'ring' }, presets)).to.equal('when.view must be screensaver or desktop');
     expect(ruleProblem({ when: { image: 'sepia' }, preset: 'ring' }, presets)).to.match(/^when.image must be among/);
     expect(ruleProblem({ when: { lyrics: 'yes' }, preset: 'ring' }, presets)).to.equal('when.lyrics must be true or false');
     expect(ruleProblem({ when: { mood: 'calm' }, preset: 'ring' }, presets)).to.match(/^when.mood is not one of/);

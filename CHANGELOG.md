@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.50.0] - 2026-12-05
+
+### Changed
+
+- The automatic preset no longer reacts to an empty workspace: on the desktop, full screen or behind windows, it keeps
+  the wallpaper video with bars. Lyrics, music, the cover or wallpaper and time rules decide only in the screensaver.
+  A rule's `view` is now `screensaver` or `desktop` (`fullscreen` and `background` still read as these), and a rule
+  naming no view applies only in the screensaver.
+
 ## [3.49.0] - 2026-12-05
 
 ### Added

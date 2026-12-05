@@ -745,17 +745,17 @@ describe('MenuCommand', () => {
     it('saves a rule for the automatic preset from what it saw, each condition stepping through any and its values', async () => {
       vis.preset = 'ring';
       display.control.state = sinon.stub().callsFake(async () => ({
-        monitors, visualizer: vis, auto: { enabled: true, moment: { view: 'fullscreen', lyrics: false, music: true, prefer: 'cover', image: ['grayscale', 'dark'] } }
+        monitors, visualizer: vis, auto: { enabled: true, moment: { view: 'screensaver', lyrics: false, music: true, prefer: 'cover', image: ['grayscale', 'dark'] } }
       }));
       // lyrics: false -> any; image: any -> grayscale; then save
       picks = [{ key: 'a' }, { key: 'y' }, { key: 'i' }, { key: 's' }, null];
       await open().open({ page: 'visualizer' });
       const rule = shown.filter(menu => menu.prompt === 'save auto');
       expect(rule[0].title).to.equal('visualizer  ›  save auto  ›  ring');
-      expect(rule[0].entries.map(entry => entry.detail)).to.deep.equal(['full screen', 'no lyrics', 'playing', 'follows cover', 'any', 'ring']);
-      expect(rule[0].message).to.include('<b>full screen, no lyrics, music playing, the cover preferred</b>').and.include('a new rule');
-      expect(rule.at(-1).entries.map(entry => entry.detail)).to.deep.equal(['full screen', 'any', 'playing', 'follows cover', 'grayscale', 'ring']);
-      expect(config.get().visualizer.auto.rules).to.deep.equal([{ when: { view: 'fullscreen', music: true, prefer: 'cover', image: 'grayscale' }, preset: 'ring' }]);
+      expect(rule[0].entries.map(entry => entry.detail)).to.deep.equal(['screensaver', 'no lyrics', 'playing', 'follows cover', 'any', 'ring']);
+      expect(rule[0].message).to.include('<b>the screensaver, no lyrics, music playing, the cover preferred</b>').and.include('a new rule');
+      expect(rule.at(-1).entries.map(entry => entry.detail)).to.deep.equal(['screensaver', 'any', 'playing', 'follows cover', 'grayscale', 'ring']);
+      expect(config.get().visualizer.auto.rules).to.deep.equal([{ when: { view: 'screensaver', music: true, prefer: 'cover', image: 'grayscale' }, preset: 'ring' }]);
       expect(await fs.readFile(configFile, 'utf8')).to.include('# kept').and.include('auto:');
       expect(requests.at(-1)).to.deep.equal({ reload_config: true });
     });
@@ -775,7 +775,7 @@ describe('MenuCommand', () => {
       await open().open({ page: 'visualizer' });
       const rule = shown.filter(menu => menu.prompt === 'save auto');
       expect(rule[0].entries.at(-1).disabled).to.equal(true);
-      expect(rule.at(-1).message).to.include('behind windows').and.include('replaces the rule giving it wave');
+      expect(rule.at(-1).message).to.include('the desktop').and.include('replaces the rule giving it wave');
       expect(config.get().visualizer.auto.rules).to.have.length(1);
     });
 
@@ -825,7 +825,7 @@ describe('MenuCommand', () => {
       expect(main.message.split('\n').slice(0, 3)).to.deep.equal([
         'auto preset  <b>lyrics-blurred-soft-tinted</b>',
         'because  <b>the cover, with lyrics</b>',
-        'saw  <b>full screen  ·  timed lyrics  ·  cover muted, mid</b>'
+        'saw  <b>screensaver  ·  timed lyrics  ·  cover muted, mid</b>'
       ]);
 
       // A preset kept in load holds it; a rule from the config without a reason still says where it came from

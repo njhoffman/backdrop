@@ -5,7 +5,7 @@ import { fileURLToPath } from 'url';
 import { DisplayService } from '../services/DisplayService.js';
 import { RatingService } from '../services/RatingService.js';
 import { PRESET_NAME, SWATCHES, VisualizerService } from '../services/VisualizerService.js';
-import { describeWhen, IMAGE_TAGS, sameWhen } from '../visualizer/autoRules.js';
+import { describeWhen, IMAGE_TAGS, sameWhen, viewOf } from '../visualizer/autoRules.js';
 import { DISPLAY_STATUSES, MODE_KINDS, describePlaylistFilter, getChosenMode, getModeHold, getPlaylistFilter, otherMode, randomOrder } from '../display/Playlist.js';
 import { bounceState, bounces } from '../display/bounce.js';
 import { readNextFilters, resolveNextFilters } from '../display/nextFilters.js';
@@ -134,7 +134,7 @@ export function crumbs(...parts) {
   return ['visualizer', ...parts].join('  ›  ');
 }
 
-const VIEW_WORDS = { fullscreen: 'full screen', background: 'behind windows' };
+const VIEW_WORDS = { screensaver: 'screensaver', desktop: 'desktop' };
 
 // What each customize slot holds, for its details
 const SLOT_ABOUT = {
@@ -250,7 +250,7 @@ export function autoLines(auto) {
     const lyrics = moment.lyrics === true ? 'timed lyrics' : moment.lyrics === false ? 'no timed lyrics' : 'lyrics unknown';
     const image = moment.image?.length ? `${moment.prefer ?? auto.prefer} ${moment.image.join(', ')}` : `${moment.prefer ?? auto.prefer}, not sampled`;
     const music = moment.music === true ? 'music playing' : moment.music === false ? 'silent' : null;
-    lines.push(field('saw', [VIEW_WORDS[moment.view] ?? moment.view, lyrics, music, image].filter(Boolean).join('  ·  ')));
+    lines.push(field('saw', [VIEW_WORDS[viewOf(moment.view)] ?? moment.view, lyrics, music, image].filter(Boolean).join('  ·  ')));
   }
   if (auto.held) lines.push(field('held', `${auto.held} (kept in load, until the next song or view)`));
   return lines;
@@ -953,8 +953,8 @@ export class MenuCommand {
         { icon: VISUALIZER_ICONS.auto, label: auto.enabled ? 'auto preset off' : 'auto preset on', caption: 'auto preset',
           detail: auto.enabled ? auto.preset ?? 'choosing' : 'off', key: 'u', active: Boolean(auto.enabled),
           about: escapeMarkup(auto.enabled
-            ? `on, showing ${auto.preset ?? 'nothing yet'}: picks the preset from full screen, lyrics, music and the picture. Enter turns it off`
-            : 'picks the preset by itself from full screen, lyrics, music and the picture, by the rules'),
+            ? `on, showing ${auto.preset ?? 'nothing yet'}: picks the preset in the screensaver from lyrics, music and the picture (bars on the desktop). Enter turns it off`
+            : 'picks the preset by itself in the screensaver from lyrics, music and the picture (bars on the desktop), by the rules'),
           run: () => this.sendVisualizer(state, { auto: !auto.enabled }) },
         { icon: VISUALIZER_ICONS.reset, label: 'reset preset', key: 'r', disabled: !changed,
           about: escapeMarkup(changed ? `drops the changes made here, back to ${options.preset ?? 'the config'} as saved` : 'nothing changed from the preset'),
@@ -1681,7 +1681,7 @@ export class MenuCommand {
     const seen = state.auto?.moment ?? {};
     const known = (value, values) => (values.includes(value) ? value : null);
     const when = {
-      view: known(seen.view, AUTO_VIEWS), lyrics: known(seen.lyrics, [true, false]), music: known(seen.music, [true, false]),
+      view: known(seen.view && viewOf(seen.view), AUTO_VIEWS), lyrics: known(seen.lyrics, [true, false]), music: known(seen.music, [true, false]),
       prefer: known(seen.prefer, ['cover', 'wallpaper']), image: null
     };
     const conditions = [

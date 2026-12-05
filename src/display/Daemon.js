@@ -196,7 +196,7 @@ export class Daemon {
     audioRelay = {},
     // i3's output events (src/display/outputWatcher.js); null leaves the timer alone to find layout changes
     watchOutputs = options => new OutputWatcher(options),
-    // The automatic preset's inputs (src/display/daemon/AutoPreset.js), for tests: { watchWorkspaces, followLyrics, coverUrl, sampleArt }
+    // The automatic preset's inputs (src/display/daemon/AutoPreset.js), for tests: { followLyrics, coverUrl, sampleArt }
     autoPresetOptions = {},
     monitorFallback = MONITOR_FALLBACK_MS,
     // Runs a function with an X connection (src/display/x11.js), for the wallpaper window's placement
@@ -281,10 +281,10 @@ export class Daemon {
     this.smoothing = new Smooth(this, { loadavg, cpus });
     this.screensaver = new Screensaver(this);
     // What sleeved says plays (daemon/NowPlaying.js), for the automatic preset and the cover's colors
-    const { watchWorkspaces: autoWorkspaces, ...follow } = autoPresetOptions;
+    const follow = autoPresetOptions;
     this.nowPlaying = new NowPlaying(this, follow);
     this.nowPlaying.subscribe(kind => (kind === 'cover' ? this.recolorFromCover() : undefined));
-    this.autoPreset = new AutoPreset(this, { watchWorkspaces: autoWorkspaces, nowPlaying: this.nowPlaying });
+    this.autoPreset = new AutoPreset(this, { nowPlaying: this.nowPlaying });
     this.audioRelay = new AudioRelay(this, audioRelay);
     this.loadInterval = loadInterval;
     this.queue = Promise.resolve();

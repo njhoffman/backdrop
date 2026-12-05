@@ -1,5 +1,4 @@
 import { AUTO_RULES, choosePreset, imageStats, imageTags, minuteOfDay, ruleTimes, untilNextBoundary } from '../../visualizer/autoRules.js';
-import { WorkspaceWatcher } from '../workspaceWatcher.js';
 import { NowPlaying } from './NowPlaying.js';
 
 export { serverArtUrl } from './NowPlaying.js';
@@ -13,11 +12,11 @@ export const DEFAULT_PREFER = 'wallpaper';
 export const DEFAULT_SONG_GRACE = 10;
 
 // Picks the visualizer preset by itself while on (`backdrop visualizer auto`, off by default), for a Daemon (passed
-// in): from the moment (full screen, meaning the screensaver or no window on any monitor's visible workspace; else
-// behind windows), whether the song has timed lyrics (sleeved), the image preferred (the cover or the wallpaper,
+// in): from the moment (the screensaver, or the desktop, where the built-in rules keep the wallpaper with bars whatever
+// covers it), whether the song has timed lyrics (sleeved), the image preferred (the cover or the wallpaper,
 // `backdrop visualizer prefer`) and what that image is like, through the rules in autoRules.js (the config's
 // visualizer.auto.rules first). It switches only when the pick changes. A preset kept in the menu's load holds until
-// the next song or the next change between full screen and behind windows; presets only tried there, or set from the
+// the next song or the screensaver coming on or going off; presets only tried there, or set from the
 // CLI, do not. While on, the screensaver leaves its looks to it.
 // Between songs (playback stopped, or a new song whose lyrics sleeved is still looking for) a different pick waits up to
 // visualizer.auto.song_grace seconds, keeping the preset showing: the next song settling decides at once, and the grace
@@ -29,17 +28,15 @@ export class AutoPreset {
   // nowPlaying: the daemon's (shared with the visualizer's cover colors); without one it makes its own from
   // followLyrics, coverUrl and sampleArt (NowPlaying's options), as its tests do
   constructor(daemon, {
-    watchWorkspaces = options => new WorkspaceWatcher(options),
     nowPlaying = null,
     now = () => Date.now(),
     ...follow
   } = {}) {
-    Object.assign(this, { daemon, watchWorkspaces, now });
+    Object.assign(this, { daemon, now });
     this.nowPlaying = nowPlaying ?? new NowPlaying(daemon, follow);
     this.nowPlaying.subscribe(kind => (kind === 'cover' ? undefined : this.decide()));
     this.workspaces = null;
     // Outputs whose visible workspace holds a window; null until i3 has said (every monitor counts as covered)
-    this.occupied = null;
     this.choice = null;
     this.held = null;
     this.running = false;
@@ -126,12 +123,6 @@ export class AutoPreset {
   begin() {
     if (this.running || !this.enabled) return;
     this.running = true;
-    const { daemon } = this;
-    this.workspaces = this.watchWorkspaces({
-      spawn: daemon.spawn, exec: daemon.exec, logger: daemon.logger,
-      onChange: occupied => daemon.enqueue(() => this.workspacesChanged(occupied))
-    });
-    this.workspaces.start();
     this.nowPlaying.use('auto');
   }
 
@@ -142,10 +133,7 @@ export class AutoPreset {
 
   end() {
     this.running = false;
-    this.workspaces?.stop();
-    this.workspaces = null;
     this.nowPlaying.release('auto');
-    this.occupied = null;
     this.choice = null;
     this.held = null;
     this.clearGrace();
@@ -177,23 +165,15 @@ export class AutoPreset {
     await this.decide();
   }
 
-  // The view: full screen with the screensaver on or no monitor showing a window, else behind windows
+  // In the screensaver or on the desktop; windows over the desktop or none make no difference (2026-12-05)
   get view() {
-    if (this.daemon.screensaver?.active) return 'fullscreen';
-    if (!this.occupied) return 'background';
-    const names = [...this.daemon.monitors.keys()];
-    return names.some(name => this.occupied.has(name)) ? 'background' : 'fullscreen';
+    return this.daemon.screensaver?.active ? 'screensaver' : 'desktop';
   }
 
   // A preset kept in the menu's load (a hold control request): it holds until the next song or a change of view
   pickedByHand(preset) {
     if (!this.running) return;
     this.held = { preset, track: this.track, view: this.view };
-  }
-
-  async workspacesChanged(occupied) {
-    this.occupied = occupied;
-    await this.decide();
   }
 
   // The screensaver came on or went off: the view may have changed

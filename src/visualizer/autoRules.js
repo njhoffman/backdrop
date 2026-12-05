@@ -1,5 +1,5 @@
 // Picking the visualizer preset automatically (visualizer auto, `backdrop visualizer auto`): what is known of the
-// moment (full screen or behind windows, timed lyrics or none, the album art or the wallpaper preferred, and what that
+// moment (the screensaver or the desktop, timed lyrics or none, the album art or the wallpaper preferred, and what that
 // image is like) matched against an ordered list of rules, the first that fits naming the preset. The user names rules
 // as songs and wallpapers come up (2026-11-28); built-in ones are below, and visualizer.auto.rules in the config comes
 // first.
@@ -47,19 +47,25 @@ export function imageTags(stats) {
   return [color, light];
 }
 
-export const VIEWS = ['fullscreen', 'background'];
+// Where the look shows (2026-12-05): in the screensaver, where the other conditions decide, or on the desktop, with
+// windows over it or not, where the default stands. fullscreen and background, the names before, still read as these.
+export const VIEWS = ['screensaver', 'desktop'];
+const VIEW_ALIASES = { fullscreen: 'screensaver', background: 'desktop' };
+// A rule's view as one of VIEWS (an old name read as its new one); a rule naming none is for the screensaver
+export const viewOf = value => VIEW_ALIASES[value] ?? value ?? 'screensaver';
 export const PREFERENCES = ['cover', 'wallpaper'];
 export const IMAGE_TAGS = ['grayscale', 'colorful', 'muted', 'dark', 'bright', 'mid'];
 
-// The built-in rules, first match wins. Behind other windows never lyrics, and only the wallpaper with bars or a graph
-// (2026-11-28); with lyrics a look that shows them, without one made for no lyrics.
+// The built-in rules, first match wins. On the desktop, full screen or behind windows, always the wallpaper video with
+// bars (2026-12-05; before, an empty workspace counted as full screen and took the screensaver's looks). In the
+// screensaver: with lyrics a look that shows them, without one made for no lyrics.
 export const AUTO_RULES = [
-  { when: { view: 'background' }, preset: 'bars', reason: 'behind windows: the wallpaper with bars, never lyrics' },
-  { when: { view: 'fullscreen', lyrics: true, prefer: 'cover', image: 'grayscale' }, preset: 'lyrics-sharp-duotone', reason: 'a black and white cover' },
-  { when: { view: 'fullscreen', lyrics: true, prefer: 'cover' }, preset: 'lyrics-blurred-soft-tinted', reason: 'the cover, with lyrics' },
-  { when: { view: 'fullscreen', lyrics: true, prefer: 'wallpaper' }, preset: 'lyrics-veil', reason: 'the wallpaper under a veil, with lyrics' },
-  { when: { view: 'fullscreen', lyrics: false, prefer: 'wallpaper' }, preset: 'radials', reason: 'the wallpaper, no lyrics' },
-  { when: { view: 'fullscreen', lyrics: false, prefer: 'cover' }, preset: 'cover-radials', reason: 'the cover, no lyrics' }
+  { when: { view: 'desktop' }, preset: 'bars', reason: 'on the desktop: the wallpaper with bars, never lyrics' },
+  { when: { view: 'screensaver', lyrics: true, prefer: 'cover', image: 'grayscale' }, preset: 'lyrics-sharp-duotone', reason: 'a black and white cover' },
+  { when: { view: 'screensaver', lyrics: true, prefer: 'cover' }, preset: 'lyrics-blurred-soft-tinted', reason: 'the cover, with lyrics' },
+  { when: { view: 'screensaver', lyrics: true, prefer: 'wallpaper' }, preset: 'lyrics-veil', reason: 'the wallpaper under a veil, with lyrics' },
+  { when: { view: 'screensaver', lyrics: false, prefer: 'wallpaper' }, preset: 'radials', reason: 'the wallpaper, no lyrics' },
+  { when: { view: 'screensaver', lyrics: false, prefer: 'cover' }, preset: 'cover-radials', reason: 'the cover, no lyrics' }
 ];
 
 const RULE_KEYS = ['view', 'lyrics', 'music', 'prefer', 'image', 'time'];
@@ -111,7 +117,7 @@ export function ruleProblem(rule, presets) {
   const when = rule.when ?? {};
   if (typeof when !== 'object' || Array.isArray(when)) return 'when must be a mapping';
   for (const key of Object.keys(when)) if (!RULE_KEYS.includes(key)) return `when.${key} is not one of ${RULE_KEYS.join(', ')}`;
-  if (when.view !== undefined && !VIEWS.includes(when.view)) return `when.view must be ${VIEWS.join(' or ')}`;
+  if (when.view !== undefined && !VIEWS.includes(viewOf(when.view))) return `when.view must be ${VIEWS.join(' or ')}`;
   if (when.prefer !== undefined && !PREFERENCES.includes(when.prefer)) return `when.prefer must be ${PREFERENCES.join(' or ')}`;
   if (when.lyrics !== undefined && typeof when.lyrics !== 'boolean') return 'when.lyrics must be true or false';
   if (when.music !== undefined && typeof when.music !== 'boolean') return 'when.music must be true or false';
@@ -131,7 +137,7 @@ export function ruleProblem(rule, presets) {
 // one of a rule's time ranges must hold
 export function ruleFits(rule, moment) {
   const when = rule.when ?? {};
-  if (when.view !== undefined && when.view !== moment.view) return false;
+  if (viewOf(when.view) !== viewOf(moment.view)) return false;
   if (when.prefer !== undefined && when.prefer !== moment.prefer) return false;
   if (when.lyrics !== undefined && when.lyrics !== (moment.lyrics === true)) return false;
   if (when.music !== undefined && when.music !== (moment.music === true)) return false;
@@ -151,15 +157,19 @@ export function choosePreset(moment, rules = AUTO_RULES) {
 }
 
 // Whether two rules' conditions name the same moment, whatever the order of their keys and image tags
+// (a view named the old way, or none, counting as the view it reads as)
 export function sameWhen(a = {}, b = {}) {
-  const sorted = value => JSON.stringify(Object.keys(value).sort().map(key => [key, [value[key]].flat().sort()]));
+  const sorted = when => {
+    const value = { ...when, view: viewOf(when.view) };
+    return JSON.stringify(Object.keys(value).sort().map(key => [key, [value[key]].flat().sort()]));
+  };
   return sorted(a) === sorted(b);
 }
 
-// A rule's conditions in words, e.g. "full screen, lyrics, music playing"; "always" for none
+// A rule's conditions in words, e.g. "the screensaver, lyrics, music playing"; "always" for none
 export function describeWhen(when = {}) {
   const parts = [];
-  if (when.view) parts.push(when.view === 'fullscreen' ? 'full screen' : 'behind windows');
+  if (when.view) parts.push(viewOf(when.view) === 'screensaver' ? 'the screensaver' : 'the desktop');
   if (when.lyrics !== undefined) parts.push(when.lyrics ? 'lyrics' : 'no lyrics');
   if (when.music !== undefined) parts.push(when.music ? 'music playing' : 'silent');
   if (when.prefer) parts.push(`the ${when.prefer === 'cover' ? 'cover' : 'wallpaper'} preferred`);

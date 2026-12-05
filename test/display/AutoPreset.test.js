@@ -30,11 +30,15 @@ function fakeDaemon({ settings = {}, rules = [], songGrace } = {}) {
 function auto(daemon, { cover = GREY } = {}) {
   const hooks = {};
   const preset = new AutoPreset(daemon, {
-    watchWorkspaces: ({ onChange }) => { hooks.workspaces = onChange; return { start() {}, stop() {} }; },
     followLyrics: ({ onMessage }) => { hooks.lyrics = onMessage; return { start() {}, stop() {} }; },
     coverUrl: async () => 'https://example.invalid/cover.jpg',
     sampleArt: async () => hooks.cover ?? cover
   });
+  // The screensaver coming on (the view becomes screensaver) or going off (desktop)
+  hooks.screensaver = async on => {
+    daemon.screensaver.active = on ? { trigger: 'manual' } : null;
+    await preset.screensaverChanged();
+  };
   return { preset, hooks };
 }
 const song = (key, lines) => ({ type: 'lyrics', key, result: lines === null ? null : { best: { lyrics: { lines } } }, loading: false });
@@ -106,17 +110,17 @@ describe('AutoPreset', () => {
     expect(preset.summary()).to.include({ enabled: false, prefer: 'wallpaper' });
   });
 
-  it('shows bars behind windows, and a black and white cover\'s duotone once nothing covers the monitor', async () => {
+  it('shows bars on the desktop, and a black and white cover\'s duotone in the screensaver', async () => {
     const { daemon, stored } = fakeDaemon({ settings: { [PREFER_SETTING]: 'cover' } });
     const { preset, hooks } = auto(daemon);
     await preset.setEnabled('on');
     expect(stored.get(AUTO_SETTING)).to.equal(true);
-    // i3 has said nothing yet: every monitor counts as covered
+    // On the desktop: bars
     expect(daemon.presets).to.deep.equal(['bars']);
     await hooks.lyrics(song('a', [{ text: 'la' }]));
-    await hooks.workspaces(new Set(['DP-1']));
+    await hooks.screensaver(false);
     expect(daemon.presets).to.deep.equal(['bars']);
-    await hooks.workspaces(new Set());
+    await hooks.screensaver(true);
     expect(daemon.presets).to.deep.equal(['bars', 'lyrics-sharp-duotone']);
     expect(preset.summary()).to.include({ preset: 'lyrics-sharp-duotone', reason: 'a black and white cover' });
     // A colored cover with lyrics
@@ -128,23 +132,29 @@ describe('AutoPreset', () => {
     expect(daemon.presets.at(-1)).to.equal('cover-radials');
   });
 
-  it('counts the screensaver as full screen, windows or not', async () => {
-    const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true } });
+  it('keeps bars on the desktop whatever plays, and lets the rest decide only in the screensaver', async () => {
+    // A config rule naming no view, and one with the old name for the screensaver
+    const rules = [{ when: { lyrics: true }, preset: 'party' }, { when: { view: 'fullscreen', music: true }, preset: 'wave' }];
+    const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, rules });
     const { preset, hooks } = auto(daemon);
     preset.begin();
-    await hooks.workspaces(new Set(['DP-1']));
-    await hooks.lyrics(song('a', null));
+    await hooks.lyrics(song('a', [{ text: 'la' }]));
+    await preset.decide();
     expect(daemon.presets.at(-1)).to.equal('bars');
-    daemon.screensaver.active = { trigger: 'manual' };
-    await preset.screensaverChanged();
-    expect(daemon.presets.at(-1)).to.equal('radials');
+    expect(preset.summary().moment.view).to.equal('desktop');
+    await hooks.screensaver(true);
+    expect(daemon.presets.at(-1)).to.equal('party');
+    expect(preset.summary().moment.view).to.equal('screensaver');
+    await hooks.lyrics(song('b', null));
+    await hooks.screensaver(false);
+    expect(daemon.presets.at(-1)).to.equal('bars');
   });
 
   it('leaves a preset picked by hand until the next song or a change of view', async () => {
     const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true } });
     const { preset, hooks } = auto(daemon);
     preset.begin();
-    await hooks.workspaces(new Set());
+    await hooks.screensaver(true);
     await hooks.lyrics(song('a', [{ text: 'la' }]));
     expect(daemon.presets.at(-1)).to.equal('lyrics-veil');
     daemon.visualizers.presetOverride = 'ring';
@@ -160,7 +170,7 @@ describe('AutoPreset', () => {
     // And a change of view
     preset.pickedByHand('wave');
     daemon.visualizers.presetOverride = 'wave';
-    await hooks.workspaces(new Set(['DP-1']));
+    await hooks.screensaver(false);
     expect(daemon.visualizers.presetOverride).to.equal('bars');
   });
 
@@ -170,7 +180,7 @@ describe('AutoPreset', () => {
     daemon.samples.set('DP-1', { mediaId: 1, sample: { pixels: RED } });
     const { preset, hooks } = auto(daemon);
     preset.begin();
-    await hooks.workspaces(new Set());
+    await hooks.screensaver(true);
     await hooks.lyrics(song('a', [{ text: 'la' }]));
     expect(preset.summary()).to.include({ preset: 'party', reason: 'mine' });
     expect(preset.summary().moment.image).to.deep.equal(['colorful', 'mid']);
@@ -189,7 +199,7 @@ describe('AutoPreset', () => {
       const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, rules });
       const { preset, hooks } = auto(daemon);
       preset.begin();
-      await hooks.workspaces(new Set());
+      await hooks.screensaver(true);
       await hooks.lyrics(song('a', null));
       expect(daemon.presets.at(-1)).to.not.equal('subtle');
       expect(preset.summary().reason).to.not.equal('night');
@@ -216,7 +226,7 @@ describe('AutoPreset', () => {
     const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, rules, songGrace: 0 });
     const { preset, hooks } = auto(daemon);
     preset.begin();
-    await hooks.workspaces(new Set());
+    await hooks.screensaver(true);
     await hooks.lyrics(song('a', [{ text: 'la' }]));
     // Not said yet: silent
     expect(daemon.presets.at(-1)).to.equal('subtle');
@@ -264,7 +274,7 @@ describe('AutoPreset', () => {
       const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, songGrace: 8 });
       const { preset, hooks } = auto(daemon);
       preset.begin();
-      await hooks.workspaces(new Set());
+      await hooks.screensaver(true);
       await hooks.lyrics(playback('playing'));
       await hooks.lyrics(song('a', [{ text: 'la' }]));
       // The picks before it (radials, with the song not known yet) are not this test's
@@ -294,7 +304,7 @@ describe('AutoPreset', () => {
       const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, songGrace: 8 });
       const { preset, hooks } = auto(daemon);
       preset.begin();
-      await hooks.workspaces(new Set());
+      await hooks.screensaver(true);
       await hooks.lyrics(song('a', [{ text: 'la' }]));
       // The picks before it (radials, with the song not known yet) are not this test's
       daemon.presets.splice(0, daemon.presets.length - 1);
@@ -316,12 +326,12 @@ describe('AutoPreset', () => {
       // The first pick, with the song not settled yet
       await hooks.lyrics(looking('a'));
       expect(daemon.presets).to.deep.equal(['bars']);
-      await hooks.workspaces(new Set());
+      await hooks.screensaver(true);
       expect(daemon.presets).to.deep.equal(['bars', 'radials']);
-      // Unsettled again, then windows cover the monitor: bars at once, and the grace's timer is gone
+      // Unsettled again, then the screensaver ends: bars at once, and the grace's timer is gone
       await hooks.lyrics(song('a', [{ text: 'la' }]));
       await hooks.lyrics(looking('b'));
-      await hooks.workspaces(new Set(['DP-1']));
+      await hooks.screensaver(false);
       expect(daemon.presets.at(-1)).to.equal('bars');
       await clock.tickAsync(20000);
       expect(daemon.presets.at(-1)).to.equal('bars');
@@ -331,7 +341,7 @@ describe('AutoPreset', () => {
       const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, songGrace: 8 });
       const { preset, hooks } = auto(daemon);
       preset.begin();
-      await hooks.workspaces(new Set());
+      await hooks.screensaver(true);
       await hooks.lyrics(song('a', [{ text: 'la' }]));
       // The picks before it (radials, with the song not known yet) are not this test's
       daemon.presets.splice(0, daemon.presets.length - 1);

@@ -238,12 +238,12 @@ changes, so the file wins; other saves leave them, including a preset saved from
 
 `backdrop visualizer auto on|off|toggle` (off by default; the menu has the same toggle) has the daemon pick the preset
 itself (`daemon/AutoPreset.js`, rules in `src/visualizer/autoRules.js`), deciding in this order, as asked on
-2026-11-28: whether it is full screen (the screensaver, or no window on any monitor's visible workspace, i3's tree
-read on its window and workspace events by `workspaceWatcher.js`; docks such as polybar do not count) or behind
-windows; whether the song has timed lyrics (sleeved, as the screensaver follows them); the image preferred, the cover
+2026-11-28 and changed on 2026-12-05: whether the screensaver is on (`view: screensaver`) or not (`view: desktop`,
+whatever windows cover the monitors); whether the song has timed lyrics (sleeved, as the screensaver follows them); the image preferred, the cover
 or the wallpaper (`backdrop visualizer prefer cover|wallpaper|toggle`, the wallpaper by default); and what that image
-is like. Behind windows it never shows lyrics: the wallpaper with bars (`bars`; `graph` is the other look meant for
-it). Full screen with lyrics: the cover's look for the image (a black and white cover gets `lyrics-sharp-duotone`,
+is like. On the desktop it always keeps the wallpaper video with bars (`bars`), full screen or behind windows; until
+2026-12-05 an empty workspace counted as full screen and took the screensaver's looks. Only in the screensaver do the
+other conditions decide. With lyrics: the cover's look for the image (a black and white cover gets `lyrics-sharp-duotone`,
 others `lyrics-blurred-soft-tinted`), or `lyrics-veil` over the wallpaper. Without lyrics: `cover-radials` or
 `radials`, a ring for each speaker and bars.
 
@@ -257,7 +257,7 @@ audio relay's client follows its lyrics (`docs/specs/audio-relay.md`); the wallp
 the daemon's sample of each load. Rules are first match wins: `visualizer.auto.rules` in the config, checked like the
 rest of the section, then the built-in ones. The daemon switches only when the pick changes, and a preset kept in the
 menu's load (`keep`, sent as a `hold` control request; presets only tried there, or set by `backdrop visualizer
-preset`, are not recorded) holds until the next song or a change between full screen and behind windows. While on, the screensaver leaves its looks to it. `state.json`'s `auto` says what it picked and why, and `waiting` whether a pick waits for the song.
+preset`, are not recorded) holds until the next song or the screensaver coming on or going off. While on, the screensaver leaves its looks to it. `state.json`'s `auto` says what it picked and why, and `waiting` whether a pick waits for the song.
 
 Between songs the moment is unsettled: playback stopped or paused, or a new song whose timed lyrics sleeved is still
 looking for (lyrics not known count as none, so the pick would drop to a look without lyrics and come back). A
@@ -266,7 +266,9 @@ with the preset showing kept: the song settling (its lyrics found or not, playba
 running out decides with what is known then, by a timer that goes through the daemon's queue. A change of view, the
 first pick and turning auto off do not wait; a preset picked by hand holds through the grace too.
 
-A rule's `when` takes `view` (`fullscreen`, `background`), `lyrics` and `music` (true or false), `prefer` (`cover`,
+A rule's `when` takes `view` (`screensaver` or `desktop`; the older `fullscreen` and `background` read as these, and a
+rule naming no view is for the screensaver only, so only a rule saying `view: desktop` changes the desktop's look),
+`lyrics` and `music` (true or false), `prefer` (`cover`,
 `wallpaper`), `image` (a tag or a list of tags, all of which must apply) and `time` (a range of the day such as
 `22:00-06:00`, wrapping past midnight, or a list of them, any of which may hold; 2026-12-05); a condition left out fits
 anything. With a time rule `AutoPreset.scheduleClock` keeps a timer for the next start or end of any rule's range
@@ -279,10 +281,10 @@ restarts nothing: the daemon takes the section in and the automatic preset picks
 visualizer:
   auto:
     rules:
-      - when: { view: fullscreen, music: false }
+      - when: { view: screensaver, music: false }
         preset: cover-only
         reason: nothing playing
-      - when: { view: fullscreen, lyrics: true, image: [grayscale, dark] }
+      - when: { lyrics: true, image: [grayscale, dark] }
         preset: lyrics-sharp-duotone
 ```
 
@@ -458,7 +460,7 @@ refuses the request), so the plain desktop shows only what the section or its ow
 under the label; `reset preset` and `save preset`, both only with live changes; `save auto`, only with a preset in
 force and no live changes; and `customize`. While the automatic
 preset is on, the message says what it picked, the rule that matched (its `reason`, or a rule from the config) and what
-it saw (`autoLines`: full screen or behind windows, timed lyrics or not, the image followed and how it was tagged),
+it saw (`autoLines`: screensaver or desktop, timed lyrics or not, the image followed and how it was tagged),
 and a preset held from load. Titles carry the path (`visualizer  ›  customize  ›  ring`, `crumbs`) on a plain rofi; on
 the fork the path is a breadcrumb (below). `customize` (`customizeMenu`) holds the look's wallpaper (`w`, `wallpaperMenu`: disabled, my playlist, or a wallpaper
 preset, below; `stopped` while the daemon's wallpaper is stopped), the image the automatic preset follows (`f`, the

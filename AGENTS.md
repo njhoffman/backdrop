@@ -136,8 +136,8 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   the server's sleeved port and socket over SSH and `setSleevedRoute` moves the sleeve pages there (`--url`, `ctl --socket`). Roles go to `audio.json` in the
   runtime dir for `backdrop audio status`, polybar and the i3 audio keys.
 - **Screensaver** (`src/display/daemon/Screensaver.js`) - the daemon's mode, asked for through a control request by `ScreensaverCommand`; see `docs/specs/main.md`.
-- **Automatic preset** (`src/display/daemon/AutoPreset.js`, `src/visualizer/autoRules.js`, `src/display/workspaceWatcher.js`) - picks the visualizer
-  preset from full screen or behind windows, timed lyrics, the cover or wallpaper preferred and what it is like, through
+- **Automatic preset** (`src/display/daemon/AutoPreset.js`, `src/visualizer/autoRules.js`) - picks the visualizer
+  preset: on the desktop always `bars`; in the screensaver from timed lyrics, the cover or wallpaper preferred and what it is like, through
   ordered rules (`visualizer.auto.rules` first); on/off and the preference are database settings (`visualizer auto|prefer`); see `docs/specs/visualizer.md`.
 - **Visualizer** (`src/visualizer/`) - an optional GLava music visualizer per monitor, above the wallpaper; see
   `docs/specs/visualizer.md`. `settings.js` checks the `visualizer` section and resolves placement; engines are

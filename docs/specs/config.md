@@ -134,11 +134,11 @@ visualizer:                # see docs/specs/visualizer.md; checked at daemon sta
   preset: null             # active preset at start; `backdrop visualizer preset` switches until the daemon restarts
   auto:
     rules: []              # the automatic preset's own rules, tried before the built-in ones (src/visualizer/autoRules.js):
-                           #   - when: { view: fullscreen, lyrics: true, prefer: cover, image: [grayscale] }
+                           #   - when: { view: screensaver, lyrics: true, prefer: cover, image: [grayscale] }
                            #     (also time: 22:00-06:00, or a list of ranges of the day)
                            #     preset: lyrics-sharp-duotone
                            #     reason: a black and white cover
-                           #   view fullscreen|background, lyrics true|false, prefer cover|wallpaper, image any of
+                           #   view screensaver|desktop (none: screensaver; the desktop keeps bars), lyrics true|false, prefer cover|wallpaper, image any of
                            #   grayscale, colorful, muted, dark, bright, mid; on/off and prefer are `backdrop visualizer auto|prefer`
     song_grace: 10         # seconds a different pick waits between songs (stopped, or lyrics still being looked for),
                            #   so the look holds while the next song loads; 0 switches at once
