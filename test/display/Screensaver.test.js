@@ -7,7 +7,7 @@ import { screensaverPath } from '../../src/display/runtimeFiles.js';
 import { notifications, pointer } from '../helpers/setup.js';
 
 describe('Screensaver', () => {
-  let runtimeDir, calls, daemon, saver, settings, idleMs, loadValue, failing, watchers;
+  let runtimeDir, calls, daemon, saver, settings, idleMs, loadValue, failing;
 
   const workspaces = [{ name: '3', focused: true, visible: true, output: 'DP-3' }, { name: '7', focused: false, visible: true, output: 'HDMI-1' }];
   const outputs = [{ name: 'DP-3', active: true }, { name: 'HDMI-1', active: true }, { name: 'xroot-0', active: false }];
@@ -27,6 +27,17 @@ describe('Screensaver', () => {
     };
     return made;
   };
+  // The daemon's NowPlaying as the screensaver sees it: who uses it, and songs said by key to its listeners
+  const nowPlaying = () => ({
+    track: undefined, users: new Set(), listeners: new Set(),
+    use(user) { this.users.add(user); },
+    release(user) { this.users.delete(user); },
+    subscribe(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener); },
+    async say(key) {
+      this.track = key;
+      for (const listener of [...this.listeners]) await listener('lyrics');
+    }
+  });
   const i3 = () => calls.filter(([file]) => file === 'i3-msg').map(([, ...args]) => args.join(' '));
   const hooks = () => calls.filter(([file]) => file === 'sh').map(call => call[2]);
 
@@ -42,15 +53,9 @@ describe('Screensaver', () => {
       config: { get: () => ({ screensaver: settings }) },
       logger: { info() {}, warn() {}, error() {}, debug() {} },
       load: { off: false, governor: { read: () => loadValue } },
-      enqueue: task => task(), screens: new Map()
+      enqueue: task => task(), screens: new Map(), nowPlaying: nowPlaying()
     };
-    watchers = [];
-    const watchTracks = options => {
-      const watcher = { options, running: false, start() { this.running = true; }, stop() { this.running = false; } };
-      watchers.push(watcher);
-      return watcher;
-    };
-    saver = new Screensaver(daemon, { watchTracks });
+    saver = new Screensaver(daemon);
   });
 
   afterEach(() => fs.remove(runtimeDir));
@@ -104,7 +109,7 @@ describe('Screensaver', () => {
   });
 
   it('keeps going when the pointer cannot be hidden', async () => {
-    saver = new Screensaver(daemon, { watchTracks: () => ({ start() {}, stop() {} }), hidePointer: async () => { throw new Error('no XFIXES'); } });
+    saver = new Screensaver(daemon, { hidePointer: async () => { throw new Error('no XFIXES'); } });
     await saver.apply('on');
     expect(saver.summary().active).to.equal(true);
     await saver.apply('off');
@@ -255,35 +260,45 @@ describe('Screensaver', () => {
     });
 
     const nexts = () => [...daemon.screens.values()].map(({ client }) => client.commands);
-    const song = { player: 'spotify', artist: 'A', title: 'Two' };
+    const playing = () => daemon.nowPlaying;
 
-    it('moves every monitor to its next item while the screensaver runs, following songs only then', async () => {
+    it('moves every monitor to its next item on a new song sleeved names, following songs only while it runs', async () => {
       await saver.apply('on');
-      expect(watchers).to.have.length(1);
-      expect(watchers[0].running).to.equal(true);
-      await watchers[0].options.onTrack(song);
+      expect([...playing().users]).to.deep.equal(['screensaver']);
+      // The song already playing is not a change, nor the same song again, nor a message naming none
+      await playing().say('spotify:one');
+      await playing().say('spotify:one');
+      await playing().say(null);
+      expect(nexts()).to.deep.equal([[], []]);
+      await playing().say('mpd:two');
       expect(nexts()).to.deep.equal([[['playlist-next', 'force']], [['playlist-next', 'force']]]);
       await saver.apply('off');
-      expect(watchers[0].running).to.equal(false);
-      // A song reported after leaving changes nothing
-      await watchers[0].options.onTrack(song);
+      expect(playing().users.size).to.equal(0);
+      expect(playing().listeners.size).to.equal(0);
+      // A song after leaving changes nothing, and the next time starts from the song then playing
+      await playing().say('mpd:three');
+      expect(nexts()[0]).to.have.length(1);
+      await saver.apply('on');
+      await playing().say('mpd:three');
       expect(nexts()[0]).to.have.length(1);
     });
 
     it('does nothing with next_on_song off, read on each song', async () => {
       settings.next_on_song = false;
       await saver.apply('on');
-      await watchers[0].options.onTrack(song);
+      await playing().say('spotify:one');
+      await playing().say('spotify:two');
       expect(nexts()).to.deep.equal([[], []]);
       settings.next_on_song = true;
-      await watchers[0].options.onTrack(song);
+      await playing().say('spotify:three');
       expect(nexts()[0]).to.have.length(1);
     });
 
     it('still changes the other monitors when one fails', async () => {
       daemon.screens.get('DP-3').client.command = async () => { throw new Error('gone'); };
       await saver.apply('on');
-      await watchers[0].options.onTrack(song);
+      await playing().say('spotify:one');
+      await playing().say('spotify:two');
       expect(nexts()[1]).to.have.length(1);
     });
   });
@@ -300,7 +315,7 @@ describe('Screensaver', () => {
     beforeEach(() => {
       followers = [];
       settings.preset_without_lyrics = 'screensaver-instrumental';
-      saver = new Screensaver(daemon, { watchTracks: () => ({ start() {}, stop() {} }), followLyrics: follower, lyricsWait: 30 });
+      saver = new Screensaver(daemon, { followLyrics: follower, lyricsWait: 30 });
     });
 
     it('starts with the look for the song playing when sleeved says in time, and switches as lyrics come and go', async () => {

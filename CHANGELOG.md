@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.56.2] - 2026-12-05
+
+### Changed
+
+- The screensaver's `next_on_song` follows the song sleeve shows rather than any media player: MPD now counts, a
+  browser tab playing no longer changes the wallpaper, and with the audio relay the other machine's songs do.
+  `playerctl` is no longer needed for it.
+
 ## [3.56.1] - 2026-12-05
 
 ### Changed

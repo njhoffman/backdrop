@@ -4,7 +4,6 @@ import { hidePointer as hideX11Pointer } from '../x11.js';
 import { screensaverPath } from '../runtimeFiles.js';
 import { enterWorkspaces, DEFAULT_WORKSPACE } from '../../utils/workspace.js';
 import { run as defaultRun } from '../Monitors.js';
-import { TrackWatcher } from '../trackWatcher.js';
 import { SleevedWatcher, hasLyrics } from '../../visualizer/sleeved.js';
 
 // The i3 binding mode the config defines for this, holding Escape and the keys that still work: only a binding
@@ -56,10 +55,11 @@ export async function restoreDesktop(runtimeDir, { run = defaultRun, logger } = 
 // layers, its own visualizer preset, and the i3 mode that keeps only a few keys. It ends only by asking (Escape
 // or the toggle in that mode), so rating from a menu cannot end it. What it changed is recorded in a file, so a
 // crashed daemon's next start, or `backdrop screensaver off` without one, can put the desktop back. While it runs,
-// a media player starting another song moves every monitor to its next item (screensaver.next_on_song).
+// another song moves every monitor to its next item (screensaver.next_on_song): the song as sleeved names it, through
+// the daemon's NowPlaying, so MPD counts, a browser tab does not, and the relay's songs from the other machine do.
 export class Screensaver {
   constructor(daemon, {
-    watchTracks = options => new TrackWatcher(options), followLyrics = options => new SleevedWatcher(options), lyricsWait = LYRICS_WAIT_MS,
+    followLyrics = options => new SleevedWatcher(options), lyricsWait = LYRICS_WAIT_MS,
     hidePointer = hideX11Pointer, inputCheck = INPUT_CHECK_MS
   } = {}) {
     this.daemon = daemon;
@@ -69,8 +69,9 @@ export class Screensaver {
     this.inputTimer = null;
     this.active = null;
     this.saved = null;
-    this.watchTracks = watchTracks;
-    this.tracks = null;
+    // While on: the song NowPlaying names (sleeved's key; undefined until the first), and how to stop hearing it
+    this.song = undefined;
+    this.unfollow = null;
     this.followLyrics = followLyrics;
     this.lyricsWait = lyricsWait;
     this.lyricsWatcher = null;
@@ -260,8 +261,7 @@ export class Screensaver {
     const { preset, wasOn } = this.saved;
     this.active = null;
     this.saved = null;
-    this.tracks?.stop();
-    this.tracks = null;
+    this.stopSongs();
     this.lyricsWatcher?.stop();
     this.lyricsWatcher = null;
     this.lyrics = null;
@@ -281,18 +281,37 @@ export class Screensaver {
     await this.daemon.autoPreset?.screensaverChanged();
   }
 
-  // Follows songs for as long as it runs; next_on_song is read on each song, so turning it off or on applies at once
+  // Follows songs for as long as it runs; next_on_song is read on each song, so turning it off or on applies at once.
+  // The first song heard is the one already playing, not a change; NowPlaying's listeners run in the daemon's queue.
   followSongs() {
-    const { spawn, logger } = this.daemon;
-    this.tracks = this.watchTracks({ spawn, logger, onTrack: song => this.daemon.enqueue(() => this.nextOnSong(song)) });
-    this.tracks.start();
+    const { nowPlaying } = this.daemon;
+    if (!nowPlaying) return;
+    this.song = undefined;
+    nowPlaying.use('screensaver');
+    this.unfollow = nowPlaying.subscribe(kind => (kind === 'lyrics' ? this.heard(nowPlaying.track) : undefined));
+  }
+
+  stopSongs() {
+    if (!this.unfollow) return;
+    this.unfollow();
+    this.unfollow = null;
+    this.daemon.nowPlaying.release('screensaver');
+    this.song = undefined;
+  }
+
+  // A key that names another song than the last one heard is a new song
+  heard(key) {
+    if (!key) return undefined;
+    const before = this.song;
+    this.song = key;
+    return before !== undefined && before !== key ? this.nextOnSong({ key }) : undefined;
   }
 
   // Every monitor showing the wallpaper moves to its next item, as `backdrop next` does on one
   async nextOnSong(song) {
     if (!this.active || this.settings.next_on_song === false || this.daemon.stopping) return;
     const { logger, screens } = this.daemon;
-    logger.info('New song, next wallpaper', { player: song.player, title: song.title });
+    logger.info('New song, next wallpaper', { song: song.key });
     for (const screen of screens.values()) {
       try {
         await screen.client.command('playlist-next', 'force');
