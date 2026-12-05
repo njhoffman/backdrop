@@ -77,7 +77,7 @@ const isObject = value => value !== null && typeof value === 'object' && !Array.
 // Settings shared by every instance, which an instance cannot set for itself
 const SHARED_KEYS = ['enabled', 'wallpaper', 'reference_height', 'audio', 'source', 'glava', 'preset', 'presets', 'instances', 'only_while_playing', 'silence_grace', 'wallpaper_dim', 'latency_ms', 'screenshots', 'auto'];
 // Settings of one visualizer; at the top of the section they are the defaults every instance inherits
-const INSTANCE_KEYS = ['name', 'engine', 'visible', 'sleeve', 'projectm', 'module', 'monitors', 'placement', 'rect', 'opacity', 'palette', 'channel', 'defines', 'requests', ...MODULES];
+const INSTANCE_KEYS = ['name', 'engine', 'visible', 'sleeve', 'projectm', 'module', 'monitors', 'placement', 'rect', 'opacity', 'background', 'palette', 'channel', 'defines', 'requests', ...MODULES];
 // What a preset cannot change
 const PRESET_EXCLUDED = ['enabled', 'preset', 'presets', 'screenshots', 'auto'];
 
@@ -407,6 +407,15 @@ function sleeveBackground(key, value) {
   return value;
 }
 
+// A GLava instance's window background (glava 1.17.1's --pipe=background): transparent, a color, or a veil worked
+// out from the wallpaper under the window as for sleeve (auto, muted, with a strength such as auto@0.5)
+function glavaBackground(key, value) {
+  const blend = typeof value === 'string' ? /^(?:auto|muted)@(\d*\.?\d+)$/.exec(value) : null;
+  if (typeof value === 'string' && /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)) return value.length === 7 ? `${value.toLowerCase()}ff` : value.toLowerCase();
+  if (value === 'transparent' || value === 'auto' || value === 'muted' || (blend && Number(blend[1]) <= 1)) return value;
+  return fail(key, 'transparent, auto, auto@0.5, muted, muted@0.5, #rrggbb or #rrggbbaa', value);
+}
+
 function lyricsBackground(key, value) {
   const blend = typeof value === 'string' ? /^cover@(\d*\.?\d+)$/.exec(value) : null;
   const known = value === 'none' || value === 'transparent' || value === 'cover' || (typeof value === 'string' && /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value));
@@ -555,6 +564,9 @@ function instance(raw, prefix) {
     pipe = piped.pipe;
     pipeDefine = piped.define[0];
   }
+  const background = glavaBackground(`${prefix}background`, raw.background ?? 'transparent');
+  // A background goes over the same pipe, beside the colors or alone
+  if (background !== 'transparent') pipe ??= {};
   return {
     name: raw.name,
     engine,
@@ -569,6 +581,9 @@ function instance(raw, prefix) {
     pipe,
     // The #define the piped colors replace; its text holds only their defaults, so changing them needs no restart
     pipeDefine,
+    // The window behind the module: transparent, #rrggbbaa, or auto/muted[@strength] from the wallpaper under it;
+    // piped as `background` (not one of pipe's colors, which the wallpaper's palette fills), so it changes live
+    background,
     // The speakers it follows: both, or one through a remap source (channels.js) with audio: pulseaudio
     channel: oneOf(`${prefix}channel`, raw.channel ?? 'both', CHANNELS),
     defines: allDefines,

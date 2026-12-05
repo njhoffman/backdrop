@@ -263,6 +263,8 @@ describe('DisplayCommand', () => {
       expect(text).to.include('visualizer bars at 3840x540+1920+1620 (gave up after repeated exits; backdrop visualizer reload)');
       expect(command.describeVisualizer({ module: 'bars', geometry: '1x1+0+0', running: false, error: "request 'setframerate' expects an integer, got 'sixty'" }))
         .to.include("(stopped: request 'setframerate' expects an integer, got 'sixty'; backdrop visualizer reload)");
+      expect(command.describeVisualizer({ module: 'bars', geometry: '1x1+0+0', running: true, colors: { fg: '#e67814ff', background: '#0a0f1a4d' } }))
+        .to.equal('visualizer bars at 1x1+0+0, colors #e67814, background #0a0f1a4d');
 
       await writeDaemonState(dir, { pid: process.pid, monitors, visualizer: { enabled: false, error: 'visualizer.module must be bars', generation: 1 } });
       lines.length = 0;

@@ -1524,6 +1524,74 @@ describe('VisualizerManager', () => {
       expect(writes.map(([, line]) => line)).to.deep.equal(['fg = #800000ff\n', 'fg2 = #800000ff\n', 'fg = #ff0000ff\n', 'fg2 = #ff0000ff\n']);
     });
 
+    describe('with a background (glava 1.17.1)', () => {
+      let veil;
+      const own = () => writes.filter(([, , child]) => child === entry().child).map(([, line]) => line);
+      const withBackground = (pipes = true) => {
+        const built = makeManager({
+          pipeGap: 15, veilFor: () => veil,
+          colorsFor: (target, instance, geometry) => colors?.(target, instance, geometry) ?? null,
+          spawn: (file, args, options) => {
+            const child = new FakeChild(2000 + spawned.length);
+            child.stderr = new EventEmitter();
+            child.stdin = Object.assign(new EventEmitter(), { destroyed: false, write: line => { writes.push([Date.now(), line, child]); } });
+            spawned.push({ file, args, options, child });
+            return child;
+          }
+        });
+        const base = built.create;
+        built.create = (...args) => {
+          const adapter = { ...base(...args), batchesLines: true };
+          return Object.defineProperty(adapter, 'pipesBackground', { get: () => pipes && adapter.instance.background !== 'transparent' });
+        };
+        return built;
+      };
+      beforeEach(() => { veil = null; });
+
+      it('sends an auto background with the colors, the default veil until the wallpaper is sampled, then its own', async () => {
+        config.set('visualizer.background', 'auto@0.5');
+        manager = withBackground();
+        await manager.configure();
+        await manager.sync();
+        await settled();
+        // #0a0f1a99 at half strength
+        expect(own()[0]).to.equal('fg = #000000ff\nfg2 = #33aaccff\nbackground = #0a0f1a4d\n');
+        expect(manager.wantsWallpaperColors('DP-3')).to.equal(true);
+        veil = '#30201080';
+        await manager.recolor('DP-3');
+        await settled();
+        expect(own().at(-1)).to.equal('fg = #000000ff\nfg2 = #33aaccff\nbackground = #30201040\n');
+        expect(manager.describe('DP-3')[0].colors).to.deep.include({ background: '#30201040' });
+      });
+
+      it('sends a fixed background alone with a fixed palette, and changes it without a restart', async () => {
+        config.set('visualizer.palette', { source: 'config', transition: 0 });
+        config.set('visualizer.bars', {});
+        config.set('visualizer.defines', { COLOR: '#ffffff' });
+        config.set('visualizer.background', '#102030');
+        manager = withBackground();
+        await manager.configure();
+        await manager.sync();
+        await settled();
+        expect(own()).to.deep.equal(['background = #102030ff\n']);
+        expect(manager.wantsWallpaperColors('DP-3')).to.equal(false);
+        config.set('visualizer.background', '#40506080');
+        await manager.refresh();
+        await settled();
+        expect(spawned).to.have.length(1);
+        expect(own().at(-1)).to.equal('background = #40506080\n');
+      });
+
+      it('sends none to a glava that does not show it', async () => {
+        config.set('visualizer.background', '#102030');
+        manager = withBackground(false);
+        await manager.configure();
+        await manager.sync();
+        await settled();
+        expect(own().join('')).to.not.include('background');
+      });
+    });
+
     describe('with a glava that takes lines written together (1.12.1)', () => {
       // Only this test's instance: an earlier test's old child may still be finishing a paced write
       const own = () => writes.filter(([, , child]) => child === entry().child);

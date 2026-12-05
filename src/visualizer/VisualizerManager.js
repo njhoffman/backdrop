@@ -5,7 +5,7 @@ import { AudioWatcher } from './audio.js';
 import { PresetShots } from './PresetShots.js';
 import { ChannelSources, channelSource } from './channels.js';
 import { createVisualizer } from './index.js';
-import { turnHue, veilKind, veilStrength } from './palette.js';
+import { DEFAULT_VEIL, scaleVeil, turnHue, veilKind, veilStrength } from './palette.js';
 import { SleevedWatcher } from './sleeved.js';
 import { SleevePages, changedLook, lostStartOption, styleChange } from './SleevePages.js';
 import { deepMerge, fileLook, layoutFor, resolveGeometry, visualizerSettings } from './settings.js';
@@ -84,8 +84,10 @@ function startSettings(settings) {
     ...shared,
     // sleeve takes its look over `sleeve ctl display` (changedLook)
     // Piped colors go over stdin: only how many there are is fixed at the start
-    instances: instances.map(({ opacity, visible, palette, sleeve, pipe, pipeDefine, defines, ...rest }) => ({
+    // A background's value goes over the pipe too; only whether there is one is fixed (--pipe=background)
+    instances: instances.map(({ opacity, visible, palette, sleeve, pipe, pipeDefine, defines, background, ...rest }) => ({
       ...rest, palette: { source: palette.source }, pipe: pipe && Object.keys(pipe),
+      ...(background && background !== 'transparent' ? { background: true } : {}),
       defines: Object.fromEntries(Object.entries(defines).filter(([name]) => name !== pipeDefine)),
       ...(sleeve ? { sleeve: { command: sleeve.command, noSandbox: sleeve.noSandbox, mapBelow: sleeve.mapBelow } } : {})
     }))
@@ -813,12 +815,26 @@ export class VisualizerManager {
   // What an instance's pipe gets now: the wallpaper's colors when known, else the configured ones; with
   // palette.source: cycle, the configured ones with the hue turned. Every cycling instance turns from the same
   // start, so they show the same hue.
+  // A GLava background (glava 1.17.1) goes with them, the cycle's turn left out of it.
   pipedColors(entry) {
     const { instance } = entry;
-    if (instance.palette?.source !== 'cycle') return this.colorsFor(entry.monitor, instance, entry.geometry) ?? instance.pipe;
-    this.cycleStart ??= this.now();
-    const period = instance.palette.cycle * 1000;
-    return turnHue(instance.pipe, (((this.now() - this.cycleStart) % period) / period) * 360);
+    let colors;
+    if (instance.palette?.source !== 'cycle') colors = this.colorsFor(entry.monitor, instance, entry.geometry) ?? instance.pipe;
+    else {
+      this.cycleStart ??= this.now();
+      const period = instance.palette.cycle * 1000;
+      colors = turnHue(instance.pipe, (((this.now() - this.cycleStart) % period) / period) * 360);
+    }
+    return entry.adapter.pipesBackground ? { ...colors, background: this.backgroundFor(entry) } : colors;
+  }
+
+  // A GLava instance's background as #rrggbbaa: its color, or for auto and muted the veil worked out from the
+  // wallpaper under the window (the default veil until that is sampled), with its strength
+  backgroundFor(entry) {
+    const { background } = entry.instance;
+    const strength = veilStrength(background);
+    if (strength === null) return background;
+    return scaleVeil(this.veilFor(entry.monitor, entry.geometry, null, veilKind(background)) ?? DEFAULT_VEIL, strength);
   }
 
   startCycle() {
@@ -875,7 +891,8 @@ export class VisualizerManager {
   wantsWallpaperColors(name) {
     const monitor = this.monitors.get(name);
     if (!monitor) return false;
-    return this.overlaysOn(name).length > 0 || (this.settings?.instances ?? []).some(instance => (['wallpaper', 'cover'].includes(instance.palette?.source) || veilStrength(instance.sleeve?.background) !== null) && this.wanted(instance, monitor));
+    return this.overlaysOn(name).length > 0 || (this.settings?.instances ?? []).some(instance => (['wallpaper', 'cover'].includes(instance.palette?.source) || veilStrength(instance.sleeve?.background) !== null
+      || veilStrength(instance.background) !== null) && this.wanted(instance, monitor));
   }
 
   // Running instances of a monitor, in the section's order
@@ -1225,7 +1242,8 @@ export class VisualizerManager {
         instance: instance.name, engine: instance.engine ?? this.settings.engine, module: instance.module, pid: entry.child.pid,
         running: !entry.failed, ...(entry.failed ? { error: entry.error } : {}), geometry: formatGeometry(entry.geometry),
         // The colors last sent from the wallpaper or the config, with palette.source: wallpaper, or the turned ones with cycle
-        ...(['wallpaper', 'cover', 'cycle'].includes(instance.palette?.source) ? { colors: entry.colors } : {})
+        // and with a piped background, which changes with the wallpaper under it
+        ...(['wallpaper', 'cover', 'cycle'].includes(instance.palette?.source) || entry.adapter.pipesBackground ? { colors: entry.colors } : {})
       }];
     });
   }

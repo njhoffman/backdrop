@@ -15,7 +15,9 @@ import {
 function colorText(colors) {
   if (!colors) return '';
   if (colors.main) return `over ${colors.background}`;
-  return Object.values(colors).map(value => value.replace(/^(#[0-9a-f]{6})ff$/i, '$1')).join(' to ');
+  const { background, ...rest } = colors;
+  const short = value => value.replace(/^(#[0-9a-f]{6})ff$/i, '$1');
+  return [Object.values(rest).map(short).join(' to '), background ? `background ${short(background)}` : ''].filter(Boolean).join(', ');
 }
 
 export class DisplayCommand {

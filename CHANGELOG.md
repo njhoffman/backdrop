@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.38.0] - 2026-12-05
+
+### Added
+
+- GLava visualizers take a `background`: a color (`'#10101880'`), or `auto` / `muted` (with a strength such as `auto@0.5`) worked out from the wallpaper under the window as sleeve's veil is, again with each wallpaper and dim change. It is piped, so it fades with the colors and a change applies without a restart, and `backdrop status` shows it. Needs glava 1.17.1; an older glava keeps a transparent window.
+
 ## [3.37.0] - 2026-12-05
 
 ### Added

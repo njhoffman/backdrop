@@ -27,7 +27,9 @@ export const GLAVA_FEATURES = {
   // setreference HEIGHT, with the module sizes written as PX(...)
   setreference: [1, 16, 0],
   // exit status 2 for an error in its options, requests, modules or shaders (GLAVA_CONFIG_EXIT), 1 for other failures
-  configExit: [1, 17, 0]
+  configExit: [1, 17, 0],
+  // --pipe=background sets the window's background (1.17.0), which shows behind the modules from 1.17.1
+  background: [1, 17, 1]
 };
 
 // glava's exit status for a configuration error: started again unchanged, it fails the same way
@@ -147,6 +149,11 @@ export class GlavaVisualizer {
     return this.glavaVersion();
   }
 
+  // The instance's background goes over the pipe (--pipe=background); an older glava keeps it transparent
+  get pipesBackground() {
+    return (this.instance.background ?? 'transparent') !== 'transparent' && this.has('background');
+  }
+
   // Whether an exit with this status means GLava rejects what it was given, so a restart would fail the same way.
   // An older glava exits 1 for everything, a display not there yet included, so it is always restarted.
   exitIsConfigError(code) {
@@ -259,6 +266,7 @@ export class GlavaVisualizer {
         ...(this.printsWindow ? ['--print-window'] : []),
         // Colors from the wallpaper arrive on stdin (VisualizerManager writes them)
         ...Object.keys(this.instance.pipe ?? {}).map(name => `--pipe=${name}:vec4`),
+        ...(this.pipesBackground ? ['--pipe=background:vec4'] : []),
         ...glava.args
       ],
       env: {

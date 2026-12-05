@@ -177,6 +177,18 @@ describe('GlavaVisualizer', () => {
       expect(check.args).to.not.include('--print-window');
     });
 
+    it('pipes a background set for it from glava 1.17.1, where it shows behind the module', () => {
+      const at = (version, background) => {
+        const normalized = visualizerSettings({ enabled: true, ...(background ? { background } : {}) });
+        return new GlavaVisualizer(normalized, normalized.instances[0], { root: path.join(dir, 'root'), glavaVersion: () => version });
+      };
+      expect(at('1.17.1', 'auto').pipesBackground).to.be.true;
+      expect(at('1.17.1', 'auto').command(monitor, geometry, env).args).to.include('--pipe=background:vec4');
+      expect(at('1.17.0', 'auto').pipesBackground).to.be.false;
+      expect(at('1.17.0', 'auto').command(monitor, geometry, env).args).to.not.include('--pipe=background:vec4');
+      expect(at('1.17.1', null).pipesBackground).to.be.false;
+    });
+
     it('takes exit status 2 for a configuration error from glava 1.17.0, and restarts an older glava whatever its status', () => {
       const normalized = visualizerSettings({ enabled: true });
       const at = version => new GlavaVisualizer(normalized, normalized.instances[0], { root: path.join(dir, 'root'), glavaVersion: () => version });

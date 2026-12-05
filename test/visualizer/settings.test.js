@@ -49,6 +49,19 @@ describe('visualizer settings', () => {
     fails({ module: 'wave', wave: 'big' }, 'visualizer.wave must be a mapping');
   });
 
+  it('takes a GLava background: transparent by default, a color as #rrggbbaa, or a veil from the wallpaper', () => {
+    // wave pipes no colors of its own unless set, so the pipe is there for the background alone
+    const background = section => visualizerSettings({ enabled: true, module: 'wave', ...section }).instances[0];
+    expect(background({})).to.include({ background: 'transparent', pipe: null });
+    expect(background({ background: '#10A030' })).to.deep.include({ background: '#10a030ff', pipe: {} });
+    expect(background({ background: 'muted@0.5' }).background).to.equal('muted@0.5');
+    // beside the colors the wallpaper fills, not one of them
+    expect(background({ background: 'auto', palette: { source: 'wallpaper' } }).pipe).to.have.keys('fg');
+    const fails = (value, message) => expect(() => visualizerSettings({ background: value })).to.throw(message);
+    fails('cover', 'visualizer.background must be transparent, auto, auto@0.5, muted, muted@0.5, #rrggbb or #rrggbbaa');
+    fails('auto@2', 'visualizer.background must be');
+  });
+
   it('names the key of a bad value', () => {
     const fails = (section, message) => expect(() => visualizerSettings(section)).to.throw(message);
     fails({ module: 'spiral' }, 'visualizer.module must be bars, graph, radial, circle, wave, not "spiral"');

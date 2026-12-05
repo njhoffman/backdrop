@@ -39,6 +39,20 @@ upstream's 1.6.3:
 | 1.15.0 | `--config-dir` (an empty directory) with `-D NAME=VALUE` | a config root linking the installed shaders with a rewritten module file, under `XDG_CONFIG_HOME` (and `PULSE_COOKIE` pointed back) |
 | 1.16.0 | `setreference HEIGHT`, sizes given as `PX(v)` | sizes written as GLSL over `screen.y` (`scaledDefines`) |
 | 1.17.0 | exit status 2 for a configuration error | five restarts in a minute before giving up (`exitIsConfigError`) |
+| 1.17.1 | `--pipe=background`, shown behind the module | a transparent window: `background` is not sent (`pipesBackground`) |
+
+### Background
+
+A GLava instance's `background` (default `transparent`) is the window behind its module: a color (`#rrggbb` or
+`#rrggbbaa`), or `auto` / `muted`, optionally with a strength (`auto@0.5`), the same veil worked out from the
+wallpaper under the window as for sleeve's background (`veilFor`, the whole window as its area; the default veil
+until the wallpaper is sampled). It goes over GLava's pipe as `background = #rrggbbaa` beside the colors
+(`--pipe=background:vec4`), in the same write, so it fades with them over `palette.transition` and a change in the
+config takes effect without a restart; only turning it on or off restarts the instance, for the `--pipe` argument.
+It is not one of `pipe`'s colors, which the wallpaper's palette fills, and `palette.source: cycle` does not turn its
+hue. `auto` and `muted` are worked out again with each load and dim change on the monitor, as the colors are.
+The window's `opacity` applies over it as over the bars. GLava 1.17.0 took `--pipe=background` but its modules drew
+over it; an older glava gets none and stays transparent.
 
 ### Bad arguments
 

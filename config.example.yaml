@@ -50,6 +50,9 @@ visualizer:
   audio: pulseaudio                  # or fifo (source then defaults to /tmp/mpd.fifo)
   source: auto                       # pulseaudio sink or device, or the fifo path
   opacity: 0.8                       # whole visualizer over the wallpaper, 0 to 1 (bar color alpha blends the bars too)
+  # background: transparent          # GLava's window behind the module (glava 1.17.1): a color '#10101880', or auto /
+                                     #   muted (with @0.5 strength) worked out from the wallpaper under it, as sleeve's
+                                     #   veil; piped, so it changes and fades without a restart
   # Colors from the wallpaper under the visualizer, changed on every load (source: config keeps the module's colors;
   # source: cover takes the playing song's cover, the wallpaper's without one; source: cycle turns them)
   # palette: {source: wallpaper, pick: vivid, min_contrast: 3, transition: 1.5}  # pick: vivid, dominant or complement;
