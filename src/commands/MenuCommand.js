@@ -51,6 +51,9 @@ export const NO_SHOT = fileURLToPath(new URL('../../share/rofi/no-shot.png', imp
 // per-row previews (nh.18), row steps (nh.22), disabled rows (nh.23), and details kept while the pointer is over a
 // button (nh.31). An older build, or rofi itself, gets panelView.
 export const FORK_SINCE = 31;
+// The fork's build whose control socket rebuilds an open menu's widgets (layout, nh.42) and rebinds its keys (keys,
+// nh.41): from it the kept rofi stays open for menus of every shape
+export const LAYOUT_SINCE = 42;
 
 // The fork's build number from `rofi -version` (its version ends in +nh.N), or 0 for any other rofi
 export function rofiFork(output) {
@@ -486,7 +489,7 @@ const DETAILS_MAX = 8;
 // ({ crumb }), the status is a line under it, disabled buttons are rofi's, and buttons with a step change with Left
 // and Right ({ step, index }). A menu whose buttons have pictures of their own (entry.preview, a preset's screenshot)
 // shows the highlighted one's as its banner, the item's for those without; else the banner is the item's picture.
-export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, connect, socketPath, resignal } = {}) {
+export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, relayout = false, connect, socketPath, resignal } = {}) {
   const kept = persist ? new KeptRofi({ spawnProcess, connect, socketPath, resignal }) : null;
   const view = menu => {
     const lines = Math.ceil(menu.entries.length / (menu.columns ?? PANEL_COLUMNS));
@@ -504,33 +507,50 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
       preview: pictures ? entry.preview ?? menu.preview ?? null : null
     }));
     const path = (menu.path ?? [menuTitle(menu)]).map(part => String(part).replace(/\//g, '∕')).join('/');
-    // Which banner shows is fixed when rofi opens; the item's picture in box-banner is not
+    // The banner: the highlighted button's picture (the preview widget), the item's (box-banner, tall for a 16:9 one), or
+    // none; the item's picture itself is not part of the layout
     const bannerKind = pictures ? 'pictures' : menu.preview ? (menu.banner === 'tall' ? 'tall' : 'banner') : 'none';
-    const banner = {
-      pictures: ['-theme-str', 'mainbox { children: [ "preview", "inputbar", "info", "listview" ]; }'],
-      banner: [],
-      tall: ['-theme-str', `box-banner { padding: ${TALL_BANNER} 0px; }`],
-      // No picture: no empty banner
-      none: ['-theme-str', 'mainbox { children: [ "inputbar", "info", "listview" ]; }']
-    }[bannerKind];
+    // The layout, every part set each time: a layout sent to an open rofi adds to the ones before (forkLayout)
+    const layout = {
+      eh: height, icons: images,
+      rasi: [
+        `listview { columns: ${columns}; lines: ${lines}; }`,
+        `element-icon { size: ${IMAGE_SIZE}; }`,
+        `mainbox { children: [ ${[...(BANNER_WIDGET[bannerKind] ? [BANNER_WIDGET[bannerKind]] : []), 'inputbar', 'info', 'listview'].map(name => `"${name}"`).join(', ')} ]; }`,
+        `box-banner { padding: ${bannerKind === 'tall' ? TALL_BANNER : BANNER_PADDING} 0px; }`
+      ]
+    };
     const status = `textbox-status { content: ${rasiMarkup(menu.status?.join('  ·  ') || ' ')}; }`;
     const picture = bannerKind === 'banner' || bannerKind === 'tall' ? `box-banner { background-image: url(${rasiString(menu.preview)}, width); }` : null;
-    // What rofi fixes when it opens: the grid, the buttons' height and icons, the banner and the theme
-    const fixed = [
-      '-markup-rows', '-sep', '|', '-eh', String(height), '-theme', theme,
-      ...(images ? ['-show-icons', '-theme-str', `element-icon { size: ${IMAGE_SIZE}; }`] : []),
-      '-theme-str', `listview { columns: ${columns}; lines: ${lines}; }`,
-      ...banner, ...extraArgs
-    ];
+    // What rofi takes when it opens: the theme and the config's own arguments, and the layout
+    const base = ['-markup-rows', '-sep', '|', '-theme', theme, ...extraArgs];
+    const fixed = [...base, '-eh', String(height), ...(images ? ['-show-icons'] : []), ...layout.rasi.flatMap(rasi => ['-theme-str', rasi])];
     const live = ['-theme-str', status, ...(picture ? ['-theme-str', picture] : []), '-breadcrumb', path, '-p', menuTitle(menu),
       ...(Number.isInteger(menu.selected) ? ['-selected-row', String(menu.selected)] : [])];
     const keys = menuKeys(menu);
     if (!kept) return runRofi([...fixed, ...live], rows.join('|'), spawnProcess, keys, { fork: true });
-    return kept.draw({ fixed, live, rows, keys, update: { prompt: menuTitle(menu), path, status, picture, selected: menu.selected } });
+    return kept.draw({ fixed, live, rows, keys, base: relayout ? base : null, layout,
+      update: { prompt: menuTitle(menu), path, status, picture, selected: menu.selected } });
   };
   // Closes a kept rofi: before another window takes the keyboard (a text prompt), and when the menu ends
   view.close = () => kept?.close();
   return view;
+}
+
+// The widget each banner kind shows above the rest, and box-banner's padding as the theme has it
+const BANNER_WIDGET = { pictures: 'preview', banner: 'box-banner', tall: 'box-banner', none: null };
+const BANNER_PADDING = '100px';
+
+// A layout as the fork's `layout` command takes it: the buttons' height and icons, then the rest of the theme
+export function forkLayout({ eh, icons, rasi }) {
+  return [`configuration { show-icons: ${icons}; eh: ${eh}; }`, ...rasi].join(' ');
+}
+
+// A menu's keys as the fork's `keys` command takes it, the whole set: kb-custom-1.. take the menu's keys, the rest none,
+// and Tab moves between buttons unless the menu binds it
+export function forkKeys(keys) {
+  const custom = Array.from({ length: BACK_KEY - 1 }, (_, index) => `kb-custom-${index + 1}=${keys[index] ?? ''}`);
+  return ['keys', ...custom, `kb-element-next=${keys.includes('Tab') ? '' : 'Tab'}`].join(' ');
 }
 
 // In a kept rofi, Escape is the last key a menu may bind (kb-custom-16): an event that goes back, not an exit, so the
@@ -564,23 +584,36 @@ export class KeptRofi {
     };
   }
 
-  draw({ fixed, live, rows, keys, update }) {
-    const shape = JSON.stringify([fixed, keys]);
+  // base: with the fork's layout and keys commands (LAYOUT_SINCE), what only a new rofi can change (the theme and the
+  // config's arguments), so a menu of another layout or keys is drawn in the open one too; null without them
+  draw({ fixed, live, rows, keys, update, base = null, layout = null }) {
+    const shape = JSON.stringify(base ? [base] : [fixed, keys]);
     const reuse = this.run && this.run.shape === shape;
+    keyArgsFor(keys, { fork: true, most: BACK_KEY - 1 });
     if (!reuse) {
       this.close();
       this.start(shape, [...fixed, ...live], rows.join('|'), keys);
+      this.run.layout = JSON.stringify(layout);
     }
     const { run } = this;
     const drawn = new Promise((resolve, reject) => { run.waiting = { resolve, reject }; });
-    if (reuse) this.send(run, [
-      `prompt ${update.prompt.replace(/\\/g, '\\\\')}`,
-      `breadcrumb ${update.path}`,
-      `theme ${update.status}`,
-      ...(update.picture ? [`theme ${update.picture}`] : []),
-      `rows ${rows.length}`, ...rows.map(socketRow),
-      ...(Number.isInteger(update.selected) ? [`select ${update.selected}`] : [])
-    ]);
+    if (reuse) {
+      const changed = base && JSON.stringify(layout) !== run.layout;
+      const rekeyed = base && JSON.stringify(keys) !== JSON.stringify(run.keys);
+      run.layout = JSON.stringify(layout);
+      // Events from now on are for this menu's keys
+      run.keys = keys;
+      this.send(run, [
+        `prompt ${update.prompt.replace(/\\/g, '\\\\')}`,
+        `breadcrumb ${update.path}`,
+        `theme ${update.status}`,
+        ...(update.picture ? [`theme ${update.picture}`] : []),
+        ...(rekeyed ? [forkKeys(keys)] : []),
+        ...(changed ? [`layout ${forkLayout(layout)}`] : []),
+        `rows ${rows.length}`, ...rows.map(socketRow),
+        ...(Number.isInteger(update.selected) ? [`select ${update.selected}`] : [])
+      ]);
+    }
     return drawn;
   }
 
@@ -720,6 +753,7 @@ export class MenuCommand {
     // fork: whether the menus are built for the fork's view (details, previews, steps), for an injected view
     this.forkOption = fork;
     this.fork = false;
+    this.forkBuild = 0;
     // The menus open (show), the crumb clicked to go back to, and the button last highlighted in each menu
     this.stack = [];
     this.unwindTo = null;
@@ -764,7 +798,7 @@ export class MenuCommand {
     const args = this.config.get().menu?.rofi_args ?? [];
     if (style !== 'panel') return minimalView(args);
     // On the fork one rofi stays open while the menus drawn in it keep its shape (forkView's persist)
-    return this.fork ? forkView(args, spawn, FORK_THEME, { persist: true }) : panelView(args);
+    return this.fork ? forkView(args, spawn, FORK_THEME, { persist: true, relayout: this.forkBuild >= LAYOUT_SINCE }) : panelView(args);
   }
 
   // Closes the menus' kept rofi, if the view keeps one
@@ -785,7 +819,8 @@ export class MenuCommand {
       const workspace = workspaceName(this.config.get().menu?.workspace);
       // The filters are checked here, so a mistyped query fails before the menu opens or is stored
       matchFilters(this.database, options);
-      this.fork = this.forkOption ?? (!this.view && style === 'panel' && (await this.rofiVersion()) >= FORK_SINCE);
+      this.forkBuild = this.forkOption === undefined && !this.view && style === 'panel' ? await this.rofiVersion() : 0;
+      this.fork = this.forkOption ?? this.forkBuild >= FORK_SINCE;
       this.current = { style, show: this.viewFor(style) };
       monitor = (await this.control.targetMonitor(options.monitor)).name;
       await resolveNextFilters(this.config.get().paths.runtime, options, { persist: true });

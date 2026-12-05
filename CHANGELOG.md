@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.58.0] - 2026-12-05
+
+### Changed
+
+- With the rofi fork's nh.42 or later, the menu keeps one window for every menu: going into a submenu, back out
+  and between grids of any shape (the preset screenshots, a pick list, the main grid) changes the open window,
+  which resizes to fit, instead of opening a new one. Older builds keep 3.57.0's behavior.
+
 ## [3.57.0] - 2026-12-05
 
 ### Changed

@@ -6,7 +6,7 @@ import os from 'os';
 import path from 'path';
 import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
-import { askText, colorSwatch, crumbs, FORK_THEME, forkView, keptEvent, MenuCommand, minimalView, NO_SHOT, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
+import { askText, colorSwatch, crumbs, FORK_THEME, forkKeys, forkLayout, forkView, keptEvent, LAYOUT_SINCE, MenuCommand, minimalView, NO_SHOT, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
 import { setMode, setModeHold } from '../../src/display/Playlist.js';
 import { readNextFilters } from '../../src/display/nextFilters.js';
 import { stillFor, thumbnailFor } from '../../src/library/thumbnail.js';
@@ -464,7 +464,7 @@ describe('MenuCommand', () => {
 
     describe('a kept rofi (forkView persist)', () => {
       // rofi left open: what it was started with, its stdin, and lines it writes as events; the socket's writes
-      function keptRofi() {
+      function keptRofi({ relayout = false } = {}) {
         const runs = [];
         const written = [];
         const spawn = (file, args) => {
@@ -488,7 +488,7 @@ describe('MenuCommand', () => {
         };
         const event = (line, run = runs.at(-1)) => run.child.stdout.emit('data', `${line}\n`);
         const raised = [];
-        return { runs, written, event, raised, view: forkView([], spawn, FORK_THEME, { persist: true, connect, socketPath: '/run/menu.sock', resignal: signal => raised.push(signal) }) };
+        return { runs, written, event, raised, view: forkView([], spawn, FORK_THEME, { persist: true, relayout, connect, socketPath: '/run/menu.sock', resignal: signal => raised.push(signal) }) };
       }
       const stepping = { ...menu, entries: [...menu.entries.slice(0, 3), { label: 'size', caption: 'size 1', step: () => {} }] };
 
@@ -575,6 +575,45 @@ describe('MenuCommand', () => {
         expect(await drawn).to.be.null;
         expect(listening()).to.equal(before);
         expect(process.listenerCount('SIGTERM')).to.be.below(before + 2);
+      });
+
+      it('on nh.42 draws a menu of another layout and keys in the same rofi, sending layout and keys only when they change', async () => {
+        const { runs, written, event, view } = keptRofi({ relayout: true });
+        const first = view(stepping);
+        expect(runs[0].args).to.include('mainbox { children: [ "box-banner", "inputbar", "info", "listview" ]; }');
+        expect(runs[0].args).to.include('box-banner { padding: 100px 0px; }');
+        event('accept\t0 ');
+        await first;
+        // A list of pictures with its own keys: the preview banner, one column, no glyph line
+        const shots = { ...menu, columns: 1, keys: ['x', 'Tab'], entries: [{ label: 'ring', icon: null, preview: '/s/ring.jpg', key: 'r' }, { label: 'bars', icon: null, preview: '/s/bars.jpg' }] };
+        const second = view(shots);
+        expect(runs).to.have.length(1);
+        const keys = written.find(line => line.startsWith('keys '));
+        expect(keys).to.match(/^keys kb-custom-1=r kb-custom-2=x kb-custom-3=Tab kb-custom-4= /).and.match(/kb-custom-15= kb-element-next=$/);
+        const layout = written.find(line => line.startsWith('layout '));
+        expect(layout).to.include('configuration { show-icons: false; eh: 1; }').and.include('listview { columns: 1; lines: 2; }')
+          .and.include('mainbox { children: [ "preview", "inputbar", "info", "listview" ]; }');
+        expect(written.indexOf(layout)).to.be.below(written.indexOf('rows 2'));
+        // Its keys answer now
+        event('kb-custom-2\t1 ');
+        expect(await second).to.deep.equal({ key: 'x', index: 1 });
+        // The same layout and keys again: rows alone
+        written.length = 0;
+        const third = view(shots);
+        expect(written.some(line => /^(layout|keys) /.test(line))).to.be.false;
+        event('accept\t1 ');
+        expect(await third).to.equal(1);
+        // A menu without Tab of its own: Tab moves between buttons again
+        view({ ...stepping, keys: [] });
+        expect(written.find(line => line.startsWith('keys '))).to.match(/kb-element-next=Tab$/);
+        expect(runs).to.have.length(1);
+        view.close();
+      });
+
+      it('reads the build for the layout: a kept rofi for every shape from nh.42', () => {
+        expect(LAYOUT_SINCE).to.equal(42);
+        expect(forkLayout({ eh: 3, icons: true, rasi: ['a { b: c; }'] })).to.equal('configuration { show-icons: true; eh: 3; } a { b: c; }');
+        expect(forkKeys([]).split(' ')).to.have.length(17);
       });
 
       it('leaves Escape out of the keys a menu may bind', async () => {

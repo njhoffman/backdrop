@@ -834,7 +834,7 @@ Reviewed: 2026-12-05
       settings with their choices and changes for the web page, and `MenuCommand`'s lyrics, words, backing, opacity and
       now panel menus build the same from the same constants. Build the menus' entries from the fields too (keys, icons
       and steps laid over them), so a new sleeve option is added once.
-- [ ] **Visualizer menu, phase 7: rofi's persistent mode.** (p3) [feature] (added 2026-12-04) Once the rofi fork has live info and
+- [x] **Visualizer menu, phase 7: rofi's persistent mode.** (p3) [feature] (added 2026-12-04) (done 2026-12-05 08:32) Once the rofi fork has live info and
       breadcrumbs (~/git/rofi/TODO.md), one rofi with `-persist` and `-control-socket` for the visualizer menus: info
       as the highlight moves, the path as breadcrumbs, screenshots per highlighted preset.
       Unblocked 2026-12-05: the fork (njhoffman/rofi, branch next; `rofi -version` ends in `+nh.N`) has all of it, here
@@ -858,6 +858,9 @@ Reviewed: 2026-12-05
       one. Left: one window for every shape, once the rofi items land. nh.41 (2026-12-05) has the socket's `keys`
       (`keys kb-custom-1=Tab kb-custom-2=q,Q`, space separated, each the full set, `keys` alone restores the startup
       keys), so keys can leave the shape once forkView gates on +nh.41; the grid and banner wait for its `layout`.
+      Done in 3.58.0 on nh.42: `layout` (`forkLayout`, every part set each time, since layouts add up) and `keys`
+      (`forkKeys`, the whole set) draw menus of any shape in the open rofi; only the theme or `menu.rofi_args` opens
+      a new one.
 
 ## 9. Music visualizer
 
@@ -933,7 +936,7 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       short brightness pulse on a track change.
       Done (3.30.0): `palette.transition` (1.5 s by default, 0 jumps) fades a recolor at the existing 100 ms line gap
       (`fadeColors`); hue drift was already `palette.source: cycle`. The rest is the item below.
-- [ ] **Slow color effects, and a shorter line gap.** (p3) [feature] (added 2026-12-04) Left from the color transitions: time-of-day
+- [~] **Slow color effects, and a shorter line gap.** (p3) [feature] (added 2026-12-04) Left from the color transitions: time-of-day
       palettes (warm evening, cool night) and a short brightness pulse on a track change (`NowPlaying`'s 'lyrics' for a
       new song), through the same pipe. Also try GLava with lines closer than 100 ms on the desktop (it reads once a
       frame), for smoother fades; GLava opens no window under Xvfb, so it cannot be checked here.
