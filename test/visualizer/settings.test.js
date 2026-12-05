@@ -170,7 +170,7 @@ describe('visualizer settings', () => {
 
     it('pipes colors that are set, so they change with no restart', () => {
       const instance = main({});
-      expect(instance.palette).to.deep.equal({ source: 'config', pick: 'vivid', minContrast: 3, cycle: 300 });
+      expect(instance.palette).to.deep.equal({ source: 'config', pick: 'vivid', minContrast: 3, cycle: 300, transition: 1.5 });
       expect(instance).to.deep.include({ pipe: { fg: '#33aaccff' }, pipeDefine: 'COLOR' });
       expect(instance.defines.COLOR).to.equal('@fg:#33aacc');
       expect(main({ module: 'wave', wave: { color: '#123456' } })).to.deep.include({ pipe: { fg: '#123456ff' }, pipeDefine: 'BASE_COLOR' });
@@ -190,7 +190,7 @@ describe('visualizer settings', () => {
 
     it('pipes the foreground color with source: wallpaper, sending the configured colors first', () => {
       const gradient = main({ palette: { source: 'wallpaper', pick: 'complement', min_contrast: 4.5 }, bars: { colors: ['#000000', '#33aacc80'] } });
-      expect(gradient.palette).to.deep.equal({ source: 'wallpaper', pick: 'complement', minContrast: 4.5, cycle: 300 });
+      expect(gradient.palette).to.deep.equal({ source: 'wallpaper', pick: 'complement', minContrast: 4.5, cycle: 300, transition: 1.5 });
       // A space before each comma: GLava reads a default up to whitespace
       expect(gradient.defines.COLOR).to.equal('mix(@fg:#000000 , @fg2:#33aacc80 , clamp(d / GRADIENT, 0, 1))');
       expect(gradient.pipe).to.deep.equal({ fg: '#000000ff', fg2: '#33aacc80' });
@@ -225,6 +225,10 @@ describe('visualizer settings', () => {
       expect(() => main({ palette: { pick: 'loud' } })).to.throw('visualizer.palette.pick must be vivid, dominant, complement');
       expect(() => main({ palette: { min_contrast: 30 } })).to.throw('visualizer.palette.min_contrast must be a contrast ratio from 1 to 21');
       expect(() => main({ palette: { colour: 1 } })).to.throw('visualizer.palette.colour must be one of the palette settings');
+      expect(() => main({ palette: { transition: 60 } })).to.throw('visualizer.palette.transition must be a time from 0 to 30s');
+      expect(() => main({ palette: { transition: 'soon' } })).to.throw('visualizer.palette.transition must be a time from 0 to 30s');
+      expect(main({ palette: { transition: '2s' } }).palette.transition).to.equal(2);
+      expect(main({ palette: { transition: 0 } }).palette.transition).to.equal(0);
       expect(() => main({ palette: { source: 'wallpaper' }, defines: { COLOR: '#ff0000' } }))
         .to.throw('visualizer.defines.COLOR must be left out with palette.source: wallpaper (set bars.colors instead)');
       // Without the wallpaper source a raw COLOR stays allowed, and in a preset whose instances take the wallpaper's

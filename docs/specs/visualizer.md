@@ -275,6 +275,7 @@ visualizer:
     source: wallpaper   # or config: the module's colors as set (the default)
     pick: vivid         # vivid (most colorful main color), dominant (largest) or complement (vivid, hue turned 180)
     min_contrast: 3     # contrast ratio (1-21) against the strip under the visualizer
+    transition: 1.5     # seconds the colors fade to the next wallpaper's or cover's; 0 jumps (at most 30)
 ```
 
 `palette` is an instance setting, so instances and presets can set their own. On each load the daemon decodes
@@ -294,6 +295,12 @@ starts (the wallpaper's when sampled, else the configured ones), and it takes on
 of what arrived together, so lines go out 100 ms apart. Lines written before GLava begins reading pile up all the same, leaving a gradient's far color
 unset and the bars fading to nothing, so the manager writes the colors again once the window is up. A raw `defines` entry for the piped
 color is rejected. `status` shows each instance's current colors.
+
+A recolor (a new wallpaper or cover, a dim change) fades from the colors sent last to the new ones over
+`palette.transition` (2026-12-04, `fadeColors`): each step writes every value once, a line gap apart, so a fade gets
+about 10 steps a second, 5 for a gradient, and its last step is the new colors exactly. A newer recolor cuts a fade
+short and fades from the colors it was heading for. Only GLava's piped colors fade: an instance's first colors, the
+resend once its window is up and `cycle`'s steps are written at once, and sleeve picks its own text colors.
 
 ## One speaker
 

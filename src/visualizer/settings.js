@@ -52,6 +52,9 @@ export const PALETTE_SOURCES = ['config', 'wallpaper', 'cover', 'cycle'];
 // palette.cycle when unset: one full turn of the hue with palette.source: cycle
 export const DEFAULT_CYCLE_SECONDS = 300;
 export const PALETTE_PICKS = ['vivid', 'dominant', 'complement'];
+// palette.transition when unset: how long piped colors fade to the next wallpaper's or cover's; 0 jumps
+export const DEFAULT_TRANSITION_SECONDS = 1.5;
+const MAX_TRANSITION_SECONDS = 30;
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -271,7 +274,7 @@ const PIPED_COLORS = {
 
 function paletteSettings(value, prefix) {
   const key = name => `${prefix}palette.${name}`;
-  knownKeys(`${prefix}palette`, value, ['source', 'pick', 'min_contrast', 'cycle'], 'palette settings');
+  knownKeys(`${prefix}palette`, value, ['source', 'pick', 'min_contrast', 'cycle', 'transition'], 'palette settings');
   const minContrast = value.min_contrast ?? 3;
   if (typeof minContrast !== 'number' || !(minContrast >= 1 && minContrast <= 21)) fail(key('min_contrast'), 'a contrast ratio from 1 to 21', minContrast);
   let cycle;
@@ -280,11 +283,19 @@ function paletteSettings(value, prefix) {
   } catch {
     fail(key('cycle'), 'a time such as 90s, 5m or 1h', value.cycle);
   }
+  let transition = value.transition ?? DEFAULT_TRANSITION_SECONDS;
+  try {
+    if (typeof transition !== 'number') transition = seconds(transition);
+  } catch {
+    transition = NaN;
+  }
+  if (!(transition >= 0 && transition <= MAX_TRANSITION_SECONDS)) fail(key('transition'), `a time from 0 to ${MAX_TRANSITION_SECONDS}s such as 1.5 or 2s`, value.transition);
   return {
     source: oneOf(key('source'), value.source ?? 'config', PALETTE_SOURCES),
     pick: oneOf(key('pick'), value.pick ?? 'vivid', PALETTE_PICKS),
     minContrast,
-    cycle
+    cycle,
+    transition
   };
 }
 

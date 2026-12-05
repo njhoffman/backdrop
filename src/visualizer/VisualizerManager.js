@@ -38,6 +38,16 @@ const CYCLE_STEP_MS = 250;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+// A piped color, #rrggbbaa (pipedColors and the palette give every value this way)
+const HEX = /^#[0-9a-f]{8}$/i;
+
+// The color t of the way from a to b (#rrggbbaa), alpha included
+export function mixHex(a, b, t) {
+  const parts = value => [1, 3, 5, 7].map(at => parseInt(value.slice(at, at + 2), 16));
+  const [from, to] = [parts(a), parts(b)];
+  return `#${from.map((value, index) => Math.round(value + (to[index] - value) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+
 export function formatGeometry({ x, y, width, height }) {
   return `${width}x${height}+${x}+${y}`;
 }
@@ -663,6 +673,29 @@ export class VisualizerManager {
     return entry.writing;
   }
 
+  // Sends colors as sendColors does, fading from the ones sent last over the instance's palette.transition: one step
+  // of every value per line gap, so about 10 steps a second, 5 for a gradient (fg and fg2). Only GLava's piped colors
+  // fade; a newer send or fade cuts it short. Resolves once written.
+  fadeColors(entry, colors) {
+    const from = entry.colors;
+    const seconds = entry.instance.palette?.transition ?? 0;
+    const names = Object.keys(colors);
+    const fades = seconds > 0 && from && !entry.adapter.colorLines && names.every(name => HEX.test(from[name] ?? '') && HEX.test(colors[name]));
+    if (!fades) return this.sendColors(entry, colors);
+    entry.colors = colors;
+    const steps = Math.max(1, Math.round((seconds * 1000) / (this.pipeGap * names.length)));
+    entry.writing = entry.writing.then(async () => {
+      for (let step = 1; step <= steps; step++) {
+        for (const name of names) {
+          if (!entry.child.stdin || entry.child.stdin.destroyed || entry.colors !== colors) return;
+          entry.child.stdin.write(`${name} = ${step === steps ? colors[name] : mixHex(from[name], colors[name], step / steps)}\n`);
+          await sleep(this.pipeGap);
+        }
+      }
+    });
+    return entry.writing;
+  }
+
   // What an instance's pipe gets now: the wallpaper's colors when known, else the configured ones; with
   // palette.source: cycle, the configured ones with the hue turned. Every cycling instance turns from the same
   // start, so they show the same hue.
@@ -712,7 +745,7 @@ export class VisualizerManager {
       const colors = this.pipedColors(entry);
       if (JSON.stringify(colors) === JSON.stringify(entry.colors)) return veil;
       this.logger.info('Visualizer colors', { monitor: name, instance: entry.instance.name, colors });
-      return [...veil, this.sendColors(entry, colors)];
+      return [...veil, this.fadeColors(entry, colors)];
     });
     return Promise.all(changed);
   }

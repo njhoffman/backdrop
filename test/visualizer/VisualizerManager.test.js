@@ -1275,7 +1275,8 @@ describe('VisualizerManager', () => {
     beforeEach(() => {
       writes = [];
       colors = null;
-      config.set('visualizer.palette', { source: 'wallpaper' });
+      // Jumps: the fade has its own test
+      config.set('visualizer.palette', { source: 'wallpaper', transition: 0 });
       config.set('visualizer.bars', { colors: ['#000000', '#33aacc'] });
       manager = pipedManager();
     });
@@ -1309,6 +1310,28 @@ describe('VisualizerManager', () => {
       await settled();
       expect(entry().window).to.exist;
       expect(writes.map(([, line]) => line)).to.deep.equal(['fg = #000000ff\n', 'fg2 = #33aaccff\n', 'fg = #000000ff\n', 'fg2 = #33aaccff\n']);
+    });
+
+    it('fades a recolor over palette.transition, a step of every value per line gap, and a newer one cuts it short', async () => {
+      // 60 ms at 15 ms a line and two values: 2 steps
+      config.set('visualizer.palette', { source: 'wallpaper', transition: 0.06 });
+      manager = pipedManager();
+      colors = () => ({ fg: '#000000ff', fg2: '#202020ff' });
+      await manager.configure();
+      await manager.sync();
+      await settled();
+      writes.length = 0;
+      colors = () => ({ fg: '#ffffffff', fg2: '#a0a0a000' });
+      await manager.recolor('DP-3');
+      expect(writes.map(([, line]) => line)).to.deep.equal(['fg = #808080ff\n', 'fg2 = #60606080\n', 'fg = #ffffffff\n', 'fg2 = #a0a0a000\n']);
+      // A second change while the first fades: the first stops, the second fades from what was last sent
+      writes.length = 0;
+      colors = () => ({ fg: '#000000ff', fg2: '#000000ff' });
+      const first = manager.recolor('DP-3');
+      colors = () => ({ fg: '#ff0000ff', fg2: '#ff0000ff' });
+      await manager.recolor('DP-3');
+      await first;
+      expect(writes.map(([, line]) => line)).to.deep.equal(['fg = #800000ff\n', 'fg2 = #800000ff\n', 'fg = #ff0000ff\n', 'fg2 = #ff0000ff\n']);
     });
 
     it('starts with the wallpaper\'s colors when known, and recolors only what changed', async () => {

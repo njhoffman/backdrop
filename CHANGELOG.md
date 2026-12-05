@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.30.0] - 2026-12-04
+
+### Added
+- Visualizer colors fade to the next wallpaper's or cover's instead of jumping: `palette.transition` sets how long
+  (1.5 seconds unless set, 0 to jump as before).
+
 ## [3.29.0] - 2026-12-04
 
 ### Added

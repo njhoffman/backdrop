@@ -843,13 +843,19 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       loses to the other, both found on library items.
       Checked live on 2026-10-31: the restarted daemon took colors from video #1017 1.7 s after start (3.22:1 and
       3.01:1 against a mid-grey strip) and recolored on `backdrop next`.
-- [ ] **Animated color transitions.** (p3) [feature] With the pipe channel, fade from the old palette to the new one over
+- [x] **Animated color transitions.** (p3) [feature] With the pipe channel, fade from the old palette to the new one over
       `visualizer.transition` seconds on a wallpaper change, instead of jumping. GLava takes one stdin line per read and
       drops the rest of what arrived together (found in 2.27.0), so the manager writes a line per 100 ms: a fade gets
       about 10 steps a second, 5 with a gradient (`fg` and `fg2`), not the 30 Hz first planned. Check whether a shorter
       gap holds up (GLava reads once per frame) before designing the steps.
       The same loop gives slow effects: hue drift ("rainbow"), time-of-day palettes (warm evening, cool night), or a
       short brightness pulse on a track change.
+      Done (3.30.0): `palette.transition` (1.5 s by default, 0 jumps) fades a recolor at the existing 100 ms line gap
+      (`fadeColors`); hue drift was already `palette.source: cycle`. The rest is the item below.
+- [ ] **Slow color effects, and a shorter line gap.** (p3) [feature] Left from the color transitions: time-of-day
+      palettes (warm evening, cool night) and a short brightness pulse on a track change (`NowPlaying`'s 'lyrics' for a
+      new song), through the same pipe. Also try GLava with lines closer than 100 ms on the desktop (it reads once a
+      frame), for smoother fades; GLava opens no window under Xvfb, so it cannot be checked here.
 - [x] **Colors from the album art.** (p3) [feature] Take the palette from the now-playing cover instead of the wallpaper
       (`visualizer.colors: album`): read `mpris:artUrl` through `playerctl metadata` on track change (Spotify, mpd
       via mpDris2, browsers), extract the dominant colors as for wallpapers, send them over the pipe. Fall back to
