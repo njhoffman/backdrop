@@ -386,10 +386,25 @@ describe('visualizer settings', () => {
       expect(() => visualizerSettings({ engine: 'sleeve', sleeve: { lyrics_word_ease: 'bounce' } })).to.throw('lyrics_word_ease');
     });
 
+    it('takes the word effects (sleeve 0.77.0) as a list or words, in sleeve\'s order and each once, and the word\'s looks', () => {
+      const effects = given => visualizerSettings({ engine: 'sleeve', sleeve: { lyrics_word_effects: given } }).instances[0].sleeve.lyricsWordEffects;
+      expect(effects('trail pulse')).to.equal('pulse trail');
+      expect(effects(['wave', 'pulse', 'wave'])).to.equal('pulse wave');
+      expect(effects('spotlight, rise')).to.equal('spotlight rise');
+      expect(effects('none')).to.equal('none');
+      expect(effects([])).to.equal('none');
+      for (const value of ['sparkle', 'none pulse', 3, { pulse: true }]) {
+        expect(() => effects(value), JSON.stringify(value)).to.throw('lyrics_word_effects must be none or any of pulse, ripple');
+      }
+      const style = { '--lyrics-current-color': '#ffd166', '--lyrics-word-color': '135deg #a18cd1 #fbc2eb', '--lyrics-word-glow': '12px',
+        '--lyrics-word-scale': '1.1', '--lyrics-word-lift': '0.05em', '--lyrics-pulse-glow': '14px', '--lyrics-swell-size': '0.2' };
+      expect(visualizerSettings({ engine: 'sleeve', sleeve: { style } }).instances[0].sleeve.style).to.deep.equal(style);
+    });
+
     it('takes the sleeve settings, leaving unset ones out', () => {
       const [item] = visualizerSettings({ engine: 'sleeve', sleeve: { now: 'full', lyrics_align: 'center', no_sandbox: true, command: '/opt/sleeve' } }).instances;
       expect(item.sleeve).to.deep.equal({
-        now: 'full', nowPosition: null, lyricsAlign: 'center', lyricsWords: null, lyricsWordEase: null, lyricsArea: null, nowArea: null, background: null, lyricsBackground: null, cover: null, style: null, mapBelow: null, noSandbox: true, command: '/opt/sleeve'
+        now: 'full', nowPosition: null, lyricsAlign: 'center', lyricsWords: null, lyricsWordEase: null, lyricsWordEffects: null, lyricsArea: null, nowArea: null, background: null, lyricsBackground: null, cover: null, style: null, mapBelow: null, noSandbox: true, command: '/opt/sleeve'
       });
     });
 

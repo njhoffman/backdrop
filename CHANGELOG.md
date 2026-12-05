@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.43.0] - 2026-12-05
+
+### Added
+
+- A words menu (`w` in the lyrics menu) for the words being sung: their style, ease, sung color and sung glow, which were
+  buttons of the lyrics menu, and with sleeve 0.77.0 or later the word being sung's own color (gradients too), glow,
+  size and lift, and word effects: pulse, ripple, wave, swell, spotlight, bounce, rise and trail, any of them together.
+  Each pick in the effects menu turns one on or off.
+- A line color for the current line alone (`i` in the lyrics menu, sleeve 0.77.0).
+- `visualizer.sleeve.lyrics_word_effects` in the config: none, or the effects as a list or words.
+
 ## [3.42.0] - 2026-12-05
 
 ### Added

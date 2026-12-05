@@ -177,6 +177,25 @@ describe('SleeveVisualizer', () => {
       expect(old.display(monitor, { look }).args).to.not.include('--words');
     });
 
+    // Before 0.77.0 sleeve refuses --lyrics-word-effects and the line's and word's own looks
+    it('passes the word effects and the line\'s and word\'s looks from sleeve 0.77.0 only', async () => {
+      const style = { '--lyrics-sung-color': '#ffd166', '--lyrics-word-glow': '12px', '--lyrics-current-color': '#ffffff' };
+      const sleeve = { style, lyrics_words: 'fill', lyrics_word_effects: 'trail pulse' };
+      const look = { lyricsWordEffects: 'none', style };
+      const styles = args => args.filter(arg => arg.startsWith('--style'));
+      const newest = adapterFor(sleeve, version('0.77.0'));
+      await newest.prepare();
+      const args = newest.command(monitor, geometry).args;
+      expect(args.join(' ')).to.include('--lyrics-word-effects pulse trail');
+      expect(styles(args)).to.deep.equal(['--style=--lyrics-sung-color=#ffd166', '--style=--lyrics-word-glow=12px', '--style=--lyrics-current-color=#ffffff']);
+      expect(newest.display(monitor, { look }).args.join(' ')).to.include('--word-effects none');
+      const older = adapterFor(sleeve, version('0.76.0'));
+      await older.prepare();
+      expect(older.command(monitor, geometry).args).to.not.include('--lyrics-word-effects');
+      expect(styles(older.command(monitor, geometry).args)).to.deep.equal(['--style=--lyrics-sung-color=#ffd166']);
+      expect(older.display(monitor, { look }).args).to.not.include('--word-effects');
+    });
+
     it('gates on the older of the shell here and the sleeved the page loads from', async () => {
       let remote = null;
       const adapter = new SleeveVisualizer(visualizerSettings({ engine: 'sleeve', sleeve: { lyrics_background: 'cover' } }), visualizerSettings({ engine: 'sleeve', sleeve: { lyrics_background: 'cover' } }).instances[0],

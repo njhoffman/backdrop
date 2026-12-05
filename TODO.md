@@ -795,6 +795,9 @@ Reviewed: 2026-12-05
       backings: `--now-text-scale`, `--now-cover-scale`, `--now-color`/`-dim`, `--now-glow`, a panel backing like the
       lyrics' (with the soft shapes), `--now-opacity`, `--now-weight`. Widen `SLEEVE_STYLE_NAME` for the names it
       gives and add them to `nowPanelEntries`, gated on its version.
+- [x] **Word looks and effects from sleeve 0.77.0.** (p2) [feature] (added 2026-12-05) (done 2026-12-05 05:30) The sleeve
+      session offered the current line's color and the sung word's color, glow, size, lift and effects; the user chose a
+      words submenu. In `wordsMenu`, gated on 0.77.0; the lyrics menu has the line color.
 - [ ] **Softer lyrics backings from sleeve.** (p2) [feature] (added 2026-12-05) The user asked for lyrics backings
       without hard borders: fading edges (done in the menu: edge and corners) and a blurry or shadowy backing. They
       chose three that need sleeve, which the sleeve session queued for about 0.78.0: an oval pool fading from the

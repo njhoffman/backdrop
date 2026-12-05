@@ -162,6 +162,11 @@ export function colorStops(value) {
 // choices with the gradients after them when the sleeve takes them
 export const withGradients = (choices, gradients) => (gradients ? { ...choices, ...LYRIC_GRADIENTS } : choices);
 export const LYRICS_SUNG_GLOWS = { none: '0px', soft: '6px', strong: '14px' };
+// The word being sung's own look (sleeve 0.77.0): its glow, size against the line's and lift
+export const WORD_LOOKS_SINCE = [0, 77];
+export const LYRICS_WORD_GLOWS = { none: '0px', soft: '8px', strong: '16px', blaze: '28px' };
+export const LYRICS_WORD_SCALES = ['1', '1.05', '1.1', '1.15', '1.2'];
+export const LYRICS_WORD_LIFTS = { none: '0em', slight: '0.03em', lifted: '0.06em', high: '0.1em' };
 
 // The name of a choice from its value, or 'own' for one the config set otherwise
 export function choiceName(choices, value, fallback) {

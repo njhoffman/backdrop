@@ -468,12 +468,18 @@ no background) and their text (`s` size, `t` color of the current line, `c` of t
 16 light colors each, `LYRIC_PALETTE` in `slots.js`, shown as swatches; from sleeve 0.76.0 also ten gradients,
 `LYRIC_GRADIENTS`: 2 to 4 stops after an optional angle, drawn as a bar along their stops (`colorSwatch`), and offered
 only from that version since an older sleeve shows auto for one), from sleeve 0.56.0 and 0.57.0
-(`LYRICS_BACKGROUNDS` and the like in `slots.js`), and how the words being sung show: `w` their style (`lyrics_words`,
-sleeve 0.67.0: fill, word, pop, underline, none), `i` how the fill moves through a word (`lyrics_word_ease`, 0.69.0:
-linear, ease-out, ease-in-out, steps; disabled for `none`), `y` their color and `x` their glow (`--lyrics-sung-color`
-and `--lyrics-sung-glow` in `style`, 0.68.0). The menu reads `sleeve --version` once when the lyrics slot opens and
+(`LYRICS_BACKGROUNDS` and the like in `slots.js`), `i` the current line's own color (`--lyrics-current-color`, sleeve
+0.77.0), and `w` the words menu (`wordsMenu`, `crumbs` customize, lyrics, words; Shift+H and Shift+L on its button step
+the style) for the words being sung: `w` their style (`lyrics_words`, sleeve 0.67.0: fill, word, pop, underline, none;
+its pick list is named `word style`, apart from the menu's own name), `e` how the fill moves through a word
+(`lyrics_word_ease`, 0.69.0: linear, ease-out, ease-in-out, steps; disabled for `none`), `c` their color and `g` their
+glow (`--lyrics-sung-color` and `--lyrics-sung-glow` in `style`, 0.68.0), and from sleeve 0.77.0 the one word being
+sung's `o` color, `u` glow, `s` size and `f` lift (`--lyrics-word-color`, `-glow`, `-scale`, `-lift`;
+`LYRICS_WORD_GLOWS` and the like) and `x` its effects (`lyrics_word_effects`, a page option like the style: none, or any
+of pulse, ripple, wave, swell, spotlight, bounce, rise and trail, `--lyrics-word-effects` and `ctl display
+--word-effects`), a menu where each pick turns one on or off (`wordEffectsMenu`). The menu reads `sleeve --version` once when the lyrics slot opens and
 leaves an option the installed sleeve lacks in place, disabled, its details naming the sleeve it needs; the adapter
-sends each only to a sleeve that takes it (`SleeveVisualizer.words`, `sungStyled`, `wordEase`). Turning on an empty slot adds an instance named for it (`visualizer-2`, `projectm`, `lyrics`,
+sends each only to a sleeve that takes it (`SleeveVisualizer.words`, `sungStyled`, `wordEase`, `wordLooks`). Turning on an empty slot adds an instance named for it (`visualizer-2`, `projectm`, `lyrics`,
 `slotInstance`) through a live change naming its engine: `applyLive` appends a live entry for a name the look lacks
 only when it names its engine, so a change kept from a preset switched away from adds nothing. A live value of `null`
 unsets a key (a rect given up for an anchor). `save preset` keeps added instances, without the nulls and without added

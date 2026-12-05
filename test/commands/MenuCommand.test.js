@@ -6,7 +6,7 @@ import os from 'os';
 import path from 'path';
 import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
-import { askText, colorSwatch, FORK_THEME, forkView, MenuCommand, minimalView, NO_SHOT, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
+import { askText, colorSwatch, crumbs, FORK_THEME, forkView, MenuCommand, minimalView, NO_SHOT, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
 import { setMode, setModeHold } from '../../src/display/Playlist.js';
 import { readNextFilters } from '../../src/display/nextFilters.js';
 import { stillFor, thumbnailFor } from '../../src/library/thumbnail.js';
@@ -926,15 +926,48 @@ describe('MenuCommand', () => {
       expect(captions(slots[1])).to.include('opacity 0.9');
     });
 
+    it('sets the word being sung\'s look and its effects in the words menu from sleeve 0.77.0, and the line\'s own color', async () => {
+      vis.instances = ['page'];
+      config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', lyrics_word_effects: 'trail', style: { '--lyrics-word-scale': 1.1 } } }]);
+      picks = ['customize ▸', 'lyrics ▸', 'line color ▸', 'gold', 'words ▸', 'word color ▸', 'twilight', 'word glow ▸', 'strong',
+        { stepOn: 'word size ▸', step: 1 }, { stepOn: 'word lift ▸', step: 1 }, 'effects ▸', 'pulse', 'trail', 'none', null, null, null, null, null];
+      await open({ sleeveVersion: async () => '0.77.0', fork: true }).open({ page: 'visualizer' });
+      const words = shown.find(menu => menu.prompt === 'words');
+      expect(words.entries.map(entry => entry.key)).to.deep.equal(['w', 'e', 'c', 'g', 'o', 'u', 's', 'f', 'x']);
+      expect(words.entries.filter(entry => entry.disabled)).to.be.empty;
+      // A size the config holds as a number shows as the choice it is, and the effects as they are on
+      expect(captions(words).slice(-4)).to.deep.equal(['word glow none', 'word 1.1x', 'lift none', 'trail']);
+      expect(words.title).to.deep.equal(crumbs('customize', 'lyrics', 'words'));
+      // Opened with trail alone on
+      const effects = shown.find(menu => menu.prompt === 'effects');
+      expect(effects.entries.map(entry => entry.label)).to.deep.equal(['none', 'pulse', 'ripple', 'wave', 'swell', 'spotlight', 'bounce', 'rise', 'trail']);
+      expect(effects.entries.filter(entry => entry.active).map(entry => entry.label)).to.deep.equal(['trail']);
+      expect(requests).to.deep.equal([
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-current-color': '#ffd166' } } } } },
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-word-color': '135deg #a18cd1 #fbc2eb' } } } } },
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-word-glow': '16px' } } } } },
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-word-scale': '1.15' } } } } },
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-word-lift': '0.03em' } } } } },
+        // pulse joins trail in sleeve's order; picking trail turns it off, leaving pulse; none turns all off
+        { visualizer_set: { instance: 'page', changes: { sleeve: { lyrics_word_effects: 'pulse trail' } } } },
+        { visualizer_set: { instance: 'page', changes: { sleeve: { lyrics_word_effects: 'pulse' } } } },
+        { visualizer_set: { instance: 'page', changes: { sleeve: { lyrics_word_effects: 'none' } } } }
+      ]);
+    });
+
     it('leaves the word options disabled for a sleeve before them, saying which it needs', async () => {
       vis.instances = ['page'];
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full' } }]);
-      picks = ['customize ▸', 'lyrics ▸', { stepOn: 'words ▸', step: 1 }, null, null, null];
+      picks = ['customize ▸', 'lyrics ▸', { stepOn: 'words ▸', step: 1 }, 'words ▸', null, null, null, null];
       await open({ sleeveVersion: async () => '0.67.4', fork: true }).open({ page: 'visualizer' });
       const lyrics = shown.find(menu => menu.prompt === 'lyrics');
       expect(entryOf(lyrics, 'words ▸').disabled).to.not.equal(true);
-      expect(entryOf(lyrics, 'word ease ▸')).to.include({ disabled: true, about: 'needs sleeve 0.69.0 or later (found 0.67.4)' });
-      expect(entryOf(lyrics, 'sung color ▸')).to.include({ disabled: true });
+      expect(entryOf(lyrics, 'line color ▸')).to.include({ disabled: true, about: 'needs sleeve 0.77.0 or later (found 0.67.4)' });
+      const words = shown.find(menu => menu.prompt === 'words');
+      expect(entryOf(words, 'style ▸').disabled).to.not.equal(true);
+      expect(entryOf(words, 'ease ▸')).to.include({ disabled: true, about: 'needs sleeve 0.69.0 or later (found 0.67.4)' });
+      expect(entryOf(words, 'sung color ▸')).to.include({ disabled: true });
+      expect(entryOf(words, 'effects ▸')).to.include({ disabled: true, about: 'needs sleeve 0.77.0 or later (found 0.67.4)' });
       // The step went to the next style
       expect(requests).to.deep.equal([{ visualizer_set: { instance: 'page', changes: { sleeve: { lyrics_words: 'word' } } } }]);
     });
@@ -942,7 +975,7 @@ describe('MenuCommand', () => {
     it('offers gradient lyric colors from sleeve 0.76.0, with swatches, and says which sleeve they need before it', async () => {
       vis.instances = ['page'];
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', style: { '--lyrics-color': '#ffd166' } } }]);
-      picks = ['customize ▸', 'lyrics ▸', 'text color ▸', 'sunset', 'coming color ▸', 'ocean', 'sung color ▸', 'twilight', { stepOn: 'text color ▸', step: -1 }, null, null, null];
+      picks = ['customize ▸', 'lyrics ▸', 'text color ▸', 'sunset', 'coming color ▸', 'ocean', 'words ▸', 'sung color ▸', 'twilight', null, { stepOn: 'text color ▸', step: -1 }, null, null, null];
       await open({ sleeveVersion: async () => '0.76.0', fork: true }).open({ page: 'visualizer' });
       expect(requests).to.deep.equal([
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-color': '#ff9a8b #ff6a88 #ff99ac' } } } } },
@@ -1113,7 +1146,7 @@ describe('MenuCommand', () => {
 
     describe('every customize slot, button and choice', () => {
       // The looks walked: GLava alone (the other slots empty, to be added), and sleeve, projectM and two GLava
-      // instances, on a sleeve with every word option and on one with none of them
+      // instances, on a sleeve with every word option (0.77.0) and on one with none of them
       const LOOKS = {
         'GLava alone': { instances: null, sleeve: '0.69.0' },
         'sleeve, projectM and GLava': {
@@ -1121,7 +1154,7 @@ describe('MenuCommand', () => {
             { name: 'page', engine: 'sleeve', sleeve: { background: 'cover', now: 'full', lyrics_area: '33%x100%+0+0' } },
             { name: 'milk', engine: 'projectm' }, { name: 'main' }, { name: 'ring', module: 'radial', placement: { anchor: 'top' } }
           ],
-          sleeve: '0.69.0'
+          sleeve: '0.77.0'
         },
         'an older sleeve': { instances: [{ name: 'page', engine: 'sleeve', sleeve: { now: 'minimal' } }], sleeve: '0.66.0' }
       };
@@ -1293,7 +1326,7 @@ describe('MenuCommand', () => {
         { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { lyrics_area: '33%x100%+0+0', now: 'full' } } } }
       ]);
       expect(captions(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['enabled', 'full', 'left', 'opacity 0.8', 'behind: none', 'edge hard', 'corners square', 'size 1', 'text auto', 'coming auto', 'glow none',
-        'words fill', 'ease linear', 'sung auto', 'sung glow none']);
+        'line auto', 'words fill']);
     });
 
     it('sets the lyrics\' own background, text size, color and glow from the lyrics slot', async () => {
@@ -1302,7 +1335,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'background ▸', 'dark veil', 'text size ▸', '1.5', 'text color ▸', 'warm', 'glow ▸', 'soft', null, null, null];
       await open().open({ page: 'visualizer' });
       const lyrics = shown.find(menu => menu.prompt === 'lyrics');
-      expect(captions(lyrics).slice(-11, -4)).to.deep.equal(['behind: faded cover', 'edge hard', 'corners square', 'size 1', 'text own', 'coming auto', 'glow none']);
+      expect(captions(lyrics).slice(-9, -2)).to.deep.equal(['behind: faded cover', 'edge hard', 'corners square', 'size 1', 'text own', 'coming auto', 'glow none']);
       const background = shown.find(menu => menu.prompt === 'lyrics background');
       expect(background.entries.map(entry => entry.label)).to.deep.equal(['none', 'light shade', 'dark veil', 'deep veil', 'light veil', 'cover', 'faded cover', 'soft cover']);
       expect(background.entries.find(entry => entry.active).label).to.equal('faded cover');

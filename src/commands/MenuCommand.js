@@ -16,9 +16,9 @@ import { formatAdjustments } from '../utils/mediaView.js';
 import { formatSetting } from '../utils/output.js';
 import { enterWorkspace, workspaceName } from '../utils/workspace.js';
 import { sendControl } from '../display/control.js';
-import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EASES, SLEEVE_WORDS, coverShown, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
+import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EASES, SLEEVE_WORD_EFFECTS, SLEEVE_WORDS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { wallpapersOf } from '../display/wallpapers.js';
-import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES, LYRICS_GLOWS, NOW_MARGINS, NOW_SIZES, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRIC_GRADIENTS_SINCE, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES, LYRICS_GLOWS, NOW_MARGINS, NOW_SIZES, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRICS_WORD_GLOWS, LYRICS_WORD_LIFTS, LYRICS_WORD_SCALES, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
 import { versionAtLeast } from '../visualizer/SleeveVisualizer.js';
 import { readWebInfo, webAddress } from '../web/info.js';
@@ -170,7 +170,7 @@ const PICK_ABOUT = {
     blurred: 'the cover blurred and dimmed', flow: 'the blurred cover warping slowly', swirl: 'two copies turning opposite ways',
     sharp: 'the cover itself, sharp and still'
   },
-  words: {
+  'word style': {
     fill: 'a sweep of color through each word as it is sung', word: 'each word lit whole as it starts: easiest to read at a glance',
     pop: 'each word lit whole, the one being sung lifting and brightening', underline: 'the line keeps its color and a bar sweeps under it',
     none: 'whole lines only, even where the lyrics time each word'
@@ -182,9 +182,20 @@ const PICK_ABOUT = {
 };
 
 // The icon of a pick menu's choices, by its name; the rest (panel, align, position, region) are places
+// What each word effect does, as sleeve's README says (0.77.0)
+const WORD_EFFECT_ABOUT = {
+  pulse: 'the word flashes to the word color with a glow as it starts, then settles to the sung color',
+  ripple: 'an echo of the word in the word color spreads out from it and fades',
+  wave: 'the word\'s letters rise and settle one after another while it is sung',
+  swell: 'a word held long grows while it is held; a quick one does not',
+  spotlight: 'the other lines dim and blur, and the line\'s other words dim while one is sung (the costliest on a weak GPU)',
+  bounce: 'a ball hops over the line, landing on each word as it starts',
+  rise: 'the words still to come sit lower and fainter, and rise into place as each starts',
+  trail: 'the words just sung keep a glow that fades after them'
+};
 const PICK_ICONS = {
   module: 'module', now: 'module', cover: 'module', 'lyrics background': 'veil', 'text color': 'colors', 'sung color': 'colors',
-  'coming color': 'colors', 'panel size': 'lyrics', 'panel margin': 'position', edge: 'veil', corners: 'veil', 'text size': 'lyrics', glow: 'lyrics', 'sung glow': 'lyrics', words: 'lyrics', 'word ease': 'duration'
+  'coming color': 'colors', 'line color': 'colors', 'word color': 'colors', 'word glow': 'lyrics', 'word size': 'lyrics', 'word lift': 'lyrics', 'panel size': 'lyrics', 'panel margin': 'position', edge: 'veil', corners: 'veil', 'text size': 'lyrics', glow: 'lyrics', 'sung glow': 'lyrics', 'word style': 'lyrics', 'word ease': 'duration'
 };
 
 // The palette picks, for their details
@@ -1164,17 +1175,35 @@ export class MenuCommand {
   }
 
   // The lyrics' own background and text (sleeve 0.56.0 and 0.57.0), each a pick sent live
-  lyricsEntries(instance, look) {
+  // What the lyrics menu and the words menu share: the look's style, gradient-aware color choices, and builders for a
+  // named pick (with color swatches), a step, a button's value line and a button gated on a sleeve version
+  lyricsKit(instance, look) {
     const style = look.sleeve.style ?? {};
     // A color shows as a swatch on its button and a wider one in its details
     const named = (title, choices, current, toChanges) => () => this.pickMenu(instance, title, Object.keys(choices), current, name => toChanges(choices[name]),
       { icon: name => colorSwatch(choices[name]), about: name => (colorStops(choices[name]) ? `${colorSwatch(choices[name], 16)}  ${choices[name]}` : null) });
-    // Gradients for the three colors from sleeve 0.76.0
+    // Gradients for the colors from sleeve 0.76.0
     const gradients = versionAtLeast(this.sleeveVersion, LYRIC_GRADIENTS_SINCE);
-    const textColors = withGradients(LYRICS_COLORS, gradients);
-    const comingColors = withGradients(LYRICS_COMING_COLORS, gradients);
-    const sungColors = withGradients(LYRICS_SUNG_COLORS, gradients);
     const gradientNote = gradients ? '' : ` Gradients need sleeve ${LYRIC_GRADIENTS_SINCE.join('.')}.0 or later.`;
+    // A choice Shift+H and Shift+L step through, sent at once like a pick
+    const stepped = (choices, current, toChanges) => delta => this.changeVisualizer(instance, toChanges(stepChoice(choices, current, delta)));
+    const value = (now, text) => `now <b>${escapeMarkup(now)}</b>  ·  ${escapeMarkup(text)}`;
+    // Options the installed sleeve does not take yet stay in place, disabled, saying which sleeve they need
+    const needs = since => (versionAtLeast(this.sleeveVersion, since) ? null : `needs sleeve ${since.join('.')}.0 or later${this.sleeveVersion ? ` (found ${this.sleeveVersion})` : ''}`);
+    const gated = (entry, since) => {
+      const missing = needs(since);
+      return missing ? { ...entry, disabled: true, about: escapeMarkup(missing), step: undefined } : entry;
+    };
+    return {
+      style, named, stepped, value, gated, gradientNote,
+      textColors: withGradients(LYRICS_COLORS, gradients),
+      comingColors: withGradients(LYRICS_COMING_COLORS, gradients),
+      sungColors: withGradients(LYRICS_SUNG_COLORS, gradients)
+    };
+  }
+
+  lyricsEntries(instance, look) {
+    const { style, named, stepped, value, gated, gradientNote, textColors, comingColors } = this.lyricsKit(instance, look);
     const background = choiceName(LYRICS_BACKGROUNDS, look.sleeve.lyrics_background, 'none');
     const edge = choiceName(LYRICS_EDGES, style['--lyrics-background-edge'], 'hard');
     const corners = choiceName(LYRICS_CORNERS, style['--lyrics-background-radius'], 'square');
@@ -1187,18 +1216,7 @@ export class MenuCommand {
     const coming = choiceName(comingColors, style['--lyrics-color-coming'], 'auto');
     const glow = choiceName(LYRICS_GLOWS, style['--lyrics-current-glow'], 'none');
     const words = look.sleeve.lyrics_words ?? 'fill';
-    const ease = look.sleeve.lyrics_word_ease ?? 'linear';
-    const sungColor = choiceName(sungColors, style['--lyrics-sung-color'], 'auto');
-    const sungGlow = choiceName(LYRICS_SUNG_GLOWS, style['--lyrics-sung-glow'], 'none');
-    // A choice Shift+H and Shift+L step through, sent at once like a pick
-    const stepped = (choices, current, toChanges) => delta => this.changeVisualizer(instance, toChanges(stepChoice(choices, current, delta)));
-    const value = (now, text) => `now <b>${escapeMarkup(now)}</b>  ·  ${escapeMarkup(text)}`;
-    // Options the installed sleeve does not take yet stay in place, disabled, saying which sleeve they need
-    const needs = since => (versionAtLeast(this.sleeveVersion, since) ? null : `needs sleeve ${since.join('.')}.0 or later${this.sleeveVersion ? ` (found ${this.sleeveVersion})` : ''}`);
-    const gated = (entry, since) => {
-      const missing = needs(since);
-      return missing ? { ...entry, disabled: true, about: escapeMarkup(missing), step: undefined } : entry;
-    };
+    const lineColor = choiceName(textColors, style['--lyrics-current-color'], 'auto');
     return [
       { icon: VISUALIZER_ICONS.veil, label: 'background ▸', caption: `behind: ${background}`, key: 'u',
         about: value(background, 'behind the lyrics alone: a veil or the cover. Shift+H and Shift+L step it'),
@@ -1229,24 +1247,114 @@ export class MenuCommand {
         about: value(glow, 'a glow around the current line. Shift+H and Shift+L step it'),
         step: stepped(Object.keys(LYRICS_GLOWS), glow, name => ({ sleeve: { style: { '--lyrics-current-glow': LYRICS_GLOWS[name] } } })),
         run: named('glow', LYRICS_GLOWS, glow, value => ({ sleeve: { style: { '--lyrics-current-glow': value } } })) },
+      gated({ icon: VISUALIZER_ICONS.colors, label: 'line color ▸', caption: `line ${lineColor}`, key: 'i',
+        about: value(lineColor, `the current line alone, apart from the text color: auto keeps the text color. Shift+H and Shift+L step it.${gradientNote}`),
+        step: stepped(Object.keys(textColors), lineColor, name => ({ sleeve: { style: { '--lyrics-current-color': textColors[name] } } })),
+        run: named('line color', textColors, lineColor, value => ({ sleeve: { style: { '--lyrics-current-color': value } } })) }, WORD_LOOKS_SINCE),
       gated({ icon: VISUALIZER_ICONS.lyrics, label: 'words ▸', caption: `words ${words}`, key: 'w',
-        about: value(words, `how the words being sung show: ${PICK_ABOUT.words[words] ?? words}. Shift+H and Shift+L step it`),
+        about: value(words, 'the words being sung: their style, ease, colors, glow, size, lift and effects. Shift+H and Shift+L step the style'),
         step: stepped(SLEEVE_WORDS, words, next => ({ sleeve: { lyrics_words: next } })),
-        run: () => this.pickMenu(instance, 'words', SLEEVE_WORDS, words, next => ({ sleeve: { lyrics_words: next } })) }, [0, 67]),
-      gated({ icon: VISUALIZER_ICONS.duration, label: 'word ease ▸', caption: `ease ${ease}`, key: 'i',
+        run: () => this.wordsMenu(instance) }, [0, 67])
+    ];
+  }
+
+  // The words being sung, a menu of their own: their style and ease, sung color and glow, and from sleeve 0.77.0 the
+  // word's own color, glow, size, lift and effects
+  async wordsMenu(instance) {
+    for (;;) {
+      const state = await this.control.state();
+      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const look = instanceLook(this.config.get().visualizer, options, instance);
+      const entries = this.wordsEntries(instance, look);
+      const picked = await this.show({ prompt: 'words', title: crumbs('customize', 'lyrics', 'words'),
+        message: escapeMarkup(`words: ${look.sleeve.lyrics_words ?? 'fill'}`), columns: 5, entries, keys: [QUIT_KEY] });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
+      const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
+      if (!entry || entry.disabled) continue;
+      const result = await this.attempt(entry.run);
+      if (result.quit) return result;
+    }
+  }
+
+  wordsEntries(instance, look) {
+    const { style, named, stepped, value, gated, gradientNote, sungColors } = this.lyricsKit(instance, look);
+    const words = look.sleeve.lyrics_words ?? 'fill';
+    const ease = look.sleeve.lyrics_word_ease ?? 'linear';
+    const sungColor = choiceName(sungColors, style['--lyrics-sung-color'], 'auto');
+    const sungGlow = choiceName(LYRICS_SUNG_GLOWS, style['--lyrics-sung-glow'], 'none');
+    const wordColor = choiceName(sungColors, style['--lyrics-word-color'], 'auto');
+    const wordGlow = choiceName(LYRICS_WORD_GLOWS, style['--lyrics-word-glow'], 'none');
+    const wordSize = String(style['--lyrics-word-scale'] ?? '1');
+    const wordLift = choiceName(LYRICS_WORD_LIFTS, style['--lyrics-word-lift'], 'none');
+    const effects = wordEffectsOf(look.sleeve.lyrics_word_effects);
+    const effectsShown = effects.join(' ') || 'none';
+    const styled = (name, values, current) => ({ step: stepped(values, current, next => ({ sleeve: { style: { [name]: next } } })) });
+    return [
+      { icon: VISUALIZER_ICONS.lyrics, label: 'style ▸', caption: `words ${words}`, key: 'w',
+        about: value(words, `how the words being sung show: ${PICK_ABOUT['word style'][words] ?? words}. Shift+H and Shift+L step it`),
+        step: stepped(SLEEVE_WORDS, words, next => ({ sleeve: { lyrics_words: next } })),
+        run: () => this.pickMenu(instance, 'word style', SLEEVE_WORDS, words, next => ({ sleeve: { lyrics_words: next } })) },
+      gated({ icon: VISUALIZER_ICONS.duration, label: 'ease ▸', caption: `ease ${ease}`, key: 'e',
         disabled: words === 'none',
         about: words === 'none' ? escapeMarkup('whole lines show: no word moves') : value(ease, `how the fill and the bar move through a word: ${PICK_ABOUT['word ease'][ease] ?? ease}. Shift+H and Shift+L step it`),
         step: words === 'none' ? undefined : stepped(SLEEVE_WORD_EASES, ease, next => ({ sleeve: { lyrics_word_ease: next } })),
         run: () => this.pickMenu(instance, 'word ease', SLEEVE_WORD_EASES, ease, next => ({ sleeve: { lyrics_word_ease: next } })) }, [0, 69]),
-      gated({ icon: VISUALIZER_ICONS.colors, label: 'sung color ▸', caption: `sung ${sungColor}`, key: 'y',
-        about: value(sungColor, `the words as they are sung, apart from the rest of the line: auto keeps the text color. Shift+H and Shift+L step it.${gradientNote}`),
+      gated({ icon: VISUALIZER_ICONS.colors, label: 'sung color ▸', caption: `sung ${sungColor}`, key: 'c',
+        about: value(sungColor, `the words as they are sung, apart from the rest of the line: auto keeps the line's color. Shift+H and Shift+L step it.${gradientNote}`),
         step: stepped(Object.keys(sungColors), sungColor, name => ({ sleeve: { style: { '--lyrics-sung-color': sungColors[name] } } })),
         run: named('sung color', sungColors, sungColor, value => ({ sleeve: { style: { '--lyrics-sung-color': value } } })) }, [0, 68]),
-      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'sung glow ▸', caption: `sung glow ${sungGlow}`, key: 'x',
+      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'sung glow ▸', caption: `sung glow ${sungGlow}`, key: 'g',
         about: value(sungGlow, 'a glow around the words being sung, in their color. Shift+H and Shift+L step it'),
         step: stepped(Object.keys(LYRICS_SUNG_GLOWS), sungGlow, name => ({ sleeve: { style: { '--lyrics-sung-glow': LYRICS_SUNG_GLOWS[name] } } })),
-        run: named('sung glow', LYRICS_SUNG_GLOWS, sungGlow, value => ({ sleeve: { style: { '--lyrics-sung-glow': value } } })) }, [0, 68])
+        run: named('sung glow', LYRICS_SUNG_GLOWS, sungGlow, value => ({ sleeve: { style: { '--lyrics-sung-glow': value } } })) }, [0, 68]),
+      gated({ icon: VISUALIZER_ICONS.colors, label: 'word color ▸', caption: `word ${wordColor}`, key: 'o',
+        about: value(wordColor, `the one word being sung, in every style: auto keeps the sung color. Shift+H and Shift+L step it.${gradientNote}`),
+        step: stepped(Object.keys(sungColors), wordColor, name => ({ sleeve: { style: { '--lyrics-word-color': sungColors[name] } } })),
+        run: named('word color', sungColors, wordColor, value => ({ sleeve: { style: { '--lyrics-word-color': value } } })) }, WORD_LOOKS_SINCE),
+      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'word glow ▸', caption: `word glow ${wordGlow}`, key: 'u',
+        about: value(wordGlow, 'a glow around the word being sung, in its color: with a small line glow, the line glows a little and the word a lot. Shift+H and Shift+L step it'),
+        step: stepped(Object.keys(LYRICS_WORD_GLOWS), wordGlow, name => ({ sleeve: { style: { '--lyrics-word-glow': LYRICS_WORD_GLOWS[name] } } })),
+        run: named('word glow', LYRICS_WORD_GLOWS, wordGlow, value => ({ sleeve: { style: { '--lyrics-word-glow': value } } })) }, WORD_LOOKS_SINCE),
+      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'word size ▸', caption: `word ${wordSize}x`, key: 's',
+        about: value(wordSize, 'the word being sung grows in place, over the spaces beside it. Shift+H and Shift+L step it'),
+        ...styled('--lyrics-word-scale', LYRICS_WORD_SCALES, wordSize),
+        run: () => this.pickMenu(instance, 'word size', LYRICS_WORD_SCALES, wordSize, next => ({ sleeve: { style: { '--lyrics-word-scale': next } } })) }, WORD_LOOKS_SINCE),
+      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'word lift ▸', caption: `lift ${wordLift}`, key: 'f',
+        about: value(wordLift, 'how far the word being sung rises. Shift+H and Shift+L step it'),
+        step: stepped(Object.keys(LYRICS_WORD_LIFTS), wordLift, name => ({ sleeve: { style: { '--lyrics-word-lift': LYRICS_WORD_LIFTS[name] } } })),
+        run: named('word lift', LYRICS_WORD_LIFTS, wordLift, value => ({ sleeve: { style: { '--lyrics-word-lift': value } } })) }, WORD_LOOKS_SINCE),
+      gated({ icon: VISUALIZER_ICONS.module, label: 'effects ▸', caption: effectsShown, key: 'x',
+        about: value(effectsShown, 'effects over the word style, any of them together: pick each to turn it on or off'),
+        run: () => this.wordEffectsMenu(instance) }, WORD_LOOKS_SINCE)
     ];
+  }
+
+  // Word effects, any of them at once: each pick turns one on or off and the menu stays; none turns them all off
+  async wordEffectsMenu(instance) {
+    for (;;) {
+      const state = await this.control.state();
+      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const look = instanceLook(this.config.get().visualizer, options, instance);
+      const on = wordEffectsOf(look.sleeve.lyrics_word_effects);
+      const entries = [
+        { icon: VISUALIZER_ICONS.power, label: 'none', active: !on.length, effects: [],
+          about: escapeMarkup(on.length ? 'turns every effect off' : 'in force: no effects, the word style alone') },
+        ...SLEEVE_WORD_EFFECTS.map(effect => ({
+          icon: VISUALIZER_ICONS.module, label: effect, active: on.includes(effect),
+          effects: on.includes(effect) ? on.filter(name => name !== effect) : [...on, effect],
+          about: `${on.includes(effect) ? '<b>on</b>' : 'off'}  ·  ${escapeMarkup(WORD_EFFECT_ABOUT[effect])}`
+        }))
+      ];
+      const picked = await this.show({ prompt: 'effects', title: crumbs('customize', 'lyrics', 'words', 'effects'),
+        message: escapeMarkup(`effects: ${on.join(' ') || 'none'}`), columns: 5, entries, keys: [QUIT_KEY] });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again || !Number.isInteger(picked) || !entries[picked]) continue;
+      const next = SLEEVE_WORD_EFFECTS.filter(name => entries[picked].effects.includes(name)).join(' ') || 'none';
+      await this.changeVisualizer(instance, { sleeve: { lyrics_word_effects: next } });
+    }
   }
 
   // One instance's own menu, with several: shown or hidden, then its settings; Escape goes back to the visualizer menu

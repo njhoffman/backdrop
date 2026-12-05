@@ -18,6 +18,11 @@ export const SLEEVE_TEXT_STYLE = /^--lyrics-(?:scale|color|color-coming|weight|c
 export const SLEEVE_BACKGROUND_STYLE = /^--lyrics-(?:background|art|flow|swirl)-[a-z][a-z0-9-]*$/;
 // The color and glow of the words being sung (sleeve 0.68.0), apart from the rest of the current line
 export const SLEEVE_SUNG_STYLE = /^--lyrics-sung-(?:color|glow)$/;
+// The current line's own color, and the word being sung's color, glow, size and lift, with two effects' sizes (sleeve
+// 0.77.0)
+export const SLEEVE_WORD_STYLE = /^--lyrics-(?:current-color|word-color|word-glow|word-scale|word-lift|pulse-glow|swell-size)$/;
+// Effects over the word style (sleeve 0.77.0), any of them together; none for none
+export const SLEEVE_WORD_EFFECTS = ['pulse', 'ripple', 'wave', 'swell', 'spotlight', 'bounce', 'rise', 'trail'];
 // How the words being sung show (sleeve 0.67.0) and how the fill moves through each (0.69.0): the page's own options,
 // like the alignment
 export const SLEEVE_WORDS = ['fill', 'word', 'pop', 'underline', 'none'];
@@ -30,7 +35,7 @@ export const SLEEVE_WORD_EASES = ['linear', 'ease-out', 'ease-in-out', 'steps'];
 const SLEEVE_STYLE_NAME = new RegExp([
   '^--(?:art|flow|swirl)-[a-z][a-z0-9-]*$', '^--lyrics-scrim(?:-[a-z][a-z0-9-]*)?$', '^--now-(?:scale|margin)$',
   `^(?:${SLEEVE_TEXT_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_BACKGROUND_STYLE.source.slice(1, -1)})$`,
-  `^(?:${SLEEVE_SUNG_STYLE.source.slice(1, -1)})$`
+  `^(?:${SLEEVE_SUNG_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_WORD_STYLE.source.slice(1, -1)})$`
 ].join('|'));
 const SLEEVE_STYLE_COMPUTED = ['--art-layer-opacity', '--lyrics-scrim-alpha', '--lyrics-veil', '--swirl-tint-color'];
 const SLEEVE_STYLE_VALUE = /^[a-z0-9 .,%()#+-]{0,100}$/i;
@@ -416,6 +421,20 @@ function glavaBackground(key, value) {
   return fail(key, 'transparent, auto, auto@0.5, muted, muted@0.5, #rrggbb or #rrggbbaa', value);
 }
 
+// The word effects as sleeve takes them: none, or the effects named (a list, or words with spaces or commas between) in
+// their own order, each once
+export function wordEffectsOf(value) {
+  const names = (Array.isArray(value) ? value : String(value ?? '').split(/[\s,]+/)).map(name => String(name).trim()).filter(Boolean);
+  if (!names.length || (names.length === 1 && names[0] === 'none')) return [];
+  return names;
+}
+function wordEffects(key, value) {
+  if (typeof value !== 'string' && !Array.isArray(value)) return fail(key, `none or any of ${SLEEVE_WORD_EFFECTS.join(', ')}`, value);
+  const names = wordEffectsOf(value);
+  if (names.some(name => !SLEEVE_WORD_EFFECTS.includes(name))) return fail(key, `none or any of ${SLEEVE_WORD_EFFECTS.join(', ')}`, value);
+  return SLEEVE_WORD_EFFECTS.filter(name => names.includes(name)).join(' ') || 'none';
+}
+
 function lyricsBackground(key, value) {
   const blend = typeof value === 'string' ? /^cover@(\d*\.?\d+)$/.exec(value) : null;
   const known = value === 'none' || value === 'transparent' || value === 'cover' || (typeof value === 'string' && /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value));
@@ -460,7 +479,7 @@ function sleeveSettings(given, prefix) {
   // A key a live change set to null is unset (the menu's lyrics slot turned back on); only sleeve's own keys, so a
   // null style variable is still refused
   const raw = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== null));
-  knownKeys(key, raw, ['now', 'now_position', 'lyrics_align', 'lyrics_words', 'lyrics_word_ease', 'lyrics_area', 'now_area', 'background', 'lyrics_background', 'cover', 'style', 'map_below', 'no_sandbox', 'command'], 'sleeve settings');
+  knownKeys(key, raw, ['now', 'now_position', 'lyrics_align', 'lyrics_words', 'lyrics_word_ease', 'lyrics_word_effects', 'lyrics_area', 'now_area', 'background', 'lyrics_background', 'cover', 'style', 'map_below', 'no_sandbox', 'command'], 'sleeve settings');
   const cover = raw.cover === undefined || raw.cover === null ? null : oneOf(`${key}.cover`, raw.cover, Object.keys(SLEEVE_COVERS));
   const style = raw.style === undefined ? null : sleeveStyle(`${key}.style`, raw.style);
   return {
@@ -479,6 +498,7 @@ function sleeveSettings(given, prefix) {
     lyricsAlign: raw.lyrics_align === undefined ? null : oneOf(`${key}.lyrics_align`, raw.lyrics_align, SLEEVE_ALIGNS),
     lyricsWords: raw.lyrics_words === undefined ? null : oneOf(`${key}.lyrics_words`, raw.lyrics_words, SLEEVE_WORDS),
     lyricsWordEase: raw.lyrics_word_ease === undefined ? null : oneOf(`${key}.lyrics_word_ease`, raw.lyrics_word_ease, SLEEVE_WORD_EASES),
+    lyricsWordEffects: raw.lyrics_word_effects === undefined ? null : wordEffects(`${key}.lyrics_word_effects`, raw.lyrics_word_effects),
     noSandbox: boolean(`${key}.no_sandbox`, raw.no_sandbox ?? false),
     command: raw.command === undefined ? null : text(`${key}.command`, raw.command, 'a path')
   };

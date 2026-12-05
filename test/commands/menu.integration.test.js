@@ -364,8 +364,8 @@ async function startXvfb(attempts = 3) {
         const config = makeConfig({ 'paths.runtime': runtime, 'paths.thumbnails': thumbs, 'menu.workspace': false, 'visualizer.enabled': true });
         config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', background: 'cover' } }, { name: 'main' }]);
         const sent = [];
-        // c customize, y lyrics, w words, Right and Return pick the second style, Escape customize, Escape the visualizer menu; p presets, five Rights to ring and Escape, Escape
-        const view = driven(forkView, ['c', 'y', 'w', 'Right Return', 'Escape', 'Escape', 'p', 'Right Right Right Right Right Escape', 'Escape']);
+        // c customize, y lyrics, w the words menu, w its style, Right and Return pick the second style, Escape customize, Escape the visualizer menu; p presets, five Rights to ring and Escape, Escape
+        const view = driven(forkView, ['c', 'y', 'w', 'w', 'Right Return', 'Escape', 'Escape', 'Escape', 'p', 'Right Right Right Right Right Escape', 'Escape']);
         const command = new MenuCommand(config, db, silentLogger, {
           display, rating: {}, view, fork: true, sleeveVersion: async () => '0.69.0', thumbnail: async () => null, workspace: async () => async () => {},
           control: async (runtimeDir, state, change) => {
@@ -376,7 +376,7 @@ async function startXvfb(attempts = 3) {
         await command.open({ page: 'visualizer' });
         cleanStderr();
         expect(sent.map(change => change.visualizer_set?.changes ?? change)).to.deep.include({ sleeve: { lyrics_words: 'word' } });
-        expect(runs.map(run => run.args[run.args.indexOf('-breadcrumb') + 1])).to.include('visualizer/customize/lyrics/words');
+        expect(runs.map(run => run.args[run.args.indexOf('-breadcrumb') + 1])).to.include('visualizer/customize/lyrics/words/word style');
       } finally {
         db.close();
       }
