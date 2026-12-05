@@ -816,7 +816,7 @@ Reviewed: 2026-12-05
       (night: dimmer and calmer).
 - [ ] **Smoother song changes in sleeve.** (p3) [feature] (added 2026-12-05) A crossfade of the cover and lyric colors
       when the song changes: a sleeve request.
-- [ ] **Softer lyrics backings from sleeve.** (p2) [feature] (added 2026-12-05) The user asked for lyrics backings
+- [x] **Softer lyrics backings from sleeve.** (p2) [feature] (added 2026-12-05) (done 2026-12-05 07:05) The user asked for lyrics backings
       without hard borders: fading edges (done in the menu: edge and corners) and a blurry or shadowy backing. They
       chose three that need sleeve, which the sleeve session queued for about 0.78.0: an oval pool fading from the
       middle (no corners), a blurred halo hugging each line of text (no container), and the cover blurred inside the

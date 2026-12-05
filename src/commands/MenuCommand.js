@@ -19,7 +19,7 @@ import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EASES, SLEEVE_WORD_EFFECTS, SLEEVE_WORDS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { wallpapersOf } from '../display/wallpapers.js';
-import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES, LYRICS_GLOWS, NOW_MARGINS, NOW_SIZES, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRICS_WORD_GLOWS, LYRICS_WORD_LIFTS, LYRICS_WORD_SCALES, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES, LYRICS_GLOWS, NOW_MARGINS, NOW_SIZES, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRICS_WORD_GLOWS, LYRICS_WORD_LIFTS, LYRICS_WORD_SCALES, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, LYRICS_HALO_SIZES, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
 import { versionAtLeast } from '../visualizer/SleeveVisualizer.js';
 import { readWebInfo, webAddress } from '../web/info.js';
@@ -1297,6 +1297,10 @@ export class MenuCommand {
         about: value(lineColor, `the current line alone, apart from the text color: auto keeps the text color. Shift+H and Shift+L step it.${gradientNote}`),
         step: stepped(Object.keys(textColors), lineColor, name => ({ sleeve: { style: { '--lyrics-current-color': textColors[name] } } })),
         run: named('line color', textColors, lineColor, value => ({ sleeve: { style: { '--lyrics-current-color': value } } })) }, WORD_LOOKS_SINCE),
+      // No key, as corners: the background's shape and blur, and a halo behind the words
+      gated({ icon: VISUALIZER_ICONS.veil, label: 'backing ▸', caption: `backing ${this.backingSummary(style)}`,
+        about: value(this.backingSummary(style), 'softer backings: an ellipse in place of the rectangle, a frosted blur of the cover behind, and a halo hugging the words'),
+        run: () => this.backingMenu(instance) }, SOFT_BACKINGS_SINCE),
       // No key, as corners: the lines, the glow and the page's background, each apart
       gated({ icon: VISUALIZER_ICONS.opacity, label: 'part opacity ▸', caption: 'part opacity',
         about: value(this.opacitySummary(style, false), 'an opacity for each part: the lyrics, the current, coming and past lines, the glow and the page\'s background'),
@@ -1305,6 +1309,56 @@ export class MenuCommand {
         about: value(words, 'the words being sung: their style, ease, colors, glow, size, lift and effects. Shift+H and Shift+L step the style'),
         step: stepped(SLEEVE_WORDS, words, next => ({ sleeve: { lyrics_words: next } })),
         run: () => this.wordsMenu(instance) }, [0, 67])
+    ];
+  }
+
+  // The soft backing in a few words: its shape, blur and halo when set, e.g. "ellipse, halo soft"; "plain" for none
+  backingSummary(style) {
+    const shape = choiceName(LYRICS_SHAPES, style['--lyrics-background-shape'], 'rectangle');
+    const blur = choiceName(LYRICS_BLURS, style['--lyrics-background-blur'], 'none');
+    const halo = choiceName(LYRICS_HALOS, style['--lyrics-halo'], 'off');
+    const parts = [shape !== 'rectangle' && shape, blur !== 'none' && `blur ${blur}`, halo !== 'off' && `halo ${halo}`].filter(Boolean);
+    return parts.length ? parts.join(', ') : 'plain';
+  }
+
+  // Softer lyrics backings (sleeve 0.79.0): each a pick, Shift+H and Shift+L stepping the highlighted one
+  async backingMenu(instance) {
+    for (;;) {
+      const state = await this.control.state();
+      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const look = instanceLook(this.config.get().visualizer, options, instance);
+      const entries = this.backingEntries(instance, look);
+      const picked = await this.show({ prompt: 'backing', title: crumbs('customize', 'lyrics', 'backing'),
+        message: escapeMarkup(`backing: ${this.backingSummary(look.sleeve.style ?? {})}`), columns: entries.length, entries, keys: [QUIT_KEY] });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
+      const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
+      if (!entry || entry.disabled) continue;
+      const result = await this.attempt(entry.run);
+      if (result.quit) return result;
+    }
+  }
+
+  backingEntries(instance, look) {
+    const { style, stepped, value } = this.lyricsKit(instance, look);
+    const background = choiceName(LYRICS_BACKGROUNDS, look.sleeve.lyrics_background, 'none');
+    const shape = choiceName(LYRICS_SHAPES, style['--lyrics-background-shape'], 'rectangle');
+    const blur = choiceName(LYRICS_BLURS, style['--lyrics-background-blur'], 'none');
+    const halo = choiceName(LYRICS_HALOS, style['--lyrics-halo'], 'off');
+    const haloSize = choiceName(LYRICS_HALO_SIZES, style['--lyrics-halo-size'], 'normal');
+    const set = name => next => ({ sleeve: { style: { [name]: next } } });
+    const pick = (title, choices, current, name) => () => this.pickMenu(instance, title, Object.keys(choices), current, picked => set(name)(choices[picked]));
+    const entry = (label, caption, key, text, choices, current, name) => ({ icon: VISUALIZER_ICONS.veil, label: `${label} ▸`, caption, key,
+      about: value(current, `${text}. Shift+H and Shift+L step it`),
+      step: stepped(Object.keys(choices), current, picked => set(name)(choices[picked])), run: pick(label, choices, current, name) });
+    const blurEntry = entry('blur', `blur ${blur}`, 'b', 'blurs what shows behind the lyrics background, the window\'s cover (frosted glass); nothing on an overlay over the desktop, and costly under a moving cover', LYRICS_BLURS, blur, '--lyrics-background-blur');
+    return [
+      entry('shape', shape, 's', 'the background and scrim as a rectangle, or as an ellipse fading out over the edge (a wide or fade out edge softens it)', LYRICS_SHAPES, shape, '--lyrics-background-shape'),
+      background === 'none' ? { ...blurEntry, disabled: true, step: undefined, about: escapeMarkup('the background\'s blur; pick a background first (a nearly clear veil does)') } : blurEntry,
+      entry('halo', `halo ${halo}`, 'a', 'a soft pill behind each row of the words in their shadow color, at this alpha; it works over any wallpaper', LYRICS_HALOS, halo, '--lyrics-halo'),
+      { ...entry('halo size', `size ${haloSize}`, 'z', 'how far the halo reaches past the words; larger is softer', LYRICS_HALO_SIZES, haloSize, '--lyrics-halo-size'),
+        ...(halo === 'off' ? { disabled: true, step: undefined, about: escapeMarkup('the halo\'s size; turn the halo on first') } : {}) }
     ];
   }
 

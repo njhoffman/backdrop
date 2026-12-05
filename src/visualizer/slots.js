@@ -193,6 +193,16 @@ export const PART_OPACITIES = [
   { name: 'panel cover', variable: '--now-cover-opacity', about: 'the panel\'s cover', now: true },
   { name: 'panel text', variable: '--now-text-opacity', about: 'the panel\'s text, seek bar and times', now: true }
 ];
+// Soft lyrics backings (sleeve 0.79.0, which first draws them; older ones take the names and ignore them): the
+// background's shape (an ellipse fading out over the edge, for the scrim too), a blur of what shows behind it (the
+// window's cover; nothing on the overlay; costly under a moving cover) and a halo, a soft pill behind each row of the
+// text in its shadow color, at an alpha, reaching its size past the words
+export const SOFT_BACKINGS_SINCE = [0, 79];
+export const LYRICS_SHAPES = { rectangle: 'rect', ellipse: 'ellipse' };
+export const LYRICS_BLURS = { none: '0px', light: '4px', frosted: '8px', heavy: '16px' };
+export const LYRICS_HALOS = { off: '0', faint: '0.25', soft: '0.45', strong: '0.7', solid: '0.9' };
+export const LYRICS_HALO_SIZES = { tight: '0.2em', normal: '0.35em', wide: '0.6em', wider: '0.9em' };
+
 // A part's opacity from its style value (a number, or a percentage), 1 when unset or not a number, as sleeve reads it
 export function partOpacity(value) {
   if (value === undefined || value === null || value === '') return 1;

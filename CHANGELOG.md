@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.52.0] - 2026-12-05
+
+### Added
+
+- Softer lyrics backings, with sleeve 0.79.0 or later, in the lyrics menu's new `backing` submenu: an ellipse in place
+  of the rectangle, fading out over the edge; a frosted blur of the cover behind the background (costly under a moving
+  cover, and nothing on an overlay over the desktop); and a halo, a soft pill behind each row of the words that works
+  over any wallpaper, with its size.
+
 ## [3.51.0] - 2026-12-05
 
 ### Added

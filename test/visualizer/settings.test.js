@@ -717,7 +717,9 @@ describe('visualizer settings', () => {
       expect(sleeve({ style: { '--now-scale': 2.5, '--now-margin': '48px' } }).style).to.deep.equal({ '--now-scale': '2.5', '--now-margin': '48px' });
       // An opacity for each part (sleeve 0.78.0)
       const parts = ['--lyrics-opacity', '--lyrics-current-opacity', '--lyrics-coming-opacity', '--lyrics-past-opacity', '--lyrics-glow-opacity',
-        '--lyrics-background-opacity', '--background-opacity', '--now-opacity', '--now-cover-opacity', '--now-text-opacity'];
+        '--lyrics-background-opacity', '--background-opacity', '--now-opacity', '--now-cover-opacity', '--now-text-opacity',
+        // And the soft backings (sleeve 0.79.0)
+        '--lyrics-background-shape', '--lyrics-background-blur', '--lyrics-halo', '--lyrics-halo-size'];
       expect(Object.keys(sleeve({ style: Object.fromEntries(parts.map(name => [name, '40%'])) }).style)).to.deep.equal(parts);
       for (const name of ['--now-preset', '--now-area', '--lyrics-scrim-alpha', '--art-layer-opacity', 'art-size', '--lyrics-word-opacity', '--now-panel-opacity']) {
         expect(() => sleeve({ style: { [name]: '1' } }), name).to.throw(`visualizer.sleeve.style.${name} must be a variable sleeve takes`);

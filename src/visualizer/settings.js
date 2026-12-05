@@ -37,6 +37,8 @@ const SLEEVE_STYLE_NAME = new RegExp([
   '^--(?:art|flow|swirl)-[a-z][a-z0-9-]*$', '^--lyrics-scrim(?:-[a-z][a-z0-9-]*)?$', '^--now-(?:scale|margin)$',
   // Each part's opacity (0.78.0)
   '^--(?:lyrics(?:-current|-coming|-past|-glow|-background)?|now(?:-cover|-text)?|background)-opacity$',
+  // A soft pill behind each row of the lyrics (0.79.0); the background's shape and blur go with its other names
+  '^--lyrics-halo(?:-size)?$',
   `^(?:${SLEEVE_TEXT_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_BACKGROUND_STYLE.source.slice(1, -1)})$`,
   `^(?:${SLEEVE_SUNG_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_WORD_STYLE.source.slice(1, -1)})$`
 ].join('|'));
