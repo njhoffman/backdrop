@@ -119,8 +119,13 @@ export function slotOn(slot, look) {
 // lyrics area alone (sleeve.lyrics_background), the text's size, the color of the current line and the words sung,
 // and that line's glow (sleeve.style)
 export const LYRICS_BACKGROUNDS = {
-  none: 'none', 'dark veil': '#000000a0', 'light veil': '#ffffff24', cover: 'cover', 'faded cover': 'cover@0.6', 'soft cover': 'cover@0.35'
+  none: 'none', 'light shade': '#00000060', 'dark veil': '#000000a0', 'deep veil': '#000000d0', 'light veil': '#ffffff24',
+  cover: 'cover', 'faded cover': 'cover@0.6', 'soft cover': 'cover@0.35'
 };
+// How the lyrics background fades in from each side of the lyrics area (--lyrics-background-edge, sleeve 0.57.0; up to
+// 50%, where the two sides meet), and how round its corners are (--lyrics-background-radius)
+export const LYRICS_EDGES = { hard: '0%', soft: '6%', wide: '14%', 'very wide': '24%', 'fade out': '40%' };
+export const LYRICS_CORNERS = { square: '0px', rounded: '12px', round: '28px', pill: '64px' };
 export const LYRICS_SIZES = ['0.8', '1', '1.2', '1.5', '2'];
 // Solid colors sleeve takes for the lyric text (#rrggbb): light ones that read over a dark veil or cover, by hue
 const LYRIC_PALETTE = {

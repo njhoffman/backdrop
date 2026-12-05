@@ -785,6 +785,12 @@ Reviewed: 2026-12-05
       Done (3.35.0): `forkView` and `share/rofi/backdrop-fork.rasi` from nh.31, the walk over every customize slot,
       button and choice found visualizer 2 turned on with visualizer 1 empty landing in visualizer 1 (fixed in
       `slotsOf`).
+- [ ] **Softer lyrics backings from sleeve.** (p2) [feature] (added 2026-12-05) The user asked for lyrics backings
+      without hard borders: fading edges (done in the menu: edge and corners) and a blurry or shadowy backing. They
+      chose three that need sleeve, which the sleeve session queued for about 0.78.0: an oval pool fading from the
+      middle (no corners), a blurred halo hugging each line of text (no container), and the cover blurred inside the
+      pool. When its reply gives the names, values and version, add them to the lyrics menu gated on it, widen
+      `SLEEVE_STYLE_NAME` for the new variables, and note any GPU cost (blur) beside the load handling.
 - [x] **Gradient lyric colors.** (p2) [feature] (added 2026-12-05) (done 2026-12-05 04:51) The user asked for gradients among the lyric text
       colors. sleeve takes only `auto` or one `#rrggbb` (`fixedColor`, src/renderer/main.ts); the sleeve session queued
       gradients for about 0.76.0 and will send the syntax, how each `--lyrics-words` style takes it, and the shadow rule.

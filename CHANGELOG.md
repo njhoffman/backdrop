@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.40.0] - 2026-12-05
+
+### Added
+
+- The lyrics background's edge and corners in the lyrics menu: `e` fades it in from each side (hard, soft, wide, very
+  wide, fade out), so it has no hard border, and `o` rounds its corners (square, rounded, round, pill). Both step with
+  Shift+H and Shift+L, and are disabled while the background is none.
+- Two more veil strengths behind the lyrics: a light shade and a deep veil.
+
 ## [3.39.0] - 2026-12-05
 
 ### Added

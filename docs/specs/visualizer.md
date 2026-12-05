@@ -450,8 +450,9 @@ when on, the instance's settings, with a region (`REGIONS`, a rect each: bottom 
 center, left third, right strip, beside lyrics, below beside lyrics) or an anchor for position. Disabled hides the
 instance (`visible: false`), keeping its settings; the veil and the lyrics are switched within sleeve first (see-through
 background, `lyrics_area: none`) and hide the page only when both are off, and lyrics turned back on take the preset's
-own area and panel. The lyrics slot also sets what lies behind the lyrics (`u`: none, a dark or light veil, the cover,
-faded or soft) and their text (`s` size, `t` color of the current line, `c` of the lines to come, `a` the current line's glow; a palette of
+own area and panel. The lyrics slot also sets what lies behind the lyrics (`u`: none, a light shade, a dark or deep veil, a
+light veil, the cover, faded or soft; `e` how far its edge fades in from each side, `--lyrics-background-edge`, and
+`o` how round its corners are, `--lyrics-background-radius`, both disabled with no background) and their text (`s` size, `t` color of the current line, `c` of the lines to come, `a` the current line's glow; a palette of
 16 light colors each, `LYRIC_PALETTE` in `slots.js`, shown as swatches; from sleeve 0.76.0 also ten gradients,
 `LYRIC_GRADIENTS`: 2 to 4 stops after an optional angle, drawn as a bar along their stops (`colorSwatch`), and offered
 only from that version since an older sleeve shows auto for one), from sleeve 0.56.0 and 0.57.0

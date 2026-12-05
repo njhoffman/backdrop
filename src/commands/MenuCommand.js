@@ -18,7 +18,7 @@ import { enterWorkspace, workspaceName } from '../utils/workspace.js';
 import { sendControl } from '../display/control.js';
 import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EASES, SLEEVE_WORDS, coverShown, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { wallpapersOf } from '../display/wallpapers.js';
-import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_GLOWS, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRIC_GRADIENTS_SINCE, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES, LYRICS_GLOWS, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRIC_GRADIENTS_SINCE, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
 import { versionAtLeast } from '../visualizer/SleeveVisualizer.js';
 import { readWebInfo, webAddress } from '../web/info.js';
@@ -184,7 +184,7 @@ const PICK_ABOUT = {
 // The icon of a pick menu's choices, by its name; the rest (panel, align, position, region) are places
 const PICK_ICONS = {
   module: 'module', now: 'module', cover: 'module', 'lyrics background': 'veil', 'text color': 'colors', 'sung color': 'colors',
-  'coming color': 'colors', 'text size': 'lyrics', glow: 'lyrics', 'sung glow': 'lyrics', words: 'lyrics', 'word ease': 'duration'
+  'coming color': 'colors', edge: 'veil', corners: 'veil', 'text size': 'lyrics', glow: 'lyrics', 'sung glow': 'lyrics', words: 'lyrics', 'word ease': 'duration'
 };
 
 // The palette picks, for their details
@@ -1124,6 +1124,12 @@ export class MenuCommand {
     const sungColors = withGradients(LYRICS_SUNG_COLORS, gradients);
     const gradientNote = gradients ? '' : ` Gradients need sleeve ${LYRIC_GRADIENTS_SINCE.join('.')}.0 or later.`;
     const background = choiceName(LYRICS_BACKGROUNDS, look.sleeve.lyrics_background, 'none');
+    const edge = choiceName(LYRICS_EDGES, style['--lyrics-background-edge'], 'hard');
+    const corners = choiceName(LYRICS_CORNERS, style['--lyrics-background-radius'], 'square');
+    // The edge and corners shape the background: with none there is nothing to shape
+    const shaped = (entry, text) => (background === 'none'
+      ? { ...entry, disabled: true, about: escapeMarkup(`${text}; pick a background first`), step: undefined }
+      : entry);
     const size = style['--lyrics-scale'] ?? '1';
     const color = choiceName(textColors, style['--lyrics-color'], 'auto');
     const coming = choiceName(comingColors, style['--lyrics-color-coming'], 'auto');
@@ -1146,6 +1152,14 @@ export class MenuCommand {
         about: value(background, 'behind the lyrics alone: a veil or the cover. Shift+H and Shift+L step it'),
         step: stepped(Object.keys(LYRICS_BACKGROUNDS), background, name => ({ sleeve: { lyrics_background: LYRICS_BACKGROUNDS[name] } })),
         run: named('lyrics background', LYRICS_BACKGROUNDS, background, value => ({ sleeve: { lyrics_background: value } })) },
+      shaped({ icon: VISUALIZER_ICONS.veil, label: 'edge ▸', caption: `edge ${edge}`, key: 'e',
+        about: value(edge, 'how the background fades in from each side: hard has a sharp border, fade out leaves only the middle. Shift+H and Shift+L step it'),
+        step: stepped(Object.keys(LYRICS_EDGES), edge, name => ({ sleeve: { style: { '--lyrics-background-edge': LYRICS_EDGES[name] } } })),
+        run: named('edge', LYRICS_EDGES, edge, value => ({ sleeve: { style: { '--lyrics-background-edge': value } } })) }, 'the background\'s edge'),
+      shaped({ icon: VISUALIZER_ICONS.veil, label: 'corners ▸', caption: `corners ${corners}`, key: 'o',
+        about: value(corners, 'how round the background\'s corners are. Shift+H and Shift+L step it'),
+        step: stepped(Object.keys(LYRICS_CORNERS), corners, name => ({ sleeve: { style: { '--lyrics-background-radius': LYRICS_CORNERS[name] } } })),
+        run: named('corners', LYRICS_CORNERS, corners, value => ({ sleeve: { style: { '--lyrics-background-radius': value } } })) }, 'the background\'s corners'),
       { icon: VISUALIZER_ICONS.lyrics, label: 'text size ▸', caption: `size ${size}`, key: 's',
         about: value(size, 'the size of the lyric text, times what the area gives it. Shift+H and Shift+L step it'),
         step: stepped(LYRICS_SIZES, size, value => ({ sleeve: { style: { '--lyrics-scale': value } } })),

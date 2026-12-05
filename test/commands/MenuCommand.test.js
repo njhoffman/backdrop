@@ -1287,7 +1287,7 @@ describe('MenuCommand', () => {
         // Back as the preset has them
         { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { lyrics_area: '33%x100%+0+0', now: 'full' } } } }
       ]);
-      expect(captions(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['enabled', 'full', 'top-left', 'left', 'opacity 0.8', 'behind: none', 'size 1', 'text auto', 'coming auto', 'glow none',
+      expect(captions(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['enabled', 'full', 'top-left', 'left', 'opacity 0.8', 'behind: none', 'edge hard', 'corners square', 'size 1', 'text auto', 'coming auto', 'glow none',
         'words fill', 'ease linear', 'sung auto', 'sung glow none']);
     });
 
@@ -1297,9 +1297,9 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'background ▸', 'dark veil', 'text size ▸', '1.5', 'text color ▸', 'warm', 'glow ▸', 'soft', null, null, null];
       await open().open({ page: 'visualizer' });
       const lyrics = shown.find(menu => menu.prompt === 'lyrics');
-      expect(captions(lyrics).slice(-9, -4)).to.deep.equal(['behind: faded cover', 'size 1', 'text own', 'coming auto', 'glow none']);
+      expect(captions(lyrics).slice(-11, -4)).to.deep.equal(['behind: faded cover', 'edge hard', 'corners square', 'size 1', 'text own', 'coming auto', 'glow none']);
       const background = shown.find(menu => menu.prompt === 'lyrics background');
-      expect(background.entries.map(entry => entry.label)).to.deep.equal(['none', 'dark veil', 'light veil', 'cover', 'faded cover', 'soft cover']);
+      expect(background.entries.map(entry => entry.label)).to.deep.equal(['none', 'light shade', 'dark veil', 'deep veil', 'light veil', 'cover', 'faded cover', 'soft cover']);
       expect(background.entries.find(entry => entry.active).label).to.equal('faded cover');
       expect(requests).to.deep.equal([
         { visualizer_set: { instance: 'page', changes: { sleeve: { lyrics_background: '#000000a0' } } } },
@@ -1307,6 +1307,31 @@ describe('MenuCommand', () => {
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-color': '#ffd8a8' } } } } },
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-current-glow': '6px' } } } } }
       ]);
+    });
+
+    it('fades and rounds the lyrics background from the lyrics slot, and leaves both disabled with no background', async () => {
+      vis.instances = ['page'];
+      config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', lyrics_background: '#000000d0', style: { '--lyrics-background-edge': '14%' } } }]);
+      picks = ['customize ▸', 'lyrics ▸', 'edge ▸', 'fade out', 'corners ▸', 'pill', { stepOn: 'edge ▸', step: 1 }, { stepOn: 'corners ▸', step: -1 }, null, null, null];
+      await open({ fork: true }).open({ page: 'visualizer' });
+      const lyrics = shown.find(menu => menu.prompt === 'lyrics');
+      expect(captions(lyrics).slice(5, 8)).to.deep.equal(['behind: deep veil', 'edge wide', 'corners square']);
+      expect(shown.find(menu => menu.prompt === 'edge').entries.map(entry => entry.label)).to.deep.equal(['hard', 'soft', 'wide', 'very wide', 'fade out']);
+      // The look keeps wide and square (the fake daemon takes no change), so the steps go from them
+      expect(requests).to.deep.equal([
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-background-edge': '40%' } } } } },
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-background-radius': '64px' } } } } },
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-background-edge': '24%' } } } } },
+        // Steps stop at the ends: down from square stays square
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-background-radius': '0px' } } } } }
+      ]);
+      shown.length = 0;
+      config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full' } }]);
+      picks = ['customize ▸', 'lyrics ▸', null, null, null];
+      await open({ fork: true }).open({ page: 'visualizer' });
+      const bare = shown.find(menu => menu.prompt === 'lyrics');
+      expect(entryOf(bare, 'edge ▸')).to.include({ disabled: true, about: 'the background\'s edge; pick a background first' });
+      expect(entryOf(bare, 'corners ▸')).to.include({ disabled: true, step: undefined });
     });
 
     it('adds a sleeve page for the veil alone when the preset has none', async () => {
