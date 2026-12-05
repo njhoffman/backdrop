@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.32.0] - 2026-12-04
+
+### Added
+- With `palette.source: cover` and sleeve 0.58.0 or later, the visualizer takes the cover's colors from sleeve while a
+  sleeve page is open, instead of decoding the cover again; with the automatic preset on, or without sleeve's colors
+  within a second, the cover is sampled as before.
+
+### Changed
+- The cover's main colors are worked out once per song instead of on every recolor.
+
 ## [3.31.1] - 2026-12-04
 
 ### Fixed

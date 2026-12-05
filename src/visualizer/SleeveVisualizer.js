@@ -28,6 +28,8 @@ const atLeast = (version, [major, minor]) => {
   const [a, b] = parts(version);
   return a > major || (a === major && b >= minor);
 };
+// Whether a version ('0.58.1') is the given one ([0, 58]) or later; false for an unknown one
+export const versionAtLeast = (version, since) => Boolean(parts(version)) && atLeast(version, since);
 // The older of two versions, either of which may be unknown (null)
 export function olderVersion(one, other) {
   const [a, b] = [parts(one), parts(other)];

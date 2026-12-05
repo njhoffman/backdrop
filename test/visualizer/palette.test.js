@@ -4,7 +4,7 @@ import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import {
-  visibleRegion, sampleMedia, stripPixels, mainColors, pickColors, ensureContrast, contrastRatio, shownAverage, veilBackground, veilKind, veilStrength, coverPaletteColors, scaleVeil, DEFAULT_VEIL,
+  visibleRegion, sampleMedia, stripPixels, mainColors, sleeveClusters, pickColors, ensureContrast, contrastRatio, shownAverage, veilBackground, veilKind, veilStrength, coverPaletteColors, scaleVeil, DEFAULT_VEIL,
   paletteColors, toHsl, fromHsl, turnHue
 } from '../../src/visualizer/palette.js';
 
@@ -186,14 +186,21 @@ describe('visualizer palette', () => {
     const cover = [...Array.from({ length: 12 }, () => [30, 30, 40]), ...Array.from({ length: 4 }, () => [40, 60, 230])];
 
     it('picks from the cover, kept readable over the wallpaper when that is known, as is when not', () => {
-      const plain = coverPaletteColors(cover, instance({ fg: '#000000ff' }, { source: 'cover' }));
+      const plain = coverPaletteColors(mainColors(cover), instance({ fg: '#000000ff' }, { source: 'cover' }));
       expect(plain.fg).to.equal('#283ce6ff');
       const rgb = colors => [1, 3, 5].map(index => parseInt(colors.fg.slice(index, index + 2), 16));
       const navy = [20, 30, 120];
       expect(contrastRatio(rgb(plain), navy)).to.be.below(3);
-      expect(contrastRatio(rgb(coverPaletteColors(cover, instance({ fg: '#000000ff' }, { source: 'cover' }), navy)), navy)).to.be.at.least(3);
+      expect(contrastRatio(rgb(coverPaletteColors(mainColors(cover), instance({ fg: '#000000ff' }, { source: 'cover' }), navy)), navy)).to.be.at.least(3);
       expect(coverPaletteColors([], instance({ fg: '#000000ff' }))).to.equal(null);
       expect(coverPaletteColors(null, instance({ fg: '#000000ff' }))).to.equal(null);
+    });
+
+    it('takes sleeve\'s colors of the cover as clusters, leaving out what it cannot use', () => {
+      const clusters = sleeveClusters({ background: '#202020', main: [{ color: '#1e1e28', share: 0.7 }, { color: '#283CE6', share: 0.2 }, { color: 'red', share: 0.1 }, { color: '#000000', share: 0 }] });
+      expect(clusters).to.deep.equal([{ color: [30, 30, 40], share: 0.7 }, { color: [40, 60, 230], share: 0.2 }]);
+      expect(coverPaletteColors(clusters, instance({ fg: '#000000ff' }, { source: 'cover' })).fg).to.equal('#283ce6ff');
+      for (const colors of [null, {}, { main: [] }, { main: 'x' }]) expect(sleeveClusters(colors)).to.equal(null);
     });
   });
 

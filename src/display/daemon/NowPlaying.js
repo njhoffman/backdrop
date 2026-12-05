@@ -1,18 +1,30 @@
 import { imageStats } from '../../visualizer/autoRules.js';
-import { sampleCover } from '../../visualizer/palette.js';
+import { mainColors, sampleCover, sleeveClusters } from '../../visualizer/palette.js';
+import { versionAtLeast } from '../../visualizer/SleeveVisualizer.js';
 import { SLEEVED_PORT } from '../../audio/SleevedTunnel.js';
 import { SleevedWatcher, hasLyrics } from '../../visualizer/sleeved.js';
 
 // sleeved here, where the page loads from without the relay (sleeve's DEFAULT_URL)
 const LOCAL_SLEEVED = `http://127.0.0.1:${SLEEVED_PORT}/`;
+// The first sleeve whose sleeved sends a cover's colors (the `cover` message)
+const COVER_COLORS_VERSION = [0, 58];
+// How long a new song waits for sleeve's colors of its cover before sampling it here: a sleeve page has them well
+// under a second after the song changes, and none comes while no page is open
+export const COVER_WAIT_MS = 1000;
+
+// The track key sleeved uses for /art/current and in playback and cover messages, from a lyrics message's
+// "player:track key"; player names (MPRIS bus names, mpd) hold no colon. Null for a key it cannot be.
+export function trackKey(key) {
+  const at = typeof key === 'string' ? key.indexOf(':') : -1;
+  return at < 1 || at === key.length - 1 ? null : key.slice(at + 1);
+}
 
 // The URL of the cover the server's sleeved serves for the song a lyrics message names, through the audio relay's
 // tunnel (route.url). sleeved names the song "player:track key" in lyrics messages and takes the track key alone at
 // /art/current; player names (MPRIS bus names, mpd) hold no colon. Null for a key it cannot be.
 export function serverArtUrl(url, key) {
-  const at = typeof key === 'string' ? key.indexOf(':') : -1;
-  if (!url || at < 1 || at === key.length - 1) return null;
-  return `${url}art/current?key=${encodeURIComponent(key.slice(at + 1))}`;
+  const track = trackKey(key);
+  return url && track ? `${url}art/current?key=${encodeURIComponent(track)}` : null;
 }
 
 // What plays, as sleeved says, for a Daemon (passed in): the song (sleeved's key), whether it has timed lyrics, whether
@@ -26,9 +38,15 @@ export class NowPlaying {
     // else the one here. sleeved finds it for any player (the MPRIS URL, a picture in the file, a cover in the folder),
     // where playerctl would ask whichever MPRIS player it picks, and none under MPD
     coverUrl = async (key, route) => serverArtUrl(route ? route.url : LOCAL_SLEEVED, key),
-    sampleArt = url => sampleCover(url)
+    sampleArt = url => sampleCover(url),
+    coverWait = COVER_WAIT_MS
   } = {}) {
-    Object.assign(this, { daemon, followLyrics, coverUrl, sampleArt });
+    Object.assign(this, { daemon, followLyrics, coverUrl, sampleArt, coverWait });
+    // The followed sleeved's version from its hello, and the last cover colors it sent ({ key, clusters }), with a
+    // new song waiting for them (coverWaiter)
+    this.sleevedVersion = null;
+    this.sleeveCover = null;
+    this.coverWaiter = null;
     this.users = new Set();
     this.listeners = new Set();
     this.watcher = null;
@@ -43,8 +61,9 @@ export class NowPlaying {
     this.lyrics = null;
     // Whether sleeved says a song plays; null until it has said
     this.music = null;
-    // The cover as [r, g, b] pixels and what it is like (autoRules.imageStats), or null without one
-    this.coverPixels = null;
+    // The cover's main colors (mainColors' clusters, from sleeve or sampled here) and what it is like
+    // (autoRules.imageStats, only from a sample here), or null without them
+    this.coverColors = null;
     this.cover = null;
   }
 
@@ -74,6 +93,7 @@ export class NowPlaying {
   }
 
   stop() {
+    this.coverWaiter?.resolve(null);
     this.users.clear();
     this.watcher?.stop();
     this.watcher = null;
@@ -94,10 +114,19 @@ export class NowPlaying {
 
   watch() {
     const { daemon } = this;
+    // Another connection, perhaps to another sleeved: its hello says what it sends
+    this.sleevedVersion = null;
+    this.sleeveCover = null;
     this.watcher = this.followLyrics({
       ...(this.route ? { socket: this.route.socket } : {}),
       logger: daemon.logger,
+      onHello: version => {
+        this.sleevedVersion = version;
+        this.sleeveCover = null;
+      },
       onMessage: message => {
+        // Outside the daemon's queue: a new song waits in it for these
+        if (message?.type === 'cover') return this.coverMessage(message);
         if (message?.type === 'playback') return daemon.enqueue(() => this.musicMessage(message.playback?.state === 'playing'));
         if (message?.type !== 'lyrics') return undefined;
         const lyrics = hasLyrics(message);
@@ -132,16 +161,53 @@ export class NowPlaying {
     await this.tell('music');
   }
 
+  // sleeved's colors of the cover playing (sleeve 0.58.0), once per song and in its greeting
+  coverMessage(message) {
+    const clusters = sleeveClusters(message.colors);
+    if (typeof message.key !== 'string' || !clusters) return;
+    this.sleeveCover = { key: message.key, clusters };
+    if (this.coverWaiter?.key === message.key) this.coverWaiter.resolve(clusters);
+  }
+
+  // sleeve's colors of the song's cover: those it sent already, else those it sends within coverWait; null when none
+  // come (no sleeve page open, a song without a cover)
+  async sleeveColors(key) {
+    const track = trackKey(key);
+    if (!track) return null;
+    if (this.sleeveCover?.key === track) return this.sleeveCover.clusters;
+    return new Promise(resolve => {
+      const timer = setTimeout(() => done(null), this.coverWait);
+      const done = clusters => {
+        clearTimeout(timer);
+        if (this.coverWaiter?.resolve === done) this.coverWaiter = null;
+        resolve(clusters);
+      };
+      this.coverWaiter?.resolve(null);
+      this.coverWaiter = { key: track, resolve: done };
+    });
+  }
+
+  // The new song's cover: sleeve's colors of it when its sleeved sends them and only the colors are wanted, since
+  // the automatic preset needs what the cover is like, which only a sample here gives; else sampled here
   async sampleTheCover(key) {
-    this.coverPixels = null;
+    this.coverColors = null;
     this.cover = null;
+    if (!this.users.has('auto') && versionAtLeast(this.sleevedVersion, COVER_COLORS_VERSION)) {
+      const clusters = await this.sleeveColors(key);
+      if (key !== this.track) return;
+      if (clusters) {
+        this.coverColors = clusters;
+        return;
+      }
+    }
     try {
       const url = await this.coverUrl(key, this.route);
       const buffer = url ? await this.sampleArt(url) : null;
       if (!buffer) return;
       this.cover = imageStats(buffer);
-      this.coverPixels = [];
-      for (let offset = 0; offset + 2 < buffer.length; offset += 3) this.coverPixels.push([buffer[offset], buffer[offset + 1], buffer[offset + 2]]);
+      const pixels = [];
+      for (let offset = 0; offset + 2 < buffer.length; offset += 3) pixels.push([buffer[offset], buffer[offset + 1], buffer[offset + 2]]);
+      this.coverColors = mainColors(pixels);
     } catch (error) {
       this.daemon.logger.debug?.('No cover for the song', { error: error.message });
     }

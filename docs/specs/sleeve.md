@@ -103,6 +103,17 @@ sleeved that has forgotten its changes: send them again then. A client that sent
 The lyrics come from the daemon `sleeved`, a user service of its own, which backdrop neither starts nor stops. The window
 works without it and picks up when it appears, showing nothing until then on the overlay. `sleeve ctl` exits 2 until it runs.
 
+### The cover's colors
+
+Since 0.58.0 sleeved sends the colors of the playing track's cover (sleeve's docs/protocol.md): a `cover` message
+`{ type: 'cover', key, colors }` at most once per track, when a sleeve page (a window, an overlay, a browser tab) has
+sampled the cover, and in the greeting while they are known, and `GET /art/colors?key=` on its HTTP port. `key` is the
+track key (`playback.track.key`, a lyrics message's key after `player:`); `colors` is `{ background, main, darkVibrant }`,
+`main` up to six `{ color: '#rrggbb', share }` commonest first, shares of the whole cover as it is (no tint or dim).
+backdrop's `palette.source: cover` takes `main` as its clusters (`sleeveClusters`) when the followed sleeved's hello says
+0.58.0 or later, waiting up to a second after a new song for the message, and samples the cover itself when none comes
+(no page open, no cover, an older sleeve) or the automatic preset needs what the cover is like, which only a sample gives.
+
 ## Requirements
 
 - sleeve's shell installed (`just shell-install` in its checkout), and `sleeve` on `PATH` (a link to

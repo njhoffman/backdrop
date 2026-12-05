@@ -1200,7 +1200,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [ ] **Follow songs through sleeved in the screensaver.** (p3) [refactor] `trackWatcher.js` follows songs with
       `playerctl --all-players --follow`, which misses MPD and reacts to any player (a browser tab); the screensaver
       already has a `SleevedWatcher` whose key changes are the songs sleeve shows.
-- [ ] **Cover colors from sleeved.** (p3) [feature] sleeve 0.58.0 serves them: `GET /art/colors?key=<playback.track.key>`
+- [x] **Cover colors from sleeved.** (p3) [feature] sleeve 0.58.0 serves them: `GET /art/colors?key=<playback.track.key>`
       (`{ background, main: [{ color, share }] up to 6, darkVibrant }`, 404 before a page has sampled the cover) and a
       WebSocket `cover` message once per track (also in the greeting); none while no sleeve page is open. Plan, for the
       user to confirm: with `palette.source: cover`, the hello saying 0.58.0 or later and no automatic preset on, wait up
@@ -1208,6 +1208,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       weighted colors `coverPaletteColors` picks from, and fall back to the ffmpeg sample otherwise. The automatic preset
       still decodes the cover for `imageStats` (colorful, muted, black and white), so the saving is only without it,
       unless sleeve also serves those figures. Contract first in docs/specs/sleeve.md.
+      Done (3.32.0), as planned: the `cover` message only (no polling of /art/colors), `darkVibrant` unused.
 
 ## 11. Two machines
 

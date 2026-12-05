@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { NowPlaying } from '../../src/display/daemon/NowPlaying.js';
+import { NowPlaying, trackKey } from '../../src/display/daemon/NowPlaying.js';
 import { silentLogger } from '../helpers/fakes.js';
 
 const RED = Buffer.from(Array.from({ length: 4 }, () => [200, 30, 30]).flat());
@@ -43,7 +43,7 @@ describe('NowPlaying', () => {
     expect(now.track).to.equal('spotify:1');
     now.release('colors');
     expect(watchers[0].stopped).to.equal(true);
-    expect(now).to.include({ track: undefined, lyrics: null, music: null, cover: null, coverPixels: null });
+    expect(now).to.include({ track: undefined, lyrics: null, music: null, cover: null, coverColors: null });
   });
 
   it('samples each new song\'s cover once, as pixels and what it is like, telling the cover before the lyrics', async () => {
@@ -53,7 +53,7 @@ describe('NowPlaying', () => {
     await onMessage(song('spotify:1', null));
     await onMessage(song('spotify:1', [{ time: 0, text: 'la' }]));
     expect(sampled).to.deep.equal(['https://example.invalid/spotify:1.jpg']);
-    expect(now.coverPixels).to.deep.equal([[200, 30, 30], [200, 30, 30], [200, 30, 30], [200, 30, 30]]);
+    expect(now.coverColors).to.deep.equal([{ color: [200, 30, 30], share: 1 }]);
     expect(now.cover).to.be.an('object');
     expect(heard).to.deep.equal(['cover', 'lyrics', 'lyrics']);
     await onMessage({ type: 'playback', playback: { state: 'playing' } });
@@ -69,7 +69,7 @@ describe('NowPlaying', () => {
     now.use('auto');
     await watchers[0].options.onMessage(song('spotify:2', null));
     expect(now.cover).to.equal(null);
-    expect(now.coverPixels).to.equal(null);
+    expect(now.coverColors).to.equal(null);
     expect(heard).to.deep.equal(['cover', 'lyrics']);
   });
 
@@ -103,5 +103,61 @@ describe('NowPlaying', () => {
     expect(await now.coverUrl('mpd:/music/a b.flac', null)).to.equal('http://127.0.0.1:6620/art/current?key=%2Fmusic%2Fa%20b.flac');
     expect(await now.coverUrl('spotify:track:1', { url: 'http://127.0.0.1:41234/' })).to.equal('http://127.0.0.1:41234/art/current?key=track%3A1');
     expect(await now.coverUrl('nokey', null)).to.equal(null);
+  });
+
+  describe('cover colors from sleeve 0.58.0', () => {
+    const BLUE = { background: '#101030', main: [{ color: '#2040e0', share: 0.6 }, { color: '#101010', share: 0.3 }], darkVibrant: null };
+    const hello = version => watchers[0].options.onHello(version);
+
+    it('takes the colors sleeved sent, without sampling the cover, and they come before the song or within the wait', async () => {
+      const now = make({ coverWait: 200 });
+      now.use('colors');
+      hello('0.58.0');
+      const { onMessage } = watchers[0].options;
+      // In the greeting, before the song's lyrics message
+      onMessage({ type: 'cover', key: 'track:1', colors: BLUE });
+      await onMessage(song('spotify:track:1', null));
+      expect(sampled).to.be.empty;
+      expect(now.coverColors).to.deep.equal([{ color: [32, 64, 224], share: 0.6 }, { color: [16, 16, 16], share: 0.3 }]);
+      expect(now.cover).to.equal(null);
+      // After it: the song waits for them
+      const next = onMessage(song('spotify:track:2', null));
+      setTimeout(() => onMessage({ type: 'cover', key: 'track:2', colors: { main: [{ color: '#ff0000', share: 1 }] } }), 20);
+      await next;
+      expect(sampled).to.be.empty;
+      expect(now.coverColors).to.deep.equal([{ color: [255, 0, 0], share: 1 }]);
+      expect(heard.filter(kind => kind === 'cover')).to.have.length(2);
+    });
+
+    it('samples the cover here when no colors come in time, from an older sleeve, or for the automatic preset', async () => {
+      const now = make({ coverWait: 20 });
+      now.use('colors');
+      hello('0.58.0');
+      const { onMessage } = watchers[0].options;
+      await onMessage(song('spotify:track:1', null));
+      expect(sampled).to.have.length(1);
+      expect(now.coverColors).to.deep.equal([{ color: [200, 30, 30], share: 1 }]);
+      // Colors for another song are not this one's
+      onMessage({ type: 'cover', key: 'track:9', colors: BLUE });
+      await onMessage(song('spotify:track:2', null));
+      expect(sampled).to.have.length(2);
+      hello('0.57.3');
+      onMessage({ type: 'cover', key: 'track:3', colors: BLUE });
+      await onMessage(song('spotify:track:3', null));
+      expect(sampled).to.have.length(3);
+      // The automatic preset needs what the cover is like, which only a sample gives
+      hello('0.58.0');
+      now.use('auto');
+      onMessage({ type: 'cover', key: 'track:4', colors: BLUE });
+      await onMessage(song('spotify:track:4', null));
+      expect(sampled).to.have.length(4);
+      expect(now.cover).to.be.an('object');
+    });
+
+    it('cuts the track key from a lyrics message\'s player:key', () => {
+      expect(trackKey('spotify:track:1')).to.equal('track:1');
+      expect(trackKey('mpd:/music/a.flac')).to.equal('/music/a.flac');
+      for (const key of [null, '', 'nocolon', ':x', 'spotify:']) expect(trackKey(key)).to.equal(null);
+    });
   });
 });

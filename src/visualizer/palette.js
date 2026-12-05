@@ -333,9 +333,20 @@ export function paletteColors(sample, monitor, geometry, instance) {
 
 // An instance's colors from the song's cover (palette.source: cover): picked from the cover's main colors as from the
 // wallpaper's, kept readable over background (what the wallpaper shows under the instance, [r, g, b]) when known
-export function coverPaletteColors(coverPixels, instance, background = null) {
-  if (!coverPixels?.length) return null;
-  return pipeColors(instance, mainColors(coverPixels), background);
+// clusters: the cover's main colors as mainColors gives them ([{ color: [r, g, b], share }], commonest first), from
+// backdrop's own sample of the cover or from sleeve's (NowPlaying.coverColors)
+export function coverPaletteColors(clusters, instance, background = null) {
+  if (!clusters?.length) return null;
+  return pipeColors(instance, clusters, background);
+}
+
+// sleeve's cover colors (`cover` message, sleeve 0.58.0: `main` of { color: '#rrggbb', share }, commonest first) as
+// mainColors' clusters; null when there are none it could give
+export function sleeveClusters(colors) {
+  const clusters = (Array.isArray(colors?.main) ? colors.main : [])
+    .filter(item => /^#[0-9a-f]{6}$/i.test(item?.color ?? '') && Number.isFinite(item.share) && item.share > 0)
+    .map(item => ({ color: [1, 3, 5].map(at => parseInt(item.color.slice(at, at + 2), 16)), share: item.share }));
+  return clusters.length ? clusters : null;
 }
 
 function pipeColors(instance, main, background) {

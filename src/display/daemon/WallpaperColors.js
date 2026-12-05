@@ -21,7 +21,7 @@ export class WallpaperColors {
     const source = instance.palette?.source ?? 'wallpaper';
     if (source !== 'wallpaper' && source !== 'cover') return null;
     // The song's cover, kept readable over the wallpaper when that is sampled; without a cover, the wallpaper's colors
-    const cover = source === 'cover' ? this.daemon.nowPlaying?.coverPixels : null;
+    const cover = source === 'cover' ? this.daemon.nowPlaying?.coverColors : null;
     if (cover?.length) {
       try {
         return coverPaletteColors(cover, instance, this.backgroundUnder(monitor, geometry));

@@ -331,8 +331,11 @@ With `palette.source: cover` (2026-12-04), an instance takes its colors from the
 sampled, and over the same pipe, with no restart. Without a cover (no song, a player that names no art, a failed
 sample) it takes the wallpaper's colors. The cover comes from `daemon/NowPlaying.js`, the one follow of sleeved the
 automatic preset and the colors share: it runs while either needs it (the manager tells the daemon whether a
-wanted instance has `source: cover`, `onCoverColors`), samples each new song's cover once (from here, or the server's
-sleeved through the audio relay), and the daemon recolors every monitor when one arrives. The menu's colors offer
+wanted instance has `source: cover`, `onCoverColors`), keeps each new song's cover as its main colors once (from here, or the server's
+sleeved through the audio relay), and the daemon recolors every monitor when one arrives. A sleeve of 0.58.0 or later
+sends those colors itself while a sleeve page is open (docs/specs/sleeve.md, The cover's colors): with the automatic
+preset off they are taken as they come, saving the cover's decode and the k-means here; the wait for them is at most
+a second (`COVER_WAIT_MS`), and the cover is sampled here when they do not come. The menu's colors offer
 `cover vivid`, `cover dominant` and `cover complement` beside the wallpaper's.
 
 ## Turning colors
