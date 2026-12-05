@@ -19,7 +19,7 @@ import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EASES, SLEEVE_WORD_EFFECTS, SLEEVE_WORDS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { wallpapersOf } from '../display/wallpapers.js';
-import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES, LYRICS_GLOWS, NOW_MARGINS, NOW_SIZES, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRICS_WORD_GLOWS, LYRICS_WORD_LIFTS, LYRICS_WORD_SCALES, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, LYRICS_HALO_SIZES, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES, LYRICS_GLOWS, NOW_MARGINS, NOW_SIZES, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRICS_WORD_GLOWS, LYRICS_WORD_LIFTS, LYRICS_WORD_SCALES, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_TEXT_SCALES, NOW_COVER_SCALES, NOW_COLORS, NOW_DIM_COLORS, NOW_GLOWS, NOW_WEIGHTS, NOW_BACKGROUNDS, NOW_PADDINGS, NOW_CORNERS, NOW_EDGES, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, LYRICS_HALO_SIZES, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
 import { versionAtLeast } from '../visualizer/SleeveVisualizer.js';
 import { readWebInfo, webAddress } from '../web/info.js';
@@ -1184,6 +1184,27 @@ export class MenuCommand {
     const panel = (entry, text) => (now === 'lyrics'
       ? { ...entry, disabled: true, about: escapeMarkup(`${text}; the layout lyrics shows no panel`), step: undefined }
       : entry);
+    // Options the installed sleeve does not take yet stay in place, disabled, saying which sleeve they need
+    const since = (entry, version) => (entry.disabled || versionAtLeast(this.sleeveVersion, version) ? entry
+      : { ...entry, disabled: true, step: undefined, about: escapeMarkup(`needs sleeve ${version.join('.')}.0 or later${this.sleeveVersion ? ` (found ${this.sleeveVersion})` : ''}`) });
+    const setStyle = name => next => ({ sleeve: { style: { [name]: next } } });
+    // A plain list of values, or named ones (colors show as swatches)
+    const styled = (label, caption, key, text, values, current, name) => since(panel({ icon: VISUALIZER_ICONS.lyrics, label: `${label} ▸`, caption, key,
+      about: value(current, `${text}. Shift+H and Shift+L step it`), step: stepped(values, current, setStyle(name)),
+      run: () => this.pickMenu(instance, `panel ${label}`, values, current, setStyle(name)) }, `the panel's ${label}`), NOW_STYLE_SINCE);
+    const styledNamed = (label, caption, key, text, choices, current, name) => since(panel({ icon: VISUALIZER_ICONS.colors, label: `${label} ▸`, caption, key,
+      about: value(current, `${text}. Shift+H and Shift+L step it`),
+      step: stepped(Object.keys(choices), current, picked => setStyle(name)(choices[picked])),
+      run: () => this.pickMenu(instance, `panel ${label}`, Object.keys(choices), current, picked => setStyle(name)(choices[picked]),
+        { icon: picked => colorSwatch(choices[picked]) }) }, `the panel's ${label}`), NOW_STYLE_SINCE);
+    const textScale = String(style['--now-text-scale'] ?? '1');
+    const coverScale = String(style['--now-cover-scale'] ?? '1');
+    const color = choiceName(NOW_COLORS, style['--now-color'], 'auto');
+    const dim = choiceName(NOW_DIM_COLORS, style['--now-color-dim'], 'auto');
+    const glow = choiceName(NOW_GLOWS, style['--now-glow'], 'none');
+    const weight = String(style['--now-weight'] ?? '400');
+    const titleWeight = String(style['--now-title-weight'] ?? '600');
+    const backing = choiceName(NOW_BACKGROUNDS, style['--now-background'], 'none');
     return [
       { icon: VISUALIZER_ICONS.module, label: 'layout ▸', caption: now ?? 'own', key: 'm',
         about: value(now ?? 'own', `what the panel shows: ${PICK_ABOUT.now[now] ?? 'as the stylesheet has it'}. Shift+H and Shift+L step it`),
@@ -1202,13 +1223,20 @@ export class MenuCommand {
         step: stepped(Object.keys(NOW_MARGINS), margin, name => ({ sleeve: { style: { '--now-margin': NOW_MARGINS[name] } } })),
         run: () => this.pickMenu(instance, 'panel margin', Object.keys(NOW_MARGINS), margin, name => ({ sleeve: { style: { '--now-margin': NOW_MARGINS[name] } } })) }, 'the panel\'s margin'),
       // The panel, its cover and its text, each apart (sleeve 0.78.0)
-      (() => {
-        const entry = panel({ icon: VISUALIZER_ICONS.opacity, label: 'opacity ▸', caption: 'panel opacity', key: 'o',
-          about: value(this.opacitySummary(style, true), 'an opacity for the panel as a whole, its cover and its text'),
-          run: () => this.opacityMenu(instance, true) }, 'the panel\'s opacity');
-        if (entry.disabled || versionAtLeast(this.sleeveVersion, PART_OPACITIES_SINCE)) return entry;
-        return { ...entry, disabled: true, about: escapeMarkup(`needs sleeve ${PART_OPACITIES_SINCE.join('.')}.0 or later${this.sleeveVersion ? ` (found ${this.sleeveVersion})` : ''}`) };
-      })()
+      since(panel({ icon: VISUALIZER_ICONS.opacity, label: 'opacity ▸', caption: 'panel opacity', key: 'o',
+        about: value(this.opacitySummary(style, true), 'an opacity for the panel as a whole, its cover and its text'),
+        run: () => this.opacityMenu(instance, true) }, 'the panel\'s opacity'), PART_OPACITIES_SINCE),
+      // Its own styling (sleeve 0.80.0)
+      styled('text size', `text ${textScale}`, 't', 'the panel\'s text, times its size', NOW_TEXT_SCALES, textScale, '--now-text-scale'),
+      styled('cover size', `cover ${coverScale}`, 'c', 'the panel\'s cover, times its size (in card, the panel\'s width follows it)', NOW_COVER_SCALES, coverScale, '--now-cover-scale'),
+      styledNamed('color', `color ${color}`, 'r', 'the title and artist: auto picks light or dark by what is behind', NOW_COLORS, color, '--now-color'),
+      styledNamed('dim color', `dim ${dim}`, 'd', 'the album, source, seek bar and times: auto fades the color', NOW_DIM_COLORS, dim, '--now-color-dim'),
+      styledNamed('glow', `glow ${glow}`, 'w', 'a glow around the text in its own color', NOW_GLOWS, glow, '--now-glow'),
+      styled('weight', `weight ${weight}`, 'e', 'the panel text\'s font weight', NOW_WEIGHTS, weight, '--now-weight'),
+      styled('title weight', `title ${titleWeight}`, 'i', 'the title\'s font weight', NOW_WEIGHTS, titleWeight, '--now-title-weight'),
+      since(panel({ icon: VISUALIZER_ICONS.veil, label: 'backing ▸', caption: `backing ${backing}`, key: 'b',
+        about: value(backing, 'a backing behind the panel: its color, padding, corners, edge and shape; the auto colors are worked out over it'),
+        run: () => this.nowBackingMenu(instance) }, 'the panel\'s backing'), NOW_STYLE_SINCE)
     ];
   }
 
@@ -1310,6 +1338,44 @@ export class MenuCommand {
         step: stepped(SLEEVE_WORDS, words, next => ({ sleeve: { lyrics_words: next } })),
         run: () => this.wordsMenu(instance) }, [0, 67])
     ];
+  }
+
+  // The now panel's backing (sleeve 0.80.0): its color, then how far it reaches, its corners, edge and shape
+  async nowBackingMenu(instance) {
+    for (;;) {
+      const state = await this.control.state();
+      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const look = instanceLook(this.config.get().visualizer, options, instance);
+      const style = look.sleeve.style ?? {};
+      const background = choiceName(NOW_BACKGROUNDS, style['--now-background'], 'none');
+      const value = (shown, text) => `now <b>${escapeMarkup(shown)}</b>  ·  ${escapeMarkup(text)}`;
+      const set = name => next => ({ sleeve: { style: { [name]: next } } });
+      const choice = (label, key, text, choices, fallback, name, extra = {}) => {
+        const current = choiceName(choices, style[name], fallback);
+        const entry = { icon: extra.icon ? colorSwatch(choices[current]) ?? VISUALIZER_ICONS.veil : VISUALIZER_ICONS.veil, label: `${label} ▸`, caption: `${label} ${current}`, key,
+          about: value(current, `${text}. Shift+H and Shift+L step it`),
+          step: delta => this.changeVisualizer(instance, set(name)(choices[stepChoice(Object.keys(choices), current, delta)])),
+          run: () => this.pickMenu(instance, `panel ${label}`, Object.keys(choices), current, picked => set(name)(choices[picked]), extra.icon ? { icon: picked => colorSwatch(choices[picked]) } : {}) };
+        return extra.needsBacking && background === 'none'
+          ? { ...entry, disabled: true, step: undefined, about: escapeMarkup(`the backing's ${label}; pick a backing color first`) } : entry;
+      };
+      const entries = [
+        choice('color', 'u', 'the backing behind the panel, none for none', NOW_BACKGROUNDS, 'none', '--now-background', { icon: true }),
+        choice('padding', 'a', 'how far the backing reaches past the panel', NOW_PADDINGS, 'normal', '--now-background-padding', { needsBacking: true }),
+        choice('corners', 'n', 'how round the backing\'s corners are', NOW_CORNERS, 'rounded', '--now-background-radius', { needsBacking: true }),
+        choice('edge', 'f', 'how far in from each side the backing fades in: hard has a sharp border', NOW_EDGES, 'hard', '--now-background-edge', { needsBacking: true }),
+        choice('shape', 's', 'a rectangle, or the largest ellipse in the backing\'s box, fading over the edge', LYRICS_SHAPES, 'rectangle', '--now-background-shape', { needsBacking: true })
+      ];
+      const picked = await this.show({ prompt: 'panel backing', title: crumbs('customize', 'now panel', 'backing'),
+        message: escapeMarkup(`backing: ${background}`), columns: entries.length, entries, keys: [QUIT_KEY] });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
+      const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
+      if (!entry || entry.disabled) continue;
+      const result = await this.attempt(entry.run);
+      if (result.quit) return result;
+    }
   }
 
   // The soft backing in a few words: its shape, blur and halo when set, e.g. "ellipse, halo soft"; "plain" for none

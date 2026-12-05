@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.53.0] - 2026-12-05
+
+### Added
+
+- Now panel styling, with sleeve 0.80.0 or later, in the now panel menu: text size and cover size on top of the
+  panel's size, the title and artist's color and the dimmer lines' color, a glow, the text and title weights, and a
+  backing behind the panel (its color, padding, corners, a fading edge and an ellipse shape), with the auto colors
+  worked out over it.
+
 ## [3.52.0] - 2026-12-05
 
 ### Added

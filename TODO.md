@@ -791,7 +791,7 @@ Reviewed: 2026-12-05
 - [x] **Now-playing panel settings apart from the lyrics.** (p2) [feature] (added 2026-12-05) (done 2026-12-05 05:16) A now panel
       menu: layout, position, size (`--now-scale`) and margin (`--now-margin`). Its own text size, cover size, colors,
       glow, backing and opacity need sleeve: asked of the sleeve session, see the next item.
-- [ ] **Now panel styling from sleeve.** (p2) [feature] (added 2026-12-05) Asked of the sleeve session after the softer
+- [x] **Now panel styling from sleeve.** (p2) [feature] (added 2026-12-05) (done 2026-12-05 07:10) Asked of the sleeve session after the softer
       backings: `--now-text-scale`, `--now-cover-scale`, `--now-color`/`-dim`, `--now-glow`, a panel backing like the
       lyrics' (with the soft shapes), `--now-opacity`, `--now-weight`. Widen `SLEEVE_STYLE_NAME` for the names it
       gives and add them to `nowPanelEntries`, gated on its version.

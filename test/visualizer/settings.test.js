@@ -719,7 +719,10 @@ describe('visualizer settings', () => {
       const parts = ['--lyrics-opacity', '--lyrics-current-opacity', '--lyrics-coming-opacity', '--lyrics-past-opacity', '--lyrics-glow-opacity',
         '--lyrics-background-opacity', '--background-opacity', '--now-opacity', '--now-cover-opacity', '--now-text-opacity',
         // And the soft backings (sleeve 0.79.0)
-        '--lyrics-background-shape', '--lyrics-background-blur', '--lyrics-halo', '--lyrics-halo-size'];
+        '--lyrics-background-shape', '--lyrics-background-blur', '--lyrics-halo', '--lyrics-halo-size',
+        // And the now panel's styling (sleeve 0.80.0)
+        '--now-text-scale', '--now-cover-scale', '--now-color', '--now-color-dim', '--now-glow', '--now-weight', '--now-title-weight',
+        '--now-background', '--now-background-padding', '--now-background-radius', '--now-background-edge', '--now-background-shape'];
       expect(Object.keys(sleeve({ style: Object.fromEntries(parts.map(name => [name, '40%'])) }).style)).to.deep.equal(parts);
       for (const name of ['--now-preset', '--now-area', '--lyrics-scrim-alpha', '--art-layer-opacity', 'art-size', '--lyrics-word-opacity', '--now-panel-opacity']) {
         expect(() => sleeve({ style: { [name]: '1' } }), name).to.throw(`visualizer.sleeve.style.${name} must be a variable sleeve takes`);

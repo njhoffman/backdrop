@@ -203,6 +203,22 @@ export const LYRICS_BLURS = { none: '0px', light: '4px', frosted: '8px', heavy: 
 export const LYRICS_HALOS = { off: '0', faint: '0.25', soft: '0.45', strong: '0.7', solid: '0.9' };
 export const LYRICS_HALO_SIZES = { tight: '0.2em', normal: '0.35em', wide: '0.6em', wider: '0.9em' };
 
+// The now panel's own styling (sleeve 0.80.0, which first takes the names): its text and cover sizes on top of
+// --now-scale, solid colors (the panel's lines end in an ellipsis, which a gradient does not draw), a glow, weights,
+// and a backing behind it (a color, with padding, corners, an edge fading in and a shape); its auto colors are worked
+// out for the backing
+export const NOW_STYLE_SINCE = [0, 80];
+export const NOW_TEXT_SCALES = ['0.8', '0.9', '1', '1.15', '1.3', '1.5'];
+export const NOW_COVER_SCALES = ['0.6', '0.8', '1', '1.25', '1.5', '2'];
+export const NOW_COLORS = { auto: 'auto', ...LYRIC_PALETTE };
+export const NOW_DIM_COLORS = { auto: 'auto', ...LYRIC_PALETTE, grey: '#9aa0aa', slate: '#7c8696', dusk: '#8a7fa8' };
+export const NOW_GLOWS = { none: '0px', soft: '6px', strong: '14px' };
+export const NOW_WEIGHTS = ['300', '400', '500', '600', '700', '800'];
+export const NOW_BACKGROUNDS = { none: 'none', shade: '#00000066', dark: '#000000a0', deep: '#000000d0', navy: '#0a0f1ab3', light: '#ffffff33' };
+export const NOW_PADDINGS = { tight: '0.4em', normal: '0.75em', roomy: '1.2em', wide: '1.8em' };
+export const NOW_CORNERS = { square: '0px', rounded: '8px', round: '16px', pill: '999px' };
+export const NOW_EDGES = { hard: '0px', soft: '16px', wide: '32px', 'very wide': '56px' };
+
 // A part's opacity from its style value (a number, or a percentage), 1 when unset or not a number, as sleeve reads it
 export function partOpacity(value) {
   if (value === undefined || value === null || value === '') return 1;
