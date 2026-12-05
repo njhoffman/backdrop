@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.26.0] - 2026-12-04
+
+### Added
+- A `muted` sleeve background (and `muted@0.5`): the wallpaper veil that goes neutral and a little stronger over a
+  vivid wallpaper, so loud colors do not fight the lyrics, and keeps the wallpaper's hue over a muted one. The menu's
+  veil offers it as `muting`.
+
+### Changed
+- The veil choice `wallpaper tint` is now called `follows brightness`, which is what it does.
+
 ## [3.25.1] - 2026-12-04
 
 ### Fixed

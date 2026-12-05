@@ -235,11 +235,19 @@ export const hex = color => `#${color.map(value => Math.max(0, Math.min(255, val
 // A sleeve background of `auto`: its color and strength when nothing is known of the wallpaper yet
 export const DEFAULT_VEIL = '#0a0f1a99';
 
-// A sleeve background's veil strength: 1 for `auto`, the factor for `auto@0.5`, null for one that is not a veil
+// A sleeve background's veil strength: 1 for `auto` or `muted`, the factor for `auto@0.5` or `muted@0.5`, null for one
+// that is not a veil worked out from the wallpaper
 export function veilStrength(background) {
-  if (background === 'auto') return 1;
-  const strength = typeof background === 'string' ? /^auto@(\d*\.?\d+)$/.exec(background) : null;
+  if (background === 'auto' || background === 'muted') return 1;
+  const strength = typeof background === 'string' ? /^(?:auto|muted)@(\d*\.?\d+)$/.exec(background) : null;
   return strength ? Number(strength[1]) : null;
+}
+
+// Which veil a sleeve background works out: 'auto' (follows brightness, tinted with the picture's hue), 'muted' (the
+// same, going neutral and a little stronger over a vivid picture), or null for one that is not such a veil
+export function veilKind(background) {
+  if (veilStrength(background) === null) return null;
+  return background.startsWith('muted') ? 'muted' : 'auto';
 }
 
 // A veil (#rrggbbaa) with its alpha times strength, the color as it was
@@ -261,6 +269,14 @@ const VEIL_TARGET_LUMA = 0.35;
 const VEIL_MIN_ALPHA = 0.35;
 const VEIL_MAX_ALPHA = 0.85;
 const VEIL_BRIGHT_SHARE = 0.9;
+// The muted veil: a pixel with chroma over MUTE_VIVID counts as vivid; muting starts when MUTE_FROM of the picture is
+// vivid and is whole at MUTE_FULL, turning the tint to MUTE_NEUTRAL and adding up to MUTE_ALPHA, at most MUTE_MAX_ALPHA
+const MUTE_VIVID = 0.3;
+const MUTE_FROM = 0.1;
+const MUTE_FULL = 0.5;
+const MUTE_NEUTRAL = [0.05, 0.05, 0.05];
+const MUTE_ALPHA = 0.15;
+const MUTE_MAX_ALPHA = 0.9;
 
 // An RGB color (0-1) from a hue in radians and the veil's saturation and lightness
 function veilTint(hue) {
@@ -275,7 +291,10 @@ function veilTint(hue) {
 // the color is the picture's own hue, very dark, each pixel's hue counting by how colorful it is so that gray
 // and white add nothing. The strength follows the bright end of area, the part text sits on (default all of them), as
 // shown after dim (0-100), so a bright patch behind the lyrics counts however dark the rest is.
-export function veilBackground(pixels, dim = 0, area = pixels) {
+// mute (the `muted` veil, 2026-12-04): over a vivid picture the tint goes toward a neutral near-black and the veil up to
+// MUTE_ALPHA stronger, by the share of vivid pixels, so loud colors do not fight the lyrics; a muted picture keeps its
+// hue tint as `auto` gives it
+export function veilBackground(pixels, dim = 0, area = pixels, { mute = false } = {}) {
   if (!pixels.length) return DEFAULT_VEIL;
   let hueX = 0;
   let hueY = 0;
@@ -293,8 +312,15 @@ export function veilBackground(pixels, dim = 0, area = pixels) {
   const lumas = (area.length ? area : pixels).map(pixel => luma(pixel) / 255).sort((a, b) => a - b);
   const shown = lumas[Math.min(lumas.length - 1, Math.floor(lumas.length * VEIL_BRIGHT_SHARE))] * (1 - dim / 100);
   const alpha = shown > VEIL_TARGET_LUMA ? (shown - VEIL_TARGET_LUMA) / (shown - luma(tint)) : 0;
-  const clamped = Math.min(VEIL_MAX_ALPHA, Math.max(VEIL_MIN_ALPHA, alpha));
-  return `${hex(tint.map(value => Math.round(value * 255)))}${hex([Math.round(clamped * 255)]).slice(1)}`;
+  let clamped = Math.min(VEIL_MAX_ALPHA, Math.max(VEIL_MIN_ALPHA, alpha));
+  let shade = tint;
+  if (mute) {
+    const vivid = pixels.filter(pixel => Math.max(...pixel) - Math.min(...pixel) > MUTE_VIVID * 255).length / pixels.length;
+    const amount = Math.min(1, Math.max(0, (vivid - MUTE_FROM) / (MUTE_FULL - MUTE_FROM)));
+    shade = tint.map((value, index) => value + (MUTE_NEUTRAL[index] - value) * amount);
+    clamped = Math.min(MUTE_MAX_ALPHA, clamped + MUTE_ALPHA * amount);
+  }
+  return `${hex(shade.map(value => Math.round(value * 255)))}${hex([Math.round(clamped * 255)]).slice(1)}`;
 }
 
 // The pipe values for an instance ({ fg } or { fg, fg2 }, as #rrggbbaa) from the strip under its window,

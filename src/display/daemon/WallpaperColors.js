@@ -65,7 +65,8 @@ export class WallpaperColors {
 
   // A sleeve `auto` background for a window, from what it covers and most of all what is under its lyrics, or null
   // while nothing is known, as for colorsFor
-  veilFor(monitor, geometry, lyricsArea = null) {
+  // kind: 'auto' or 'muted' (palette.veilKind)
+  veilFor(monitor, geometry, lyricsArea = null, kind = 'auto') {
     const media = this.daemon.screens.get(monitor.name)?.media;
     if (!media) return null;
     const cached = this.daemon.samples.get(monitor.name);
@@ -75,7 +76,7 @@ export class WallpaperColors {
     }
     const pixels = stripPixels(cached.sample, monitor, geometry);
     const area = lyricsArea ? stripPixels(cached.sample, monitor, resolveArea(lyricsArea, geometry)) : pixels;
-    return veilBackground(pixels, this.shownDim(monitor, cached), area);
+    return veilBackground(pixels, this.shownDim(monitor, cached), area, { mute: kind === 'muted' });
   }
 
   // Samples what a monitor shows (in the background, once per item) and recolors its visualizers

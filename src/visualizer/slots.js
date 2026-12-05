@@ -34,8 +34,10 @@ export function regionOf(rect) {
 // album cover behind the page in one of sleeve's ways (SLEEVE_COVERS); a fixed look leaves sleeve's own.
 export const VEILS = {
   disabled: { background: 'transparent' },
-  'wallpaper tint': { background: 'auto', cover: null },
+  'follows brightness': { background: 'auto', cover: null },
   'light tint': { background: 'auto@0.5', cover: null },
+  // Neutral over a vivid wallpaper, the hue tint over a muted one (palette.veilBackground's mute)
+  muting: { background: 'muted', cover: null },
   'cover blurred': { background: 'cover', cover: 'blurred' },
   'cover sharp': { background: 'cover', cover: 'sharp' },
   'cover swirl': { background: 'cover', cover: 'swirl' },

@@ -947,6 +947,20 @@ describe('VisualizerManager', () => {
       await manager.stop();
     });
 
+    it('works the veil out for its kind, again when a live change turns auto into muted', async () => {
+      config.set('visualizer.sleeve', { background: 'auto' });
+      const asked = [];
+      const manager = sleeveManager({ veilFor: (monitor, geometry, area, kind) => { asked.push(kind); return kind === 'muted' ? '#0d0d0de6' : '#30201080'; } });
+      await manager.configure();
+      await manager.sync();
+      expect(spawned[0].args[spawned[0].args.indexOf('--background') + 1]).to.equal('#30201080');
+      await manager.setLive({ instance: 'main', changes: { sleeve: { background: 'muted' } } });
+      expect(asked[0]).to.equal('auto');
+      expect(asked.slice(1)).to.include('muted').and.not.include('auto');
+      expect(ctl.at(-1)).to.include('#0d0d0de6');
+      await manager.stop();
+    });
+
     it('keeps a blended cover see-through, and leaves other backgrounds alone', async () => {
       config.set('visualizer.sleeve', { background: 'cover@0.6' });
       const blended = sleeveManager();

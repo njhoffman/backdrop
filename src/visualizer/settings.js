@@ -373,9 +373,9 @@ function area(key, value, none = false) {
 }
 
 function sleeveBackground(key, value) {
-  const blend = typeof value === 'string' ? /^(?:cover|auto)@(\d*\.?\d+)$/.exec(value) : null;
-  const known = value === 'transparent' || value === 'auto' || value === 'cover' || (typeof value === 'string' && /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value));
-  if (!known && !(blend && Number(blend[1]) <= 1)) fail(key, 'transparent, auto, auto@0.5, #rrggbb, #rrggbbaa, cover or cover@0.6', value);
+  const blend = typeof value === 'string' ? /^(?:cover|auto|muted)@(\d*\.?\d+)$/.exec(value) : null;
+  const known = value === 'transparent' || value === 'auto' || value === 'muted' || value === 'cover' || (typeof value === 'string' && /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value));
+  if (!known && !(blend && Number(blend[1]) <= 1)) fail(key, 'transparent, auto, auto@0.5, muted, muted@0.5, #rrggbb, #rrggbbaa, cover or cover@0.6', value);
   return value;
 }
 

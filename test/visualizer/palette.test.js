@@ -4,7 +4,7 @@ import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import {
-  visibleRegion, sampleMedia, stripPixels, mainColors, pickColors, ensureContrast, contrastRatio, shownAverage, veilBackground, veilStrength, scaleVeil, DEFAULT_VEIL,
+  visibleRegion, sampleMedia, stripPixels, mainColors, pickColors, ensureContrast, contrastRatio, shownAverage, veilBackground, veilKind, veilStrength, scaleVeil, DEFAULT_VEIL,
   paletteColors, toHsl, fromHsl, turnHue
 } from '../../src/visualizer/palette.js';
 
@@ -212,6 +212,9 @@ describe('visualizer palette', () => {
       expect(veilStrength('auto')).to.equal(1);
       expect(veilStrength('auto@0.5')).to.equal(0.5);
       for (const other of ['cover', 'cover@0.6', 'transparent', '#10203099', null, undefined]) expect(veilStrength(other), String(other)).to.equal(null);
+      expect(veilStrength('muted')).to.equal(1);
+      expect(veilStrength('muted@0.4')).to.equal(0.4);
+      expect(['auto', 'auto@0.5', 'muted', 'muted@0.5', 'cover', null].map(veilKind)).to.deep.equal(['auto', 'auto', 'muted', 'muted', null, null]);
     });
 
     it('scales only the alpha', () => {
@@ -241,6 +244,19 @@ describe('visualizer palette', () => {
       dominant([220, 40, 30], 0);
       dominant([30, 200, 40], 1);
       dominant([30, 40, 220], 2);
+    });
+
+    it('mutes a vivid picture toward neutral and a little stronger, and leaves a muted one as auto gives it', () => {
+      const vivid = fill([220, 40, 30]);
+      const auto = parts(veilBackground(vivid));
+      const muted = parts(veilBackground(vivid, 0, vivid, { mute: true }));
+      // Neutral: the channels close together, where auto's tint leans red
+      expect(Math.max(...muted.rgb) - Math.min(...muted.rgb)).to.be.below(3);
+      expect(auto.rgb[0] - auto.rgb[2]).to.be.above(5);
+      expect(muted.alpha).to.be.closeTo(Math.min(0.9, auto.alpha + 0.15), 0.01);
+      // A muted picture (chroma under 0.3) is not muted further
+      const soft = fill([150, 120, 110]);
+      expect(veilBackground(soft, 0, soft, { mute: true })).to.equal(veilBackground(soft));
     });
 
     it('lets a colorful part count for more than a large gray one', () => {

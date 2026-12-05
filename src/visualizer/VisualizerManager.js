@@ -3,7 +3,7 @@ import { AudioWatcher } from './audio.js';
 import { PresetShots } from './PresetShots.js';
 import { ChannelSources, channelSource } from './channels.js';
 import { createVisualizer } from './index.js';
-import { turnHue, veilStrength } from './palette.js';
+import { turnHue, veilKind, veilStrength } from './palette.js';
 import { SleevedWatcher } from './sleeved.js';
 import { SleevePages, changedLook, lostStartOption, styleChange } from './SleevePages.js';
 import { deepMerge, fileLook, layoutFor, resolveGeometry, visualizerSettings } from './settings.js';
@@ -356,7 +356,12 @@ export class VisualizerManager {
       if (!instance) continue;
       if (instance.opacity !== entry.instance.opacity) changed.add(entry);
       if (instance.sleeve && changedLook(entry.instance.sleeve, instance.sleeve)) {
-        if (veilStrength(instance.sleeve.background) !== null) entry.veil ??= this.veilFor(entry.monitor, entry.geometry, instance.sleeve.lyricsArea);
+        // A veil worked out for another kind (auto, muted) is worked out again
+        const kind = veilKind(instance.sleeve.background);
+        if (kind && (!entry.veil || entry.veilKind !== kind)) {
+          entry.veil = this.veilFor(entry.monitor, entry.geometry, instance.sleeve.lyricsArea, kind);
+          entry.veilKind = kind;
+        }
         this.display(entry, { look: { ...this.shownLook(instance.sleeve, entry), style: styleChange(entry.instance.sleeve.style, instance.sleeve.style) } });
       }
       entry.instance = instance;
@@ -593,13 +598,14 @@ export class VisualizerManager {
 
   start(monitor, instance, geometry, restarts = []) {
     const adapter = this.adapters.get(instance.name);
-    const veil = veilStrength(instance.sleeve?.background) !== null ? this.veilFor(monitor, geometry, instance.sleeve.lyricsArea) : null;
+    const veilKindNow = veilKind(instance.sleeve?.background);
+    const veil = veilKindNow ? this.veilFor(monitor, geometry, instance.sleeve.lyricsArea, veilKindNow) : null;
     // Only sleeve takes a veil; GLava's third argument is its environment
     const { file, args, env } = veil ? adapter.command(monitor, geometry, veil) : adapter.command(monitor, geometry);
     const child = this.spawn(file, args, { detached: true, stdio: [instance.pipe ? 'pipe' : 'ignore', 'pipe', 'pipe'], env });
     const entry = {
       key: entryKey(monitor.name, instance.name), monitor, instance, adapter, geometry, child, restarts, output: [], failed: false, window: null,
-      colors: null, writing: Promise.resolve(), startedLook: instance.sleeve ?? null, veil
+      colors: null, writing: Promise.resolve(), startedLook: instance.sleeve ?? null, veil, veilKind: veilKindNow
     };
     this.entries.set(entry.key, entry);
     if (instance.engine === 'sleeve') this.sleeve.started(entry);

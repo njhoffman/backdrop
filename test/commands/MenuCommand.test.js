@@ -937,7 +937,7 @@ describe('MenuCommand', () => {
       const customize = shown.find(menu => menu.prompt === 'customize');
       expect(customize.entries.slice(2, 4).map(entry => entry.detail)).to.deep.equal(['cover', 'panel full']);
       const veil = shown.find(menu => menu.prompt === 'veil');
-      expect(veil.entries.map(entry => entry.label)).to.deep.equal(['disabled', 'wallpaper tint', 'light tint', 'cover blurred', 'cover sharp', 'cover swirl', 'cover flow', 'faded cover', 'dark']);
+      expect(veil.entries.map(entry => entry.label)).to.deep.equal(['disabled', 'follows brightness', 'light tint', 'muting', 'cover blurred', 'cover sharp', 'cover swirl', 'cover flow', 'faded cover', 'dark']);
       expect(veil.entries.find(entry => entry.active)).to.equal(undefined);
       expect(requests).to.deep.equal([
         { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { background: 'auto@0.5', cover: null } } } },

@@ -1,4 +1,4 @@
-import { DEFAULT_VEIL, scaleVeil, veilStrength } from './palette.js';
+import { DEFAULT_VEIL, scaleVeil, veilKind, veilStrength } from './palette.js';
 
 // sleeve's pages as VisualizerManager runs them: what each shows (`sleeve ctl display`), the veil worked out from
 // the wallpaper for a `background: auto`, a still color for a cover while the system is busy, and hiding the lyrics
@@ -125,9 +125,11 @@ export class SleevePages {
   reveil(entry) {
     const strength = veilStrength(entry.instance.sleeve?.background);
     if (strength === null) return [];
-    const veil = this.manager.veilFor(entry.monitor, entry.geometry, entry.instance.sleeve.lyricsArea);
+    const kind = veilKind(entry.instance.sleeve.background);
+    const veil = this.manager.veilFor(entry.monitor, entry.geometry, entry.instance.sleeve.lyricsArea, kind);
     if (!veil || veil === entry.veil) return [];
     entry.veil = veil;
+    entry.veilKind = kind;
     this.manager.logger.info('Visualizer veil', { monitor: entry.monitor.name, instance: entry.instance.name, veil });
     return [this.display(entry, { look: { background: scaleVeil(veil, strength) } })];
   }

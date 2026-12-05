@@ -762,8 +762,10 @@ Reviewed: 2026-11-27
       sharp, blurred, staged). Loading a preset, or the automatic preset picking one, switches the playlist too; a
       preset without one leaves it alone. Done in 3.25.0 (display.wallpapers; a preset's laid over the user's own, which
       come back when none applies; cover looks went to the veil).
-- [ ] **Visualizer menu, phase 5: veil following the wallpaper.** (p3) [feature] A veil whose strength or tint
-      follows the wallpaper's brightness or saturation, besides a fixed color and today's sampled tint.
+- [x] **Visualizer menu, phase 5: veil following the wallpaper.** (p3) [feature] A veil whose strength or tint
+      follows the wallpaper's brightness or saturation, besides a fixed color and today's sampled tint. Done in 3.26.0:
+      `auto` already followed brightness (now `follows brightness` in the menu); `muted` goes neutral and stronger over
+      a vivid wallpaper (`muting`).
 - [ ] **Visualizer menu, phase 6: the lyrics container's own background.** (p3) [feature] sleeve work: a cover or
       veil behind the lyrics container alone (opacity, animation), then text options (size, color, fades). Exposed
       in the lyrics submenu once sleeve has it.
