@@ -772,7 +772,8 @@ Reviewed: 2026-11-27
       a vivid wallpaper (`muting`).
 - [ ] **Visualizer menu, phase 6: the lyrics container's own background.** (p3) [feature] sleeve work: a cover or
       veil behind the lyrics container alone (opacity, animation), then text options (size, color, fades). Exposed
-      in the lyrics submenu once sleeve has it.
+      in the lyrics submenu once sleeve has it. Asked for in ~/git/sleeve/TODO.md (2026-12-04): "A background for the
+      lyrics area alone" and "Lyric text options a page can set".
 - [ ] **Visualizer menu, phase 7: rofi's persistent mode.** (p3) [feature] Once the rofi fork has live info and
       breadcrumbs (~/git/rofi/TODO.md), one rofi with `-persist` and `-control-socket` for the visualizer menus: info
       as the highlight moves, the path as breadcrumbs, screenshots per highlighted preset.
