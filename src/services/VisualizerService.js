@@ -7,7 +7,7 @@ import { presetShot, presetShotPath } from '../visualizer/PresetShots.js';
 import { ruleProblem, sameWhen } from '../visualizer/autoRules.js';
 import { BUILTIN_PRESETS } from '../visualizer/presets.js';
 import {
-  ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, instanceLook, instanceRaw, lookAsPreset, presetInfo, presetsOf, presetSummary, visualizerSettings
+  ANCHORS, MODULES, PALETTE_PICKS, deepMerge, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, instanceLook, instanceRaw, lookAsPreset, presetInfo, presetsOf, presetSummary, visualizerSettings
 } from '../visualizer/settings.js';
 
 // The running visualizer's look, its presets and live changes, for the rofi menu and the web interface's Visualizer page
@@ -130,7 +130,8 @@ export class VisualizerService {
     const state = await this.state();
     const visualizer = state.visualizer ?? {};
     const live = { ...(visualizer.live ?? {}) };
-    live[instance] = { ...(live[instance] ?? {}), ...changes };
+    // Merged as the daemon merges them, so a nested change (sleeve: { background }) is checked with the rest kept
+    live[instance] = deepMerge(live[instance] ?? {}, changes);
     visualizerSettings(this.section, { preset: visualizer.preset ?? null, live });
     return this.send(state, { visualizer_set: { instance, changes } });
   }

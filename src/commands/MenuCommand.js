@@ -16,7 +16,8 @@ import { formatAdjustments } from '../utils/mediaView.js';
 import { formatSetting } from '../utils/output.js';
 import { enterWorkspace, workspaceName } from '../utils/workspace.js';
 import { sendControl } from '../display/control.js';
-import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, coverShown, instanceLook, presetsOf, presetSummary } from '../visualizer/settings.js';
+import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, coverShown, instanceLook, instanceRaw, lookInstances, presetsOf, presetSummary } from '../visualizer/settings.js';
+import { REGIONS, VEILS, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
 import { readWebInfo, webAddress } from '../web/info.js';
 
@@ -78,8 +79,26 @@ const VISUALIZER_ICONS = {
   power: '\uf011', wallpaper: '\uf03e', preset: '\uf07c', module: '\uf1b2', opacity: '\uf042', amplify: '\uf028',
   position: '\uf047', colors: '\uf1fc', reset: '\uf0e2', save: '\uf0c7', instance: '\uf001', fps: '\uf0e4', duration: '\uf017',
   auto: '\uf0d0', prefer: '\uf0ec', customize: '\uf1de', look: '\uf03a', rule: '\uf0e7', view: '\uf2d2', lyrics: '\uf130',
-  music: '\uf001', image: '\uf1c5'
+  music: '\uf001', image: '\uf1c5', veil: '\uf0c2', projectm: '\uf0eb', glava: '\uf080'
 };
+
+// A slot's icon in customize
+function slotIcon(slot) {
+  return slot.engine === 'glava' ? VISUALIZER_ICONS.glava : slot.slot === 'veil' ? VISUALIZER_ICONS.veil : slot.slot === 'lyrics' ? VISUALIZER_ICONS.lyrics : VISUALIZER_ICONS.projectm;
+}
+
+// The small line under a slot that shows: the veil's name, the lyrics' panel, or what draws where
+function slotDetail(slot, look) {
+  if (slot.slot === 'veil') return veilOf(look.sleeve?.background);
+  if (slot.slot === 'lyrics') return look.sleeve?.now === 'lyrics' ? 'lyrics only' : `panel ${look.sleeve?.now}`;
+  const where = regionOf(look.rect) ?? (look.rect ? 'own area' : look.anchor);
+  return slot.engine === 'projectm' ? where : `${look.module} · ${where}`;
+}
+
+// A sleeve slot's added instance with sleeve settings laid over its own
+function deepMergeSleeve(instance, sleeve) {
+  return { ...instance, sleeve: { ...instance.sleeve, ...sleeve } };
+}
 
 // A visualizer menu's title: the path to it, until rofi can show it as breadcrumbs
 export function crumbs(...parts) {
@@ -628,30 +647,35 @@ export class MenuCommand {
     for (;;) {
       const state = await this.control.state();
       const visualizer = state.visualizer ?? {};
-      const names = visualizer.instances?.length ? visualizer.instances : ['main'];
       const section = this.config.get().visualizer;
       const options = { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
       const on = Boolean(visualizer.enabled);
       const wallpaper = state.wallpaper !== false;
-      const single = names.length === 1;
-      const look = single ? instanceLook(section, options, names[0]) : null;
       const follows = state.auto?.prefer === 'cover' ? 'cover' : 'wallpaper';
+      const instances = lookInstances(section, options);
+      const slots = slotsOf(instances);
+      const slotted = new Set(slots.map(slot => slot.instance).filter(Boolean));
       const entries = [
         // Turning the wallpaper off with the visualizer off would stop the daemon, so that is left to the CLI
         { icon: VISUALIZER_ICONS.wallpaper, label: wallpaper ? 'wallpaper off' : 'wallpaper on', caption: 'wallpaper', detail: wallpaper ? 'on' : 'off',
           key: 'w', active: wallpaper, disabled: wallpaper && !on, run: () => this.sendVisualizer(state, { wallpaper: !wallpaper }) },
         { icon: VISUALIZER_ICONS.prefer, label: follows === 'cover' ? 'follow wallpaper' : 'follow cover', caption: 'auto follows', detail: follows, key: 'f',
           run: () => this.sendVisualizer(state, { prefer: follows === 'cover' ? 'wallpaper' : 'cover' }) },
-        ...(single ? this.instanceEntries(names[0], look) : names.map(name => {
-          const visible = instanceLook(section, options, name).visible;
-          return { icon: VISUALIZER_ICONS.instance, label: `${name} ▸`, caption: name, detail: visible ? undefined : 'hidden', active: visible,
-            run: () => this.instanceMenu(monitor, name) };
+        ...slots.map(slot => {
+          const look = slot.instance ? instanceLook(section, options, slot.instance) : null;
+          const shown = slotOn(slot, look);
+          return { icon: slotIcon(slot), label: `${slot.label} ▸`, caption: slot.label, detail: shown ? slotDetail(slot, look) : 'disabled', active: shown,
+            key: slot.key, run: () => this.slotMenu(monitor, slot.slot) };
+        }),
+        // Instances no slot holds (a second sleeve or projectM, a fifth GLava): their own menus, as before
+        ...instances.filter(item => !slotted.has(item.name)).map(item => ({
+          icon: VISUALIZER_ICONS.instance, label: `${item.name} ▸`, caption: item.name, detail: item.visible ? item.module : 'hidden', active: item.visible,
+          run: () => this.instanceMenu(monitor, item.name)
         }))
       ];
       const item = await this.describe(monitor);
-      const status = single ? this.visualizerStatus(state, names[0], look, options) : this.presetStatus(options);
       const picked = await this.show({ prompt: 'customize', title: crumbs('customize', options.preset ?? 'none'), message: item.message, preview: item.preview,
-        status, entries, keys: [QUIT_KEY], columns: 5 });
+        status: this.presetStatus(options), entries, keys: [QUIT_KEY], columns: 5 });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
       const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
@@ -659,6 +683,85 @@ export class MenuCommand {
       const result = await this.attempt(entry.run);
       if (result.quit) return result;
     }
+  }
+
+  // One slot of customize (src/visualizer/slots.js). The veil is a choice of sleeve backgrounds, disabled first; the
+  // others start with a disabled/enabled switch, then the settings of the instance behind them: sleeve's lyrics and
+  // panel, projectM's and GLava's own with a region for position. Turning on an empty slot adds an instance.
+  async slotMenu(monitor, name) {
+    for (;;) {
+      const state = await this.control.state();
+      const visualizer = state.visualizer ?? {};
+      const section = this.config.get().visualizer;
+      const options = { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
+      const instances = lookInstances(section, options);
+      const slot = slotsOf(instances).find(item => item.slot === name);
+      const look = slot.instance ? instanceLook(section, options, slot.instance) : null;
+      const on = slotOn(slot, look);
+      const context = { slot, look, on, instances, section, options };
+      const entries = slot.slot === 'veil' ? this.veilEntries(context) : [
+        { icon: VISUALIZER_ICONS.power, label: on ? 'disable' : 'enable', caption: on ? 'enabled' : 'disabled', key: 'e', active: on,
+          run: () => (on ? this.disableSlot(context) : this.enableSlot(context)) },
+        ...(on ? this.slotEntries(slot, look) : [])
+      ];
+      const item = await this.describe(monitor);
+      const status = look ? this.visualizerStatus(state, slot.instance, look, options) : this.presetStatus(options);
+      const picked = await this.show({ prompt: slot.label, title: crumbs('customize', slot.label), message: item.message, preview: item.preview,
+        status, entries, keys: [QUIT_KEY], columns: Math.min(entries.length, 6) });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
+      if (!entry || entry.disabled) continue;
+      const result = await this.attempt(entry.run);
+      if (result.quit) return result;
+    }
+  }
+
+  // The veil's choices: each a sleeve background, applied at once; disabled leaves the page see-through, and hides it
+  // when the lyrics are off too
+  veilEntries({ slot, look, instances }) {
+    const current = look && look.visible !== false ? veilOf(look.sleeve?.background) : 'disabled';
+    const lyricsOn = Boolean(look) && look.sleeve?.lyrics_area !== 'none';
+    return Object.entries(VEILS).map(([label, background], index) => ({
+      icon: VISUALIZER_ICONS.veil, label, active: label === current, key: index ? undefined : 'e',
+      run: () => {
+        if (label === 'disabled') return look ? this.changeVisualizer(slot.instance, { sleeve: { background }, ...(lyricsOn ? {} : { visible: false }) }) : {};
+        if (!slot.instance) return this.changeVisualizer(slotName(slot, instances), deepMergeSleeve(slotInstance(slot, { what: 'veil' }), { background }));
+        return this.changeVisualizer(slot.instance, { visible: true, sleeve: { background } });
+      }
+    }));
+  }
+
+  // Turns a slot on: adds an instance for an empty one, else shows its instance (for the lyrics, their area and panel
+  // as the preset has them)
+  enableSlot({ slot, look, instances, section, options }) {
+    if (!slot.instance) return this.changeVisualizer(slotName(slot, instances), slotInstance(slot));
+    if (slot.slot !== 'lyrics') return this.changeVisualizer(slot.instance, { visible: true });
+    const own = instanceRaw(section, { preset: options.preset, live: {} }, slot.instance).sleeve ?? {};
+    const area = own.lyrics_area && own.lyrics_area !== 'none' ? own.lyrics_area : null;
+    const now = area || own.now !== 'lyrics' ? own.now ?? null : 'minimal';
+    return this.changeVisualizer(slot.instance, { visible: true, sleeve: { lyrics_area: area, now } });
+  }
+
+  // Turns a slot off by hiding its instance; the lyrics leave sleeve's page to the veil while one shows
+  disableSlot({ slot, look }) {
+    if (slot.slot !== 'lyrics') return this.changeVisualizer(slot.instance, { visible: false });
+    const veilOn = veilOf(look.sleeve?.background) !== 'disabled';
+    return this.changeVisualizer(slot.instance, { sleeve: { lyrics_area: 'none', now: 'lyrics' }, ...(veilOn ? {} : { visible: false }) });
+  }
+
+  // A slot's settings: instanceEntries for its engine, with a region for position (GLava and projectM) and without
+  // position and colors for the lyrics, which fill the page
+  slotEntries(slot, look) {
+    const entries = this.instanceEntries(slot.instance, look);
+    if (slot.slot === 'lyrics') return entries.filter(entry => entry.key !== 'l' && entry.key !== 'c');
+    const anchors = ANCHORS.map(anchor => `anchored ${anchor}`);
+    const current = regionOf(look.rect) ?? (look.rect ? 'own area' : `anchored ${look.anchor}`);
+    return entries.map(entry => (entry.key !== 'l' ? entry : {
+      icon: VISUALIZER_ICONS.position, label: 'region ▸', caption: current, key: 'l',
+      run: () => this.pickMenu(slot.instance, 'region', [...Object.keys(REGIONS), ...anchors], current,
+        value => (REGIONS[value] ? { rect: REGIONS[value] } : { rect: null, placement: { anchor: value.replace('anchored ', '') } }))
+    }));
   }
 
   // One instance's own menu, with several: shown or hidden, then its settings; Escape goes back to the visualizer menu

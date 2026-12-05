@@ -410,9 +410,12 @@ function sleeveStyle(key, raw) {
   return Object.keys(style).length ? style : null;
 }
 
-function sleeveSettings(raw, prefix) {
+function sleeveSettings(given, prefix) {
   const key = `${prefix}sleeve`;
-  if (!isObject(raw)) fail(key, 'a mapping', raw);
+  if (!isObject(given)) fail(key, 'a mapping', given);
+  // A key a live change set to null is unset (the menu's lyrics slot turned back on); only sleeve's own keys, so a
+  // null style variable is still refused
+  const raw = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== null));
   knownKeys(key, raw, ['now', 'now_position', 'lyrics_align', 'lyrics_area', 'now_area', 'background', 'cover', 'style', 'map_below', 'no_sandbox', 'command'], 'sleeve settings');
   const cover = raw.cover === undefined || raw.cover === null ? null : oneOf(`${key}.cover`, raw.cover, Object.keys(SLEEVE_COVERS));
   const style = raw.style === undefined ? null : sleeveStyle(`${key}.style`, raw.style);
@@ -712,9 +715,52 @@ export function applyLive(raw, live) {
     if (!isObject(changes)) fail(`live.${name}`, 'a mapping of settings', changes);
     knownKeys(`live.${name}`, changes, INSTANCE_KEYS.filter(key => key !== 'name'), 'visualizer instance settings');
   }
-  if (raw.instances === undefined) return live.main ? deepMerge(raw, live.main) : raw;
-  if (!Array.isArray(raw.instances)) return raw;
-  return { ...raw, instances: raw.instances.map(item => (isObject(item) && live[item.name] ? deepMerge(item, live[item.name]) : item)) };
+  const grown = withAdded(raw, live);
+  if (grown.instances === undefined) return live.main ? deepMerge(grown, live.main) : grown;
+  if (!Array.isArray(grown.instances)) return grown;
+  return { ...grown, instances: grown.instances.map(item => (isObject(item) && live[item.name] ? deepMerge(item, live[item.name]) : item)) };
+}
+
+// The names of the instances a look has as written: its list's, or main for a section without one
+function lookNames(raw) {
+  if (raw.instances === undefined) return ['main'];
+  return Array.isArray(raw.instances) ? raw.instances.filter(isObject).map(item => item.name) : [];
+}
+
+// The live changes that add an instance (the menu's customize slots): ones naming an instance the look does not have
+// and their engine. Other changes for a missing name are left out, such as one kept from a preset switched away from.
+export function addedNames(raw, live = {}) {
+  const names = lookNames(raw);
+  return Object.entries(live ?? {}).filter(([name, changes]) => !names.includes(name) && isObject(changes) && typeof changes.engine === 'string').map(([name]) => name);
+}
+
+// The look with an entry for each instance the live changes add, after its own; a section without a list gets one,
+// main first, which keeps inheriting the section's own instance settings as before
+function withAdded(raw, live) {
+  const added = addedNames(raw, live);
+  if (!added.length || (raw.instances !== undefined && !Array.isArray(raw.instances))) return raw;
+  const own = raw.instances === undefined ? [{ name: 'main' }] : raw.instances;
+  return { ...raw, instances: [...own, ...added.map(name => ({ name }))] };
+}
+
+// A value with the keys set to null left out, at any depth: a live change sets a key to null to unset it (a rect
+// given up for an anchor), which a saved preset need not carry
+export function withoutNulls(value) {
+  if (Array.isArray(value)) return value.map(withoutNulls);
+  if (!isObject(value)) return value;
+  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== null).map(([key, item]) => [key, withoutNulls(item)]));
+}
+
+// The instances of the look in force, live changes included, in order: { name, engine, module, visible, added }
+export function lookInstances(section = {}, options = {}) {
+  const { raw } = effectiveRaw(section, { ...options, live: {} });
+  const added = new Set(addedNames(raw, options.live));
+  const names = [...lookNames(raw), ...added];
+  return names.map(name => {
+    const item = instanceRaw(section, options, name);
+    const engine = item.engine ?? 'glava';
+    return { name, engine, module: engine === 'glava' ? item.module ?? 'bars' : engine, visible: item.visible ?? true, added: added.has(name) };
+  });
 }
 
 // The section as the active preset and the menu's changes make it, before normalizing
@@ -759,6 +805,7 @@ export function instanceLook(section = {}, options = {}, name = 'main') {
       projectm: { fps: item.projectm?.fps ?? 30, preset_duration: item.projectm?.preset_duration ?? 30 },
       opacity: item.opacity ?? 1,
       anchor: item.placement?.anchor ?? 'bottom',
+      rect: item.rect ?? null,
       palette: { source: 'config', pick: 'vivid', min_contrast: 3, ...item.palette },
       colors: [],
       colorOption: null
@@ -773,6 +820,7 @@ export function instanceLook(section = {}, options = {}, name = 'main') {
     visible: item.visible ?? true,
     opacity: item.opacity ?? 0.8,
     anchor: item.placement?.anchor ?? 'bottom',
+    rect: item.rect ?? null,
     palette: { source: 'config', pick: 'vivid', min_contrast: 3, ...item.palette },
     amplify: item[module]?.amplify ?? AMPLIFY_DEFAULTS[module],
     colors: Array.isArray(colors) ? colors : [colors],
@@ -786,8 +834,10 @@ export function lookAsPreset(section = {}, { preset, live } = {}) {
   const active = preset !== undefined ? preset : section.preset ?? null;
   const own = active !== null ? presetsOf(section)[active] ?? {} : {};
   const { raw } = effectiveRaw(section, { preset, live: {} });
-  if (raw.instances === undefined) return deepMerge(own, live?.main ?? {});
-  return { ...own, instances: applyLive(raw, live).instances };
+  // Added instances the menu then disabled are left out: a hidden one the preset never had is no part of its look
+  const dropped = new Set(addedNames(raw, live).filter(name => live[name].visible === false));
+  if (raw.instances === undefined && addedNames(raw, live).length === dropped.size) return withoutNulls(deepMerge(own, live?.main ?? {}));
+  return withoutNulls({ ...own, instances: applyLive(raw, live).instances.filter(item => !dropped.has(item.name)) });
 }
 
 // The visualizer section normalized, with its active preset laid over it: preset (`backdrop visualizer

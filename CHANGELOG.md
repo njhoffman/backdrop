@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.24.0] - 2026-12-04
+
+### Added
+- The visualizer menu's `customize` lists slots: veil (`v`), lyrics (`l`), projectM (`p`) and visualizer 1 to 4
+  (`1`-`4`), each showing what it draws or `disabled`. Each slot's menu starts with `disabled`; the veil picks a
+  background (wallpaper tint, light tint, cover, faded cover, dark), and GLava and projectM slots pick a named region
+  (bottom bar, right half, center, beside lyrics and others) or an anchor for their position.
+- Turning on an empty slot adds an instance for it (`visualizer-2`, `projectm`, `lyrics`) until the preset is reset,
+  or for good with `save preset`. Disabling hides an instance and keeps its settings; the veil and the lyrics switch
+  separately within one sleeve page.
+
+### Changed
+- `customize` no longer shows a single instance's settings directly; they are under its slot.
+
 ## [3.23.0] - 2026-12-04
 
 ### Added

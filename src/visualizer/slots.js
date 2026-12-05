@@ -1,0 +1,102 @@
+// The visualizer menu's customize slots (2026-12-04): a fixed set of places a look can fill, as a view over the
+// instances of the preset in force, which keep their own names. The sleeve instance holds two slots, its background
+// (veil) and its lyrics with the now-playing panel; projectM one; GLava instances fill visualizer 1 to 4 in order.
+// A slot with no instance behind it is disabled; turning it on adds an instance through a live change naming its
+// engine (settings.js addedNames), named for the slot. Disabled is hiding (visible: false), so turning a slot back on
+// keeps its settings; the veil and the lyrics are switched within sleeve first, and hide it only when both are off.
+
+export const GLAVA_SLOTS = 4;
+
+// Regions for a GLava or projectM instance, as rects in percent of the monitor; picking one sets the instance's rect
+export const REGIONS = {
+  'bottom bar': { x: 0, y: '75%', width: '100%', height: '25%' },
+  'top bar': { x: 0, y: 0, width: '100%', height: '25%' },
+  'full screen': { x: 0, y: 0, width: '100%', height: '100%' },
+  'left half': { x: 0, y: 0, width: '50%', height: '100%' },
+  'right half': { x: '50%', y: 0, width: '50%', height: '100%' },
+  center: { x: '25%', y: '25%', width: '50%', height: '50%' },
+  'left third': { x: 0, y: 0, width: '33%', height: '100%' },
+  'right strip': { x: '75%', y: 0, width: '25%', height: '100%' },
+  // Beside lyrics in the left third (the veil looks' ring and bars)
+  'beside lyrics': { x: '33%', y: 0, width: '67%', height: '75%' },
+  'below beside lyrics': { x: '33%', y: '75%', width: '67%', height: '25%' }
+};
+
+// The region a rect is, by name, or null for one of its own
+export function regionOf(rect) {
+  if (!rect) return null;
+  const same = (a, b) => String(a) === String(b);
+  const found = Object.entries(REGIONS).find(([, box]) => ['x', 'y', 'width', 'height'].every(key => same(box[key], rect[key])));
+  return found ? found[0] : null;
+}
+
+// Sleeve's backgrounds as veils, disabled (see-through) first
+export const VEILS = {
+  disabled: 'transparent',
+  'wallpaper tint': 'auto',
+  'light tint': 'auto@0.5',
+  cover: 'cover',
+  'faded cover': 'cover@0.6',
+  dark: '#000000b3'
+};
+
+// The veil a background is, by name ('disabled' for none or see-through), or the value itself for one of its own
+export function veilOf(background) {
+  if (background === null || background === undefined || background === 'transparent') return 'disabled';
+  return Object.entries(VEILS).find(([, value]) => value === background)?.[0] ?? background;
+}
+
+// Each slot with its instance: [{ slot, label, key, engine, instance: name or null, index }] in menu order. instances
+// is lookInstances' list; a second sleeve or projectM instance, or a fifth GLava one, has no slot and stays reachable
+// through the preset's own instance menus.
+export function slotsOf(instances = []) {
+  const first = engine => instances.find(item => item.engine === engine)?.name ?? null;
+  const glava = instances.filter(item => item.engine === 'glava').map(item => item.name);
+  const sleeve = first('sleeve');
+  return [
+    { slot: 'veil', label: 'veil', key: 'v', engine: 'sleeve', instance: sleeve },
+    { slot: 'lyrics', label: 'lyrics', key: 'l', engine: 'sleeve', instance: sleeve },
+    { slot: 'projectm', label: 'projectM', key: 'p', engine: 'projectm', instance: first('projectm') },
+    ...Array.from({ length: GLAVA_SLOTS }, (_, index) => ({
+      slot: `visualizer-${index + 1}`, label: `visualizer ${index + 1}`, key: String(index + 1), engine: 'glava', instance: glava[index] ?? null, index
+    }))
+  ];
+}
+
+// A name for an instance the slot adds: the slot's own, or with a number after it when the look has that name
+export function slotName(slot, instances = []) {
+  const base = slot.engine === 'sleeve' ? 'lyrics' : slot.slot;
+  const taken = new Set(instances.map(item => item.name));
+  if (!taken.has(base)) return base;
+  let number = 2;
+  while (taken.has(`${base}-${number}`)) number++;
+  return `${base}-${number}`;
+}
+
+// The live change that adds an instance for a slot: its engine and enough settings to stand apart from the section's
+// own instance settings, which every instance inherits (a rect or a module set there would otherwise apply).
+// what: for sleeve, which part turns it on ('veil' with no lyrics, or 'lyrics' with no background).
+export function slotInstance(slot, { what = slot.slot } = {}) {
+  if (slot.engine === 'sleeve') {
+    return {
+      engine: 'sleeve', visible: true, opacity: 1, rect: null, placement: { anchor: 'fill' }, palette: { source: 'wallpaper' },
+      sleeve: what === 'veil' ? { background: 'auto', lyrics_area: 'none', now: 'lyrics' } : { background: 'transparent', now: 'minimal', now_position: 'top-left' }
+    };
+  }
+  if (slot.engine === 'projectm') {
+    return { engine: 'projectm', visible: true, opacity: 0.6, rect: REGIONS['full screen'] };
+  }
+  const regions = ['bottom bar', 'center', 'top bar', 'right strip'];
+  return {
+    engine: 'glava', visible: true, module: slot.index === 1 ? 'radial' : 'bars', opacity: 0.8,
+    rect: REGIONS[regions[slot.index] ?? 'bottom bar'], palette: { source: 'wallpaper' }
+  };
+}
+
+// Whether the slot shows: its instance is there and shown, and for the sleeve slots their own part is on
+export function slotOn(slot, look) {
+  if (!slot.instance || !look || look.visible === false) return false;
+  if (slot.slot === 'veil') return veilOf(look.sleeve?.background) !== 'disabled';
+  if (slot.slot === 'lyrics') return look.sleeve?.lyrics_area !== 'none';
+  return true;
+}

@@ -302,9 +302,9 @@ async function startXvfb(attempts = 3) {
       };
       const sent = [];
       const config = makeConfig({ 'paths.runtime': runtime, 'menu.workspace': false, 'visualizer.enabled': true });
-      // c opens customize, c there the colors (swatches are markup), Return picks fixed, Escape back, o opacity, Escape,
-      // Escape back to the visualizer menu, Escape closes
-      const view = driven(panelView, ['c', 'c', 'Return', 'Escape', 'o', 'Escape', 'Escape', 'Escape']);
+      // c opens customize, 1 its visualizer 1 slot (a digit key), c there the colors (swatches are markup), Return
+      // picks fixed, Escape back, o opacity, Escape, Escape back to customize, Escape to the visualizer menu, Escape closes
+      const view = driven(panelView, ['c', '1', 'c', 'Return', 'Escape', 'o', 'Escape', 'Escape', 'Escape', 'Escape']);
       const command = new MenuCommand(config, db, silentLogger, {
         display, rating: {}, view, thumbnail: async () => null, workspace: async () => async () => {},
         control: async (runtimeDir, state, change) => {
@@ -314,8 +314,8 @@ async function startXvfb(attempts = 3) {
         }
       });
       await command.open({ page: 'visualizer' });
-      // Visualizer keys: e p u r s c, then q, from 10; customize's: w f m o a l c, then q
-      expect(runs.map(run => run.code)).to.deep.equal([16, 16, 0, 1, 13, 1, 1, 1]);
+      // Visualizer keys: e p u r s a c, then q, from 10; customize's: w f v l p 1 2 3 4, then q; the slot's: e m o a l c
+      expect(runs.map(run => run.code)).to.deep.equal([16, 15, 15, 0, 1, 12, 1, 1, 1, 1]);
       expect(sent).to.deep.equal([{ visualizer_set: { instance: 'main', changes: { palette: { source: 'config' } } } }]);
       cleanStderr();
     } finally {

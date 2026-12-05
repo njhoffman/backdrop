@@ -298,8 +298,22 @@ preset is on, the message says what it picked, the rule that matched (its `reaso
 it saw (`autoLines`: full screen or behind windows, timed lyrics or not, the image followed and how it was tagged),
 and a preset held from load. Titles carry the path (`visualizer  ›  customize  ›  ring`, `crumbs`) until rofi can show
 breadcrumbs. `customize` (`customizeMenu`) holds the wallpaper toggle, the image the automatic preset follows (`f`, the
-cover or the wallpaper), and with one instance its settings in the same menu. With several, each instance has an entry
-opening its own menu (`instanceMenu`), where Escape comes back:
+cover or the wallpaper), and the slots (`src/visualizer/slots.js`, 2026-12-04): veil (`v`), lyrics (`l`), projectM
+(`p`) and visualizer 1 to 4 (`1`-`4`), each with what it shows, or `disabled`, on a small line. Slots are a view over
+the instances of the look in force, which keep their names: the first sleeve instance holds the veil (its `background`)
+and the lyrics (its lyrics area and now-playing panel), the first projectM instance projectM, and GLava instances fill
+visualizer 1 to 4 in order. An instance no slot holds (a second sleeve or projectM, a fifth GLava) keeps an entry of
+its own opening `instanceMenu` as before. A slot's menu (`slotMenu`) starts with `disabled`: the veil lists sleeve
+backgrounds (`VEILS`: disabled, wallpaper tint, light tint, cover, faded cover, dark), the others an enable switch and,
+when on, the instance's settings, with a region (`REGIONS`, a rect each: bottom bar, top bar, full screen, halves,
+center, left third, right strip, beside lyrics, below beside lyrics) or an anchor for position. Disabled hides the
+instance (`visible: false`), keeping its settings; the veil and the lyrics are switched within sleeve first (see-through
+background, `lyrics_area: none`) and hide the page only when both are off, and lyrics turned back on take the preset's
+own area and panel. Turning on an empty slot adds an instance named for it (`visualizer-2`, `projectm`, `lyrics`,
+`slotInstance`) through a live change naming its engine: `applyLive` appends a live entry for a name the look lacks
+only when it names its engine, so a change kept from a preset switched away from adds nothing. A live value of `null`
+unsets a key (a rect given up for an anchor). `save preset` keeps added instances, without the nulls and without added
+ones disabled again; `reset preset` drops them. Each instance's own menu (`instanceMenu`), where Escape comes back, has:
 show or hide that instance alone (its `visible`, false stopping it while the others run), and its module, opacity,
 amplify, position (anchor) and colors (palette source and pick, or a fixed swatch for the module's color option),
 or sleeve's and projectM's own settings, as `{ visualizer_set: { instance, changes } }`. Load switches to each preset

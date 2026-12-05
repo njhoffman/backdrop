@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { SLEEVE_COVERS, applyLive, coverShown, instanceLook, layoutFor, lookAsPreset, presetInfo, presetSummary, presetsOf, resolveGeometry, visualizerSettings, enginesOf, resolveArea } from '../../src/visualizer/settings.js';
+import { SLEEVE_COVERS, applyLive, coverShown, instanceLook, layoutFor, lookAsPreset, lookInstances, presetInfo, presetSummary, presetsOf, resolveGeometry, visualizerSettings, enginesOf, resolveArea } from '../../src/visualizer/settings.js';
 import { BUILTIN_PRESETS } from '../../src/visualizer/presets.js';
 import { makeConfig } from '../helpers/fakes.js';
 
@@ -262,7 +262,7 @@ describe('visualizer settings', () => {
 
     it('describes an instance as the menu shows it', () => {
       expect(instanceLook(section)).to.deep.equal({
-        module: 'bars', visible: true, opacity: 0.8, anchor: 'bottom', palette: { source: 'config', pick: 'vivid', min_contrast: 3 },
+        module: 'bars', visible: true, opacity: 0.8, anchor: 'bottom', rect: null, palette: { source: 'config', pick: 'vivid', min_contrast: 3 },
         amplify: 300, colors: ['#000000', '#33aacc'], colorOption: 'colors'
       });
       const ring = instanceLook(section, { preset: 'duo', live: { ring: { placement: { anchor: 'center' }, palette: { source: 'wallpaper' } } } }, 'ring');
@@ -290,9 +290,40 @@ describe('visualizer settings', () => {
     it('gives projectM its frame rate and preset time, and no module or colors', () => {
       const section = { instances: [{ name: 'milk', engine: 'projectm', projectm: { fps: 24 } }] };
       expect(instanceLook(section, {}, 'milk')).to.deep.equal({
-        engine: 'projectm', module: 'projectm', visible: true, projectm: { fps: 24, preset_duration: 30 }, opacity: 1, anchor: 'bottom',
+        engine: 'projectm', module: 'projectm', visible: true, projectm: { fps: 24, preset_duration: 30 }, opacity: 1, anchor: 'bottom', rect: null,
         palette: { source: 'config', pick: 'vivid', min_contrast: 3 }, colors: [], colorOption: null
       });
+    });
+
+    it('adds an instance for a live change naming one the look lacks with its engine, and only then', () => {
+      const added = { engine: 'glava', module: 'radial', rect: { x: '25%', y: '25%', width: '50%', height: '50%' } };
+      const settings = visualizerSettings({ module: 'bars' }, { live: { main: { opacity: 0.5 }, 'visualizer-2': added } });
+      expect(settings.instances.map(item => [item.name, item.module, item.opacity])).to.deep.equal([['main', 'bars', 0.5], ['visualizer-2', 'radial', 0.8]]);
+      // A change for a missing name without an engine (kept from a preset switched away from) adds nothing
+      expect(visualizerSettings({}, { preset: 'ring', live: { bars: { opacity: 0.3 } } }).instances.map(item => item.name)).to.deep.equal(['ring']);
+      expect(lookInstances({}, { preset: 'ring', live: { 'visualizer-2': added, lyrics: { engine: 'sleeve' } } })).to.deep.equal([
+        { name: 'ring', engine: 'glava', module: 'radial', visible: true, added: false },
+        { name: 'visualizer-2', engine: 'glava', module: 'radial', visible: true, added: true },
+        { name: 'lyrics', engine: 'sleeve', module: 'sleeve', visible: true, added: true }
+      ]);
+    });
+
+    it('unsets a key a live change sets to null, and saves without it', () => {
+      const section = { instances: [{ name: 'b', module: 'bars', rect: { x: 0, y: 0, width: '50%', height: '50%' } }, { name: 'l', engine: 'sleeve', sleeve: { lyrics_area: '33%x100%+0+0' } }] };
+      const live = { b: { rect: null, placement: { anchor: 'top' } }, l: { sleeve: { lyrics_area: null } } };
+      const settings = visualizerSettings(section, { live });
+      expect(settings.instances[0].layout.rect).to.equal(null);
+      expect(settings.instances[1].sleeve.lyricsArea).to.equal(null);
+      expect(lookAsPreset(section, { live }).instances).to.deep.equal([
+        { name: 'b', module: 'bars', placement: { anchor: 'top' } }, { name: 'l', engine: 'sleeve', sleeve: {} }
+      ]);
+    });
+
+    it('saves added instances with the look, leaving out ones disabled again', () => {
+      const live = { 'visualizer-2': { engine: 'glava', module: 'wave', visible: true }, projectm: { engine: 'projectm', visible: false } };
+      expect(lookAsPreset({ opacity: 0.5 }, { live }).instances).to.deep.equal([{ name: 'main' }, { name: 'visualizer-2', engine: 'glava', module: 'wave', visible: true }]);
+      expect(lookAsPreset({ opacity: 0.5 }, { live: { projectm: live.projectm } })).to.deep.equal({});
+      expect(lookAsPreset({}, { preset: 'ring', live }).instances.map(item => item.name)).to.deep.equal(['ring', 'visualizer-2']);
     });
 
     it('turns the active preset and the changes into one preset to save', () => {

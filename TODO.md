@@ -751,10 +751,12 @@ Reviewed: 2026-11-27
 - [x] **Visualizer menu, phase 2: save auto.** (p2) [feature] A `save auto` button, enabled with a preset in force
       and nothing unsaved, picking the moment to give it (view, lyrics, music playing or silent, image followed) and
       writing a rule to `visualizer.auto.rules`. Needs a `music` criterion in autoRules. Done in 3.23.0.
-- [ ] **Visualizer menu, phase 3: customize preset.** (p2) [feature] Submenus over the preset's instances as slots
+- [x] **Visualizer menu, phase 3: customize preset.** (p2) [feature] Submenus over the preset's instances as slots
       (a view, no migration): wallpaper, veil, lyrics (with the now-playing panel), projectM (position, opacity),
       visualizer 1-4 (GLava: position, amplitude, shader options, many more colors including ones changing over
-      time). Each starts with `disabled`, its default. New instances get slot names.
+      time). Each starts with `disabled`, its default. New instances get slot names. Done in 3.24.0 (slots.js; live
+      changes add instances and unset keys with null). Colors changing over time wait on GLava (its TODO section 6);
+      the menu offers today's palette sources, cycling included.
 - [ ] **Visualizer menu, phase 4: wallpaper presets.** (p2) [feature] Named looks for the root window that presets
       carry: media by kind, stars, tags and duration (`3 star videos stormy`, `all videos 60s`) or a cover look (soft,
       sharp, blurred, staged). Loading a preset, or the automatic preset picking one, switches the playlist too; a

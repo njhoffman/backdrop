@@ -194,6 +194,18 @@ describe('VisualizerManager', () => {
     await manager.stop();
   });
 
+  it('starts an instance a live change adds, and drops it again on reset', async () => {
+    await manager.configure();
+    await manager.sync();
+    expect(spawned).to.have.length(1);
+    await manager.setLive({ instance: 'visualizer-2', changes: { engine: 'glava', module: 'radial', rect: { x: '25%', y: '25%', width: '50%', height: '50%' } } });
+    expect([...manager.entries.keys()]).to.deep.equal(['DP-3\tmain', 'DP-3\tvisualizer-2']);
+    expect(manager.summary().instances).to.deep.equal(['main', 'visualizer-2']);
+    await manager.setLive(null);
+    expect([...manager.entries.keys()]).to.deep.equal(['DP-3\tmain']);
+    await manager.stop();
+  });
+
   it('runs only while audio plays, stopping on silence and starting on sound', async () => {
     config.set('visualizer.only_while_playing', true);
     config.set('visualizer.silence_grace', 5);

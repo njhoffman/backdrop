@@ -610,8 +610,11 @@ describe('MenuCommand', () => {
       // Each button its own icon
       expect(new Set(main.entries.map(entry => entry.icon)).size).to.equal(main.entries.length);
       expect(customize).to.include({ prompt: 'customize', title: 'visualizer  ›  customize  ›  none' });
-      expect(captions(customize)).to.deep.equal(['wallpaper', 'auto follows', 'bars', 'opacity 0.8', 'amplify 300', 'bottom', 'fixed colors']);
-      expect(customize.status).to.deep.equal(['preset  <b>none</b>', 'colors  <b>#33aacc</b>']);
+      // Slots: the one GLava instance is visualizer 1, the rest are empty
+      expect(captions(customize)).to.deep.equal(['wallpaper', 'auto follows', 'veil', 'lyrics', 'projectM', 'visualizer 1', 'visualizer 2', 'visualizer 3', 'visualizer 4']);
+      expect(customize.entries.map(entry => entry.detail)).to.deep.equal(['on', 'wallpaper', 'disabled', 'disabled', 'disabled', 'bars · bottom', 'disabled', 'disabled', 'disabled']);
+      expect(customize.entries.map(entry => entry.key)).to.deep.equal(['w', 'f', 'v', 'l', 'p', '1', '2', '3', '4']);
+      expect(customize.status).to.deep.equal(['preset  <b>none</b>']);
       expect(shown.map(menu => menu.prompt)).to.deep.equal(['backdrop', 'visualizer', 'customize', 'visualizer', 'backdrop']);
 
       shown.length = 0;
@@ -622,11 +625,11 @@ describe('MenuCommand', () => {
 
     it('applies steps, picks and colors live under customize, and resets the preset from the main menu', async () => {
       picks = [
-        'customize ▸',
+        'customize ▸', 'visualizer 1 ▸',
         'opacity ▸', '0.4', '+0.1', null,
         'module ▸', 'radial',
         'colors ▸', 'wallpaper complement', 'ember', null,
-        null,
+        null, null,
         'reset preset', null
       ];
       await open().open({ page: 'visualizer' });
@@ -687,14 +690,14 @@ describe('MenuCommand', () => {
 
     it('checks a change before sending it, and reports one the daemon refused', async () => {
       config.set('visualizer.bars', { amplify: 300, colors: ['#000000', '#33aacc', '#ffffff'] });
-      picks = ['customize ▸', 'opacity ▸', '0.4', null, null, null];
+      picks = ['customize ▸', 'visualizer 1 ▸', 'opacity ▸', '0.4', null, null, null, null];
       await open().open({ page: 'visualizer' }).catch(() => {});
       expect(requests).to.deep.equal([]);
       expect(notifications.at(-1).at(-1)).to.include('visualizer.bars.colors must be one color, or two for a gradient');
 
       config.set('visualizer.bars', { amplify: 300 });
       notifications.length = 0;
-      picks = ['customize ▸', 'opacity ▸', '0.4', null, null, null];
+      picks = ['customize ▸', 'visualizer 1 ▸', 'opacity ▸', '0.4', null, null, null, null];
       const refusing = async (runtimeDir, state, change) => { requests.push(change); return { monitors, visualizer: vis }; };
       await open({ control: refusing }).open({ page: 'visualizer' });
       expect(notifications.at(-1).at(-1)).to.include('The daemon refused the change');
@@ -877,38 +880,87 @@ describe('MenuCommand', () => {
 
     it('offers projectM its frame rate and preset time instead of GLava\'s controls', async () => {
       config.set('visualizer', { enabled: true, instances: [{ name: 'main', engine: 'projectm' }] });
-      picks = ['customize ▸', 'fps ▸', '24', null, null, null];
+      picks = ['customize ▸', 'projectM ▸', 'fps ▸', '24', null, null, null, null];
       await open().open({ page: 'visualizer' });
-      const customize = shown.find(menu => menu.prompt === 'customize');
-      expect(captions(customize)).to.deep.equal(['wallpaper', 'auto follows', 'fps 30', '30s each', 'opacity 1', 'bottom']);
-      expect(customize.status).to.deep.equal(['preset  <b>none</b>']);
+      expect(entryOf(shown.find(menu => menu.prompt === 'customize'), 'projectM ▸').detail).to.equal('bottom');
+      const slot = shown.find(menu => menu.prompt === 'projectM');
+      expect(captions(slot)).to.deep.equal(['enabled', 'fps 30', '30s each', 'opacity 1', 'anchored bottom']);
+      expect(slot.status).to.deep.equal(['preset  <b>none</b>']);
       expect(requests[0]).to.deep.equal({ visualizer_set: { instance: 'main', changes: { projectm: { fps: 24 } } } });
     });
 
     it('gives each of several instances its own menu under customize, which Escape leaves', async () => {
       vis.instances = ['low', 'ring'];
       config.set('visualizer.instances', [{ name: 'low' }, { name: 'ring', module: 'radial' }]);
-      picks = ['customize ▸', 'ring ▸', 'module ▸', 'wave', null, 'low ▸', null, null, null];
+      picks = ['customize ▸', 'visualizer 2 ▸', 'module ▸', 'wave', null, 'visualizer 1 ▸', null, null, null];
       await open().open({ page: 'visualizer' });
-      expect(captions(shown[1])).to.deep.equal(['wallpaper', 'auto follows', 'low', 'ring']);
-      expect(shown[1].status).to.deep.equal(['preset  <b>none</b>']);
-      expect(shown[2].title).to.equal('visualizer  ›  customize  ›  ring');
-      expect(captions(shown[2])).to.deep.equal(['shown', 'radial', 'opacity 0.8', 'amplify 300', 'bottom', 'fixed colors']);
+      expect(shown[1].entries.slice(5, 7).map(entry => entry.detail)).to.deep.equal(['bars · bottom', 'radial · bottom']);
+      expect(shown[2].title).to.equal('visualizer  ›  customize  ›  visualizer 2');
+      expect(captions(shown[2])).to.deep.equal(['enabled', 'radial', 'opacity 0.8', 'amplify 300', 'anchored bottom', 'fixed colors']);
       expect(requests).to.deep.equal([{ visualizer_set: { instance: 'ring', changes: { module: 'wave' } } }]);
-      expect(shown.map(menu => menu.prompt)).to.deep.equal(['visualizer', 'customize', 'ring', 'module', 'ring', 'customize', 'low', 'customize', 'visualizer']);
+      expect(shown.map(menu => menu.prompt)).to.deep.equal(['visualizer', 'customize', 'visualizer 2', 'module', 'visualizer 2', 'customize', 'visualizer 1', 'customize', 'visualizer']);
     });
 
     it('hides and shows one instance of several, leaving the others and the visualizer on', async () => {
       vis.instances = ['lyrics', 'ring'];
       config.set('visualizer.instances', [{ name: 'lyrics', engine: 'sleeve' }, { name: 'ring', module: 'radial' }]);
-      picks = ['customize ▸', 'ring ▸', 'hide', null, 'ring ▸', 'show', null, null, null];
+      picks = ['customize ▸', 'visualizer 1 ▸', 'disable', null, 'visualizer 1 ▸', 'enable', null, null, null];
       await open().open({ page: 'visualizer' });
       expect(requests).to.deep.equal([
         { visualizer_set: { instance: 'ring', changes: { visible: false } } },
         { visualizer_set: { instance: 'ring', changes: { visible: true } } }
       ]);
-      expect(entryOf(shown.filter(menu => menu.prompt === 'customize')[1], 'ring ▸').detail).to.equal('hidden');
+      const slot = shown.filter(menu => menu.prompt === 'visualizer 1');
+      expect(captions(slot[1])).to.deep.equal(['disabled']);
+      expect(entryOf(shown.filter(menu => menu.prompt === 'customize')[1], 'visualizer 1 ▸').detail).to.equal('disabled');
       expect(vis.enabled).to.equal(true);
+    });
+
+    it('adds an instance for an empty slot, named for it, and moves it by region or anchor', async () => {
+      picks = ['customize ▸', 'visualizer 2 ▸', 'enable', 'region ▸', 'right half', 'region ▸', 'anchored top', null, null, null];
+      await open().open({ page: 'visualizer' });
+      expect(requests[0].visualizer_set.instance).to.equal('visualizer-2');
+      expect(requests[0].visualizer_set.changes).to.include({ engine: 'glava', module: 'radial', visible: true });
+      expect(requests.slice(1)).to.deep.equal([
+        { visualizer_set: { instance: 'visualizer-2', changes: { rect: { x: '50%', y: 0, width: '50%', height: '100%' } } } },
+        { visualizer_set: { instance: 'visualizer-2', changes: { rect: null, placement: { anchor: 'top' } } } }
+      ]);
+      const slot = shown.filter(menu => menu.prompt === 'visualizer 2');
+      expect(captions(slot[1])).to.deep.equal(['enabled', 'radial', 'opacity 0.8', 'amplify 300', 'center', 'wall vivid']);
+      expect(captions(slot[2])).to.include('right half');
+      expect(entryOf(shown.findLast(menu => menu.prompt === 'customize'), 'visualizer 2 ▸').detail).to.equal('radial · top');
+    });
+
+    it('switches the veil and the lyrics within one sleeve page, hiding it only when both are off', async () => {
+      vis.instances = ['page'];
+      config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { background: 'cover', now: 'full', lyrics_area: '33%x100%+0+0' } }]);
+      picks = ['customize ▸', 'veil ▸', 'light tint', 'disabled', null, 'lyrics ▸', 'disable', 'enable', null, null, null];
+      await open().open({ page: 'visualizer' });
+      const customize = shown.find(menu => menu.prompt === 'customize');
+      expect(customize.entries.slice(2, 4).map(entry => entry.detail)).to.deep.equal(['cover', 'panel full']);
+      const veil = shown.find(menu => menu.prompt === 'veil');
+      expect(veil.entries.map(entry => entry.label)).to.deep.equal(['disabled', 'wallpaper tint', 'light tint', 'cover', 'faded cover', 'dark']);
+      expect(veil.entries.find(entry => entry.active).label).to.equal('cover');
+      expect(requests).to.deep.equal([
+        { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { background: 'auto@0.5' } } } },
+        // The lyrics are on: the page stays, see-through
+        { visualizer_set: { instance: 'page', changes: { sleeve: { background: 'transparent' } } } },
+        // The veil is off: the page hides with the lyrics
+        { visualizer_set: { instance: 'page', changes: { sleeve: { lyrics_area: 'none', now: 'lyrics' }, visible: false } } },
+        // Back as the preset has them
+        { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { lyrics_area: '33%x100%+0+0', now: 'full' } } } }
+      ]);
+      expect(captions(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['enabled', 'full', 'top-left', 'left', 'opacity 0.8']);
+    });
+
+    it('adds a sleeve page for the veil alone when the preset has none', async () => {
+      picks = ['customize ▸', 'veil ▸', 'dark', null, null, null];
+      await open().open({ page: 'visualizer' });
+      expect(requests).to.have.length(1);
+      const { instance, changes } = requests[0].visualizer_set;
+      expect(instance).to.equal('lyrics');
+      expect(changes).to.include({ engine: 'sleeve', visible: true });
+      expect(changes.sleeve).to.deep.equal({ background: '#000000b3', lyrics_area: 'none', now: 'lyrics' });
     });
 
     it('picks how sleeve draws the cover, only for an instance whose background is the cover', async () => {
