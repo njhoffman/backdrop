@@ -134,6 +134,24 @@ export const LYRICS_COMING_COLORS = { auto: 'auto', ...LYRIC_PALETTE, grey: '#9a
 export const LYRICS_GLOWS = { none: '0px', soft: '6px', strong: '14px' };
 // The words being sung (sleeve 0.68.0): auto keeps --lyrics-color; the glow is in their own color
 export const LYRICS_SUNG_COLORS = { auto: 'auto', ...LYRIC_PALETTE };
+// Gradients for the same three colors, from sleeve 0.76.0: 2 to 4 #rrggbb stops left to right across each row of a
+// line, after an optional CSS angle (90deg is left to right). Light stops, as for the solid colors, and names apart
+// from theirs. An older sleeve ignores the value and shows auto, so the menu offers them only from that version.
+export const LYRIC_GRADIENTS_SINCE = [0, 76];
+export const LYRIC_GRADIENTS = {
+  sunset: '#ff9a8b #ff6a88 #ff99ac', twilight: '135deg #a18cd1 #fbc2eb', ocean: '#89f7fe #66a6ff',
+  aurora: '#a8ff78 #78ffd6 #8ec5fc', ember: '#f9d423 #ff7e5f', candy: '#fbc2eb #a6c1ee', citrus: '#fdfc47 #a8e063',
+  frost: '#e0eafc #a1c4fd', opal: '#ffecd2 #fcb69f #c2e9fb', rainbow: '#ff9a9e #fad0c4 #a1c4fd #c2ffd8'
+};
+// A color's stops: one for #rrggbb, 2 to 4 for a gradient (its angle left out), null for anything else (auto)
+export function colorStops(value) {
+  if (typeof value !== 'string') return null;
+  if (/^#[0-9a-f]{6}$/i.test(value)) return [value.toLowerCase()];
+  if (!/^(?:-?\d*\.?\d+deg )?#[0-9a-f]{6}(?: #[0-9a-f]{6}){1,3}$/i.test(value)) return null;
+  return value.match(/#[0-9a-f]{6}/gi).map(stop => stop.toLowerCase());
+}
+// choices with the gradients after them when the sleeve takes them
+export const withGradients = (choices, gradients) => (gradients ? { ...choices, ...LYRIC_GRADIENTS } : choices);
 export const LYRICS_SUNG_GLOWS = { none: '0px', soft: '6px', strong: '14px' };
 
 // The name of a choice from its value, or 'own' for one the config set otherwise

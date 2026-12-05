@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.39.0] - 2026-12-05
+
+### Added
+
+- Gradient colors for the lyrics, with sleeve 0.76.0 or later: ten gradients (sunset, twilight, ocean, aurora, ember,
+  candy, citrus, frost, opal, rainbow) after the solid colors in the text, coming and sung color menus. Each shows a bar
+  of its colors. With an older sleeve the menus offer the solid colors alone and say which sleeve gradients need.
+
+### Fixed
+
+- The minimal menu style showed a color choice's swatch as raw markup; it shows the glyph now.
+
 ## [3.38.0] - 2026-12-05
 
 ### Added

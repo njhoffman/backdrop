@@ -452,7 +452,9 @@ instance (`visible: false`), keeping its settings; the veil and the lyrics are s
 background, `lyrics_area: none`) and hide the page only when both are off, and lyrics turned back on take the preset's
 own area and panel. The lyrics slot also sets what lies behind the lyrics (`u`: none, a dark or light veil, the cover,
 faded or soft) and their text (`s` size, `t` color of the current line, `c` of the lines to come, `a` the current line's glow; a palette of
-16 light colors each, `LYRIC_PALETTE` in `slots.js`, shown as swatches), from sleeve 0.56.0 and 0.57.0
+16 light colors each, `LYRIC_PALETTE` in `slots.js`, shown as swatches; from sleeve 0.76.0 also ten gradients,
+`LYRIC_GRADIENTS`: 2 to 4 stops after an optional angle, drawn as a bar along their stops (`colorSwatch`), and offered
+only from that version since an older sleeve shows auto for one), from sleeve 0.56.0 and 0.57.0
 (`LYRICS_BACKGROUNDS` and the like in `slots.js`), and how the words being sung show: `w` their style (`lyrics_words`,
 sleeve 0.67.0: fill, word, pop, underline, none), `i` how the fill moves through a word (`lyrics_word_ease`, 0.69.0:
 linear, ease-out, ease-in-out, steps; disabled for `none`), `y` their color and `x` their glow (`--lyrics-sung-color`

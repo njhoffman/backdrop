@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { lookInstances, visualizerSettings } from '../../src/visualizer/settings.js';
-import { regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../../src/visualizer/slots.js';
+import { colorStops, LYRIC_GRADIENTS, LYRICS_COLORS, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf, withGradients } from '../../src/visualizer/slots.js';
 
 describe('visualizer slots', () => {
   it('maps a preset\'s instances to the slots by engine, GLava ones in order', () => {
@@ -64,5 +64,30 @@ describe('visualizer slots', () => {
     expect(slotOn(lyrics, { visible: true, sleeve: {} })).to.equal(true);
     expect(slotOn(first, { visible: false })).to.equal(false);
     expect(slotOn(slotsOf([])[3], null)).to.equal(false);
+  });
+
+  describe('lyric colors', () => {
+    it('gives a color\'s stops: one for #rrggbb, two to four for a gradient with or without an angle, none otherwise', () => {
+      expect(colorStops('#FFD166')).to.deep.equal(['#ffd166']);
+      expect(colorStops('#ff9a8b #ff6a88 #ff99ac')).to.deep.equal(['#ff9a8b', '#ff6a88', '#ff99ac']);
+      expect(colorStops('135deg #a18cd1 #fbc2eb')).to.deep.equal(['#a18cd1', '#fbc2eb']);
+      expect(colorStops('-22.5deg #000000 #ffffff')).to.have.length(2);
+      for (const other of ['auto', undefined, '#fff', '#000000 #111111 #222222 #333333 #444444', 'deg #000000 #ffffff', '#000000,#ffffff']) {
+        expect(colorStops(other), String(other)).to.equal(null);
+      }
+    });
+
+    it('adds the gradients after the solid colors only when asked, each one a valid gradient with a name of its own', () => {
+      expect(withGradients(LYRICS_COLORS, false)).to.equal(LYRICS_COLORS);
+      const all = withGradients(LYRICS_COLORS, true);
+      expect(Object.keys(all)).to.deep.equal([...Object.keys(LYRICS_COLORS), ...Object.keys(LYRIC_GRADIENTS)]);
+      for (const [name, value] of Object.entries(LYRIC_GRADIENTS)) {
+        expect(LYRICS_COLORS, name).to.not.have.property(name);
+        expect(colorStops(value), name).to.have.length.within(2, 4);
+      }
+      // The config check takes each as a style value, for all three colors
+      const style = { '--lyrics-color': LYRIC_GRADIENTS.twilight, '--lyrics-sung-color': LYRIC_GRADIENTS.rainbow, '--lyrics-color-coming': LYRIC_GRADIENTS.sunset };
+      expect(visualizerSettings({ engine: 'sleeve', sleeve: { style } }).instances[0].sleeve.style).to.deep.equal(style);
+    });
   });
 });

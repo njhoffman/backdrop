@@ -6,7 +6,7 @@ import os from 'os';
 import path from 'path';
 import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
-import { askText, FORK_THEME, forkView, MenuCommand, minimalView, NO_SHOT, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
+import { askText, colorSwatch, FORK_THEME, forkView, MenuCommand, minimalView, NO_SHOT, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
 import { setMode, setModeHold } from '../../src/display/Playlist.js';
 import { readNextFilters } from '../../src/display/nextFilters.js';
 import { stillFor, thumbnailFor } from '../../src/library/thumbnail.js';
@@ -477,6 +477,10 @@ describe('MenuCommand', () => {
         '-kb-custom-1', '1', '-kb-custom-2', '0', '-kb-custom-3', 'q', '-kb-custom-4', 'Tab',
         '-p', 'backdrop', '-mesg', 'msg\nrandom  <b>on</b>  ·  tags  "sea" it\'s a\\b', '-a', '1', '-theme', 'x.rasi']);
       expect(calls[0].input()).to.equal('I  1  keep 1\nJ  0  speed ▸\na|b <c>\n');
+      // Its rows are plain text: an icon's markup (a color swatch) leaves its glyph alone
+      const swatched = fakeSpawn(0, '0\n');
+      await minimalView([], swatched.spawn)({ ...menu, entries: [{ icon: '<span foreground="#ffd166">\u25cf</span>', label: 'gold' }] });
+      expect(swatched.calls[0].input()).to.equal('\u25cf  gold\n');
     });
 
     it('panel: buttons with an icon over key and caption, sized grid, status, title and preview image', async () => {
@@ -933,6 +937,43 @@ describe('MenuCommand', () => {
       expect(entryOf(lyrics, 'sung color ▸')).to.include({ disabled: true });
       // The step went to the next style
       expect(requests).to.deep.equal([{ visualizer_set: { instance: 'page', changes: { sleeve: { lyrics_words: 'word' } } } }]);
+    });
+
+    it('offers gradient lyric colors from sleeve 0.76.0, with swatches, and says which sleeve they need before it', async () => {
+      vis.instances = ['page'];
+      config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', style: { '--lyrics-color': '#ffd166' } } }]);
+      picks = ['customize ▸', 'lyrics ▸', 'text color ▸', 'sunset', 'coming color ▸', 'ocean', 'sung color ▸', 'twilight', { stepOn: 'text color ▸', step: -1 }, null, null, null];
+      await open({ sleeveVersion: async () => '0.76.0', fork: true }).open({ page: 'visualizer' });
+      expect(requests).to.deep.equal([
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-color': '#ff9a8b #ff6a88 #ff99ac' } } } } },
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-color-coming': '#89f7fe #66a6ff' } } } } },
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-sung-color': '135deg #a18cd1 #fbc2eb' } } } } },
+        // The look still holds gold (the fake daemon keeps no change), so a step down goes to lime, the color before it
+        { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-color': '#d2f58a' } } } } }
+      ]);
+      const textMenu = shown.find(menu => menu.prompt === 'text color');
+      const labels = textMenu.entries.map(entry => entry.label);
+      expect(labels.slice(0, 2)).to.deep.equal(['auto', 'white']);
+      expect(labels).to.include.members(['gold', 'sunset', 'rainbow']);
+      const sunset = textMenu.entries.find(entry => entry.label === 'sunset');
+      expect(sunset.icon.match(/\u2588/g)).to.have.length(4);
+      expect(sunset.icon).to.include('foreground="#ff9a8b"').and.include('foreground="#ff99ac"');
+      expect(sunset.about).to.include('#ff9a8b #ff6a88 #ff99ac');
+      expect(textMenu.entries.find(entry => entry.label === 'gold').icon).to.equal('<span foreground="#ffd166">\u25cf</span>');
+      expect(textMenu.entries.find(entry => entry.label === 'auto').icon).to.not.include('<span');
+      // Before 0.76.0: the solid colors alone, and the button says what gradients need
+      shown.length = 0;
+      picks = ['customize ▸', 'lyrics ▸', 'text color ▸', null, null, null, null];
+      await open({ sleeveVersion: async () => '0.74.0', fork: true }).open({ page: 'visualizer' });
+      expect(shown.find(menu => menu.prompt === 'text color').entries.map(entry => entry.label)).to.not.include('sunset');
+      expect(entryOf(shown.find(menu => menu.prompt === 'lyrics'), 'text color ▸').about).to.include('Gradients need sleeve 0.76.0 or later.');
+    });
+
+    it('draws a color swatch: a dot for one color, blocks along a gradient\'s stops, nothing for auto', () => {
+      expect(colorSwatch('#ffffff')).to.equal('<span foreground="#ffffff">\u25cf</span>');
+      expect(colorSwatch('90deg #000000 #ffffff', 3)).to.equal(['#000000', '#808080', '#ffffff'].map(color => `<span foreground="${color}">\u2588</span>`).join(''));
+      expect(colorSwatch('#ff0000 #00ff00 #0000ff', 5)).to.equal(['#ff0000', '#808000', '#00ff00', '#008080', '#0000ff'].map(color => `<span foreground="${color}">\u2588</span>`).join(''));
+      expect(colorSwatch('auto')).to.equal(null);
     });
 
     it('picks the look\'s wallpaper under customize: none, my playlist, or a wallpaper preset', async () => {

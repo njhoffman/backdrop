@@ -18,7 +18,7 @@ import { enterWorkspace, workspaceName } from '../utils/workspace.js';
 import { sendControl } from '../display/control.js';
 import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EASES, SLEEVE_WORDS, coverShown, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { wallpapersOf } from '../display/wallpapers.js';
-import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_GLOWS, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, REGIONS, VEILS, choiceName, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_GLOWS, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRIC_GRADIENTS_SINCE, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
 import { versionAtLeast } from '../visualizer/SleeveVisualizer.js';
 import { readWebInfo, webAddress } from '../web/info.js';
@@ -347,11 +347,29 @@ function rasiMarkup(text) {
   return `"${escaped.replace(/\n/g, '\\n')}"`;
 }
 
+// Text without its Pango markup, for the minimal view, whose rows are plain (a color's swatch keeps its glyphs)
+const plainText = text => String(text).replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+// A color as Pango markup: a dot for one color, and for a gradient blocks colored along its stops (width blocks)
+const hexRgb = hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16));
+function stopAt(stops, t) {
+  const at = t * (stops.length - 1);
+  const index = Math.min(Math.floor(at), stops.length - 2);
+  const [from, to] = [hexRgb(stops[index]), hexRgb(stops[index + 1])];
+  return `#${from.map((channel, i) => Math.round(channel + (to[i] - channel) * (at - index)).toString(16).padStart(2, '0')).join('')}`;
+}
+export function colorSwatch(value, width = 4) {
+  const stops = colorStops(value);
+  if (!stops) return null;
+  if (stops.length === 1) return `<span foreground="${stops[0]}">\u25cf</span>`;
+  return Array.from({ length: width }, (_, i) => `<span foreground="${stopAt(stops, i / (width - 1))}">\u2588</span>`).join('');
+}
+
 // One line per entry, icon and key first, under the item's summary; the status goes last in the message
 export function minimalView(extraArgs = [], spawnProcess = spawn) {
   return menu => {
     const message = [menu.message, menu.status?.join('  ·  ')].filter(Boolean).join('\n');
-    const input = menu.entries.map(entry => [entry.icon, entry.key, entry.label, entry.detail && `- ${entry.detail}`].filter(Boolean).join('  ')).join('\n');
+    const input = menu.entries.map(entry => [entry.icon && plainText(entry.icon), entry.key, entry.label, entry.detail && `- ${entry.detail}`].filter(Boolean).join('  ')).join('\n');
     return runRofi([
       '-p', menu.prompt, ...(message ? ['-mesg', message] : []), ...activeArgs(menu), ...extraArgs
     ], `${input}\n`, spawnProcess, menuKeys(menu));
@@ -1096,18 +1114,23 @@ export class MenuCommand {
   // The lyrics' own background and text (sleeve 0.56.0 and 0.57.0), each a pick sent live
   lyricsEntries(instance, look) {
     const style = look.sleeve.style ?? {};
-    // A color shows as a swatch on its button and in its details
-    const swatch = value => (/^#[0-9a-f]{6}$/i.test(value) ? `<span foreground="${value}">\u25cf</span>` : null);
+    // A color shows as a swatch on its button and a wider one in its details
     const named = (title, choices, current, toChanges) => () => this.pickMenu(instance, title, Object.keys(choices), current, name => toChanges(choices[name]),
-      { icon: name => swatch(choices[name]), about: name => (swatch(choices[name]) ? `${swatch(choices[name])} ${choices[name]}` : null) });
+      { icon: name => colorSwatch(choices[name]), about: name => (colorStops(choices[name]) ? `${colorSwatch(choices[name], 16)}  ${choices[name]}` : null) });
+    // Gradients for the three colors from sleeve 0.76.0
+    const gradients = versionAtLeast(this.sleeveVersion, LYRIC_GRADIENTS_SINCE);
+    const textColors = withGradients(LYRICS_COLORS, gradients);
+    const comingColors = withGradients(LYRICS_COMING_COLORS, gradients);
+    const sungColors = withGradients(LYRICS_SUNG_COLORS, gradients);
+    const gradientNote = gradients ? '' : ` Gradients need sleeve ${LYRIC_GRADIENTS_SINCE.join('.')}.0 or later.`;
     const background = choiceName(LYRICS_BACKGROUNDS, look.sleeve.lyrics_background, 'none');
     const size = style['--lyrics-scale'] ?? '1';
-    const color = choiceName(LYRICS_COLORS, style['--lyrics-color'], 'auto');
-    const coming = choiceName(LYRICS_COMING_COLORS, style['--lyrics-color-coming'], 'auto');
+    const color = choiceName(textColors, style['--lyrics-color'], 'auto');
+    const coming = choiceName(comingColors, style['--lyrics-color-coming'], 'auto');
     const glow = choiceName(LYRICS_GLOWS, style['--lyrics-current-glow'], 'none');
     const words = look.sleeve.lyrics_words ?? 'fill';
     const ease = look.sleeve.lyrics_word_ease ?? 'linear';
-    const sungColor = choiceName(LYRICS_SUNG_COLORS, style['--lyrics-sung-color'], 'auto');
+    const sungColor = choiceName(sungColors, style['--lyrics-sung-color'], 'auto');
     const sungGlow = choiceName(LYRICS_SUNG_GLOWS, style['--lyrics-sung-glow'], 'none');
     // A choice Shift+H and Shift+L step through, sent at once like a pick
     const stepped = (choices, current, toChanges) => delta => this.changeVisualizer(instance, toChanges(stepChoice(choices, current, delta)));
@@ -1128,13 +1151,13 @@ export class MenuCommand {
         step: stepped(LYRICS_SIZES, size, value => ({ sleeve: { style: { '--lyrics-scale': value } } })),
         run: () => this.pickMenu(instance, 'text size', LYRICS_SIZES, size, value => ({ sleeve: { style: { '--lyrics-scale': value } } })) },
       { icon: VISUALIZER_ICONS.colors, label: 'text color ▸', caption: `text ${color}`, key: 't',
-        about: value(color, 'the current line and the words sung: auto picks light or dark by what is behind. Shift+H and Shift+L step it'),
-        step: stepped(Object.keys(LYRICS_COLORS), color, name => ({ sleeve: { style: { '--lyrics-color': LYRICS_COLORS[name] } } })),
-        run: named('text color', LYRICS_COLORS, color, value => ({ sleeve: { style: { '--lyrics-color': value } } })) },
+        about: value(color, `the current line and the words sung: auto picks light or dark by what is behind. Shift+H and Shift+L step it.${gradientNote}`),
+        step: stepped(Object.keys(textColors), color, name => ({ sleeve: { style: { '--lyrics-color': textColors[name] } } })),
+        run: named('text color', textColors, color, value => ({ sleeve: { style: { '--lyrics-color': value } } })) },
       { icon: VISUALIZER_ICONS.colors, label: 'coming color ▸', caption: `coming ${coming}`, key: 'c',
-        about: value(coming, 'the lines and words still to come: auto fades the text color. Shift+H and Shift+L step it'),
-        step: stepped(Object.keys(LYRICS_COMING_COLORS), coming, name => ({ sleeve: { style: { '--lyrics-color-coming': LYRICS_COMING_COLORS[name] } } })),
-        run: named('coming color', LYRICS_COMING_COLORS, coming, value => ({ sleeve: { style: { '--lyrics-color-coming': value } } })) },
+        about: value(coming, `the lines and words still to come: auto fades the text color. Shift+H and Shift+L step it.${gradientNote}`),
+        step: stepped(Object.keys(comingColors), coming, name => ({ sleeve: { style: { '--lyrics-color-coming': comingColors[name] } } })),
+        run: named('coming color', comingColors, coming, value => ({ sleeve: { style: { '--lyrics-color-coming': value } } })) },
       { icon: VISUALIZER_ICONS.lyrics, label: 'glow ▸', caption: `glow ${glow}`, key: 'a',
         about: value(glow, 'a glow around the current line. Shift+H and Shift+L step it'),
         step: stepped(Object.keys(LYRICS_GLOWS), glow, name => ({ sleeve: { style: { '--lyrics-current-glow': LYRICS_GLOWS[name] } } })),
@@ -1149,9 +1172,9 @@ export class MenuCommand {
         step: words === 'none' ? undefined : stepped(SLEEVE_WORD_EASES, ease, next => ({ sleeve: { lyrics_word_ease: next } })),
         run: () => this.pickMenu(instance, 'word ease', SLEEVE_WORD_EASES, ease, next => ({ sleeve: { lyrics_word_ease: next } })) }, [0, 69]),
       gated({ icon: VISUALIZER_ICONS.colors, label: 'sung color ▸', caption: `sung ${sungColor}`, key: 'y',
-        about: value(sungColor, 'the words as they are sung, apart from the rest of the line: auto keeps the text color. Shift+H and Shift+L step it'),
-        step: stepped(Object.keys(LYRICS_SUNG_COLORS), sungColor, name => ({ sleeve: { style: { '--lyrics-sung-color': LYRICS_SUNG_COLORS[name] } } })),
-        run: named('sung color', LYRICS_SUNG_COLORS, sungColor, value => ({ sleeve: { style: { '--lyrics-sung-color': value } } })) }, [0, 68]),
+        about: value(sungColor, `the words as they are sung, apart from the rest of the line: auto keeps the text color. Shift+H and Shift+L step it.${gradientNote}`),
+        step: stepped(Object.keys(sungColors), sungColor, name => ({ sleeve: { style: { '--lyrics-sung-color': sungColors[name] } } })),
+        run: named('sung color', sungColors, sungColor, value => ({ sleeve: { style: { '--lyrics-sung-color': value } } })) }, [0, 68]),
       gated({ icon: VISUALIZER_ICONS.lyrics, label: 'sung glow ▸', caption: `sung glow ${sungGlow}`, key: 'x',
         about: value(sungGlow, 'a glow around the words being sung, in their color. Shift+H and Shift+L step it'),
         step: stepped(Object.keys(LYRICS_SUNG_GLOWS), sungGlow, name => ({ sleeve: { style: { '--lyrics-sung-glow': LYRICS_SUNG_GLOWS[name] } } })),
