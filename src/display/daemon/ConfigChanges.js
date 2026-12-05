@@ -15,6 +15,8 @@ export const LIVE_SETTINGS = {
   'display.smooth': 'smooth', 'display.smooth_fps': 'smooth', 'display.smooth_below': 'smooth', 'display.smooth_blend': 'smooth', 'display.smooth_rife': 'smooth', 'display.smooth_cache_gb': 'smooth', 'display.smooth_gpu': 'smooth', 'display.smooth_idle_load': 'smooth', 'display.smooth_idle_minutes': 'smooth', 'display.smooth_stop_load': 'smooth',
   'display.allow_upscale': 'eligibility', 'library.min_width': 'eligibility', 'library.min_height': 'eligibility',
   'display.monitors': 'monitors',
+  // The wallpaper presets: the one in force is resolved again
+  'display.wallpapers': 'wallpapers',
   // Read when used
   'screensaver.idle': 'taken', 'screensaver.idle_minutes': 'taken', 'screensaver.max_load': 'taken', 'screensaver.preset': 'taken', 'screensaver.next_on_song': 'taken', 'screensaver.hide_pointer': 'taken', 'screensaver.hint': 'taken', 'screensaver.preset_without_lyrics': 'taken',
   'screensaver.workspace': 'taken', 'screensaver.on_enter': 'taken', 'screensaver.on_leave': 'taken',
@@ -133,6 +135,7 @@ export class ConfigChanges {
         }
       }
     }
+    if (kinds.has('wallpapers')) await this.daemon.wallpaperPresets?.apply();
     if (kinds.has('bounce')) await this.daemon.bounce.reconfigure();
     if (kinds.has('smooth')) await this.daemon.smoothing.reconfigure();
     if (kinds.has('monitors')) await this.daemon.checkMonitors();

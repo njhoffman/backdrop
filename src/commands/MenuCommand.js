@@ -16,7 +16,8 @@ import { formatAdjustments } from '../utils/mediaView.js';
 import { formatSetting } from '../utils/output.js';
 import { enterWorkspace, workspaceName } from '../utils/workspace.js';
 import { sendControl } from '../display/control.js';
-import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, coverShown, instanceLook, instanceRaw, lookInstances, presetsOf, presetSummary } from '../visualizer/settings.js';
+import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, coverShown, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
+import { wallpapersOf } from '../display/wallpapers.js';
 import { REGIONS, VEILS, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
 import { readWebInfo, webAddress } from '../web/info.js';
@@ -82,6 +83,11 @@ const VISUALIZER_ICONS = {
   music: '\uf001', image: '\uf1c5', veil: '\uf0c2', projectm: '\uf0eb', glava: '\uf080'
 };
 
+// The look's wallpaper in words: disabled, the user's own playlist, or a wallpaper preset's name
+function wallpaperWords(value) {
+  return value === false ? 'disabled' : value === true || value === undefined ? 'my playlist' : value;
+}
+
 // A slot's icon in customize
 function slotIcon(slot) {
   return slot.engine === 'glava' ? VISUALIZER_ICONS.glava : slot.slot === 'veil' ? VISUALIZER_ICONS.veil : slot.slot === 'lyrics' ? VISUALIZER_ICONS.lyrics : VISUALIZER_ICONS.projectm;
@@ -89,7 +95,7 @@ function slotIcon(slot) {
 
 // The small line under a slot that shows: the veil's name, the lyrics' panel, or what draws where
 function slotDetail(slot, look) {
-  if (slot.slot === 'veil') return veilOf(look.sleeve?.background);
+  if (slot.slot === 'veil') return veilOf(look.sleeve);
   if (slot.slot === 'lyrics') return look.sleeve?.now === 'lyrics' ? 'lyrics only' : `panel ${look.sleeve?.now}`;
   const where = regionOf(look.rect) ?? (look.rect ? 'own area' : look.anchor);
   return slot.engine === 'projectm' ? where : `${look.module} · ${where}`;
@@ -649,16 +655,17 @@ export class MenuCommand {
       const visualizer = state.visualizer ?? {};
       const section = this.config.get().visualizer;
       const options = { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
-      const on = Boolean(visualizer.enabled);
       const wallpaper = state.wallpaper !== false;
       const follows = state.auto?.prefer === 'cover' ? 'cover' : 'wallpaper';
       const instances = lookInstances(section, options);
       const slots = slotsOf(instances);
       const slotted = new Set(slots.map(slot => slot.instance).filter(Boolean));
       const entries = [
-        // Turning the wallpaper off with the visualizer off would stop the daemon, so that is left to the CLI
-        { icon: VISUALIZER_ICONS.wallpaper, label: wallpaper ? 'wallpaper off' : 'wallpaper on', caption: 'wallpaper', detail: wallpaper ? 'on' : 'off',
-          key: 'w', active: wallpaper, disabled: wallpaper && !on, run: () => this.sendVisualizer(state, { wallpaper: !wallpaper }) },
+        // The look's wallpaper: none, the user's own playlist, or a wallpaper preset (display.wallpapers). The daemon's
+        // own wallpaper switch is `backdrop start|stop --wallpaper`; here a stopped one says so.
+        { icon: VISUALIZER_ICONS.wallpaper, label: 'wallpaper ▸', caption: 'wallpaper', key: 'w',
+          detail: wallpaper ? wallpaperWords(lookWallpaper(section, options)) : 'stopped', active: wallpaper && lookWallpaper(section, options) !== false,
+          run: () => this.wallpaperMenu(state) },
         { icon: VISUALIZER_ICONS.prefer, label: follows === 'cover' ? 'follow wallpaper' : 'follow cover', caption: 'auto follows', detail: follows, key: 'f',
           run: () => this.sendVisualizer(state, { prefer: follows === 'cover' ? 'wallpaper' : 'cover' }) },
         ...slots.map(slot => {
@@ -683,6 +690,22 @@ export class MenuCommand {
       const result = await this.attempt(entry.run);
       if (result.quit) return result;
     }
+  }
+
+  // The look's wallpaper, applied at once: disabled (the look needs none), the user's own playlist, or a wallpaper preset
+  // laid over it while the look is in force (daemon/WallpaperPresets.js); kept until reset or saved with the preset
+  async wallpaperMenu(state) {
+    const visualizer = state.visualizer ?? {};
+    const options = { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
+    const current = lookWallpaper(this.config.get().visualizer, options);
+    const choices = [false, true, ...Object.keys(wallpapersOf(this.config.get().display))];
+    const picked = await this.show({ prompt: 'wallpaper', title: crumbs('customize', 'wallpaper'),
+      message: escapeMarkup(`wallpaper: ${wallpaperWords(current)}`), columns: 4, keys: [QUIT_KEY],
+      entries: choices.map(value => ({ icon: VISUALIZER_ICONS.wallpaper, label: wallpaperWords(value), active: value === current })) });
+    if (picked === null) return {};
+    if (picked.key === QUIT_KEY) return { quit: true };
+    if (choices[picked] === current) return {};
+    return this.changeVisualizer(LOOK_KEY, { wallpaper: choices[picked] });
   }
 
   // One slot of customize (src/visualizer/slots.js). The veil is a choice of sleeve backgrounds, disabled first; the
@@ -720,14 +743,14 @@ export class MenuCommand {
   // The veil's choices: each a sleeve background, applied at once; disabled leaves the page see-through, and hides it
   // when the lyrics are off too
   veilEntries({ slot, look, instances }) {
-    const current = look && look.visible !== false ? veilOf(look.sleeve?.background) : 'disabled';
+    const current = look && look.visible !== false ? veilOf(look.sleeve) : 'disabled';
     const lyricsOn = Boolean(look) && look.sleeve?.lyrics_area !== 'none';
-    return Object.entries(VEILS).map(([label, background], index) => ({
+    return Object.entries(VEILS).map(([label, sleeve], index) => ({
       icon: VISUALIZER_ICONS.veil, label, active: label === current, key: index ? undefined : 'e',
       run: () => {
-        if (label === 'disabled') return look ? this.changeVisualizer(slot.instance, { sleeve: { background }, ...(lyricsOn ? {} : { visible: false }) }) : {};
-        if (!slot.instance) return this.changeVisualizer(slotName(slot, instances), deepMergeSleeve(slotInstance(slot, { what: 'veil' }), { background }));
-        return this.changeVisualizer(slot.instance, { visible: true, sleeve: { background } });
+        if (label === 'disabled') return look ? this.changeVisualizer(slot.instance, { sleeve, ...(lyricsOn ? {} : { visible: false }) }) : {};
+        if (!slot.instance) return this.changeVisualizer(slotName(slot, instances), deepMergeSleeve(slotInstance(slot, { what: 'veil' }), sleeve));
+        return this.changeVisualizer(slot.instance, { visible: true, sleeve });
       }
     }));
   }
@@ -746,7 +769,7 @@ export class MenuCommand {
   // Turns a slot off by hiding its instance; the lyrics leave sleeve's page to the veil while one shows
   disableSlot({ slot, look }) {
     if (slot.slot !== 'lyrics') return this.changeVisualizer(slot.instance, { visible: false });
-    const veilOn = veilOf(look.sleeve?.background) !== 'disabled';
+    const veilOn = veilOf(look.sleeve) !== 'disabled';
     return this.changeVisualizer(slot.instance, { sleeve: { lyrics_area: 'none', now: 'lyrics' }, ...(veilOn ? {} : { visible: false }) });
   }
 

@@ -79,7 +79,7 @@ export function deepMerge(base, override) {
 }
 
 // Sections that check their own keys, more strictly than the defaults could (src/visualizer/settings.js)
-const SELF_CHECKED = ['visualizer'];
+const SELF_CHECKED = ['visualizer', 'display.wallpapers'];
 
 // Keys in user that the defaults do not have, as warnings naming the closest known key. Mappings are
 // followed where both sides have one; lists and values are left to the code that reads them.
@@ -276,6 +276,7 @@ export class ConfigManager {
         min_duration: 5
       },
       display: {
+        wallpapers: {},
         monitors: 'auto',
         image_duration: 300,
         video_duration: 120,

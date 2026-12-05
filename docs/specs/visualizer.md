@@ -195,6 +195,35 @@ visualizer:
         preset: lyrics-sharp-duotone
 ```
 
+## Wallpaper presets
+
+A look can name what the wallpaper plays (2026-12-04): `wallpaper` in the section or a preset takes true, false (the
+look needs none) or the name of a wallpaper preset from `display.wallpapers`, over the built-in ones (`all videos`,
+`all images`, `3 star videos`, `3 star images`, `all videos 60s`, `src/display/wallpapers.js`):
+
+```yaml
+display:
+  wallpapers:
+    stormy 3 star videos: { kind: video, stars: 3, tag: storm }
+    calm images: { kind: image, keywords: [lake, fog], image_duration: 10m }
+visualizer:
+  presets:
+    lyrics-storm: { wallpaper: stormy 3 star videos, instances: [...] }
+```
+
+Each key is optional: `kind` (video or image) sets the mode, `stars` (0-3) plays items whose latest rating is at least
+that, `tag`, `query` and `keywords` filter as `backdrop playlist` does, and `image_duration`/`video_duration` set the
+times. While a look naming one is in force and the visualizer is on, the manager reports its name (`noteWallpaper`)
+and the daemon (`daemon/WallpaperPresets.js`) lays it over the user's own choices: stored with the daemon's pid like
+the load's hold (`Playlist.getWallpaperPreset`), so `getMode`/`displayMode` take its kind (after the load's hold, and
+only on a monitor with something of that kind), the playlist its filter (`activePlaylistFilter`; none plays every
+eligible item, whatever `backdrop playlist` set) and the durations its times, ahead of what `next` and the menu set.
+Every monitor's playlist loads again on a change. A look without one, the visualizer off, or the daemon stopping
+puts the user's own mode, filter and durations back; `backdrop mode` and `backdrop playlist` keep changing those.
+`backdrop status` shows the preset and what it sets aside. A saved change to `display.wallpapers` resolves the name
+again. The menu's wallpaper pick is a live change of the whole look (`@look`, which instance names cannot be, taking
+only `wallpaper`), saved with `save preset` like the rest.
+
 ## Audio-only display
 
 Every built-in preset with a sleeve instance sets `only_while_playing` (`presets.js`; none with `audio: fifo`, which
@@ -297,14 +326,16 @@ force and no live changes; and `customize`. While the automatic
 preset is on, the message says what it picked, the rule that matched (its `reason`, or a rule from the config) and what
 it saw (`autoLines`: full screen or behind windows, timed lyrics or not, the image followed and how it was tagged),
 and a preset held from load. Titles carry the path (`visualizer  ›  customize  ›  ring`, `crumbs`) until rofi can show
-breadcrumbs. `customize` (`customizeMenu`) holds the wallpaper toggle, the image the automatic preset follows (`f`, the
+breadcrumbs. `customize` (`customizeMenu`) holds the look's wallpaper (`w`, `wallpaperMenu`: disabled, my playlist, or a wallpaper
+preset, below; `stopped` while the daemon's wallpaper is stopped), the image the automatic preset follows (`f`, the
 cover or the wallpaper), and the slots (`src/visualizer/slots.js`, 2026-12-04): veil (`v`), lyrics (`l`), projectM
 (`p`) and visualizer 1 to 4 (`1`-`4`), each with what it shows, or `disabled`, on a small line. Slots are a view over
 the instances of the look in force, which keep their names: the first sleeve instance holds the veil (its `background`)
 and the lyrics (its lyrics area and now-playing panel), the first projectM instance projectM, and GLava instances fill
 visualizer 1 to 4 in order. An instance no slot holds (a second sleeve or projectM, a fifth GLava) keeps an entry of
 its own opening `instanceMenu` as before. A slot's menu (`slotMenu`) starts with `disabled`: the veil lists sleeve
-backgrounds (`VEILS`: disabled, wallpaper tint, light tint, cover, faded cover, dark), the others an enable switch and,
+backgrounds (`VEILS`: disabled, wallpaper tint, light tint, the cover blurred, sharp, swirled or flowing, faded cover,
+dark), the others an enable switch and,
 when on, the instance's settings, with a region (`REGIONS`, a rect each: bottom bar, top bar, full screen, halves,
 center, left third, right strip, beside lyrics, below beside lyrics) or an anchor for position. Disabled hides the
 instance (`visible: false`), keeping its settings; the veil and the lyrics are switched within sleeve first (see-through

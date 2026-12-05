@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.25.0] - 2026-12-04
+
+### Added
+- Wallpaper presets: `display.wallpapers` names what the wallpaper plays (`kind`, `stars` for the least rating, `tag`,
+  `query`, `keywords`, `image_duration`, `video_duration`), with built-in `all videos`, `all images`, `3 star videos`,
+  `3 star images` and `all videos 60s`. A visualizer preset names one with `wallpaper: <name>`; while it is in force the
+  daemon plays that preset's media, and your own mode, playlist filter and durations come back when it is not.
+- The visualizer menu's `customize` picks the look's wallpaper (`w`): disabled, my playlist, or a wallpaper preset,
+  kept until reset or saved with `save preset`.
+- The veil offers the album cover blurred, sharp, swirled or flowing.
+- `backdrop status` shows a wallpaper preset in force and the mode and filter it sets aside.
+
+### Changed
+- The wallpaper button in `customize` picks the look's wallpaper instead of stopping the wallpaper; that stays with
+  `backdrop stop --wallpaper` and `backdrop start --wallpaper`.
+
 ## [3.24.0] - 2026-12-04
 
 ### Added

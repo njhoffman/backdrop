@@ -612,7 +612,7 @@ describe('MenuCommand', () => {
       expect(customize).to.include({ prompt: 'customize', title: 'visualizer  ›  customize  ›  none' });
       // Slots: the one GLava instance is visualizer 1, the rest are empty
       expect(captions(customize)).to.deep.equal(['wallpaper', 'auto follows', 'veil', 'lyrics', 'projectM', 'visualizer 1', 'visualizer 2', 'visualizer 3', 'visualizer 4']);
-      expect(customize.entries.map(entry => entry.detail)).to.deep.equal(['on', 'wallpaper', 'disabled', 'disabled', 'disabled', 'bars · bottom', 'disabled', 'disabled', 'disabled']);
+      expect(customize.entries.map(entry => entry.detail)).to.deep.equal(['my playlist', 'wallpaper', 'disabled', 'disabled', 'disabled', 'bars · bottom', 'disabled', 'disabled', 'disabled']);
       expect(customize.entries.map(entry => entry.key)).to.deep.equal(['w', 'f', 'v', 'l', 'p', '1', '2', '3', '4']);
       expect(customize.status).to.deep.equal(['preset  <b>none</b>']);
       expect(shown.map(menu => menu.prompt)).to.deep.equal(['backdrop', 'visualizer', 'customize', 'visualizer', 'backdrop']);
@@ -794,27 +794,25 @@ describe('MenuCommand', () => {
         .and.include('blur 50px').and.include('Seen over 80 s on 1440p').and.include('The top pick.');
     });
 
-    it('turns the wallpaper off and on under customize, but not off while the visualizer is off', async () => {
-      const sendWallpaper = async (runtimeDir, state, change) => {
-        requests.push(change);
-        if (typeof change.wallpaper === 'boolean') wallpaperOn = change.wallpaper;
-        return { monitors, visualizer: vis, wallpaper: wallpaperOn };
-      };
-      let wallpaperOn = true;
-      display.control.state = sinon.stub().callsFake(async () => ({ monitors, visualizer: vis, wallpaper: wallpaperOn }));
-      picks = ['customize ▸', 'wallpaper off', 'wallpaper on', null, null];
-      await open({ control: sendWallpaper }).open({ page: 'visualizer' });
-      expect(requests).to.deep.equal([{ wallpaper: false }, { wallpaper: true }]);
+    it('picks the look\'s wallpaper under customize: none, my playlist, or a wallpaper preset', async () => {
+      config.set('display.wallpapers', { 'stormy videos': { kind: 'video', tag: ['storm'] } });
+      picks = ['customize ▸', 'wallpaper ▸', '3 star videos', 'wallpaper ▸', 'disabled', 'wallpaper ▸', 'disabled', null, null];
+      await open().open({ page: 'visualizer' });
+      expect(requests).to.deep.equal([
+        { visualizer_set: { instance: '@look', changes: { wallpaper: '3 star videos' } } },
+        { visualizer_set: { instance: '@look', changes: { wallpaper: false } } }
+      ]);
+      const choices = shown.find(menu => menu.prompt === 'wallpaper');
+      expect(choices.entries.map(entry => entry.label)).to.deep.equal(['disabled', 'my playlist', 'all videos', 'all images', '3 star videos', '3 star images', 'all videos 60s', 'stormy videos']);
+      expect(choices.entries.find(entry => entry.active).label).to.equal('my playlist');
       const customizes = shown.filter(menu => menu.prompt === 'customize');
-      expect(customizes.map(menu => menu.entries.find(entry => entry.key === 'w').detail)).to.deep.equal(['on', 'off', 'on']);
-
-      vis.enabled = false;
+      expect(customizes.map(menu => menu.entries.find(entry => entry.key === 'w').detail)).to.deep.equal(['my playlist', '3 star videos', 'disabled', 'disabled']);
+      // A stopped wallpaper says so
       shown.length = 0;
-      requests.length = 0;
-      picks = ['customize ▸', 'wallpaper off', null, null];
-      await open({ control: sendWallpaper }).open({ page: 'visualizer' });
-      expect(shown.find(menu => menu.prompt === 'customize').entries.find(entry => entry.key === 'w').disabled).to.equal(true);
-      expect(requests).to.deep.equal([]);
+      display.control.state = sinon.stub().callsFake(async () => ({ monitors, visualizer: vis, wallpaper: false }));
+      picks = ['customize ▸', null, null];
+      await open().open({ page: 'visualizer' });
+      expect(shown.find(menu => menu.prompt === 'customize').entries[0].detail).to.equal('stopped');
     });
 
     it('saves a changed look under a new name in the file, keeping its comments, and switches to it', async () => {
@@ -939,10 +937,10 @@ describe('MenuCommand', () => {
       const customize = shown.find(menu => menu.prompt === 'customize');
       expect(customize.entries.slice(2, 4).map(entry => entry.detail)).to.deep.equal(['cover', 'panel full']);
       const veil = shown.find(menu => menu.prompt === 'veil');
-      expect(veil.entries.map(entry => entry.label)).to.deep.equal(['disabled', 'wallpaper tint', 'light tint', 'cover', 'faded cover', 'dark']);
-      expect(veil.entries.find(entry => entry.active).label).to.equal('cover');
+      expect(veil.entries.map(entry => entry.label)).to.deep.equal(['disabled', 'wallpaper tint', 'light tint', 'cover blurred', 'cover sharp', 'cover swirl', 'cover flow', 'faded cover', 'dark']);
+      expect(veil.entries.find(entry => entry.active)).to.equal(undefined);
       expect(requests).to.deep.equal([
-        { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { background: 'auto@0.5' } } } },
+        { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { background: 'auto@0.5', cover: null } } } },
         // The lyrics are on: the page stays, see-through
         { visualizer_set: { instance: 'page', changes: { sleeve: { background: 'transparent' } } } },
         // The veil is off: the page hides with the lyrics
@@ -960,7 +958,7 @@ describe('MenuCommand', () => {
       const { instance, changes } = requests[0].visualizer_set;
       expect(instance).to.equal('lyrics');
       expect(changes).to.include({ engine: 'sleeve', visible: true });
-      expect(changes.sleeve).to.deep.equal({ background: '#000000b3', lyrics_area: 'none', now: 'lyrics' });
+      expect(changes.sleeve).to.deep.equal({ background: '#000000b3', cover: null, lyrics_area: 'none', now: 'lyrics' });
     });
 
     it('picks how sleeve draws the cover, only for an instance whose background is the cover', async () => {

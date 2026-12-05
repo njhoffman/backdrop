@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { SLEEVE_COVERS, applyLive, coverShown, instanceLook, layoutFor, lookAsPreset, lookInstances, presetInfo, presetSummary, presetsOf, resolveGeometry, visualizerSettings, enginesOf, resolveArea } from '../../src/visualizer/settings.js';
+import { SLEEVE_COVERS, applyLive, coverShown, instanceLook, layoutFor, lookAsPreset, lookInstances, lookWallpaper, presetInfo, presetSummary, presetsOf, resolveGeometry, visualizerSettings, enginesOf, resolveArea } from '../../src/visualizer/settings.js';
 import { BUILTIN_PRESETS } from '../../src/visualizer/presets.js';
 import { makeConfig } from '../helpers/fakes.js';
 
@@ -324,6 +324,19 @@ describe('visualizer settings', () => {
       expect(lookAsPreset({ opacity: 0.5 }, { live }).instances).to.deep.equal([{ name: 'main' }, { name: 'visualizer-2', engine: 'glava', module: 'wave', visible: true }]);
       expect(lookAsPreset({ opacity: 0.5 }, { live: { projectm: live.projectm } })).to.deep.equal({});
       expect(lookAsPreset({}, { preset: 'ring', live }).instances.map(item => item.name)).to.deep.equal(['ring', 'visualizer-2']);
+    });
+
+    it('takes the look\'s wallpaper as a live change of the whole look, saved with the preset', () => {
+      const live = { '@look': { wallpaper: '3 star videos' } };
+      expect(visualizerSettings({}, { preset: 'ring', live })).to.include({ wallpaper: true, wallpaperPreset: '3 star videos' });
+      expect(lookWallpaper({}, { preset: 'ring', live })).to.equal('3 star videos');
+      expect(lookWallpaper({}, { preset: 'lyrics-stage' })).to.equal(false);
+      expect(lookWallpaper({})).to.equal(true);
+      expect(lookAsPreset({}, { preset: 'ring', live }).wallpaper).to.equal('3 star videos');
+      expect(lookAsPreset({ opacity: 0.4 }, { live: { '@look': { wallpaper: false } } })).to.deep.equal({ wallpaper: false });
+      expect(() => visualizerSettings({}, { live: { '@look': { opacity: 0.2 } } })).to.throw(/live.@look.opacity/);
+      // Not an instance to add
+      expect(lookInstances({}, { live })).to.have.length(1);
     });
 
     it('turns the active preset and the changes into one preset to save', () => {
@@ -689,7 +702,11 @@ describe('visualizer settings', () => {
       expect(visualizerSettings({ preset: 'lyrics-stage' }).wallpaper).to.equal(false);
       expect(visualizerSettings({ preset: 'lyrics-now' }).wallpaper).to.equal(false);
       expect(visualizerSettings({ preset: 'lyrics-veil' }).wallpaper).to.equal(true);
-      expect(() => visualizerSettings({ wallpaper: 'no' })).to.throw('visualizer.wallpaper must be true or false');
+      expect(() => visualizerSettings({ wallpaper: 5 })).to.throw('visualizer.wallpaper must be true or false');
+      // A wallpaper preset's name shows the wallpaper and names its playlist
+      expect(visualizerSettings({ wallpaper: '3 star videos' })).to.include({ wallpaper: true, wallpaperPreset: '3 star videos' });
+      expect(visualizerSettings({}).wallpaperPreset).to.equal(null);
+      expect(() => visualizerSettings({ wallpaper: '  ' })).to.throw('visualizer.wallpaper must be true, false or a wallpaper preset name');
     });
   });
 });

@@ -1,0 +1,57 @@
+import { expect } from 'chai';
+import { DatabaseManager } from '../../src/database/DatabaseManager.js';
+import { WallpaperPresets } from '../../src/display/daemon/WallpaperPresets.js';
+import { getMode, getWallpaperPreset, setMode } from '../../src/display/Playlist.js';
+import { makeConfig, silentLogger } from '../helpers/fakes.js';
+import { notifications } from '../helpers/setup.js';
+
+describe('WallpaperPresets', () => {
+  let db, daemon, calls;
+
+  beforeEach(() => {
+    db = new DatabaseManager();
+    db.initialize(':memory:');
+    calls = [];
+    notifications.length = 0;
+    daemon = {
+      config: makeConfig(), database: db, logger: silentLogger, stopping: false, wallpaperPreset: null,
+      screens: new Map([['DP-1', { monitor: { name: 'DP-1' } }], ['DP-2', { monitor: { name: 'DP-2' } }]]),
+      loadScreenPlaylist: async screen => { calls.push(`load ${screen.monitor.name}`); },
+      applyDurations: async () => { calls.push('durations'); },
+      writeState: async () => { calls.push('state'); }
+    };
+  });
+
+  afterEach(() => db.close());
+
+  it('lays the named preset over the user\'s choices, loading every playlist again, and clears it', async () => {
+    setMode(db, 'image');
+    const presets = new WallpaperPresets(daemon);
+    await presets.follow('3 star videos');
+    expect(daemon.wallpaperPreset).to.deep.equal({ name: '3 star videos', mode: 'video', filter: { stars: 3 }, image_duration: null, video_duration: null });
+    expect(getMode(db)).to.equal('video');
+    expect(calls).to.deep.equal(['load DP-1', 'load DP-2', 'durations', 'state']);
+    // The same again changes nothing
+    calls.length = 0;
+    await presets.follow('3 star videos');
+    expect(calls).to.deep.equal([]);
+    await presets.follow(null);
+    expect(getWallpaperPreset(db)).to.equal(null);
+    expect(getMode(db)).to.equal('image');
+    expect(calls).to.have.length(4);
+    presets.clear();
+    expect(daemon.wallpaperPreset).to.equal(null);
+  });
+
+  it('resolves the name again when display.wallpapers changes, and warns of one there is none of', async () => {
+    daemon.config.set('display.wallpapers', { mine: { kind: 'video', tag: ['storm'] } });
+    const presets = new WallpaperPresets(daemon);
+    await presets.follow('mine');
+    daemon.config.set('display.wallpapers', { mine: { kind: 'video', tag: ['rain'] } });
+    await presets.apply();
+    expect(daemon.wallpaperPreset.filter).to.deep.equal({ tag: ['rain'] });
+    await presets.follow('gone');
+    expect(daemon.wallpaperPreset).to.equal(null);
+    expect(notifications.at(-1).at(-1)).to.include('No wallpaper preset named "gone"');
+  });
+});

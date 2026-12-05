@@ -20,6 +20,7 @@ import { canReadKernelLog, followKernelLog } from './kernelLog.js';
 import { entryPath, playsBounce } from './bounce.js';
 import { Bounce, UNAVAILABLE } from './daemon/Bounce.js';
 import { Smooth } from './daemon/Smooth.js';
+import { WallpaperPresets } from './daemon/WallpaperPresets.js';
 import { notifyMode, notifyPlaying, notifyError, notifyLoad } from '../utils/notify.js';
 import { outputTail } from './outputTail.js';
 import { VisualizerManager, formatGeometry } from '../visualizer/VisualizerManager.js';
@@ -243,6 +244,9 @@ export class Daemon {
     this.dropped = new Set();
     // --image-duration/--video-duration from next or menu (next-filters.json), over display.* until cleared
     this.durations = {};
+    // The wallpaper preset the look in force names, resolved (daemon/WallpaperPresets.js), or null
+    this.wallpaperPreset = null;
+    this.wallpaperPresets = new WallpaperPresets(this);
     // Concerns kept in their own modules (src/display/daemon/), each given this daemon
     this.controls = new ControlRequests(this);
     this.configChanges = new ConfigChanges(this);
@@ -271,6 +275,7 @@ export class Daemon {
       onMusicDim: () => this.applyDims(),
       onOverlays: name => this.onOverlays(name),
       onWallpaper: () => this.enqueue(() => this.syncWallpaper()),
+      onWallpaperPreset: name => this.enqueue(() => this.wallpaperPresets.follow(name)),
       onSoftware: () => { this.writeState().catch(error => this.logger.warn('Failed to write the state', { error: error.message })); },
       ...(createVisualizer ? { create: createVisualizer } : {})
     });
@@ -1116,7 +1121,7 @@ export class Daemon {
     // version tells the CLI this daemon reloads the visualizer on SIGHUP, and control that it applies
     // control requests on SIGUSR1, rather than dying from either signal; handled that it reads one file per request
     await fs.writeJson(temporary, {
-      pid: process.pid, version, wallpaper: this.wallpaper, load: this.load.summary(), control: this.controlGeneration, handled: this.handledRequests, monitors,
+      pid: process.pid, version, wallpaper: this.wallpaper, wallpaper_preset: this.wallpaperPreset?.name ?? null, load: this.load.summary(), control: this.controlGeneration, handled: this.handledRequests, monitors,
       visualizer: this.visualizers.summary(), auto: this.autoPreset.summary(), screensaver: this.screensaver.summary(), smoothing: this.smoothing.summary(), bounce: this.bounce.summary(),
       offload: this.offload.summary(), offload_status: { ...this.offload.hostsSummary?.(), paused: this.encodesPaused },
       audio: this.audioRelay.summary(), dropped: [...this.dropped]
@@ -1150,6 +1155,7 @@ export class Daemon {
     await this.importing;
     try {
       this.load.clear();
+      this.wallpaperPresets.clear();
     } catch (error) {
       this.logger.warn('Failed to clear the load hold', { error: error.message });
     }

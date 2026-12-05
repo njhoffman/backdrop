@@ -179,11 +179,12 @@ export class ControlRequests {
     }
   }
 
+  // The visualizer preset's wallpaper first (daemon/WallpaperPresets.js), then what next and the menu set, then the config
   imageDuration() {
-    return this.daemon.durations.image_duration ?? this.daemon.config.get().display.image_duration;
+    return this.daemon.wallpaperPreset?.image_duration ?? this.daemon.durations.image_duration ?? this.daemon.config.get().display.image_duration;
   }
 
   videoDuration() {
-    return validVideoDuration(this.daemon.durations.video_duration ?? this.daemon.config.get().display.video_duration ?? 0);
+    return validVideoDuration(this.daemon.wallpaperPreset?.video_duration ?? this.daemon.durations.video_duration ?? this.daemon.config.get().display.video_duration ?? 0);
   }
 }

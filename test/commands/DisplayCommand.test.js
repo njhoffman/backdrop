@@ -7,7 +7,7 @@ import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { DisplayCommand } from '../../src/commands/DisplayCommand.js';
 import { statePath } from '../../src/display/Daemon.js';
-import { getMode, setMode, setModeHold } from '../../src/display/Playlist.js';
+import { getMode, setMode, setModeHold, setPlaylistFilter, setWallpaperPreset } from '../../src/display/Playlist.js';
 import { fakeSha, makeConfig, silentLogger, writeDaemonState } from '../helpers/fakes.js';
 
 describe('DisplayCommand', () => {
@@ -171,6 +171,18 @@ describe('DisplayCommand', () => {
       await writeDaemonState(dir, { pid: process.pid, wallpaper: true, monitors, bounce: { waiting: 2, encoding: 4, forced: true, gate } });
       await command.status();
       expect(lines.join('\n')).to.include('Bounce: forced (whatever the load until the queue is empty; #4 now; 2 videos wait)');
+    });
+
+    it('shows the wallpaper preset in force, and the mode and filter it sets aside', async () => {
+      setMode(db, 'image');
+      setPlaylistFilter(db, { tag: ['ocean'] });
+      setWallpaperPreset(db, { name: 'stormy', mode: 'video', filter: { tag: ['storm'], stars: 3 } });
+      command.control = { current: async () => ({ path: null }) };
+      await command.status();
+      const text = lines.join('\n');
+      expect(text).to.include('Mode: video (image set aside for the wallpaper preset stormy)');
+      expect(text).to.include('Wallpaper: stormy (tags storm · 3+ stars; from the visualizer preset)');
+      expect(text).to.include('Playlist: tags ocean (yours, set aside meanwhile)');
     });
 
     it('shows the load and the mode it holds back', async () => {

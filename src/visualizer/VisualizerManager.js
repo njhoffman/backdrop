@@ -88,12 +88,12 @@ export class VisualizerManager {
     restartDelay = 1000, stopGrace = 2000, windowAttempts = WINDOW_ATTEMPTS, windowDelay = WINDOW_DELAY_MS,
     settleDelay = SETTLE_MS, now = Date.now, create = createVisualizer,
     colorsFor = () => null, veilFor = () => null, pipeGap = PIPE_GAP_MS, onMusicDim = () => {}, onOverlays = () => {},
-    sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onSoftware = () => {}, cycleStep = CYCLE_STEP_MS,
+    sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onWallpaperPreset = () => {}, onSoftware = () => {}, cycleStep = CYCLE_STEP_MS,
     channelSources = options => new ChannelSources(options), presetShots = options => new PresetShots(options)
   }) {
     Object.assign(this, {
       config, logger, monitors, screens, spawn, kill, exec, x11, audioWatcher,
-      restartDelay, stopGrace, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, pipeGap, onMusicDim, onOverlays, sleevedWatcher, onWallpaper,
+      restartDelay, stopGrace, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, pipeGap, onMusicDim, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset,
       onSoftware, cycleStep
     });
     // The one-speaker remap sources for instances with channel: left or right, and whether any were made
@@ -173,8 +173,18 @@ export class VisualizerManager {
     return this.active && this.settings?.wallpaper === false && ![...this.entries.values()].some(entry => entry.failed);
   }
 
-  // Tells the daemon when hidesWallpaper changed
+  // The wallpaper preset the look in force names (visualizer.wallpaper: <name>), while the visualizer is on; null else
+  get wallpaperPreset() {
+    return this.active ? this.settings?.wallpaperPreset ?? null : null;
+  }
+
+  // Tells the daemon when hidesWallpaper or wallpaperPreset changed
   noteWallpaper() {
+    const preset = this.wallpaperPreset;
+    if (preset !== this.reportedPreset) {
+      this.reportedPreset = preset;
+      this.onWallpaperPreset(preset);
+    }
     const hides = this.hidesWallpaper;
     if (hides === this.reportedHides) return;
     const first = this.reportedHides === undefined;

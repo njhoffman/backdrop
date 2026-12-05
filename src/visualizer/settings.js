@@ -559,7 +559,10 @@ function normalize(raw, prefix) {
   const settings = {
     enabled: boolean(`${prefix}enabled`, raw.enabled ?? false),
     // false for a look that hides the wallpaper anyway, so mpv need not decode what nobody can see
-    wallpaper: boolean(`${prefix}wallpaper`, raw.wallpaper ?? true),
+    // true, false (the look needs no wallpaper), or the name of a wallpaper preset (display.wallpapers), which shows it
+    // and has the daemon play that preset's media while the look is in force
+    wallpaper: typeof raw.wallpaper === 'string' ? Boolean(text(`${prefix}wallpaper`, raw.wallpaper, 'true, false or a wallpaper preset name')) : boolean(`${prefix}wallpaper`, raw.wallpaper ?? true),
+    wallpaperPreset: typeof raw.wallpaper === 'string' ? raw.wallpaper.trim() : null,
     engine: oneOf(`${prefix}engine`, raw.engine ?? 'glava', ENGINES),
     audio: oneOf(`${prefix}audio`, raw.audio ?? 'pulseaudio', AUDIO_BACKENDS),
     source: text(`${prefix}source`, raw.source ?? 'auto', 'a device, sink or path, or auto'),
@@ -713,12 +716,24 @@ export function applyLive(raw, live) {
   if (!isObject(live)) fail('live', 'a mapping of instance names to settings', live);
   for (const [name, changes] of Object.entries(live)) {
     if (!isObject(changes)) fail(`live.${name}`, 'a mapping of settings', changes);
-    knownKeys(`live.${name}`, changes, INSTANCE_KEYS.filter(key => key !== 'name'), 'visualizer instance settings');
+    if (name === LOOK_KEY) knownKeys(`live.${name}`, changes, LOOK_LIVE_KEYS, 'settings of the whole look');
+    else knownKeys(`live.${name}`, changes, INSTANCE_KEYS.filter(key => key !== 'name'), 'visualizer instance settings');
   }
+  if (live[LOOK_KEY]) raw = { ...raw, ...live[LOOK_KEY] };
   const grown = withAdded(raw, live);
   if (grown.instances === undefined) return live.main ? deepMerge(grown, live.main) : grown;
   if (!Array.isArray(grown.instances)) return grown;
   return { ...grown, instances: grown.instances.map(item => (isObject(item) && live[item.name] ? deepMerge(item, live[item.name]) : item)) };
+}
+
+// The live entry for settings of the whole look rather than one instance (the menu's wallpaper slot); instance names
+// cannot take it. Only these keys.
+export const LOOK_KEY = '@look';
+const LOOK_LIVE_KEYS = ['wallpaper'];
+
+// What the look in force says of the wallpaper, live changes included: true, false, or a wallpaper preset's name
+export function lookWallpaper(section = {}, options = {}) {
+  return effectiveRaw(section, options).raw.wallpaper ?? true;
 }
 
 // The names of the instances a look has as written: its list's, or main for a section without one
@@ -836,8 +851,9 @@ export function lookAsPreset(section = {}, { preset, live } = {}) {
   const { raw } = effectiveRaw(section, { preset, live: {} });
   // Added instances the menu then disabled are left out: a hidden one the preset never had is no part of its look
   const dropped = new Set(addedNames(raw, live).filter(name => live[name].visible === false));
-  if (raw.instances === undefined && addedNames(raw, live).length === dropped.size) return withoutNulls(deepMerge(own, live?.main ?? {}));
-  return withoutNulls({ ...own, instances: applyLive(raw, live).instances.filter(item => !dropped.has(item.name)) });
+  const whole = live?.[LOOK_KEY] ?? {};
+  if (raw.instances === undefined && addedNames(raw, live).length === dropped.size) return withoutNulls(deepMerge({ ...own, ...whole }, live?.main ?? {}));
+  return withoutNulls({ ...own, ...whole, instances: applyLive(raw, live).instances.filter(item => !dropped.has(item.name)) });
 }
 
 // The visualizer section normalized, with its active preset laid over it: preset (`backdrop visualizer

@@ -7,7 +7,7 @@ import {
   MODES, getMode, setMode, otherMode, modeOfKind, lastMediaKey, eligibleMedia, shuffle, orderPlaylist,
   modeProperties, loadPlaylist, syncPlaylist, appendToPlaylist, queueMatching, reshuffleOnWrap, randomOrder,
   playbackLimits, validVideoDuration, dropEntries, getPlaylistFilter, setPlaylistFilter, describePlaylistFilter, playlistMatch,
-  countPlaylistMatches, PLAYLIST_FILTER
+  countPlaylistMatches, PLAYLIST_FILTER, getWallpaperPreset, setWallpaperPreset, activePlaylistFilter, displayMode
 } from '../../src/display/Playlist.js';
 import { bounceUrl } from '../../src/display/bounce.js';
 import { FakeMpvClient, makeConfig } from '../helpers/fakes.js';
@@ -112,6 +112,57 @@ describe('Playlist', () => {
       db.addRating(skipped, 0, '1920x1080');
       expect(countPlaylistMatches(db, { tag: ['ocean'] })).to.equal(1);
       expect(countPlaylistMatches(db, { tag: ['forest'] })).to.equal(0);
+    });
+  });
+
+  describe('wallpaper preset', () => {
+    const named = (kind, id, name) => db.addMedia({ kind, source: 'local', source_id: id, width: 2560, height: 1440, path: `/m/${id}`, original_name: name });
+
+    it('lays its kind and filter over the user\'s own while its daemon runs, which apply again once cleared', () => {
+      setMode(db, 'image');
+      setPlaylistFilter(db, { tag: ['ocean'] });
+      setWallpaperPreset(db, { name: '3 star videos', mode: 'video', filter: { stars: 3 } });
+      expect(getWallpaperPreset(db)).to.include({ name: '3 star videos', mode: 'video', pid: process.pid });
+      expect(getMode(db)).to.equal('video');
+      expect(activePlaylistFilter(db)).to.deep.equal({ stars: 3 });
+      // The user's own stay apart
+      expect(getPlaylistFilter(db)).to.deep.equal({ tag: ['ocean'] });
+      // One with no filter plays everything, whatever the user's filter
+      setWallpaperPreset(db, { name: 'all images', mode: 'image', filter: null });
+      expect(activePlaylistFilter(db)).to.equal(null);
+      setWallpaperPreset(db, null);
+      expect(getMode(db)).to.equal('image');
+      expect(activePlaylistFilter(db)).to.deep.equal({ tag: ['ocean'] });
+      // One left by a daemon that no longer runs counts for nothing
+      setWallpaperPreset(db, { name: 'all videos', mode: 'video', filter: null }, 999999999);
+      expect(getWallpaperPreset(db)).to.equal(null);
+      expect(getWallpaperPreset(db, { alive: () => true })).to.include({ name: 'all videos' });
+    });
+
+    it('plays items rated at least its stars, by their latest rating', () => {
+      const three = named('video', 1, 'a.mp4');
+      const two = named('video', 2, 'b.mp4');
+      const rerated = named('video', 3, 'c.mp4');
+      db.addRating(three, 3);
+      db.addRating(two, 2);
+      db.addRating(rerated, 3);
+      db.addRating(rerated, 1);
+      setWallpaperPreset(db, { name: 'stars', mode: 'video', filter: { stars: 3 } });
+      expect(eligibleMedia(db, 'video', MONITOR).map(item => item.id)).to.deep.equal([three]);
+      setWallpaperPreset(db, { name: 'stars', mode: 'video', filter: { stars: 2 } });
+      expect(eligibleMedia(db, 'video', MONITOR).map(item => item.id)).to.deep.equal([three, two]);
+      expect(describePlaylistFilter({ stars: 2, tag: ['storm'] })).to.equal('tags storm · 2+ stars');
+    });
+
+    it('keeps the chosen mode on a monitor with nothing of the preset\'s kind, and gives way to the load hold', () => {
+      named('image', 1, 'a.jpg');
+      setWallpaperPreset(db, { name: 'all videos', mode: 'video', filter: null });
+      setMode(db, 'image');
+      expect(displayMode(db, MONITOR)).to.equal('image');
+      named('video', 2, 'b.mp4');
+      expect(displayMode(db, MONITOR)).to.equal('video');
+      db.setSetting('mode_hold', `image:${process.pid}`);
+      expect(displayMode(db, MONITOR)).to.equal('image');
     });
   });
 

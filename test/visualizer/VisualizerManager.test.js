@@ -375,6 +375,20 @@ describe('VisualizerManager', () => {
     await manager.stop();
   });
 
+  it('tells the daemon the wallpaper preset the look in force names, and none once the visualizer is off', async () => {
+    const told = [];
+    config.set('visualizer.presets', { stormy: { wallpaper: '3 star videos' } });
+    const manager = makeManager({ onWallpaperPreset: name => told.push(name) });
+    await manager.configure();
+    await manager.setPreset('stormy');
+    expect(manager.wallpaperPreset).to.equal('3 star videos');
+    await manager.setPreset('ring');
+    await manager.setPreset('stormy');
+    await manager.setEnabled(false);
+    expect(told).to.deep.equal([null, '3 star videos', null, '3 star videos', null]);
+    await manager.stop();
+  });
+
   describe('a look that hides the wallpaper', () => {
     let told;
     const hiding = () => {

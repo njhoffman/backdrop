@@ -1,7 +1,7 @@
 import { forceLasts } from './EncodesCommand.js';
 import { Daemon, readState } from '../display/Daemon.js';
 import { readNextFilters } from '../display/nextFilters.js';
-import { getMode, getChosenMode, displayMode, describePlaylistFilter, getPlaylistFilter, playlistMatch } from '../display/Playlist.js';
+import { getMode, getChosenMode, displayMode, describePlaylistFilter, getPlaylistFilter, getModeHold, getWallpaperPreset, playlistMatch } from '../display/Playlist.js';
 import { DisplayService } from '../services/DisplayService.js';
 import { offloadRows as describeOffload, printRows } from './OffloadCommand.js';
 import { readWebInfo, webAddress } from '../web/info.js';
@@ -138,9 +138,13 @@ export class DisplayCommand {
     const state = await readState(this.runtimeDir);
     const chosen = getChosenMode(this.database);
     const shown = getMode(this.database);
-    out.row('Mode', `${fmt.cyan(shown)}${shown === chosen ? '' : fmt.dim(` (${chosen} held back by the system load)`)}`);
+    const preset = getWallpaperPreset(this.database);
+    const why = getModeHold(this.database) ? 'held back by the system load' : `set aside for the wallpaper preset ${preset?.name}`;
+    out.row('Mode', `${fmt.cyan(shown)}${shown === chosen ? '' : fmt.dim(` (${chosen} ${why})`)}`);
+    // A visualizer preset's wallpaper plays in place of the user's own filter while that preset is in force
+    if (preset) out.row('Wallpaper', `${preset.name} ${fmt.dim(`(${describePlaylistFilter(preset.filter) ?? 'everything'}; from the visualizer preset)`)}`);
     const filter = getPlaylistFilter(this.database);
-    if (filter) out.row('Playlist', `${describePlaylistFilter(filter)} ${fmt.dim('(backdrop playlist --clear for everything)')}`);
+    if (filter) out.row('Playlist', `${describePlaylistFilter(filter)} ${fmt.dim(preset ? '(yours, set aside meanwhile)' : '(backdrop playlist --clear for everything)')}`);
     for (const warning of this.config.warnings ?? []) out.row('Config', fmt.yellow(warning));
     // Without the token: `backdrop web --open` opens it with one
     const web = await readWebInfo(this.runtimeDir);

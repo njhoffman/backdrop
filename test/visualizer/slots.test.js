@@ -45,9 +45,11 @@ describe('visualizer slots', () => {
     expect(regionOf({ x: '1%', y: 0, width: '67%', height: '75%' })).to.equal(null);
     expect(regionOf(null)).to.equal(null);
     expect(veilOf(undefined)).to.equal('disabled');
-    expect(veilOf('transparent')).to.equal('disabled');
-    expect(veilOf('auto@0.5')).to.equal('light tint');
-    expect(veilOf('#123456')).to.equal('#123456');
+    expect(veilOf({ background: 'transparent' })).to.equal('disabled');
+    expect(veilOf({ background: 'auto@0.5' })).to.equal('light tint');
+    expect(veilOf({ background: 'cover', cover: 'swirl' })).to.equal('cover swirl');
+    expect(veilOf({ background: 'cover' })).to.equal('cover');
+    expect(veilOf({ background: '#123456' })).to.equal('#123456');
   });
 
   it('says a slot shows when its instance does, and for sleeve when its own part is on', () => {

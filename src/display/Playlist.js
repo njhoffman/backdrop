@@ -29,9 +29,33 @@ export function getChosenMode(database) {
   return MODES.includes(mode) ? mode : DEFAULT_MODE;
 }
 
-// The mode in force: the daemon's hold while the system load is high (see daemon/LoadShedding.js), else the chosen one
+// The mode in force: the daemon's hold while the system load is high (see daemon/LoadShedding.js), else the kind of the
+// visualizer preset's wallpaper (getWallpaperPreset), else the chosen one
 export function getMode(database) {
-  return getModeHold(database) ?? getChosenMode(database);
+  return getModeHold(database) ?? getWallpaperPreset(database)?.mode ?? getChosenMode(database);
+}
+
+// The wallpaper a visualizer preset names (display.wallpapers, daemon/WallpaperPresets.js), laid over the chosen mode,
+// the playlist filter and the durations while that preset is in force: { name, pid, mode (or null for the chosen),
+// filter (null: everything), image_duration, video_duration }. Stored with the daemon's pid like the load hold, so one
+// left by a crashed daemon counts for nothing; the user's own choices stay apart and apply again when it is cleared.
+export const WALLPAPER_PRESET = 'wallpaper_preset';
+
+export function getWallpaperPreset(database, { alive = running } = {}) {
+  const stored = database.getSetting(WALLPAPER_PRESET, null);
+  if (!stored || typeof stored !== 'object' || !Number.isInteger(stored.pid) || !alive(stored.pid)) return null;
+  return { ...stored, mode: MODES.includes(stored.mode) ? stored.mode : null };
+}
+
+export function setWallpaperPreset(database, look, pid = process.pid) {
+  database.setSetting(WALLPAPER_PRESET, look ? { ...look, pid } : null);
+}
+
+// The filter the playlist follows: the preset's wallpaper's while one applies (null when it plays everything), else the
+// user's own (`backdrop playlist`)
+export function activePlaylistFilter(database) {
+  const preset = getWallpaperPreset(database);
+  return preset ? preset.filter ?? null : getPlaylistFilter(database);
 }
 
 // Whether a process runs: signal 0 checks without sending anything (EPERM: it runs as another user)
@@ -60,9 +84,12 @@ export function setModeHold(database, mode, pid = process.pid) {
 // The mode a monitor shows. A monitor with nothing eligible in the held mode keeps the chosen one, since
 // a blank screen is worse than the video.
 export function displayMode(database, monitor, { allowUpscale = false } = {}) {
-  const hold = getModeHold(database);
-  if (!hold) return getChosenMode(database);
-  return eligibleMedia(database, hold, monitor, { allowUpscale }).length ? hold : getChosenMode(database);
+  const chosen = getChosenMode(database);
+  // The first that applies and has something here: the load's hold, then the preset's kind
+  for (const mode of [getModeHold(database), getWallpaperPreset(database)?.mode]) {
+    if (mode && (mode === chosen || eligibleMedia(database, mode, monitor, { allowUpscale }).length)) return mode;
+  }
+  return chosen;
 }
 
 export function setMode(database, mode) {
@@ -81,6 +108,7 @@ export function otherMode(mode) {
 // and keywords must all match, as in the lists. null when none is set.
 export const PLAYLIST_FILTER = 'playlist_filter';
 const FILTER_KEYS = ['query', 'tag', 'keywords'];
+// A wallpaper preset's filter also takes stars: the least latest rating (0-3) an item needs
 
 export function getPlaylistFilter(database) {
   const stored = database.getSetting(PLAYLIST_FILTER, null);
@@ -100,7 +128,8 @@ export function describePlaylistFilter(filter) {
   return [
     filter.tag?.length && `tags ${filter.tag.join(', ')}`,
     filter.query?.length && `query ${filter.query.map(query => `"${query}"`).join(', ')}`,
-    filter.keywords?.length && `words ${filter.keywords.join(', ')}`
+    filter.keywords?.length && `words ${filter.keywords.join(', ')}`,
+    Number.isInteger(filter.stars) && filter.stars > 0 && `${filter.stars}+ stars`
   ].filter(Boolean).join(' · ');
 }
 
@@ -109,7 +138,8 @@ function findFilters(filter) {
   return {
     ...(filter?.query?.length ? { queries: filter.query } : {}),
     ...(filter?.tag?.length ? { tags: filter.tag } : {}),
-    ...(filter?.keywords?.length ? { keywords: filter.keywords } : {})
+    ...(filter?.keywords?.length ? { keywords: filter.keywords } : {}),
+    ...(Number.isInteger(filter?.stars) && filter.stars > 0 ? { minRating: filter.stars } : {})
   };
 }
 
@@ -118,7 +148,7 @@ function findFilters(filter) {
 // eligible item, since a blank screen is worse than the whole library. Returns { media, filter (null without one),
 // fallback (whether the filter matched nothing here) }. exclude: ids the daemon dropped for this run (mpv hung on them,
 // Daemon.onHung), listed in state.json `dropped`; filter: one to use instead of the stored one (null for none).
-export function playlistMatch(database, mode, monitor, { allowUpscale = false, exclude, filter = getPlaylistFilter(database) } = {}) {
+export function playlistMatch(database, mode, monitor, { allowUpscale = false, exclude, filter = activePlaylistFilter(database) } = {}) {
   const filters = { kind: MODE_KINDS[mode], status: DISPLAY_STATUSES, downloaded: true };
   if (!allowUpscale) {
     filters.minWidth = monitor.width;

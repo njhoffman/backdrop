@@ -1,3 +1,4 @@
+import { wallpaperProblem } from '../display/wallpapers.js';
 import { SYMBOL_SETS } from '../utils/output.js';
 
 // The checks for every setting outside the visualizer section (which src/visualizer/settings.js checks), run
@@ -72,6 +73,14 @@ const field = (check, info) => Object.assign(value => check(value), { info });
 // Key -> check, per section; a check returns the value to keep (converted) or throws Invalid
 const SECTIONS = {
   display: {
+    wallpapers: field(value => {
+      if (!isObject(value)) fail('a mapping of names to wallpaper presets');
+      for (const [name, look] of Object.entries(value)) {
+        const problem = wallpaperProblem(look);
+        if (problem) fail(`wallpaper presets that check out ("${name}" ${problem})`);
+      }
+      return value;
+    }, { kind: 'list', help: 'Wallpaper presets visualizer presets name with wallpaper: <name>, as YAML: name: { kind: video|image, stars: 0-3, tag, query, keywords, image_duration, video_duration }' }),
     monitors: field(value => (value === 'auto' || (Array.isArray(value) && value.length && value.every(name => typeof name === 'string' && name.trim()))
       ? value
       : fail('auto or a list of output names such as [DP-1, HDMI-1]')),

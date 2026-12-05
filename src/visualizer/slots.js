@@ -30,20 +30,27 @@ export function regionOf(rect) {
   return found ? found[0] : null;
 }
 
-// Sleeve's backgrounds as veils, disabled (see-through) first
+// Sleeve's backgrounds as veils, disabled (see-through) first: the sleeve settings each sets. The cover looks draw the
+// album cover behind the page in one of sleeve's ways (SLEEVE_COVERS); a fixed look leaves sleeve's own.
 export const VEILS = {
-  disabled: 'transparent',
-  'wallpaper tint': 'auto',
-  'light tint': 'auto@0.5',
-  cover: 'cover',
-  'faded cover': 'cover@0.6',
-  dark: '#000000b3'
+  disabled: { background: 'transparent' },
+  'wallpaper tint': { background: 'auto', cover: null },
+  'light tint': { background: 'auto@0.5', cover: null },
+  'cover blurred': { background: 'cover', cover: 'blurred' },
+  'cover sharp': { background: 'cover', cover: 'sharp' },
+  'cover swirl': { background: 'cover', cover: 'swirl' },
+  'cover flow': { background: 'cover', cover: 'flow' },
+  'faded cover': { background: 'cover@0.6', cover: null },
+  dark: { background: '#000000b3', cover: null }
 };
 
-// The veil a background is, by name ('disabled' for none or see-through), or the value itself for one of its own
-export function veilOf(background) {
+// The veil a sleeve's settings are, by name ('disabled' for none or see-through; 'cover' for the cover in sleeve's own
+// way), or the background itself for one of its own
+export function veilOf(sleeve = {}) {
+  const { background, cover } = sleeve ?? {};
   if (background === null || background === undefined || background === 'transparent') return 'disabled';
-  return Object.entries(VEILS).find(([, value]) => value === background)?.[0] ?? background;
+  if (background === 'cover') return cover ? `cover ${cover}` : 'cover';
+  return Object.entries(VEILS).find(([, value]) => value.background === background)?.[0] ?? background;
 }
 
 // Each slot with its instance: [{ slot, label, key, engine, instance: name or null, index }] in menu order. instances
@@ -96,7 +103,7 @@ export function slotInstance(slot, { what = slot.slot } = {}) {
 // Whether the slot shows: its instance is there and shown, and for the sleeve slots their own part is on
 export function slotOn(slot, look) {
   if (!slot.instance || !look || look.visible === false) return false;
-  if (slot.slot === 'veil') return veilOf(look.sleeve?.background) !== 'disabled';
+  if (slot.slot === 'veil') return veilOf(look.sleeve) !== 'disabled';
   if (slot.slot === 'lyrics') return look.sleeve?.lyrics_area !== 'none';
   return true;
 }
