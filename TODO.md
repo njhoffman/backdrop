@@ -992,8 +992,9 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       direct children of top-level windows, for a managed window in a frame; the integration test only covers
       unmanaged windows. Add a case under a nested window manager, or a unit test with a fake tree.
       Done: a unit test with a fake tree, `test/display/x11.test.js`.
-- [ ] **Patch updates for axios and playwright-core.** (p3) [chore] (added 2026-12-05) `npm outdated` (review 2026-12-05):
+- [x] **Patch updates for axios and playwright-core.** (p3) [chore] (added 2026-12-05) (done 2026-12-05 02:40) `npm outdated` (review 2026-12-05):
       axios 1.21.1 to 1.22.0, playwright-core 1.65.1 to 1.65.2. Update, run the full suite and the browser test.
+      Done (3.34.2), with `npm audit fix` for a low-severity minimatch advisory (11.0.10, through mocha only).
 - [x] **A killed test run leaves the integration mpv running.** (p3) [test] (added 2026-12-05) (done 2026-12-05 02:37) `test/display/mpv.integration.test.js`
       stops its `--idle` mpv in `afterEach`, so a run killed between (Ctrl-C, a stopped Monitor) leaves it orphaned
       for good: one from 2026-12-04 10:59 was still idle the next day with its `/tmp/bd-int-*` directory. Have

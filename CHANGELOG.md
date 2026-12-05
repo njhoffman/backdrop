@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.34.2] - 2026-12-05
+
+### Changed
+- axios 1.22.0. For development, playwright-core 1.65.2 and minimatch 11.0.10 (a low-severity advisory, through mocha).
+
 ## [3.34.1] - 2026-12-05
 
 ### Fixed
