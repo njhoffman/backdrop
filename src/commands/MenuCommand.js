@@ -19,7 +19,7 @@ import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EASES, SLEEVE_WORD_EFFECTS, SLEEVE_WORDS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { wallpapersOf } from '../display/wallpapers.js';
-import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES, LYRICS_GLOWS, NOW_MARGINS, NOW_SIZES, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRICS_WORD_GLOWS, LYRICS_WORD_LIFTS, LYRICS_WORD_SCALES, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES, LYRICS_GLOWS, NOW_MARGINS, NOW_SIZES, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRICS_WORD_GLOWS, LYRICS_WORD_LIFTS, LYRICS_WORD_SCALES, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
 import { versionAtLeast } from '../visualizer/SleeveVisualizer.js';
 import { readWebInfo, webAddress } from '../web/info.js';
@@ -1200,7 +1200,15 @@ export class MenuCommand {
       panel({ icon: VISUALIZER_ICONS.position, label: 'margin ▸', caption: `margin ${margin}`, key: 'g',
         about: value(margin, 'how far the panel stands from the page\'s edge. Shift+H and Shift+L step it'),
         step: stepped(Object.keys(NOW_MARGINS), margin, name => ({ sleeve: { style: { '--now-margin': NOW_MARGINS[name] } } })),
-        run: () => this.pickMenu(instance, 'panel margin', Object.keys(NOW_MARGINS), margin, name => ({ sleeve: { style: { '--now-margin': NOW_MARGINS[name] } } })) }, 'the panel\'s margin')
+        run: () => this.pickMenu(instance, 'panel margin', Object.keys(NOW_MARGINS), margin, name => ({ sleeve: { style: { '--now-margin': NOW_MARGINS[name] } } })) }, 'the panel\'s margin'),
+      // The panel, its cover and its text, each apart (sleeve 0.78.0)
+      (() => {
+        const entry = panel({ icon: VISUALIZER_ICONS.opacity, label: 'opacity ▸', caption: 'panel opacity', key: 'o',
+          about: value(this.opacitySummary(style, true), 'an opacity for the panel as a whole, its cover and its text'),
+          run: () => this.opacityMenu(instance, true) }, 'the panel\'s opacity');
+        if (entry.disabled || versionAtLeast(this.sleeveVersion, PART_OPACITIES_SINCE)) return entry;
+        return { ...entry, disabled: true, about: escapeMarkup(`needs sleeve ${PART_OPACITIES_SINCE.join('.')}.0 or later${this.sleeveVersion ? ` (found ${this.sleeveVersion})` : ''}`) };
+      })()
     ];
   }
 
@@ -1289,11 +1297,54 @@ export class MenuCommand {
         about: value(lineColor, `the current line alone, apart from the text color: auto keeps the text color. Shift+H and Shift+L step it.${gradientNote}`),
         step: stepped(Object.keys(textColors), lineColor, name => ({ sleeve: { style: { '--lyrics-current-color': textColors[name] } } })),
         run: named('line color', textColors, lineColor, value => ({ sleeve: { style: { '--lyrics-current-color': value } } })) }, WORD_LOOKS_SINCE),
+      // No key, as corners: the lines, the glow and the page's background, each apart
+      gated({ icon: VISUALIZER_ICONS.opacity, label: 'part opacity ▸', caption: 'part opacity',
+        about: value(this.opacitySummary(style, false), 'an opacity for each part: the lyrics, the current, coming and past lines, the glow and the page\'s background'),
+        run: () => this.opacityMenu(instance, false) }, PART_OPACITIES_SINCE),
       gated({ icon: VISUALIZER_ICONS.lyrics, label: 'words ▸', caption: `words ${words}`, key: 'w',
         about: value(words, 'the words being sung: their style, ease, colors, glow, size, lift and effects. Shift+H and Shift+L step the style'),
         step: stepped(SLEEVE_WORDS, words, next => ({ sleeve: { lyrics_words: next } })),
         run: () => this.wordsMenu(instance) }, [0, 67])
     ];
+  }
+
+  // The parts' opacities that are not 1, e.g. "past lines 0.5, glow 0.6", or "all 1"
+  opacitySummary(style, now) {
+    const set = PART_OPACITIES.filter(part => Boolean(part.now) === now && partOpacity(style[part.variable]) !== 1)
+      .map(part => `${part.name} ${partOpacity(style[part.variable])}`);
+    return set.length ? set.join(', ') : 'all 1';
+  }
+
+  // An opacity for each part of the lyrics page (now false) or of the now panel (now true), from sleeve 0.78.0: each a
+  // step menu, and Shift+H and Shift+L step the highlighted one by 0.1
+  async opacityMenu(instance, now) {
+    if (this.sleeveVersion === undefined) this.sleeveVersion = await this.readSleeveVersion();
+    for (;;) {
+      const state = await this.control.state();
+      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const look = instanceLook(this.config.get().visualizer, options, instance);
+      const style = look.sleeve.style ?? {};
+      const toChanges = variable => (picked, current) => ({ sleeve: { style: { [variable]: String(stepValue(picked, current, { min: 0, max: 1 })) } } });
+      const entries = PART_OPACITIES.filter(part => Boolean(part.now) === now).map(part => {
+        const current = partOpacity(style[part.variable]);
+        return {
+          icon: VISUALIZER_ICONS.opacity, label: `${part.name} ▸`, caption: `${part.name} ${current}`,
+          about: `now <b>${current}</b>  ·  ${escapeMarkup(`${part.about}, 0 to 1. Shift+H and Shift+L step it by 0.1`)}`,
+          step: delta => this.changeVisualizer(instance, toChanges(part.variable)(delta > 0 ? '+0.1' : '-0.1', current)),
+          run: () => this.visualizerStep(instance, 'opacity', OPACITIES, nowLook => partOpacity(nowLook.sleeve.style?.[part.variable]), toChanges(part.variable))
+        };
+      });
+      const where = now ? 'now panel' : 'lyrics';
+      const picked = await this.show({ prompt: 'opacity', title: crumbs('customize', where, 'opacity'),
+        message: escapeMarkup(`opacity: ${this.opacitySummary(style, now)}`), columns: entries.length, entries, keys: [QUIT_KEY] });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
+      const entry = entries[picked];
+      if (!entry) continue;
+      const result = await this.attempt(entry.run);
+      if (result.quit) return result;
+    }
   }
 
   // The words being sung, a menu of their own: their style and ease, sung color and glow, and from sleeve 0.77.0 the

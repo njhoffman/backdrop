@@ -178,6 +178,28 @@ export const WORD_LOOKS_SINCE = [0, 77];
 export const LYRICS_WORD_GLOWS = { none: '0px', soft: '8px', strong: '16px', blaze: '28px' };
 export const LYRICS_WORD_SCALES = ['1', '1.05', '1.1', '1.15', '1.2'];
 export const LYRICS_WORD_LIFTS = { none: '0em', slight: '0.03em', lifted: '0.06em', high: '0.1em' };
+// An opacity for each part of the page (sleeve 0.78.0): 0 to 1 or a percentage, 1 by default; an older sleeve refuses
+// the names. The lyrics background's (--lyrics-background-opacity) is left to the background opacity entry, which
+// sets the veil's strength and works with any sleeve, so the two do not multiply unseen.
+export const PART_OPACITIES_SINCE = [0, 78];
+export const PART_OPACITIES = [
+  { name: 'lyrics', variable: '--lyrics-opacity', about: 'the lyrics as a whole: every line and the count-in dots' },
+  { name: 'current line', variable: '--lyrics-current-opacity', about: 'the line being sung (every line for lyrics without timing)' },
+  { name: 'coming lines', variable: '--lyrics-coming-opacity', about: 'the lines still to come' },
+  { name: 'past lines', variable: '--lyrics-past-opacity', about: 'the lines already sung' },
+  { name: 'glow', variable: '--lyrics-glow-opacity', about: 'the glows of the current line, the sung words and the word being sung' },
+  { name: 'page background', variable: '--background-opacity', about: 'the window\'s own background under the lyrics; nothing when it is transparent' },
+  { name: 'now panel', variable: '--now-opacity', about: 'the now-playing panel as a whole', now: true },
+  { name: 'panel cover', variable: '--now-cover-opacity', about: 'the panel\'s cover', now: true },
+  { name: 'panel text', variable: '--now-text-opacity', about: 'the panel\'s text, seek bar and times', now: true }
+];
+// A part's opacity from its style value (a number, or a percentage), 1 when unset or not a number, as sleeve reads it
+export function partOpacity(value) {
+  if (value === undefined || value === null || value === '') return 1;
+  const text = String(value).trim();
+  const number = text.endsWith('%') ? Number(text.slice(0, -1)) / 100 : Number(text);
+  return Number.isFinite(number) ? Math.min(1, Math.max(0, number)) : 1;
+}
 
 // The name of a choice from its value, or 'own' for one the config set otherwise
 export function choiceName(choices, value, fallback) {

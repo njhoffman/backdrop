@@ -35,6 +35,8 @@ export const SLEEVE_WORD_EASES = ['linear', 'ease-out', 'ease-in-out', 'steps'];
 // background's cover and edge (0.57.0), --lyrics-art-* and the like standing for the window's --art-* on that layer
 const SLEEVE_STYLE_NAME = new RegExp([
   '^--(?:art|flow|swirl)-[a-z][a-z0-9-]*$', '^--lyrics-scrim(?:-[a-z][a-z0-9-]*)?$', '^--now-(?:scale|margin)$',
+  // Each part's opacity (0.78.0)
+  '^--(?:lyrics(?:-current|-coming|-past|-glow|-background)?|now(?:-cover|-text)?|background)-opacity$',
   `^(?:${SLEEVE_TEXT_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_BACKGROUND_STYLE.source.slice(1, -1)})$`,
   `^(?:${SLEEVE_SUNG_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_WORD_STYLE.source.slice(1, -1)})$`
 ].join('|'));

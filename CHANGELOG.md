@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.51.0] - 2026-12-05
+
+### Added
+
+- An opacity for each part of the lyrics page, with sleeve 0.78.0 or later: the lyrics menu's `part opacity` sets the
+  lyrics, the current, coming and past lines, the glows and the page's background apart, and the now panel menu's
+  `opacity` (key o) the panel, its cover and its text. Each steps by 0.1 with Shift+H and Shift+L; with an older sleeve
+  the entries show, disabled, naming the version they need. The config's `sleeve.style` takes the ten names.
+
 ## [3.50.0] - 2026-12-05
 
 ### Changed

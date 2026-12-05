@@ -715,7 +715,11 @@ describe('visualizer settings', () => {
       expect(() => sleeve({ style: 'big' })).to.throw('visualizer.sleeve.style must be a mapping');
       // The panel's size and margin (sleeve 0.49.0), and no other --now-* name
       expect(sleeve({ style: { '--now-scale': 2.5, '--now-margin': '48px' } }).style).to.deep.equal({ '--now-scale': '2.5', '--now-margin': '48px' });
-      for (const name of ['--now-preset', '--now-area', '--lyrics-scrim-alpha', '--art-layer-opacity', 'art-size']) {
+      // An opacity for each part (sleeve 0.78.0)
+      const parts = ['--lyrics-opacity', '--lyrics-current-opacity', '--lyrics-coming-opacity', '--lyrics-past-opacity', '--lyrics-glow-opacity',
+        '--lyrics-background-opacity', '--background-opacity', '--now-opacity', '--now-cover-opacity', '--now-text-opacity'];
+      expect(Object.keys(sleeve({ style: Object.fromEntries(parts.map(name => [name, '40%'])) }).style)).to.deep.equal(parts);
+      for (const name of ['--now-preset', '--now-area', '--lyrics-scrim-alpha', '--art-layer-opacity', 'art-size', '--lyrics-word-opacity', '--now-panel-opacity']) {
         expect(() => sleeve({ style: { [name]: '1' } }), name).to.throw(`visualizer.sleeve.style.${name} must be a variable sleeve takes`);
       }
       for (const value of ['url(x)', '0; color: red', '"0"', 'a/b', true, null]) {
