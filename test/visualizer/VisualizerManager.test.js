@@ -1310,6 +1310,70 @@ describe('VisualizerManager', () => {
     expect(logs.map(log => log[1])).to.include('Visualizer window not found, cannot place it');
   });
 
+  describe('an instance that will not run', () => {
+    // A glava that exits 2 for a configuration error (1.17.0)
+    const strict = () => {
+      const manager = makeManager();
+      const base = manager.create;
+      manager.create = (...args) => ({ ...base(...args), exitIsConfigError: code => code === 2 });
+      return manager;
+    };
+
+    it('gives up at once on a configuration error, says why in its state, and notifies once until reload', async () => {
+      notifications.length = 0;
+      const manager = strict();
+      await manager.configure();
+      await manager.sync();
+      spawned.at(-1).child.stderr.emit('data', 'WARNING: no GLX swap control extension\nrequest \'setframerate\' expects an integer, got \'sixty\'\n');
+      spawned.at(-1).child.exit(2);
+      await pause(5);
+      expect(spawned).to.have.length(1);
+      expect(logs.filter(log => log[0] === 'error').at(-1)[1]).to.equal('GLava rejects its settings, giving up on it until reload');
+      expect(manager.describe('DP-3')[0]).to.include({ running: false, error: 'request \'setframerate\' expects an integer, got \'sixty\'' });
+      expect(notifications).to.have.length(1);
+      expect(notifications[0].at(-1)).to.match(/Visualizer main stopped \(GLava rejects its settings\): request 'setframerate' expects an integer, got 'sixty'\. Fix it/);
+
+      await manager.reload();
+      expect(manager.describe('DP-3')[0]).to.include({ running: true }).and.not.have.property('error');
+      spawned.at(-1).child.stderr.emit('data', 'request \'setframerate\' expects an integer, got \'sixty\'\n');
+      spawned.at(-1).child.exit(2);
+      await pause(5);
+      // a reload that changed nothing reports it again
+      expect(notifications).to.have.length(2);
+      await manager.stop();
+    });
+
+    it('restarts on any other status, and reports giving up after repeated exits too', async () => {
+      notifications.length = 0;
+      const manager = strict();
+      await manager.configure();
+      await manager.sync();
+      for (let exit = 0; exit < 6; exit++) {
+        spawned.at(-1).child.stderr.emit('data', 'XOpenDisplay(): could not establish connection to X11 server\n');
+        spawned.at(-1).child.exit(1);
+        await pause(5);
+      }
+      expect(spawned).to.have.length(6);
+      expect(manager.describe('DP-3')[0]).to.include({ running: false, error: 'XOpenDisplay(): could not establish connection to X11 server' });
+      expect(notifications).to.have.length(1);
+      expect(notifications[0].at(-1)).to.match(/stopped \(Visualizer keeps exiting\)/);
+      await manager.stop();
+    });
+
+    it('sends no notification with display.notify off', async () => {
+      config.set('display.notify', 'off');
+      notifications.length = 0;
+      const manager = strict();
+      await manager.configure();
+      await manager.sync();
+      spawned.at(-1).child.exit(2);
+      await pause(5);
+      expect(manager.describe('DP-3')[0].running).to.be.false;
+      expect(notifications).to.have.length(0);
+      await manager.stop();
+    });
+  });
+
   it('follows monitor changes: moves on a new geometry, stops on removal', async () => {
     await manager.configure();
     await manager.sync();

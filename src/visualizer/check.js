@@ -103,12 +103,14 @@ export async function checkVisualizer(section, {
             child.stdin?.on('error', () => {});
             (async () => {
               for (const [name, value] of Object.entries(instance.pipe)) {
+                // nothing more for a child that exited or was stopped meanwhile
+                if (child.exitCode !== null || child.signalCode !== null) break;
                 child.stdin?.write(`${name} = ${value}\n`);
                 await sleep(100);
               }
             })();
           }
-          runs.push({ child, exited, result, checking: Boolean(checking) });
+          runs.push({ child, exited, result, checking: Boolean(checking), adapter });
         } catch (error) {
           result.ok = false;
           result.error = error.message;
@@ -117,20 +119,22 @@ export async function checkVisualizer(section, {
     }
 
     if (runs.some(run => !run.checking)) await sleep(runMs);
-    await Promise.all(runs.map(async ({ child, exited, result, checking }) => {
+    await Promise.all(runs.map(async ({ child, exited, result, checking, adapter }) => {
+      // glava 1.17.0's status 2: it rejects its settings, which its output lines say how
+      const configError = code => (adapter.exitIsConfigError?.(code) ? { error: `GLava rejects its settings (exit ${code})` } : {});
       // glava --check: its exit status, once it has compiled
       if (checking) {
         let timer;
         const done = await Promise.race([exited, new Promise(resolve => { timer = setTimeout(() => resolve(null), checkMs); })]);
         clearTimeout(timer);
         if (done) {
-          if (done.code !== 0) Object.assign(result, { ok: false, ...done });
+          if (done.code !== 0) Object.assign(result, { ok: false, ...done, ...configError(done.code) });
           return;
         }
         Object.assign(result, { ok: false, error: `glava --check did not finish within ${checkMs / 1000} s` });
       } else if (child.exitCode !== null || child.signalCode !== null) {
         const { code, signal } = await exited;
-        Object.assign(result, { ok: false, code, signal });
+        Object.assign(result, { ok: false, code, signal, ...configError(code) });
         return;
       }
       const killGroup = signal => {

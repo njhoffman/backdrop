@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.36.0] - 2026-12-05
+
+### Changed
+
+- A visualizer instance on glava 1.17.0 or later that exits with status 2 (a mistake in its requests, defines, arguments or shaders) is given up on at once instead of restarted five times: started again, it would fail the same way.
+- A visualizer instance that was given up on says why: `backdrop status` shows its last output line (`stopped: request 'setframerate' expects an integer, got 'sixty'`), `state.json` has it as `error`, and a desktop notification names the instance and the error (once until the next reload; none with `display.notify: off`). It used to show only in the daemon's log.
+- `backdrop visualizer check` reports glava's status 2 as `GLava rejects its settings`.
+
+### Fixed
+
+- `backdrop visualizer check` no longer keeps piping colors to an instance that has already exited or been stopped.
+
 ## [3.35.0] - 2026-12-05
 
 ### Added

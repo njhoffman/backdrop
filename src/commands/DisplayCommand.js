@@ -263,10 +263,12 @@ export class DisplayCommand {
   }
 
   // colors are the ones piped from the wallpaper (or the config, until it is sampled); opaque ones lose their alpha
-  describeVisualizer({ instance, module, geometry, running, colors }) {
+  // error: the stopped instance's last output line (state.json from backdrop 3.36.0; older states have none)
+  describeVisualizer({ instance, module, geometry, running, colors, error }) {
     const name = instance && instance !== 'main' ? ` ${instance}` : '';
     const shown = colorText(colors) ? `, colors ${colorText(colors)}` : '';
-    return `visualizer${name} ${module} at ${geometry}${shown}${running ? '' : fmt.yellow(' (gave up after repeated exits; backdrop visualizer reload)')}`;
+    const why = error ? `stopped: ${error}` : 'gave up after repeated exits';
+    return `visualizer${name} ${module} at ${geometry}${shown}${running ? '' : fmt.yellow(` (${why}; backdrop visualizer reload)`)}`;
   }
 
   // Filters and order next keeps using, e.g. 'random, query "clouds", tags sky'

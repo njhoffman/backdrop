@@ -177,6 +177,15 @@ describe('GlavaVisualizer', () => {
       expect(check.args).to.not.include('--print-window');
     });
 
+    it('takes exit status 2 for a configuration error from glava 1.17.0, and restarts an older glava whatever its status', () => {
+      const normalized = visualizerSettings({ enabled: true });
+      const at = version => new GlavaVisualizer(normalized, normalized.instances[0], { root: path.join(dir, 'root'), glavaVersion: () => version });
+      expect(at('1.17.0').exitIsConfigError(2)).to.be.true;
+      expect(at('1.17.0').exitIsConfigError(1)).to.be.false;
+      expect(at('1.16.7').exitIsConfigError(2)).to.be.false;
+      expect(at(null).exitIsConfigError(2)).to.be.false;
+    });
+
     it('keeps the config root for a shader_dir of its own, and scales its sizes itself, since those shaders may be older', async () => {
       const normalized = visualizerSettings({ enabled: true, glava: { shader_dir: shaders }, placement: { anchor: 'bottom', height: '25%' }, bars: { width: 9 } });
       const visualizer = new GlavaVisualizer(normalized, normalized.instances[0], { root: path.join(dir, 'root'), glavaVersion: () => '1.16.1' });

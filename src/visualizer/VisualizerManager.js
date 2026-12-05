@@ -166,6 +166,8 @@ export class VisualizerManager {
     this.shownLightened = false;
     // Whether the user was told a sleeve instance draws without the GPU, once per daemon run
     this.softwareNotified = false;
+    // Instance and error pairs already reported by giveUp, until the next reload
+    this.failureNotified = new Set();
     this.presetOverride = undefined;
     // The relay's sink monitor while this machine is an audio client, over source: auto (setRelaySource)
     this.relaySource = null;
@@ -1123,15 +1125,15 @@ export class VisualizerManager {
     entry.restarts = entry.restarts.filter(time => now - time < RESTART_WINDOW_MS);
     const output = entry.output.join('\n') || undefined;
     if (entry.instance.engine === 'sleeve' && code === SLEEVE_NO_RETRY) {
-      entry.failed = true;
-      this.logger.error('sleeve cannot start, giving up on it until reload', { monitor: name, instance, output });
-      this.noteWallpaper();
+      this.giveUp(entry, 'sleeve cannot start, giving up on it until reload', { monitor: name, instance, output });
+      return;
+    }
+    if (entry.adapter.exitIsConfigError?.(code)) {
+      this.giveUp(entry, 'GLava rejects its settings, giving up on it until reload', { monitor: name, instance, code, output });
       return;
     }
     if (entry.restarts.length >= MAX_RESTARTS) {
-      entry.failed = true;
-      this.logger.error('Visualizer keeps exiting, giving up on it until reload', { monitor: name, instance, code, signal, output });
-      this.noteWallpaper();
+      this.giveUp(entry, 'Visualizer keeps exiting, giving up on it until reload', { monitor: name, instance, code, signal, output });
       return;
     }
     entry.restarts.push(now);
@@ -1144,6 +1146,23 @@ export class VisualizerManager {
       entry.failed = true;
       this.logger.error('Failed to restart visualizer', { monitor: name, instance, error: error.message });
     }
+  }
+
+  // An instance that will not run until the settings or the system change: logged, its last output line kept for
+  // state.json as its error, and a desktop notification (display.notify) once per instance and error until reload,
+  // since a stopped visualizer otherwise only shows in the daemon's log
+  giveUp(entry, message, meta) {
+    entry.failed = true;
+    entry.error = entry.output.at(-1)?.trim() || message;
+    this.logger.error(message, meta);
+    this.noteWallpaper();
+    const key = `${entry.instance.name}\n${entry.error}`;
+    if (this.failureNotified.has(key)) return;
+    this.failureNotified.add(key);
+    if (notifyMode(this.config.get().display ?? {}) === 'off') return;
+    const what = message.replace(/, giving up on it until reload$/, '');
+    void notifyLoad(`Visualizer ${entry.instance.name} stopped (${what}): ${entry.error}. Fix it, then run backdrop visualizer reload.`,
+      { logger: this.logger });
   }
 
   // Callers remove the entry from the map first, so its exit is not taken for a crash
@@ -1175,6 +1194,7 @@ export class VisualizerManager {
   // Re-reads the section (the daemon has already reloaded the config) and starts over; a preset or on/off
   // switched from the command line stays
   async reload() {
+    this.failureNotified.clear();
     await this.stopAll();
     await this.configure();
     await this.sync();
@@ -1203,7 +1223,7 @@ export class VisualizerManager {
       if (!entry) return [];
       return [{
         instance: instance.name, engine: instance.engine ?? this.settings.engine, module: instance.module, pid: entry.child.pid,
-        running: !entry.failed, geometry: formatGeometry(entry.geometry),
+        running: !entry.failed, ...(entry.failed ? { error: entry.error } : {}), geometry: formatGeometry(entry.geometry),
         // The colors last sent from the wallpaper or the config, with palette.source: wallpaper, or the turned ones with cycle
         ...(['wallpaper', 'cover', 'cycle'].includes(instance.palette?.source) ? { colors: entry.colors } : {})
       }];

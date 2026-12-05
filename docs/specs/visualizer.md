@@ -38,6 +38,32 @@ upstream's 1.6.3:
 | 1.14.0 | `setlatency MS` | `PULSE_LATENCY_MSEC` in GLava's environment |
 | 1.15.0 | `--config-dir` (an empty directory) with `-D NAME=VALUE` | a config root linking the installed shaders with a rewritten module file, under `XDG_CONFIG_HOME` (and `PULSE_COOKIE` pointed back) |
 | 1.16.0 | `setreference HEIGHT`, sizes given as `PX(v)` | sizes written as GLSL over `screen.y` (`scaledDefines`) |
+| 1.17.0 | exit status 2 for a configuration error | five restarts in a minute before giving up (`exitIsConfigError`) |
+
+### Bad arguments
+
+Since 1.16.6 GLava refuses what it used to pass over: a stray operand (`glava radial` instead of `-m radial`), and
+since 1.17.0 a request number that is not one (`setframerate sixty` was 0, unlimited; `setbufsize 12abc` was 12) or
+out of range. A mistake in the section's `requests`, `defines` or `glava.args` therefore stops the instance instead
+of running it with something else, and that is meant: backdrop does not check GLava's requests itself (GLava is the
+authority on them), and it does not drop or fix them either.
+
+What it does is say so. GLava 1.17.0 exits with status 2 for an error in what it was told to do (an option, a
+request or its value, a module, entry or include file, a shader that does not compile, `--check` included) and 1
+for a failure that may pass (no display yet, no audio server, GLX). An instance on such a GLava that exits 2 is
+given up on at once rather than restarted; one that exits 1, and any instance on an older GLava (which exits 1 for
+everything), is restarted, and given up on after five exits in a minute as before. Either way a given-up instance
+(`giveUp`):
+
+- logs the reason and its last output lines;
+- keeps its last output line, which is GLava's error, as `error` in its `state.json` entry, which `backdrop status`
+  shows (`stopped: request 'setframerate' expects an integer, got 'sixty'; backdrop visualizer reload`);
+- sends a desktop notification naming the instance and the error, unless `display.notify` is `off`: once per
+  instance and error until the next reload, so a monitor change or a second monitor does not repeat it, and a
+  reload that fixed nothing does.
+
+`backdrop visualizer check` reports a status 2 as `GLava rejects its settings (exit 2)` above the output lines, and
+`visualizer reload --check` refuses to reload with it.
 
 Whatever the version, a write that finds GLava's pipe full (a GLava before 1.16.5 stops reading it while hidden, paused
 or minimized) waits for it to drain; colors sent meanwhile only replace the ones waiting, so the newest go out once,

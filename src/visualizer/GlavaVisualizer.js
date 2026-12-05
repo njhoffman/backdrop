@@ -25,8 +25,13 @@ export const GLAVA_FEATURES = {
   // --config-dir with -D NAME=VALUE: a config directory needs only the files it changes, here none
   configDir: [1, 15, 0],
   // setreference HEIGHT, with the module sizes written as PX(...)
-  setreference: [1, 16, 0]
+  setreference: [1, 16, 0],
+  // exit status 2 for an error in its options, requests, modules or shaders (GLAVA_CONFIG_EXIT), 1 for other failures
+  configExit: [1, 17, 0]
 };
+
+// glava's exit status for a configuration error: started again unchanged, it fails the same way
+export const GLAVA_CONFIG_EXIT = 2;
 
 // Defines a module no longer has in the fork, which -D would warn about on every start: its bars premultiply alpha
 // themselves (upstream #198), so USE_ALPHA, which backdrop sets for older bars, does nothing there
@@ -140,6 +145,12 @@ export class GlavaVisualizer {
   // The installed glava's version, as the manager last read it (null: unknown, so none of the fork's features)
   get version() {
     return this.glavaVersion();
+  }
+
+  // Whether an exit with this status means GLava rejects what it was given, so a restart would fail the same way.
+  // An older glava exits 1 for everything, a display not there yet included, so it is always restarted.
+  exitIsConfigError(code) {
+    return code === GLAVA_CONFIG_EXIT && this.has('configExit');
   }
 
   has(feature) {
