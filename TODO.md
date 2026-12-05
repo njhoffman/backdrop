@@ -960,7 +960,7 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       Done (2.82.0): wave's MIN/MAX_THICKNESS and AMPLIFY, graph's VSCALE and GRADIENT and circle's AMPLIFY scale; an unset one takes its value from the installed shader file (`shaderDefines`). Not yet seen on the real desktop.
 - [x] **Presets repeat the veil layout.** (p3) [refactor] `lyrics-veil` and `screensaver` are the same instances, written out twice with the ring's numbers, so tuning one leaves the other behind; `lyrics-stage` shares the rects. Build them from one constant.
       Done (2.82.0): `veil({ cycle })`, `SIDE_RECTS`, `VEIL_RING` and `CYCLE_BARS`; every built-in preset comes out as before.
-- [ ] **A long-lived X connection for stacking.** (p3) [refactor] backdrop opens a connection per placement and learns
+- [~] **A long-lived X connection for stacking.** (p3) [refactor] backdrop opens a connection per placement and learns
       of overlays only from `backdrop restack`. One connection watching the root's SubstructureNotify and
       PropertyNotify (`_BACKDROP_OVERLAY`) would find overlays and their mark changes by itself, replace the 500ms
       settle recheck with GLava's own map and restack events, and drop `xdotool search`. It needs reconnecting when
@@ -976,11 +976,26 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       direct children of top-level windows, for a managed window in a frame; the integration test only covers
       unmanaged windows. Add a case under a nested window manager, or a unit test with a fake tree.
       Done: a unit test with a fake tree, `test/display/x11.test.js`.
-- [ ] **A second engine for when GLava breaks.** (p3) [feature] Upstream GLava has had no commits since 2021 (the
+- [ ] **A killed test run leaves the integration mpv running.** (p3) [test] `test/display/mpv.integration.test.js`
+      stops its `--idle` mpv in `afterEach`, so a run killed between (Ctrl-C, a stopped Monitor) leaves it orphaned
+      for good: one from 2026-12-04 10:59 was still idle the next day with its `/tmp/bd-int-*` directory. Have
+      `startMpv` end its children on SIGINT/SIGTERM too, or give mpv a watchdog (exit when the socket directory goes).
+- [~] **A second engine for when GLava breaks.** (p3) [feature] Upstream GLava has had no commits since 2021 (the
       fork, njhoffman/glava, is kept up since 2026-12, which makes this less pressing); a Mesa or distro change could
       stop it for good. The adapter seam allows another engine: mpv's lavfi visualizers (`showcqt`,
       `showfreqs`, `avectorscope`) reading the PulseAudio monitor, in an `xwinwrap -argb` window with a colorkey for
       transparency, reusing the daemon's mpv machinery. Few styles, but nothing to lose if GLava goes. `engine: projectm` (2.50.0) is a stopgap for the look but not for bars: it is opaque and far costlier.
+      Probed 2026-12-05 on the desktop here (mpv 0.41, picom), into a null sink so nothing was heard:
+      - Delay: `av://pulse:<source>` with `--lavfi-complex=[aid1]showfreqs=...,format=rgba[vo]` and
+        `--rebase-start-time=no` lets `now - time-pos` measure capture to screen. Defaults: 2.7 s; `--profile=low-latency
+        --cache=no`: 850 ms; adding `--untimed` and `--demuxer-lavf-o=fragment_size=1024`: 25-40 ms, as good as GLava.
+      - Transparency: `--vo=gpu --gpu-context=x11egl --background=none` picks a 32-bit visual (the default context gave
+        24-bit), and inside `xwinwrap -argb -ov -b` both windows are 32-bit; the dump has alpha 0 off the bars, 255 on
+        them. No colorkey needed. Not yet looked at by eye over the wallpaper.
+      - CPU (FFmpeg draws on the CPU): showfreqs 74% of a core at 2560x1440, 23% at 1280x720, 7% at 640x360 scaled up
+        by mpv; showcqt 49% and 16%. GLava here: 7%. So draw at a fraction of the monitor and let mpv scale.
+      - Colors take effect only at start (restart on a palette change, decided 2026-12-05). mpv warns "Track 1 can't be
+        selected twice" with `[aid1]` in lavfi-complex; harmless.
 - [ ] **Use the glava fork's newer features.** (p2) [refactor] Each gated on `glava --version`, keeping today's way for
       an older glava. Both machines run the fork since 2026-12-04 (here 1.12.1, charon 1.12.0: both need a newer build first).
       - 1.12.1: lines written together are applied in the frame they arrive, so `PIPE_GAP_MS` between lines and the
