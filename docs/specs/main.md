@@ -92,6 +92,12 @@ IPC socket) would break a wallpaper.
 - **Per file:** the daemon observes mpv's `path`; on each change it records the item as last shown, sets mpv's
   `contrast` to minus the item's stored dim (always, since mpv keeps it across files) and, for videos, sets
   `speed` to the stored value.
+- **Fades:** with `display.fade_ms` (600; 0 cuts) a switch goes through black on mpv's `brightness`, apart from the
+  dim's `contrast` (`daemon/WallpaperFade.js`). A load steps brightness up from where it is, so only an item that
+  faded out fades in. The daemon times the fade out half the fade before an item's planned end (`plannedPlay` from
+  the limits `applyLimits` sets, so a speed change times it again), waiting while mpv is paused, and brings the
+  brightness back should nothing load. `next` and `prev` fade out on the CLI's side before they switch
+  (`fadeOutBeforeSwitch`); the daemon's own switches (a bounce's, the screensaver's) cut.
 - **Commands:** `next`, `prev`, `current`, `speed <0.8|+0.1|-0.1|reset>`, `dim <0-100|+10|-10|reset>` connect to
   the socket of the monitor under the pointer (`xdotool getmouselocation`), or `--monitor <name>`. `speed` and
   `dim` apply immediately and are saved per item. Every command that switches what plays (`next`, `prev`, `skip`,

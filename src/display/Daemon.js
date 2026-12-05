@@ -7,7 +7,7 @@ import { MpvClient } from './MpvClient.js';
 import { listMonitors, selectMonitors, missingMonitors, geometry, run } from './Monitors.js';
 import {
   getMode, displayMode, lastMediaKey, loadPlaylist, syncPlaylist, appendToPlaylist, modeOfKind, removeFailedEntry, contrastFor, reshuffleOnWrap,
-  playbackLimits, dropEntries, playlistMatch, describePlaylistFilter, loadStreams, streamFor, streamLimits
+  playbackLimits, plannedPlay, dropEntries, playlistMatch, describePlaylistFilter, loadStreams, streamFor, streamLimits
 } from './Playlist.js';
 import { Importer } from '../library/Importer.js';
 import { purgeTrash } from '../library/purge.js';
@@ -19,6 +19,7 @@ import { smoothVideo } from '../library/smooth.js';
 import { canReadKernelLog, followKernelLog } from './kernelLog.js';
 import { entryPath, playsBounce } from './bounce.js';
 import { Bounce, UNAVAILABLE } from './daemon/Bounce.js';
+import { WallpaperFade, FADE_STEP_MS as WALLPAPER_FADE_STEP_MS } from './daemon/WallpaperFade.js';
 import { Smooth } from './daemon/Smooth.js';
 import { WallpaperPresets } from './daemon/WallpaperPresets.js';
 import { notifyMode, notifyPlaying, notifyError, notifyLoad } from '../utils/notify.js';
@@ -144,7 +145,7 @@ export class Daemon {
   constructor({
     config, database, logger,
     spawn = spawnProcess, exec = run, connect = MpvClient.connect, kill = process.kill,
-    restartDelay = RESTART_DELAY_MS, firstFileTimeout = FIRST_FILE_TIMEOUT_MS, stopGrace = STOP_GRACE_MS, dimFade = DIM_FADE_MS,
+    restartDelay = RESTART_DELAY_MS, firstFileTimeout = FIRST_FILE_TIMEOUT_MS, stopGrace = STOP_GRACE_MS, dimFade = DIM_FADE_MS, wallpaperFadeStep = WALLPAPER_FADE_STEP_MS,
     healthInterval = HEALTH_INTERVAL_MS, purgeInterval = PURGE_INTERVAL_MS, importProgressInterval = IMPORT_PROGRESS_MS,
     monitorInterval = MONITOR_POLL_MS, now = Date.now, readFile,
     importer = new Importer({ config, database, logger }),
@@ -263,6 +264,7 @@ export class Daemon {
     // each offload control request)
     this.encodesPaused = false;
     this.bounce = new Bounce(this, { loadavg, cpus });
+    this.wallpaperFade = new WallpaperFade(this, { step: wallpaperFadeStep });
     this.smoothing = new Smooth(this, { loadavg, cpus });
     this.screensaver = new Screensaver(this);
     // What sleeved says plays (daemon/NowPlaying.js), for the automatic preset and the cover's colors
@@ -917,6 +919,8 @@ export class Daemon {
     screen.loadedAt = carried ?? this.now();
     // A new item takes its contrast at once, ending a fade of the music dim
     screen.fade = null;
+    // Up from black when the last item faded out (display.fade_ms), alongside the rest of the load
+    this.wallpaperFade.loaded(screen).catch(error => this.logger.warn('Wallpaper fade failed', { monitor: screen.monitor.name, error: error.message }));
     try {
       await screen.client.setProperty('contrast', contrastFor(this.shownDim(media)));
     } catch (error) {
@@ -1042,6 +1046,8 @@ export class Daemon {
       for (const [name, value] of Object.entries(limits)) {
         await screen.client.setProperty(name, value);
       }
+      // The fade out is timed from what is left to play
+      this.wallpaperFade.schedule(screen, plannedPlay(played, limits, { imageDuration: this.imageDuration(), position: position ?? 0 }));
     } catch (error) {
       this.logger.warn('Failed to set video duration', { monitor: screen.monitor.name, error: error.message });
     }
@@ -1088,6 +1094,7 @@ export class Daemon {
 
   async handleExit(screen, code, signal) {
     screen.client?.close();
+    this.wallpaperFade.stop(screen);
     clearTimeout(screen.firstFileTimer);
     if (this.stopping || this.screens.get(screen.monitor.name) !== screen) {
       return;
@@ -1231,8 +1238,10 @@ export class Daemon {
     this.resolveStopped?.();
   }
 
-  async stopScreen({ child, client, socketPath, monitor, firstFileTimer }) {
+  async stopScreen(screen) {
+    const { child, client, socketPath, monitor, firstFileTimer } = screen;
     clearTimeout(firstFileTimer);
+    this.wallpaperFade.stop(screen);
     const exited = child.exitCode !== null || child.signalCode !== null
       ? Promise.resolve()
       : new Promise(resolve => child.once('exit', resolve));

@@ -49,6 +49,7 @@ display:
   image_duration: 300      # seconds per image in a slideshow
   video_duration: 120      # seconds of wall time per video before the next; 0 loops each video forever.
                            #   Shorter videos loop whole times that fit, longer ones stop at the limit
+  fade_ms: 600             # the wallpaper fades to black and back over this many ms between items; 0 cuts
   video_loop: loop         # loop (from the start again) or bounce (backwards to the start, then forwards);
                            #   `backdrop bounce on|off|reset` sets it per video. A bounce needs a reversed copy,
                            #   made in the background the first time the video plays, so it starts the next time.

@@ -184,12 +184,27 @@ describe('DisplayControl', () => {
       expect(current.media).to.be.null;
     });
 
-    it('moves forward and back in the playlist', async () => {
+    it('moves forward and back in the playlist, fading to black first (display.fade_ms) where mpv plays', async () => {
+      control.fadeStep = 100;
+      clients.set(path.join(tempDir, 'DP-1.sock'), new FakeMpvClient({ brightness: 0, 'idle-active': false }));
       await control.next();
       await control.prev('HDMI-1');
 
+      // Half the 600 ms fade, in 100 ms steps, then the switch
+      const sets = clientFor('DP-1').commands.filter(call => call[0] === 'set_property').map(call => call[2]);
+      expect(sets).to.deep.equal([-33, -67, -100]);
+      const switches = client => client.commands.filter(call => call[0].startsWith('playlist-'));
+      expect(switches(clientFor('DP-1'))).to.deep.equal([['playlist-next', 'force']]);
+      expect(clientFor('DP-1').commands.at(-2)).to.deep.equal(['playlist-next', 'force']);
+      // No brightness to read: the switch cuts
+      expect(switches(clientFor('HDMI-1'))).to.deep.equal([['playlist-prev', 'force']]);
+      expect(clientFor('HDMI-1').commands.some(call => call[0] === 'set_property')).to.be.false;
+
+      // fade_ms 0 cuts
+      control.config.set('display.fade_ms', 0);
+      clientFor('DP-1').commands = [];
+      await control.next();
       expect(clientFor('DP-1').commands[0]).to.deep.equal(['playlist-next', 'force']);
-      expect(clientFor('HDMI-1').commands[0]).to.deep.equal(['playlist-prev', 'force']);
     });
 
     it('reports the entry mpv switched to before it loads, with its rating', async () => {

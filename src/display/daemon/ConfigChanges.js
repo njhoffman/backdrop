@@ -7,7 +7,7 @@ import { visualizerSettings } from '../../visualizer/settings.js';
 // reconciled) or imports (the folders imported). Any other display, library or paths setting needs a
 // restart: mpv's and xwinwrap's arguments are given when they start.
 export const LIVE_SETTINGS = {
-  'display.order': 'taken', 'display.notify': 'taken',
+  'display.order': 'taken', 'display.notify': 'taken', 'display.fade_ms': 'taken',
   'library.trash_days': 'taken', 'library.default_import_rating': 'taken',
   // Read by search and download, not the daemon
   'library.min_duration': 'taken',

@@ -296,6 +296,23 @@ export function playbackLimits(media, timeout, elapsed = 0, position) {
   return { 'loop-file': more > 0 ? more : 'no', end: 'none' };
 }
 
+// Seconds an item plays from position (seconds into its file, 0 for a fresh load) under the limits playbackLimits
+// gave, at its speed: an image its duration, a video to its end or through its loops; null without an end (a video
+// looping for ever, an image shown for ever)
+export function plannedPlay(media, limits, { imageDuration, position = 0 } = {}) {
+  if (!media) return null;
+  if (!MODE_KINDS.video.includes(media.kind)) {
+    const seconds = Number(imageDuration);
+    return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+  }
+  const speed = media.speed || 1;
+  if (limits.end !== undefined && limits.end !== 'none') return Math.max(Number(limits.end) - position, 0) / speed;
+  const loops = limits['loop-file'];
+  if (loops === 'inf' || !(media.duration > 0)) return null;
+  const current = Math.max(media.duration - position, 0) / speed;
+  return current + (Number.isInteger(loops) ? loops : 0) * (media.duration / speed);
+}
+
 // Replaces the monitor's mpv playlist with the media for the mode; returns how many items were loaded
 // imageDuration overrides display.image_duration (one next or the menu set)
 export async function loadPlaylist(client, { database, config, mode, monitor, random, lastMediaId, imageDuration, exclude }) {

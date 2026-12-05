@@ -289,6 +289,7 @@ export class ConfigManager {
         monitors: 'auto',
         image_duration: 300,
         video_duration: 120,
+        fade_ms: 600,
         video_loop: 'loop',
         bounce_cache_gb: 10,
         bounce_idle_load: null,

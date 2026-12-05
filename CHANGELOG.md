@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.45.0] - 2026-12-05
+
+### Added
+
+- The wallpaper fades to black and back between items, over `display.fade_ms` (600 ms; 0 for a cut): when an item
+  ends, and on `next` and `prev`.
+
 ## [3.44.0] - 2026-12-05
 
 ### Added

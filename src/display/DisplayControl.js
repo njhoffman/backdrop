@@ -4,6 +4,7 @@ import { readNextFilters } from './nextFilters.js';
 import { MpvClient } from './MpvClient.js';
 import { pointerMonitor, run } from './Monitors.js';
 import { readState } from './Daemon.js';
+import { fadeOutBeforeSwitch } from './daemon/WallpaperFade.js';
 import {
   MODE_KINDS, MODES, getMode, getChosenMode, getModeHold, displayMode, setMode, otherMode, loadPlaylist, appendToPlaylist, contrastFor, queueMatching, dropEntries,
   getPlaylistFilter, setPlaylistFilter, playlistMatch
@@ -64,7 +65,8 @@ function wallpaperMonitors(state) {
 // Talks to the running daemon's mpv instances; the target is the monitor under the pointer
 // unless one is named
 export class DisplayControl {
-  constructor({ config, database, exec = run, connect = MpvClient.connect, send = sendControl, offWait = 300 }) {
+  constructor({ config, database, exec = run, connect = MpvClient.connect, send = sendControl, offWait = 300, fadeStep }) {
+    this.fadeStep = fadeStep;
     this.config = config;
     this.offWait = offWait;
     this.database = database;
@@ -184,6 +186,7 @@ export class DisplayControl {
       if (matches && !await queueMatching(client, new Set(matches.map(media => media.path)), { random }) && !fallback) {
         throw new Error(await this.noMatch(client, monitor, matches));
       }
+      await this.fadeOut(client);
       await client.command('playlist-next', 'force');
     });
   }
@@ -203,7 +206,16 @@ export class DisplayControl {
   }
 
   async prev(monitorName) {
-    return this.switchTo(monitorName, client => client.command('playlist-prev', 'force'));
+    return this.switchTo(monitorName, async client => {
+      await this.fadeOut(client);
+      await client.command('playlist-prev', 'force');
+    });
+  }
+
+  // Half of display.fade_ms down to black before a switch; the daemon fades the new item in over the other half
+  fadeOut(client) {
+    const ms = this.config.get().display?.fade_ms;
+    return fadeOutBeforeSwitch(client, Number.isInteger(ms) ? ms / 2 : 0, this.fadeStep);
   }
 
   // Changes the playing video's speed now and stores it for future plays

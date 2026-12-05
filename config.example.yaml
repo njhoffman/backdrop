@@ -22,6 +22,7 @@ display:
   monitors: auto                     # or a list of xrandr output names, e.g. [DP-1, HDMI-1]
   image_duration: 300                # seconds per image
   video_duration: 600                # play a video about this long before the next; 0 loops forever
+  fade_ms: 600                       # fade to black and back between wallpapers over this many ms; 0 cuts
   order: random                      # how next with filters picks a match: random, or shuffle (playlist order)
   notify: commands                   # desktop notification on media changes: commands, all (every load) or off
   allow_upscale: false               # never show media smaller than the monitor

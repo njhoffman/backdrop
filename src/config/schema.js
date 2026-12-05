@@ -95,6 +95,7 @@ const SECTIONS = {
     bounce_idle_load: field(value => (value === null || (typeof value === 'number' && value >= 0 && value <= 16) ? value : fail('a load average per CPU (0.25), or null to reverse whatever the load')), {
       kind: 'number', min: 0, step: 0.05, nullable: true, help: 'Reversing for bounce starts once the 5-minute load average per CPU has stayed under this for bounce_idle_minutes; null for no wait'
     }),
+    fade_ms: field(integer(0, 10000), { kind: 'integer', min: 0, max: 10000, help: 'The wallpaper fades to black and back over this many ms between items (next, prev and the playlist going on); 0 cuts' }),
     bounce_idle_minutes: field(integer(0, 1440), { kind: 'integer', min: 0, max: 1440, help: 'How long the load has to stay under bounce_idle_load before reversing starts' }),
     bounce_stop_load: field(value => (typeof value === 'number' && value > 0 && value <= 16 ? value : fail('a load average per CPU (0.75)')), {
       kind: 'number', min: 0, step: 0.05, help: 'A reverse job stops (keeping its work) when the 1-minute load average per CPU goes over this; keep it above bounce_idle_load, since the encode adds load itself'

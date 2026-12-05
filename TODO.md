@@ -800,7 +800,7 @@ Reviewed: 2026-12-05
       words submenu. In `wordsMenu`, gated on 0.77.0; the lyrics menu has the line color.
 - [x] **Fade between presets.** (p2) [feature] (added 2026-12-05) (done 2026-12-05 05:43) Preset switches fade the visualizer
       windows out and in over `visualizer.fade_ms`.
-- [~] **Fade between wallpapers.** (p2) [feature] (added 2026-12-05) `next` and the playlist cut hard: fade through
+- [x] **Fade between wallpapers.** (p2) [feature] (added 2026-12-05) (done 2026-12-05 05:51) `next` and the playlist cut hard: fade through
       black by ramping mpv's brightness around a load.
 - [ ] **Slow pan and zoom on still images.** (p2) [feature] (added 2026-12-05) A slow drift and zoom over an image's
       duration, as a setting off by default.
