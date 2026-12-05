@@ -69,7 +69,7 @@ export function slotsOf(instances = []) {
   const sleeve = first('sleeve');
   return [
     { slot: 'veil', label: 'veil', key: 'v', engine: 'sleeve', instance: sleeve },
-    { slot: 'lyrics', label: 'lyrics', key: 'l', engine: 'sleeve', instance: sleeve },
+    { slot: 'lyrics', label: 'lyrics', key: 'y', engine: 'sleeve', instance: sleeve },
     { slot: 'projectm', label: 'projectM', key: 'p', engine: 'projectm', instance: first('projectm') },
     ...Array.from({ length: GLAVA_SLOTS }, (_, index) => ({
       slot: `visualizer-${index + 1}`, label: `visualizer ${index + 1}`, key: String(index + 1), engine: 'glava', instance: glava[index] ?? null, index
@@ -122,10 +122,18 @@ export const LYRICS_BACKGROUNDS = {
   none: 'none', 'dark veil': '#000000a0', 'light veil': '#ffffff24', cover: 'cover', 'faded cover': 'cover@0.6', 'soft cover': 'cover@0.35'
 };
 export const LYRICS_SIZES = ['0.8', '1', '1.2', '1.5', '2'];
-export const LYRICS_COLORS = { auto: 'auto', white: '#ffffff', warm: '#ffd8a8', cool: '#b8dcff', gold: '#ffd166' };
+// Solid colors sleeve takes for the lyric text (#rrggbb): light ones that read over a dark veil or cover, by hue
+const LYRIC_PALETTE = {
+  white: '#ffffff', cream: '#fff4d6', warm: '#ffd8a8', peach: '#ffb38a', coral: '#ff8a7a', rose: '#ff9eb5', pink: '#ffb3e6',
+  lavender: '#d4c2ff', violet: '#b69cff', cool: '#b8dcff', sky: '#8ecbff', aqua: '#7ee7f0', mint: '#9ef0c8', lime: '#d2f58a',
+  gold: '#ffd166', silver: '#c8ccd4'
+};
+export const LYRICS_COLORS = { auto: 'auto', ...LYRIC_PALETTE };
+// The lines still to come: auto fades the text color; a fixed one shows as given, so the darker ones read as further off
+export const LYRICS_COMING_COLORS = { auto: 'auto', ...LYRIC_PALETTE, grey: '#9aa0aa', slate: '#7c8696', dusk: '#8a7fa8' };
 export const LYRICS_GLOWS = { none: '0px', soft: '6px', strong: '14px' };
 // The words being sung (sleeve 0.68.0): auto keeps --lyrics-color; the glow is in their own color
-export const LYRICS_SUNG_COLORS = { auto: 'auto', white: '#ffffff', gold: '#ffd166', rose: '#ff9eb5', mint: '#9ef0c8', sky: '#8ecbff' };
+export const LYRICS_SUNG_COLORS = { auto: 'auto', ...LYRIC_PALETTE };
 export const LYRICS_SUNG_GLOWS = { none: '0px', soft: '6px', strong: '14px' };
 
 // The name of a choice from its value, or 'own' for one the config set otherwise

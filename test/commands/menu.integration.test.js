@@ -317,7 +317,7 @@ async function startXvfb(attempts = 3) {
         }
       });
       await command.open({ page: 'visualizer' });
-      // Visualizer keys: e p u r s a c, then q, from 10; customize's: w f v l p 1 2 3 4, then q; the slot's: e m o a l c
+      // Visualizer keys: e p u r s a c, then q, from 10; customize's: w f v y p 1 2 3 4, then q; the slot's: e m o a r c
       expect(runs.map(run => run.code)).to.deep.equal([16, 15, 15, 0, 1, 12, 1, 1, 1, 1]);
       expect(sent).to.deep.equal([{ visualizer_set: { instance: 'main', changes: { palette: { source: 'config' } } } }]);
       cleanStderr();
@@ -327,14 +327,19 @@ async function startXvfb(attempts = 3) {
   });
 
   (forked ? describe : describe.skip)('on the rofi fork', () => {
-    it('steps a row with Right and Left, accepts with Return, and draws details, breadcrumbs and disabled rows', async () => {
+    it('steps with Shift+L and Shift+H, moves with the arrows and h j k l, and accepts with Return', async () => {
       const stepping = menu({ path: ['ocean-waves.mp4', 'speed 0.8'], entries: menu().entries.map(entry => (entry.label === 'keep 3' ? { ...entry, step: () => {} } : entry)) });
-      // Down to keep 3 (the second row starts at prev), then Right and Left on it; Return accepts
-      const view = driven(forkView, ['Right Right Right', 'Left', 'Return']);
-      expect(await view({ ...stepping, selected: 3 })).to.deep.equal({ step: 1, index: 3 });
-      expect(await view({ ...stepping, selected: 3 })).to.deep.equal({ step: -1, index: 3 });
-      expect(await view({ ...stepping, selected: 3 })).to.equal(3);
-      expect(runs.map(run => run.code)).to.deep.equal([28, 27, 0]);
+      // From keep 3 (index 3 of two rows of five): Shift+L and Shift+H step it; Right, Left, l and h move along the row
+      // (over speed, 4, which is disabled: the keys pass a disabled button) and j down a row, each then accepted
+      const view = driven(forkView, ['shift+l', 'shift+h', 'Right Return', 'Left Return', 'l l h Return', 'j Return']);
+      const start = { ...stepping, selected: 3 };
+      expect(await view(start)).to.deep.equal({ step: 1, index: 3 });
+      expect(await view(start)).to.deep.equal({ step: -1, index: 3 });
+      expect(await view(start)).to.equal(5);
+      expect(await view(start)).to.equal(2);
+      expect(await view(start)).to.equal(5);
+      expect(await view(start)).to.equal(8);
+      expect(runs.map(run => run.code)).to.deep.equal([28, 27, 0, 0, 0, 0]);
       cleanStderr();
     });
 
@@ -359,8 +364,8 @@ async function startXvfb(attempts = 3) {
         const config = makeConfig({ 'paths.runtime': runtime, 'paths.thumbnails': thumbs, 'menu.workspace': false, 'visualizer.enabled': true });
         config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', background: 'cover' } }, { name: 'main' }]);
         const sent = [];
-        // c customize, l lyrics, w words, Right and Return pick the second style, Escape customize, Escape the visualizer menu; p presets, five Rights to ring and Escape, Escape
-        const view = driven(forkView, ['c', 'l', 'w', 'Right Return', 'Escape', 'Escape', 'p', 'Right Right Right Right Right Escape', 'Escape']);
+        // c customize, y lyrics, w words, Right and Return pick the second style, Escape customize, Escape the visualizer menu; p presets, five Rights to ring and Escape, Escape
+        const view = driven(forkView, ['c', 'y', 'w', 'Right Return', 'Escape', 'Escape', 'p', 'Right Right Right Right Right Escape', 'Escape']);
         const command = new MenuCommand(config, db, silentLogger, {
           display, rating: {}, view, fork: true, sleeveVersion: async () => '0.69.0', thumbnail: async () => null, workspace: async () => async () => {},
           control: async (runtimeDir, state, change) => {

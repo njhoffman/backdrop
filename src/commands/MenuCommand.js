@@ -18,7 +18,7 @@ import { enterWorkspace, workspaceName } from '../utils/workspace.js';
 import { sendControl } from '../display/control.js';
 import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EASES, SLEEVE_WORDS, coverShown, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { wallpapersOf } from '../display/wallpapers.js';
-import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_GLOWS, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, REGIONS, VEILS, choiceName, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_GLOWS, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, REGIONS, VEILS, choiceName, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
 import { versionAtLeast } from '../visualizer/SleeveVisualizer.js';
 import { readWebInfo, webAddress } from '../web/info.js';
@@ -184,7 +184,7 @@ const PICK_ABOUT = {
 // The icon of a pick menu's choices, by its name; the rest (panel, align, position, region) are places
 const PICK_ICONS = {
   module: 'module', now: 'module', cover: 'module', 'lyrics background': 'veil', 'text color': 'colors', 'sung color': 'colors',
-  'text size': 'lyrics', glow: 'lyrics', 'sung glow': 'lyrics', words: 'lyrics', 'word ease': 'duration'
+  'coming color': 'colors', 'text size': 'lyrics', glow: 'lyrics', 'sung glow': 'lyrics', words: 'lyrics', 'word ease': 'duration'
 };
 
 // The palette picks, for their details
@@ -271,12 +271,18 @@ export function askText(extraArgs = [], spawnProcess = spawn) {
 // The main menu is a fixed grid of this many columns, so buttons and their keys never move
 const MAIN_COLUMNS = 5;
 
-// The fork's exit codes: a click on a breadcrumb (the theme's action, kb-custom-17), and a row step down or up
-// (kb-custom-18 and -19); menu keys use kb-custom-1 to -16
+// The fork's exit codes: a click on a breadcrumb (the theme's action, kb-custom-17), and a step down or up (Shift+H
+// and Shift+L, kb-custom-18 and -19, with the highlighted row's index); menu keys use kb-custom-1 to -16
 const CRUMB_EXIT = 26;
 const STEP_DOWN_EXIT = 27;
 const STEP_UP_EXIT = 28;
 const MAX_KEYS = 16;
+// h j k l move through the grid like the arrows (rofi's row keys keep their defaults too), so no menu binds them; on
+// the fork Shift+H and Shift+L step the highlighted button's setting (kb-custom-18 and -19, exits 27 and 28)
+const NAV_KEYS = ['h', 'j', 'k', 'l'];
+const NAV_ARGS = ['-kb-row-left', 'Control+Page_Up,h', '-kb-row-right', 'Control+Page_Down,l',
+  '-kb-row-up', 'Up,Control+p,Control+P,k', '-kb-row-down', 'Down,Control+n,j'];
+const STEP_ARGS = ['-kb-custom-18', 'H', '-kb-custom-19', 'L'];
 
 // Runs rofi -dmenu on the given input and resolves to the picked index, { key } for one of keys, or null
 // when dismissed. -format i returns the index, so labels never have to be parsed back; -no-custom rejects
@@ -286,7 +292,9 @@ const MAX_KEYS = 16;
 // ({ crumb }) or the row step ({ step, index }).
 function runRofi(args, input, spawnProcess, keys = [], { fork = false } = {}) {
   if (keys.length > MAX_KEYS) throw new Error(`A menu binds at most ${MAX_KEYS} keys, not ${keys.length}`);
-  const keyArgs = ['-me-select-entry', '', '-me-accept-entry', 'MousePrimary',
+  const taken = keys.filter(key => NAV_KEYS.includes(key));
+  if (taken.length) throw new Error(`${taken.join(', ')} move through the menu and cannot be a button's key`);
+  const keyArgs = ['-me-select-entry', '', '-me-accept-entry', 'MousePrimary', ...NAV_ARGS, ...(fork ? STEP_ARGS : []),
     ...keys.flatMap((key, index) => [`-kb-custom-${index + 1}`, key])];
   if (keys.includes('Tab')) keyArgs.unshift('-kb-element-next', '');
   return new Promise((resolve, reject) => {
@@ -395,23 +403,23 @@ function detailsMarkup(entry, message, lines = 0) {
 }
 
 // What a button without its own about says: its value (detail, or a caption other than its label), that Enter opens its
-// choices (a label ending in ▸), and that Left and Right step it
+// choices (a label ending in ▸), and that Shift+H and Shift+L step it
 function defaultAbout(entry) {
   const name = entry.label.replace(/ ▸$/, '');
   const value = entry.detail ?? (entry.caption && entry.caption !== name ? entry.caption : null);
   const parts = [
     ...(value ? [`now <b>${escapeMarkup(value)}</b>`] : []),
     ...(entry.label.endsWith(' ▸') ? ['Enter opens its choices'] : []),
-    ...(entry.step && !entry.disabled ? ['Left and Right step it'] : [])
+    ...(entry.step && !entry.disabled ? ['Shift+H and Shift+L step it'] : [])
   ];
   return parts.join('  ·  ');
 }
 
 // A button as the fork's row: its markup, then its details, the picture to show while it is highlighted, and whether
-// it is disabled or steps with Left and Right
+// it is disabled. No \0step: rofi gives a row with one Left, Right and the wheel, which stay for moving through the grid
 function forkRow(entry, { details, preview }) {
   const options = [['details', details], ...(preview ? [['preview', preview]] : []), ...(entry.image ? [['icon', entry.image]] : []),
-    ...(entry.disabled ? [['disabled', 'true']] : []), ...(entry.step && !entry.disabled ? [['step', '1']] : [])];
+    ...(entry.disabled ? [['disabled', 'true']] : [])];
   return `${buttonMarkup(entry, { faded: false })}\0${options.map(([name, value]) => `${name}\x1f${rowText(value)}`).join('\x1f')}`;
 }
 
@@ -756,7 +764,7 @@ export class MenuCommand {
       keep(1), keep(2), keep(3),
       { icon: ICONS.speed, label: 'speed ▸', caption: video && media.speed !== 1 ? `speed ${media.speed}` : 'speed', key: 'v',
         disabled: !video, active: video && media.speed !== 1,
-        about: escapeMarkup(video ? `the video's speed: ${speed}. Left and Right step it by 0.1, Enter opens the speeds and bounce` : 'only a video has a speed'),
+        about: escapeMarkup(video ? `the video's speed: ${speed}. Shift+H and Shift+L step it by 0.1, Enter opens the speeds and bounce` : 'only a video has a speed'),
         step: delta => this.display.speed(this.step('speed', delta > 0 ? '+0.1' : '-0.1', speed), { monitor }),
         run: () => this.stepMenu(monitor, 'speed', SPEEDS) },
       { icon: ICONS.prev, label: 'prev', key: 'p', disabled: off, about: escapeMarkup(off ? 'the wallpaper is off (w turns it on)' : `goes back to the item before on ${monitor}`),
@@ -769,7 +777,7 @@ export class MenuCommand {
         run: () => done(this.display.mode(other, { monitor })) },
       { icon: ICONS.dim, label: 'dim ▸', caption: media?.dim ? `dim ${media.dim}` : 'dim', key: 'd',
         disabled: !media, active: Boolean(media?.dim),
-        about: escapeMarkup(media ? `darkens this item: ${media.dim ?? 0}%. Left and Right step it by 10, Enter opens the levels` : none),
+        about: escapeMarkup(media ? `darkens this item: ${media.dim ?? 0}%. Shift+H and Shift+L step it by 10, Enter opens the levels` : none),
         step: delta => this.display.dim(delta > 0 ? '+10' : '-10', { monitor }),
         run: () => this.stepMenu(monitor, 'dim', DIMS) }
     ];
@@ -796,7 +804,7 @@ export class MenuCommand {
       if (!item.media) return {};
       const current = kind === 'speed' ? item.media.speed ?? 1 : item.media.dim ?? 0;
       const prompt = `${kind} (now ${current})`;
-      // Left and Right on any of them step the value: by 0.1 for the speed, 10 for the dim
+      // Shift+H and Shift+L on any of them step the value: by 0.1 for the speed, 10 for the dim
       const [down, up] = kind === 'speed' ? ['-0.1', '+0.1'] : ['-10', '+10'];
       const step = delta => this.display[kind](this.step(kind, delta > 0 ? up : down, current), { monitor });
       const about = value => {
@@ -806,7 +814,7 @@ export class MenuCommand {
       };
       const entries = values.map(value => ({
         icon: ICONS[kind], label: value, active: Number(value) === current && !/^[+-]/.test(value), step,
-        about: escapeMarkup(`${about(value)}   (now ${current}; Left and Right step it)`)
+        about: escapeMarkup(`${about(value)}   (now ${current}; Shift+H and Shift+L step it)`)
       }));
       // The speed panel also turns the video's bounce on and off (backwards at its end, then forwards)
       const bouncing = kind === 'speed' && bounces(item.media, this.config.get().display);
@@ -1074,11 +1082,11 @@ export class MenuCommand {
   // position and colors for the lyrics, which fill the page
   slotEntries(slot, look) {
     const entries = this.instanceEntries(slot.instance, look);
-    if (slot.slot === 'lyrics') return [...entries.filter(entry => entry.key !== 'l' && entry.key !== 'c'), ...this.lyricsEntries(slot.instance, look)];
+    if (slot.slot === 'lyrics') return [...entries.filter(entry => entry.key !== 'r' && entry.key !== 'c'), ...this.lyricsEntries(slot.instance, look)];
     const anchors = ANCHORS.map(anchor => `anchored ${anchor}`);
     const current = regionOf(look.rect) ?? (look.rect ? 'own area' : `anchored ${look.anchor}`);
-    return entries.map(entry => (entry.key !== 'l' ? entry : {
-      icon: VISUALIZER_ICONS.position, label: 'region ▸', caption: current, key: 'l',
+    return entries.map(entry => (entry.key !== 'r' ? entry : {
+      icon: VISUALIZER_ICONS.position, label: 'region ▸', caption: current, key: 'r',
       about: `now <b>${escapeMarkup(current)}</b>  ·  ${escapeMarkup('where on the monitor it draws: a region of the screen, or anchored to an edge or corner')}`,
       run: () => this.pickMenu(slot.instance, 'region', [...Object.keys(REGIONS), ...anchors], current,
         value => (REGIONS[value] ? { rect: REGIONS[value] } : { rect: null, placement: { anchor: value.replace('anchored ', '') } }))
@@ -1088,16 +1096,20 @@ export class MenuCommand {
   // The lyrics' own background and text (sleeve 0.56.0 and 0.57.0), each a pick sent live
   lyricsEntries(instance, look) {
     const style = look.sleeve.style ?? {};
-    const named = (title, choices, current, toChanges) => () => this.pickMenu(instance, title, Object.keys(choices), current, name => toChanges(choices[name]));
+    // A color shows as a swatch on its button and in its details
+    const swatch = value => (/^#[0-9a-f]{6}$/i.test(value) ? `<span foreground="${value}">\u25cf</span>` : null);
+    const named = (title, choices, current, toChanges) => () => this.pickMenu(instance, title, Object.keys(choices), current, name => toChanges(choices[name]),
+      { icon: name => swatch(choices[name]), about: name => (swatch(choices[name]) ? `${swatch(choices[name])} ${choices[name]}` : null) });
     const background = choiceName(LYRICS_BACKGROUNDS, look.sleeve.lyrics_background, 'none');
     const size = style['--lyrics-scale'] ?? '1';
     const color = choiceName(LYRICS_COLORS, style['--lyrics-color'], 'auto');
+    const coming = choiceName(LYRICS_COMING_COLORS, style['--lyrics-color-coming'], 'auto');
     const glow = choiceName(LYRICS_GLOWS, style['--lyrics-current-glow'], 'none');
     const words = look.sleeve.lyrics_words ?? 'fill';
     const ease = look.sleeve.lyrics_word_ease ?? 'linear';
     const sungColor = choiceName(LYRICS_SUNG_COLORS, style['--lyrics-sung-color'], 'auto');
     const sungGlow = choiceName(LYRICS_SUNG_GLOWS, style['--lyrics-sung-glow'], 'none');
-    // A choice Left and Right step through, sent at once like a pick
+    // A choice Shift+H and Shift+L step through, sent at once like a pick
     const stepped = (choices, current, toChanges) => delta => this.changeVisualizer(instance, toChanges(stepChoice(choices, current, delta)));
     const value = (now, text) => `now <b>${escapeMarkup(now)}</b>  ·  ${escapeMarkup(text)}`;
     // Options the installed sleeve does not take yet stay in place, disabled, saying which sleeve they need
@@ -1108,36 +1120,40 @@ export class MenuCommand {
     };
     return [
       { icon: VISUALIZER_ICONS.veil, label: 'background ▸', caption: `behind: ${background}`, key: 'u',
-        about: value(background, 'behind the lyrics alone: a veil or the cover. Left and Right step it'),
+        about: value(background, 'behind the lyrics alone: a veil or the cover. Shift+H and Shift+L step it'),
         step: stepped(Object.keys(LYRICS_BACKGROUNDS), background, name => ({ sleeve: { lyrics_background: LYRICS_BACKGROUNDS[name] } })),
         run: named('lyrics background', LYRICS_BACKGROUNDS, background, value => ({ sleeve: { lyrics_background: value } })) },
       { icon: VISUALIZER_ICONS.lyrics, label: 'text size ▸', caption: `size ${size}`, key: 's',
-        about: value(size, 'the size of the lyric text, times what the area gives it. Left and Right step it'),
+        about: value(size, 'the size of the lyric text, times what the area gives it. Shift+H and Shift+L step it'),
         step: stepped(LYRICS_SIZES, size, value => ({ sleeve: { style: { '--lyrics-scale': value } } })),
         run: () => this.pickMenu(instance, 'text size', LYRICS_SIZES, size, value => ({ sleeve: { style: { '--lyrics-scale': value } } })) },
       { icon: VISUALIZER_ICONS.colors, label: 'text color ▸', caption: `text ${color}`, key: 't',
-        about: value(color, 'the current line and the words sung: auto picks light or dark by what is behind. Left and Right step it'),
+        about: value(color, 'the current line and the words sung: auto picks light or dark by what is behind. Shift+H and Shift+L step it'),
         step: stepped(Object.keys(LYRICS_COLORS), color, name => ({ sleeve: { style: { '--lyrics-color': LYRICS_COLORS[name] } } })),
         run: named('text color', LYRICS_COLORS, color, value => ({ sleeve: { style: { '--lyrics-color': value } } })) },
-      { icon: VISUALIZER_ICONS.lyrics, label: 'glow ▸', caption: `glow ${glow}`, key: 'h',
-        about: value(glow, 'a glow around the current line. Left and Right step it'),
+      { icon: VISUALIZER_ICONS.colors, label: 'coming color ▸', caption: `coming ${coming}`, key: 'c',
+        about: value(coming, 'the lines and words still to come: auto fades the text color. Shift+H and Shift+L step it'),
+        step: stepped(Object.keys(LYRICS_COMING_COLORS), coming, name => ({ sleeve: { style: { '--lyrics-color-coming': LYRICS_COMING_COLORS[name] } } })),
+        run: named('coming color', LYRICS_COMING_COLORS, coming, value => ({ sleeve: { style: { '--lyrics-color-coming': value } } })) },
+      { icon: VISUALIZER_ICONS.lyrics, label: 'glow ▸', caption: `glow ${glow}`, key: 'a',
+        about: value(glow, 'a glow around the current line. Shift+H and Shift+L step it'),
         step: stepped(Object.keys(LYRICS_GLOWS), glow, name => ({ sleeve: { style: { '--lyrics-current-glow': LYRICS_GLOWS[name] } } })),
         run: named('glow', LYRICS_GLOWS, glow, value => ({ sleeve: { style: { '--lyrics-current-glow': value } } })) },
       gated({ icon: VISUALIZER_ICONS.lyrics, label: 'words ▸', caption: `words ${words}`, key: 'w',
-        about: value(words, `how the words being sung show: ${PICK_ABOUT.words[words] ?? words}. Left and Right step it`),
+        about: value(words, `how the words being sung show: ${PICK_ABOUT.words[words] ?? words}. Shift+H and Shift+L step it`),
         step: stepped(SLEEVE_WORDS, words, next => ({ sleeve: { lyrics_words: next } })),
         run: () => this.pickMenu(instance, 'words', SLEEVE_WORDS, words, next => ({ sleeve: { lyrics_words: next } })) }, [0, 67]),
-      gated({ icon: VISUALIZER_ICONS.duration, label: 'word ease ▸', caption: `ease ${ease}`, key: 'k',
+      gated({ icon: VISUALIZER_ICONS.duration, label: 'word ease ▸', caption: `ease ${ease}`, key: 'i',
         disabled: words === 'none',
-        about: words === 'none' ? escapeMarkup('whole lines show: no word moves') : value(ease, `how the fill and the bar move through a word: ${PICK_ABOUT['word ease'][ease] ?? ease}. Left and Right step it`),
+        about: words === 'none' ? escapeMarkup('whole lines show: no word moves') : value(ease, `how the fill and the bar move through a word: ${PICK_ABOUT['word ease'][ease] ?? ease}. Shift+H and Shift+L step it`),
         step: words === 'none' ? undefined : stepped(SLEEVE_WORD_EASES, ease, next => ({ sleeve: { lyrics_word_ease: next } })),
         run: () => this.pickMenu(instance, 'word ease', SLEEVE_WORD_EASES, ease, next => ({ sleeve: { lyrics_word_ease: next } })) }, [0, 69]),
       gated({ icon: VISUALIZER_ICONS.colors, label: 'sung color ▸', caption: `sung ${sungColor}`, key: 'y',
-        about: value(sungColor, 'the words as they are sung, apart from the rest of the line: auto keeps the text color. Left and Right step it'),
+        about: value(sungColor, 'the words as they are sung, apart from the rest of the line: auto keeps the text color. Shift+H and Shift+L step it'),
         step: stepped(Object.keys(LYRICS_SUNG_COLORS), sungColor, name => ({ sleeve: { style: { '--lyrics-sung-color': LYRICS_SUNG_COLORS[name] } } })),
         run: named('sung color', LYRICS_SUNG_COLORS, sungColor, value => ({ sleeve: { style: { '--lyrics-sung-color': value } } })) }, [0, 68]),
-      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'sung glow ▸', caption: `sung glow ${sungGlow}`, key: 'j',
-        about: value(sungGlow, 'a glow around the words being sung, in their color. Left and Right step it'),
+      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'sung glow ▸', caption: `sung glow ${sungGlow}`, key: 'x',
+        about: value(sungGlow, 'a glow around the words being sung, in their color. Shift+H and Shift+L step it'),
         step: stepped(Object.keys(LYRICS_SUNG_GLOWS), sungGlow, name => ({ sleeve: { style: { '--lyrics-sung-glow': LYRICS_SUNG_GLOWS[name] } } })),
         run: named('sung glow', LYRICS_SUNG_GLOWS, sungGlow, value => ({ sleeve: { style: { '--lyrics-sung-glow': value } } })) }, [0, 68])
     ];
@@ -1187,34 +1203,34 @@ export class MenuCommand {
       ] : look.engine === 'projectm' ? [
         // projectM draws its own presets: its frame rate (its main cost) and how long each preset shows
         { icon: VISUALIZER_ICONS.fps, label: 'fps ▸', caption: `fps ${look.projectm.fps}`, key: 'm',
-          about: `now <b>${look.projectm.fps}</b>  ·  ${escapeMarkup("frames a second, projectM's main cost. Left and Right step it by 5")}`,
+          about: `now <b>${look.projectm.fps}</b>  ·  ${escapeMarkup("frames a second, projectM's main cost. Shift+H and Shift+L step it by 5")}`,
           step: delta => this.changeVisualizer(instance, { projectm: { fps: stepValue(delta > 0 ? '+5' : '-5', look.projectm.fps, { min: 1, digits: 0 }) } }),
           run: () => this.visualizerStep(instance, 'fps', FPS_STEPS, current => current.projectm.fps,
             (value, current) => ({ projectm: { fps: stepValue(value, current, { min: 1, digits: 0 }) } })) },
         { icon: VISUALIZER_ICONS.duration, label: 'preset time ▸', caption: `${look.projectm.preset_duration}s each`, key: 'n',
-          about: `now <b>${look.projectm.preset_duration}s</b>  ·  ${escapeMarkup('how long each projectM preset shows. Left and Right step it by 10 s')}`,
+          about: `now <b>${look.projectm.preset_duration}s</b>  ·  ${escapeMarkup('how long each projectM preset shows. Shift+H and Shift+L step it by 10 s')}`,
           step: delta => this.changeVisualizer(instance, { projectm: { preset_duration: stepValue(delta > 0 ? '+10' : '-10', look.projectm.preset_duration, { min: 2, digits: 0 }) } }),
           run: () => this.visualizerStep(instance, 'duration', PRESET_DURATIONS, current => current.projectm.preset_duration,
             (value, current) => ({ projectm: { preset_duration: stepValue(value, current, { min: 2, digits: 0 }) } })) }
       ] : [
         { icon: VISUALIZER_ICONS.module, label: 'module ▸', caption: look.module, key: 'm',
-          about: `now <b>${escapeMarkup(look.module)}</b>  ·  ${escapeMarkup(`${PICK_ABOUT.module[look.module] ?? 'its own module'}. Left and Right step through the modules`)}`,
+          about: `now <b>${escapeMarkup(look.module)}</b>  ·  ${escapeMarkup(`${PICK_ABOUT.module[look.module] ?? 'its own module'}. Shift+H and Shift+L step through the modules`)}`,
           step: delta => this.changeVisualizer(instance, { module: stepChoice(MODULES, look.module, delta) }),
           run: () => this.pickMenu(instance, 'module', MODULES, look.module, module => ({ module })) }
       ]),
       { icon: VISUALIZER_ICONS.opacity, label: 'opacity ▸', caption: `opacity ${look.opacity}`, key: 'o',
-        about: `now <b>${look.opacity}</b>  ·  ${escapeMarkup('how much of it shows over the wallpaper, 0.05 to 1. Left and Right step it by 0.1')}`,
+        about: `now <b>${look.opacity}</b>  ·  ${escapeMarkup('how much of it shows over the wallpaper, 0.05 to 1. Shift+H and Shift+L step it by 0.1')}`,
         step: delta => this.changeVisualizer(instance, { opacity: stepValue(delta > 0 ? '+0.1' : '-0.1', look.opacity, { min: 0.05, max: 1 }) }),
         run: () => this.visualizerStep(instance, 'opacity', OPACITIES, current => current.opacity,
           (value, current) => ({ opacity: stepValue(value, current, { min: 0.05, max: 1 }) })) },
       ...(look.engine === 'sleeve' || look.engine === 'projectm' ? [] : [
         { icon: VISUALIZER_ICONS.amplify, label: 'amplify ▸', caption: `amplify ${look.amplify}`, key: 'a',
-          about: `now <b>${look.amplify}</b>  ·  ${escapeMarkup('how high the sound drives it. Left and Right step it by 25')}`,
+          about: `now <b>${look.amplify}</b>  ·  ${escapeMarkup('how high the sound drives it. Shift+H and Shift+L step it by 25')}`,
           step: delta => this.changeVisualizer(instance, { [look.module]: { amplify: stepValue(delta > 0 ? '+25' : '-25', look.amplify, { min: 10, digits: 0 }) } }),
           run: () => this.visualizerStep(instance, 'amplify', AMPLIFIES, current => current.amplify,
             (value, current, now) => ({ [now.module]: { amplify: stepValue(value, current, { min: 10, digits: 0 }) } })) }
       ]),
-      { icon: VISUALIZER_ICONS.position, label: 'position ▸', caption: look.anchor, key: 'l',
+      { icon: VISUALIZER_ICONS.position, label: 'position ▸', caption: look.anchor, key: 'r',
         run: () => this.pickMenu(instance, 'position', ANCHORS, look.anchor, anchor => ({ placement: { anchor } })) },
       ...(look.engine === 'projectm' ? [] : [
         { icon: VISUALIZER_ICONS.colors, label: 'colors ▸', caption: look.palette.source === 'wallpaper' ? `wall ${look.palette.pick}` : look.palette.source === 'cover' ? `cover ${look.palette.pick}` : look.palette.source === 'cycle' ? 'cycling' : 'fixed colors',
@@ -1256,10 +1272,11 @@ export class MenuCommand {
   }
 
   // One choice from values (modules, anchors), applied, then back to the visualizer menu
-  async pickMenu(instance, name, values, current, toChanges) {
+  // look: optional { icon(value), about(value) } giving a choice its own icon (markup) and words before its details
+  async pickMenu(instance, name, values, current, toChanges, look = {}) {
     const picked = await this.show({ prompt: name, title: crumbs('customize', name), message: escapeMarkup(`${name}: ${current}`),
-      columns: Math.min(values.length, 6), entries: values.map(value => ({ icon: VISUALIZER_ICONS[PICK_ICONS[name] ?? 'position'], label: value, active: value === current,
-        about: escapeMarkup(`${value === current ? 'in force' : `sets ${name} to ${value}`}${PICK_ABOUT[name]?.[value] ? `: ${PICK_ABOUT[name][value]}` : ''}`) })),
+      columns: Math.min(values.length, 6), entries: values.map(value => ({ icon: look.icon?.(value) ?? VISUALIZER_ICONS[PICK_ICONS[name] ?? 'position'], label: value, active: value === current,
+        about: `${look.about?.(value) ? `${look.about(value)}  ` : ''}${escapeMarkup(`${value === current ? 'in force' : `sets ${name} to ${value}`}${PICK_ABOUT[name]?.[value] ? `: ${PICK_ABOUT[name][value]}` : ''}`)}` })),
       keys: [QUIT_KEY] });
     if (picked === null || picked.again) return {};
     if (picked.key === QUIT_KEY) return { quit: true };
@@ -1274,13 +1291,13 @@ export class MenuCommand {
       const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const current = read(look);
-      // Left and Right on any button apply its menu's smallest steps
+      // Shift+H and Shift+L on any button apply its menu's smallest steps
       const [down, up] = [values.find(value => /^-/.test(value)), values.find(value => /^\+/.test(value))];
       const step = down && up ? delta => this.changeVisualizer(instance, toChanges(delta > 0 ? up : down, current, look)) : undefined;
       const picked = await this.show({ prompt: `${name} (now ${current})`, id: `${instance} ${name}`, crumb: `${name} ${current}`,
         title: crumbs('customize', `${name} ${current}`), message: escapeMarkup(`${name}: ${current}`),
         columns: values.length, entries: values.map(value => ({ icon: VISUALIZER_ICONS[name], label: value, active: Number(value) === current && !/^[+-]/.test(value), step,
-          about: escapeMarkup(`${/^[+-]/.test(value) ? `${value[0] === '+' ? 'raises' : 'lowers'} it by ${value.slice(1)}` : Number(value) === current ? 'the value now' : `sets it to ${value}`}   (now ${current}${step ? '; Left and Right step it' : ''})`) })),
+          about: escapeMarkup(`${/^[+-]/.test(value) ? `${value[0] === '+' ? 'raises' : 'lowers'} it by ${value.slice(1)}` : Number(value) === current ? 'the value now' : `sets it to ${value}`}   (now ${current}${step ? '; Shift+H and Shift+L step it' : ''})`) })),
         keys: [QUIT_KEY] });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
@@ -1433,7 +1450,7 @@ export class MenuCommand {
     };
     const conditions = [
       { name: 'view', key: 'v', icon: VISUALIZER_ICONS.view, values: AUTO_VIEWS, words: value => AUTO_VIEW_WORDS[value] },
-      { name: 'lyrics', key: 'l', icon: VISUALIZER_ICONS.lyrics, values: [true, false], words: value => (value ? 'timed lyrics' : 'no lyrics') },
+      { name: 'lyrics', key: 'y', icon: VISUALIZER_ICONS.lyrics, values: [true, false], words: value => (value ? 'timed lyrics' : 'no lyrics') },
       { name: 'music', key: 'm', icon: VISUALIZER_ICONS.music, values: [true, false], words: value => (value ? 'playing' : 'silent') },
       { name: 'prefer', key: 'f', icon: VISUALIZER_ICONS.prefer, values: ['cover', 'wallpaper'], words: value => `follows ${value}`, caption: 'follows' },
       { name: 'image', key: 'i', icon: VISUALIZER_ICONS.image, values: IMAGE_TAGS, words: value => value }

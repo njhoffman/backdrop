@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.37.0] - 2026-12-05
+
+### Added
+
+- More colors for the lyrics: 16 light colors for the text and the sung words, and a color for the lines still to
+  come (`c`). Each choice shows a swatch of its color.
+
+### Changed
+
+- In the rofi menus h, j, k and l move through the buttons like the arrow keys, and Left, Right and the mouse wheel
+  always move. On the rofi fork, Shift+H and Shift+L step a setting down and up in place. The keys that were on h, j, k
+  and l moved: the lyrics slot is `y`, region and position `r`, the lyrics' glow `a`, word ease `i` and sung glow `x`,
+  and the lyrics condition in save auto `y`.
+
 ## [3.36.0] - 2026-12-05
 
 ### Changed

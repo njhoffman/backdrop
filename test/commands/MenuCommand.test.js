@@ -430,7 +430,12 @@ describe('MenuCommand', () => {
       expect(rows[1]).to.include('<b>speed ▸</b>  now <b>speed 0.8</b>  ·  Enter opens its choices');
       // A | in a label is not a row separator; disabled is rofi's state, not faded markup
       expect(rows[2]).to.include('<b>a¦b &lt;c&gt;</b>  nothing <b>here</b>').and.include('\x1fdisabled\x1ftrue').and.not.include('alpha="35%"');
-      expect(rows[3]).to.include('\x1fstep\x1f1').and.include('Left and Right step it');
+      // No \0step: rofi would give Left, Right and the wheel to the row; Shift+H and Shift+L step instead
+      expect(rows[3]).to.not.include('\x1fstep');
+      expect(rows[3]).to.include('Shift+H and Shift+L step it');
+      expect(after('-kb-custom-18')).to.equal('H');
+      expect(after('-kb-custom-19')).to.equal('L');
+      expect(after('-kb-row-left')).to.equal('Control+Page_Up,h');
     });
 
     it('fork: a menu whose buttons have pictures shows the highlighted one\'s as the banner, the item\'s for the rest', async () => {
@@ -443,9 +448,16 @@ describe('MenuCommand', () => {
       expect(calls[0].args).to.include('mainbox { children: [ "preview", "inputbar", "info", "listview" ]; }');
     });
 
+    it('leaves h j k l to moving through the menu: no button may take one', async () => {
+      let caught;
+      try { await panelView([], fakeSpawn(0, '0\n').spawn)({ ...menu, keys: ['q', 'j'] }); } catch (error) { caught = error; }
+      expect(caught.message).to.equal('j move through the menu and cannot be a button\'s key');
+    });
+
     it('fork: resolves a row step to { step, index } and a breadcrumb click to { crumb }', async () => {
-      expect(await forkView([], fakeSpawn(28, '3 +1\n').spawn)(menu)).to.deep.equal({ step: 1, index: 3 });
-      expect(await forkView([], fakeSpawn(27, '0 -1\n').spawn)(menu)).to.deep.equal({ step: -1, index: 0 });
+      // Shift+L and Shift+H: the index alone, since the rows carry no \0step
+      expect(await forkView([], fakeSpawn(28, '3 \n').spawn)(menu)).to.deep.equal({ step: 1, index: 3 });
+      expect(await forkView([], fakeSpawn(27, '0 \n').spawn)(menu)).to.deep.equal({ step: -1, index: 0 });
       expect(await forkView([], fakeSpawn(26, '-1 0\n').spawn)(menu)).to.deep.equal({ crumb: 0 });
       expect(await forkView([], fakeSpawn(11, '2 \n').spawn)(menu)).to.deep.equal({ key: '0', index: 2 });
       expect(await forkView([], fakeSpawn(1).spawn)(menu)).to.be.null;
@@ -460,7 +472,9 @@ describe('MenuCommand', () => {
       expect(await minimalView(['-theme', 'x.rasi'], spawn)(menu)).to.equal(1);
       expect(calls[0].file).to.equal('rofi');
       expect(calls[0].args).to.deep.equal(['-dmenu', '-i', '-no-custom', '-format', 'i',
-        '-kb-element-next', '', '-me-select-entry', '', '-me-accept-entry', 'MousePrimary', '-kb-custom-1', '1', '-kb-custom-2', '0', '-kb-custom-3', 'q', '-kb-custom-4', 'Tab',
+        '-kb-element-next', '', '-me-select-entry', '', '-me-accept-entry', 'MousePrimary',
+        '-kb-row-left', 'Control+Page_Up,h', '-kb-row-right', 'Control+Page_Down,l', '-kb-row-up', 'Up,Control+p,Control+P,k', '-kb-row-down', 'Down,Control+n,j',
+        '-kb-custom-1', '1', '-kb-custom-2', '0', '-kb-custom-3', 'q', '-kb-custom-4', 'Tab',
         '-p', 'backdrop', '-mesg', 'msg\nrandom  <b>on</b>  ·  tags  "sea" it\'s a\\b', '-a', '1', '-theme', 'x.rasi']);
       expect(calls[0].input()).to.equal('I  1  keep 1\nJ  0  speed ▸\na|b <c>\n');
     });
@@ -686,7 +700,7 @@ describe('MenuCommand', () => {
       // Slots: the one GLava instance is visualizer 1, the rest are empty
       expect(captions(customize)).to.deep.equal(['wallpaper', 'auto follows', 'veil', 'lyrics', 'projectM', 'visualizer 1', 'visualizer 2', 'visualizer 3', 'visualizer 4']);
       expect(customize.entries.map(entry => entry.detail)).to.deep.equal(['my playlist', 'wallpaper', 'disabled', 'disabled', 'disabled', 'bars · bottom', 'disabled', 'disabled', 'disabled']);
-      expect(customize.entries.map(entry => entry.key)).to.deep.equal(['w', 'f', 'v', 'l', 'p', '1', '2', '3', '4']);
+      expect(customize.entries.map(entry => entry.key)).to.deep.equal(['w', 'f', 'v', 'y', 'p', '1', '2', '3', '4']);
       expect(customize.status).to.deep.equal(['preset  <b>none</b>']);
       expect(shown.map(menu => menu.prompt)).to.deep.equal(['backdrop', 'visualizer', 'customize', 'visualizer', 'backdrop']);
 
@@ -730,7 +744,7 @@ describe('MenuCommand', () => {
         monitors, visualizer: vis, auto: { enabled: true, moment: { view: 'fullscreen', lyrics: false, music: true, prefer: 'cover', image: ['grayscale', 'dark'] } }
       }));
       // lyrics: false -> any; image: any -> grayscale; then save
-      picks = [{ key: 'a' }, { key: 'l' }, { key: 'i' }, { key: 's' }, null];
+      picks = [{ key: 'a' }, { key: 'y' }, { key: 'i' }, { key: 's' }, null];
       await open().open({ page: 'visualizer' });
       const rule = shown.filter(menu => menu.prompt === 'save auto');
       expect(rule[0].title).to.equal('visualizer  ›  save auto  ›  ring');
@@ -1165,6 +1179,8 @@ describe('MenuCommand', () => {
             expect(requests.length, slot).to.be.at.least(slot === 'veil' ? 9 : 30);
             // Every button and choice says what it does
             for (const menu of shown.filter(item => item.entries)) {
+              // h j k l move through the menu, so no button or menu key takes one
+              expect([...(menu.keys ?? []), ...menu.entries.map(entry => entry.key)].filter(key => ['h', 'j', 'k', 'l'].includes(key)), menu.prompt).to.be.empty;
               for (const entry of menu.entries) {
                 const about = entry.about ?? '';
                 expect(about || entry.detail || entry.caption, `${menu.prompt}: ${entry.label}`).to.be.a('string').and.not.empty;
@@ -1230,7 +1246,7 @@ describe('MenuCommand', () => {
         // Back as the preset has them
         { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { lyrics_area: '33%x100%+0+0', now: 'full' } } } }
       ]);
-      expect(captions(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['enabled', 'full', 'top-left', 'left', 'opacity 0.8', 'behind: none', 'size 1', 'text auto', 'glow none',
+      expect(captions(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['enabled', 'full', 'top-left', 'left', 'opacity 0.8', 'behind: none', 'size 1', 'text auto', 'coming auto', 'glow none',
         'words fill', 'ease linear', 'sung auto', 'sung glow none']);
     });
 
@@ -1240,7 +1256,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'background ▸', 'dark veil', 'text size ▸', '1.5', 'text color ▸', 'warm', 'glow ▸', 'soft', null, null, null];
       await open().open({ page: 'visualizer' });
       const lyrics = shown.find(menu => menu.prompt === 'lyrics');
-      expect(captions(lyrics).slice(-8, -4)).to.deep.equal(['behind: faded cover', 'size 1', 'text own', 'glow none']);
+      expect(captions(lyrics).slice(-9, -4)).to.deep.equal(['behind: faded cover', 'size 1', 'text own', 'coming auto', 'glow none']);
       const background = shown.find(menu => menu.prompt === 'lyrics background');
       expect(background.entries.map(entry => entry.label)).to.deep.equal(['none', 'dark veil', 'light veil', 'cover', 'faded cover', 'soft cover']);
       expect(background.entries.find(entry => entry.active).label).to.equal('faded cover');

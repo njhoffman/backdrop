@@ -423,7 +423,7 @@ it saw (`autoLines`: full screen or behind windows, timed lyrics or not, the ima
 and a preset held from load. Titles carry the path (`visualizer  ›  customize  ›  ring`, `crumbs`) on a plain rofi; on
 the fork the path is a breadcrumb (below). `customize` (`customizeMenu`) holds the look's wallpaper (`w`, `wallpaperMenu`: disabled, my playlist, or a wallpaper
 preset, below; `stopped` while the daemon's wallpaper is stopped), the image the automatic preset follows (`f`, the
-cover or the wallpaper), and the slots (`src/visualizer/slots.js`, 2026-12-04): veil (`v`), lyrics (`l`), projectM
+cover or the wallpaper), and the slots (`src/visualizer/slots.js`, 2026-12-04): veil (`v`), lyrics (`y`), projectM
 (`p`) and visualizer 1 to 4 (`1`-`4`), each with what it shows, or `disabled`, on a small line. Slots are a view over
 the instances of the look in force, which keep their names: the first sleeve instance holds the veil (its `background`)
 and the lyrics (its lyrics area and now-playing panel), the first projectM instance projectM, and GLava instances fill
@@ -437,10 +437,11 @@ center, left third, right strip, beside lyrics, below beside lyrics) or an ancho
 instance (`visible: false`), keeping its settings; the veil and the lyrics are switched within sleeve first (see-through
 background, `lyrics_area: none`) and hide the page only when both are off, and lyrics turned back on take the preset's
 own area and panel. The lyrics slot also sets what lies behind the lyrics (`u`: none, a dark or light veil, the cover,
-faded or soft) and their text (`s` size, `t` color of the current line, `h` its glow), from sleeve 0.56.0 and 0.57.0
+faded or soft) and their text (`s` size, `t` color of the current line, `c` of the lines to come, `a` the current line's glow; a palette of
+16 light colors each, `LYRIC_PALETTE` in `slots.js`, shown as swatches), from sleeve 0.56.0 and 0.57.0
 (`LYRICS_BACKGROUNDS` and the like in `slots.js`), and how the words being sung show: `w` their style (`lyrics_words`,
-sleeve 0.67.0: fill, word, pop, underline, none), `k` how the fill moves through a word (`lyrics_word_ease`, 0.69.0:
-linear, ease-out, ease-in-out, steps; disabled for `none`), `y` their color and `j` their glow (`--lyrics-sung-color`
+sleeve 0.67.0: fill, word, pop, underline, none), `i` how the fill moves through a word (`lyrics_word_ease`, 0.69.0:
+linear, ease-out, ease-in-out, steps; disabled for `none`), `y` their color and `x` their glow (`--lyrics-sung-color`
 and `--lyrics-sung-glow` in `style`, 0.68.0). The menu reads `sleeve --version` once when the lyrics slot opens and
 leaves an option the installed sleeve lacks in place, disabled, its details naming the sleeve it needs; the adapter
 sends each only to a sleeve that takes it (`SleeveVisualizer.words`, `sungStyled`, `wordEase`). Turning on an empty slot adds an instance named for it (`visualizer-2`, `projectm`, `lyrics`,
@@ -477,7 +478,7 @@ With the rofi fork (njhoffman/rofi, `rofi -version` ending in `+nh.N`, N at leas
 opens, the panel style draws through `forkView` and `share/rofi/backdrop-fork.rasi` (`menu.style: panel`; the minimal
 style is unchanged). Every button carries details (`\0details`), which the info box shows while it is highlighted or
 under the pointer: its full label in bold (the grid cuts long ones short), what it does and its value (`entry.about`,
-else `now <value>` from its caption or small line, that Enter opens its choices, that Left and Right step it), then the
+else `now <value>` from its caption or small line, that Enter opens its choices, that Shift+H and Shift+L step it), then the
 menu's own message, dimmed. Each menu pads them to the same lines (at least 4, at most 8, cutting a longer one), so the
 window does not move as the highlight does. The title row is the path to the menu as rofi breadcrumbs (`-breadcrumb`),
 with the status on a smaller line under it. `MenuCommand.show` keeps the path as a stack of the menus open by id
@@ -485,10 +486,13 @@ with the status on a smaller line under it. `MenuCommand.show` keeps the path as
 theme's `action: kb-custom-17`, exit 26, `-format 'i v'` giving its index) closes the menu, and every menu drawn after
 it returns at once as on Escape, until the crumb's menu, which draws again; its own crumb redraws it.
 
-Buttons with a setting that has an order step it in place with Left and Right (`\0step`, exits 27 and 28 with the
-highlight's index): the main menu's speed (by 0.1) and dim (by 10), each value in the speed and dim menus, a slot's
-opacity, amplify, module, fps and preset time, the lyrics' background, text size, color, glow, word style, ease and sung
-color and glow (`stepChoice` through the choices), and each value of an instance's step menus. `show` runs the entry's
+In every view h j k l move through the menu like the arrows (rofi's row keys, `NAV_ARGS`), so no button or menu takes
+them as its key (`runRofi` refuses one). On the fork, buttons with a setting that has an order step it in place with
+Shift+H and Shift+L (`-kb-custom-18 H`, `-kb-custom-19 L`: exits 27 and 28 with the highlight's index). The rows carry
+no `\0step`, which would give Left, Right and the wheel to the row instead of moving through the grid (the keys pass
+over disabled buttons). The settings that step: the main menu's speed (by 0.1) and dim (by 10), each value in the speed
+and dim menus, a slot's opacity, amplify, module, fps and preset time, the lyrics' background, text size, colors, glow,
+word style, ease and sung color and glow (`stepChoice` through the choices), and each value of an instance's step menus. `show` runs the entry's
 `step(delta)` and draws the menu again on the same button: the highlight in each menu (by id) starts on the button last
 picked or stepped. Disabled buttons are rofi's own state (`\0disabled`), highlighted but inert. A menu with a picture
 shows it in a box (`box-banner`, its background); one whose buttons have their own (the presets) uses rofi's preview

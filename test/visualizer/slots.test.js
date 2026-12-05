@@ -9,7 +9,7 @@ describe('visualizer slots', () => {
       ['veil', 'lyrics'], ['lyrics', 'lyrics'], ['projectm', null],
       ['visualizer-1', 'ring-left'], ['visualizer-2', 'ring-right'], ['visualizer-3', 'bars'], ['visualizer-4', null]
     ]);
-    expect(slots.map(slot => slot.key)).to.deep.equal(['v', 'l', 'p', '1', '2', '3', '4']);
+    expect(slots.map(slot => slot.key)).to.deep.equal(['v', 'y', 'p', '1', '2', '3', '4']);
     // A section with no instances list: its one GLava instance is visualizer 1
     expect(slotsOf(lookInstances({})).find(slot => slot.slot === 'visualizer-1').instance).to.equal('main');
     // An instance named for a slot holds it, the rest filling the others in order

@@ -785,6 +785,11 @@ Reviewed: 2026-12-05
       Done (3.35.0): `forkView` and `share/rofi/backdrop-fork.rasi` from nh.31, the walk over every customize slot,
       button and choice found visualizer 2 turned on with visualizer 1 empty landing in visualizer 1 (fixed in
       `slotsOf`).
+- [ ] **Gradient lyric colors.** (p2) [feature] (added 2026-12-05) The user asked for gradients among the lyric text
+      colors. sleeve takes only `auto` or one `#rrggbb` (`fixedColor`, src/renderer/main.ts); the sleeve session queued
+      gradients for about 0.76.0 and will send the syntax, how each `--lyrics-words` style takes it, and the shadow rule.
+      Then add gradient choices to `LYRICS_COLORS` (and the sung and coming colors if sleeve takes them there), gated on
+      that version like the word options, with a swatch of the stops.
 - [ ] **Web page: sleeve's word options.** (p3) [feature] (added 2026-12-05) The web Visualizer page offers the lyrics'
       alignment but not `lyrics_words`, `lyrics_word_ease` or the sung color and glow the menu now sets (sleeve 0.67.0 to
       0.69.0); add them to `share/web/visualizer.js` behind the same version gates.
