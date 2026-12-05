@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.34.0] - 2026-12-05
+
+### Changed
+- With the glava fork (njhoffman/glava) installed, backdrop uses its newer features, each only from the version that
+  has it, so an older glava runs as before:
+  - Colors piped to GLava (1.12.1) go out at once instead of a line every 100 ms, and fades step 25 times a second.
+  - A one-speaker instance (`channel: left` or `right`, 1.13.0) shows its channel itself; no PulseAudio remap
+    sources are made for it.
+  - `backdrop visualizer check` (1.13.0) compiles each GLava instance offscreen with `glava --check`; no windows open.
+  - GLava says its own window id (1.14.0), so backdrop no longer searches for it by title.
+  - The capture latency (`latency_ms`, 1.14.0) is GLava's `setlatency` instead of `PULSE_LATENCY_MSEC`.
+  - With `glava.shader_dir: auto` (1.15.0), no config directory of linked and rewritten shaders is built: GLava gets
+    an empty one and the settings as `-D` overrides, and sizes follow the monitor through its own `setreference`
+    (1.16.0).
 ## [3.33.0] - 2026-12-05
 
 ### Added

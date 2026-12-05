@@ -84,6 +84,44 @@ describe('visualizer check', () => {
     expect(results.filter(result => result.ok)).to.have.length(8);
   });
 
+  it('with glava --check (1.13), takes its exit status at once, with no window and no wait, and the version it read', async () => {
+    const versions = [];
+    // --check exits by itself: 1 for the broken define (the spawn above), else 0 at once
+    const checking = (file, args, options) => {
+      const child = spawn(file, args, options);
+      if (!args.some(arg => String(arg).includes('broken'))) setImmediate(() => child.exit(0));
+      return child;
+    };
+    const withCheck = (settings, instance, options) => {
+      versions.push(options.glavaVersion());
+      const adapter = create(settings, instance, options);
+      return { ...adapter, checkCommand: (...target) => { const command = adapter.command(...target); return { ...command, args: ['--check', ...command.args] }; } };
+    };
+    const section = { presets: { broken: { bars: { width: 7 }, defines: { BAR_WIDTH: 'broken(' } } }, palette: { source: 'wallpaper' } };
+    const started = Date.now();
+    const results = await checkVisualizer(section, {
+      spawn: checking, create: withCheck, kill, hasSleeve: async () => false, runMs: 60000, stopGrace: 20, glavaVersion: async () => '1.16.1'
+    });
+    expect(Date.now() - started).to.be.below(5000);
+    expect(results.find(result => result.preset === 'broken')).to.deep.include({ ok: false, code: 1 });
+    expect(results.filter(result => result.preset !== 'broken').every(result => result.ok)).to.be.true;
+    expect(spawned.every(item => item.args[0] === '--check')).to.be.true;
+    // Nothing is piped to a compile
+    expect(written).to.deep.equal([]);
+    expect(kills).to.deep.equal([]);
+    expect(new Set(versions)).to.deep.equal(new Set(['1.16.1']));
+  });
+
+  it('counts a --check that does not finish in time as failed', async () => {
+    const withCheck = (settings, instance, options) => {
+      const adapter = create(settings, instance, options);
+      return { ...adapter, checkCommand: (...target) => ({ ...adapter.command(...target), args: ['--check'] }) };
+    };
+    const results = await checkVisualizer({}, { spawn, create: withCheck, kill, hasSleeve: async () => false, hasProjectm: async () => false, runMs: 60000, stopGrace: 20, checkMs: 20, glavaVersion: async () => '1.16.1' });
+    expect(results[0]).to.deep.include({ ok: false, error: 'glava --check did not finish within 0.02 s' });
+    expect(kills.some(([, signal]) => signal === 'SIGTERM')).to.be.true;
+  });
+
   it('sends piped colors, so GLava draws, and cleans up its directory', async () => {
     const before = (await fs.readdir(os.tmpdir())).filter(name => name.startsWith('bd-vcheck-')).length;
     const results = await checkVisualizer({ palette: { source: 'wallpaper' } }, { spawn, create, kill, hasSleeve: async () => false, runMs: 250, stopGrace: 20 });

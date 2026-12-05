@@ -24,6 +24,25 @@ GLava is frozen: its last release is 1.6.3 (2019) and its last commit 2021-06. T
 (glava-ridged, a few personal GitHub forks) are single-maintainer or abandoned. Hence the adapter: the rest of
 backdrop knows only `prepare()` and `command(monitor, geometry)`.
 
+Since 2026-12 the user keeps a fork, njhoffman/glava, which both machines run. The manager reads `glava --version`
+on each configure (`readGlavaVersion`) and the adapter uses each of the fork's features from the version that has
+it (`GLAVA_FEATURES` in `GlavaVisualizer.js`, since backdrop 3.34.0), keeping its own way for an older glava or
+upstream's 1.6.3:
+
+| glava | Feature | In place of |
+|---|---|---|
+| 1.12.1 | lines written to `--pipe` together all apply | one line per 100 ms (`PIPE_GAP_MS`) and sending the colors again once the window is up; fades step every 40 ms with every value in one write |
+| 1.13.0 | `setchannel left\|right` | a PulseAudio remap source per one-speaker channel (`channels.js`) |
+| 1.13.0 | `--check` | `visualizer check` running each instance for two seconds |
+| 1.14.0 | `--print-window` | searching for the window by title with xdotool (still the fallback when nothing is printed in time) |
+| 1.14.0 | `setlatency MS` | `PULSE_LATENCY_MSEC` in GLava's environment |
+| 1.15.0 | `--config-dir` (an empty directory) with `-D NAME=VALUE` | a config root linking the installed shaders with a rewritten module file, under `XDG_CONFIG_HOME` (and `PULSE_COOKIE` pointed back) |
+| 1.16.0 | `setreference HEIGHT`, sizes given as `PX(v)` | sizes written as GLSL over `screen.y` (`scaledDefines`) |
+
+The last two only with `glava.shader_dir: auto`, over the installed shaders; a shader directory of the user's own
+keeps the config root and backdrop's scaling, since its shaders may predate `PX`. `USE_ALPHA` is left out of `-D` for
+bars: the fork's bars premultiply alpha themselves and do not define it, and `-D` warns about a name nothing defines.
+
 ## Configuration
 
 GLava reads `$XDG_CONFIG_HOME/glava`. Each instance runs with `XDG_CONFIG_HOME` set to `<runtime>/visualizer`,
@@ -430,7 +449,8 @@ apply. The alpha of the bar colors (`'#33aacc80'`) blends the bars themselves on
 ## Checks
 
 `backdrop visualizer check` (`src/visualizer/check.js`) starts every instance of the section and of each preset,
-built-in ones included, as a 1x1 window at the top left for two seconds, all at once, each target checked
+built-in ones included, as a 1x1 window at the top left for two seconds, all at once (with glava 1.13's `--check`, a
+GLava instance compiles offscreen and its exit status is the result, with no window and no wait), each target checked
 against a section holding only its own preset so one bad preset fails alone. Instances still running then are
 stopped; ones that exited are reported with their exit code and last output lines (a bad define shows as GLava's
 shader compilation error). It exits 1 on any failure; `visualizer reload --check` runs it first and does not

@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
-import { scaledDefines, shaderDefines, GlavaVisualizer, applyDefines } from '../../src/visualizer/GlavaVisualizer.js';
+import { scaledDefines, shaderDefines, GlavaVisualizer, applyDefines, glavaVersion, glavaAtLeast, readGlavaVersion, referenceDefines } from '../../src/visualizer/GlavaVisualizer.js';
 import { createVisualizer } from '../../src/visualizer/index.js';
 import { visualizerSettings } from '../../src/visualizer/settings.js';
 
@@ -111,6 +111,95 @@ describe('GlavaVisualizer', () => {
     expect(args({}).filter(arg => arg.startsWith('--pipe'))).to.deep.equal(['--pipe=fg:vec4']);
     expect(args({ palette: { source: 'wallpaper' }, bars: { colors: ['#000000', '#ffffff'] } }).filter(arg => arg.startsWith('--pipe')))
       .to.deep.equal(['--pipe=fg:vec4', '--pipe=fg2:vec4']);
+  });
+
+  describe('with the glava fork\'s features', () => {
+    const monitor = { name: 'DP-3' };
+    const geometry = { x: 0, y: 1080, width: 2560, height: 360 };
+    const env = { HOME: '/home/u', XDG_CONFIG_HOME: '/home/u/.config' };
+    const fork = (version, section = {}) => {
+      const normalized = visualizerSettings({ enabled: true, glava: { shader_dir: 'auto' }, placement: { anchor: 'bottom', height: '25%' }, ...section });
+      return new GlavaVisualizer(normalized, normalized.instances[0], { root: path.join(dir, 'root'), shaderDirs: [shaders], glavaVersion: () => version });
+    };
+    const requests = args => args.flatMap((arg, i) => (arg === '-r' ? [args[i + 1]] : []));
+    const defines = args => Object.fromEntries(args.flatMap((arg, i) => (arg === '-D' ? [args[i + 1].split(/=(.*)/s).slice(0, 2)] : [])));
+
+    it('reads the version glava prints, and compares versions with their patch', async () => {
+      expect(glavaVersion('GLava (glava) v1.16.0-10-gf5d2cc4 (stable, unix/fhs)')).to.equal('1.16.0');
+      expect(glavaVersion('GLava (glava) v1.6.3')).to.equal('1.6.3');
+      expect(glavaVersion('nothing')).to.equal(null);
+      expect(await readGlavaVersion(async () => 'GLava (glava) v1.16.1 (stable, unix/fhs)\n')).to.equal('1.16.1');
+      expect(await readGlavaVersion(async () => { throw new Error('ENOENT'); })).to.equal(null);
+      expect(glavaAtLeast('1.12.1', [1, 12, 1])).to.be.true;
+      expect(glavaAtLeast('1.12.0', [1, 12, 1])).to.be.false;
+      expect(glavaAtLeast('2.0.0', [1, 16, 0])).to.be.true;
+      expect(glavaAtLeast('1.6.3', [1, 12, 1])).to.be.false;
+      expect(glavaAtLeast(null, [1, 0, 0])).to.be.false;
+    });
+
+    it('keeps today\'s way with an unknown or upstream glava', async () => {
+      for (const version of [null, '1.6.3', '1.12.0']) {
+        const visualizer = fork(version, { channel: 'left', bars: { width: 9 } });
+        await visualizer.prepare();
+        visualizer.channelSource = 'backdrop_left';
+        const { args, env: childEnv } = visualizer.command(monitor, geometry, env);
+        expect(args).to.not.include.members(['--config-dir', '--print-window', '-D']);
+        expect(requests(args).some(request => /^set(channel|latency|reference)/.test(request))).to.be.false;
+        expect(requests(args)).to.include('setsource "backdrop_left"');
+        expect(childEnv).to.include({ XDG_CONFIG_HOME: path.join(dir, 'root'), PULSE_LATENCY_MSEC: '30' });
+        expect(await fs.readlink(path.join(dir, 'root', 'glava', 'rc.glsl'))).to.equal(path.join(shaders, 'rc.glsl'));
+        expect(visualizer.batchesLines || visualizer.printsWindow || visualizer.setsChannel).to.be.false;
+        expect(visualizer.checkCommand(monitor, geometry, env)).to.equal(null);
+      }
+    });
+
+    it('with 1.16 gives an empty config dir, the defines as -D with sizes in PX, setreference, setlatency and setchannel', async () => {
+      const visualizer = fork('1.16.1', { channel: 'right', bars: { width: 9 }, defines: { GAP_RAW: 3 } });
+      await fs.outputFile(path.join(dir, 'root', 'stale'), 'old');
+      await visualizer.prepare();
+      expect(await fs.readdir(path.join(dir, 'root'))).to.deep.equal(['glava']);
+      expect(await fs.readdir(path.join(dir, 'root', 'glava'))).to.deep.equal([]);
+      visualizer.channelSource = 'backdrop_right';
+      const { args, env: childEnv } = visualizer.command(monitor, geometry, env);
+      expect(args.slice(args.indexOf('--config-dir'), args.indexOf('--config-dir') + 2)).to.deep.equal(['--config-dir', path.join(dir, 'root', 'glava')]);
+      expect(args).to.include('--print-window');
+      const given = defines(args);
+      // The config's sizes scale as the module's own do; the rest as written, and USE_ALPHA, which the fork's bars lack, not at all
+      expect(given).to.include({ BAR_WIDTH: 'PX(9)', AMPLIFY: 'PX(200)', FLIP: '0', GAP_RAW: '3' });
+      expect(given).to.not.have.property('USE_ALPHA');
+      // The window is a quarter of a 1440-high reference monitor; the channel shown by glava, from the section's source
+      expect(requests(args)).to.include.members(['setreference 360', 'setlatency 30', 'setchannel right', 'setsource "auto"']);
+      expect(childEnv).to.deep.equal(env);
+      expect(visualizer.batchesLines && visualizer.printsWindow && visualizer.setsChannel).to.be.true;
+
+      const check = visualizer.checkCommand(monitor, geometry, env);
+      expect(check.args[0]).to.equal('--check');
+      expect(check.args).to.not.include('--print-window');
+    });
+
+    it('keeps the config root for a shader_dir of its own, and scales its sizes itself, since those shaders may be older', async () => {
+      const normalized = visualizerSettings({ enabled: true, glava: { shader_dir: shaders }, placement: { anchor: 'bottom', height: '25%' }, bars: { width: 9 } });
+      const visualizer = new GlavaVisualizer(normalized, normalized.instances[0], { root: path.join(dir, 'root'), glavaVersion: () => '1.16.1' });
+      await visualizer.prepare();
+      const { args, env: childEnv } = visualizer.command(monitor, geometry, env);
+      expect(args).to.not.include('--config-dir');
+      expect(childEnv.XDG_CONFIG_HOME).to.equal(path.join(dir, 'root'));
+      expect(requests(args).some(request => request.startsWith('setreference'))).to.be.false;
+      expect(await fs.readFile(path.join(dir, 'root', 'glava', 'bars.glsl'), 'utf8')).to.include('#define BAR_WIDTH (9.0 * float(screen.y) / 360.0)');
+    });
+
+    it('scales in pixels without a reference height, and leaves latency to the environment when unset', async () => {
+      const visualizer = fork('1.16.1', { reference_height: null, latency_ms: null, bars: { width: 9 } });
+      await visualizer.prepare();
+      const { args, env: childEnv } = visualizer.command(monitor, geometry, env);
+      expect(requests(args).some(request => /^set(reference|latency)/.test(request))).to.be.false;
+      expect(defines(args)).to.include({ BAR_WIDTH: '9' });
+      expect(childEnv).to.not.have.property('PULSE_LATENCY_MSEC');
+    });
+
+    it('writes PX only around plain numbers among the scaled sizes', () => {
+      expect(referenceDefines({ A: 4, B: '2.5', C: '(1 + 2)', D: 7 }, { scaled: ['A', 'B', 'C'] })).to.deep.equal({ A: 'PX(4)', B: 'PX(2.5)', C: '(1 + 2)', D: 7 });
+    });
   });
 
   describe('sizes for the monitor', () => {

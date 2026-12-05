@@ -1,5 +1,6 @@
 import { withX11 } from '../display/x11.js';
 import { X11Watcher } from '../display/X11Watcher.js';
+import { readGlavaVersion } from './GlavaVisualizer.js';
 import { AudioWatcher } from './audio.js';
 import { PresetShots } from './PresetShots.js';
 import { ChannelSources, channelSource } from './channels.js';
@@ -34,9 +35,13 @@ const WATCH_DEBOUNCE_MS = 100;
 const WATCH_LIMIT = 20;
 const WATCH_LIMIT_WINDOW_MS = 10000;
 const WATCH_PAUSE_MS = 30000;
-// GLava takes one line from stdin per read and drops the rest of what arrived together, so piped colors are
-// written one line at a time this far apart (several frames)
+// GLava before the fork's 1.12.1 takes one line from stdin per read and drops the rest of what arrived together, so
+// piped colors are written one line at a time this far apart (several frames); a newer one takes them all at once
 const PIPE_GAP_MS = 100;
+// A fade's step for a glava that takes every line at once: each step sends all the values together, 25 a second
+const FADE_STEP_MS = 40;
+// What glava's --print-window prints
+const WINDOW_ID = /^0x[0-9a-f]+$/i;
 // The engines that record the visualizer's audio source
 const SOURCE_ENGINES = ['glava', 'projectm'];
 
@@ -108,7 +113,8 @@ export class VisualizerManager {
     colorsFor = () => null, veilFor = () => null, pipeGap = PIPE_GAP_MS, onMusicDim = () => {}, onOverlays = () => {},
     sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onWallpaperPreset = () => {}, onCoverColors = () => {}, onSoftware = () => {}, cycleStep = CYCLE_STEP_MS,
     channelSources = options => new ChannelSources(options), presetShots = options => new PresetShots(options),
-    windowWatcher = options => new X11Watcher(options), watchDebounce = WATCH_DEBOUNCE_MS
+    windowWatcher = options => new X11Watcher(options), watchDebounce = WATCH_DEBOUNCE_MS, fadeStep = FADE_STEP_MS,
+    glavaVersion = readGlavaVersion
   }) {
     Object.assign(this, {
       config, logger, monitors, screens, spawn, kill, exec, x11, audioWatcher,
@@ -137,6 +143,10 @@ export class VisualizerManager {
     this.watchTimer = null;
     this.watchPlacements = [];
     this.watchPausedUntil = 0;
+    this.fadeStep = fadeStep;
+    // The installed glava's version, read on each configure for the fork's features (GLAVA_FEATURES), null if unknown
+    this.readGlavaVersion = glavaVersion;
+    this.glavaVersion = null;
     // The music dim last reported to onMusicDim
     this.reportedDim = 0;
     this.entries = new Map();
@@ -188,7 +198,11 @@ export class VisualizerManager {
     try {
       const settings = this.relayed(visualizerSettings(this.config.get().visualizer, this.settingsOptions()));
       const runtimeDir = this.config.get().paths.runtime;
-      const adapters = new Map(settings.instances.map(instance => [instance.name, this.create(settings, instance, { runtimeDir, exec: this.exec, route: () => this.sleevedRoute, sleevedVersion: () => this.sleevedVersion })]));
+      // Read again on each configure (a reload), so a glava installed since is used as it is
+      if (settings.instances.some(instance => instance.engine === 'glava')) this.glavaVersion = await this.readGlavaVersion(this.exec);
+      const adapters = new Map(settings.instances.map(instance => [instance.name, this.create(settings, instance, {
+        runtimeDir, exec: this.exec, route: () => this.sleevedRoute, sleevedVersion: () => this.sleevedVersion, glavaVersion: () => this.glavaVersion
+      })]));
       const prepared = this.override ?? settings.enabled;
       if (prepared) for (const adapter of adapters.values()) await adapter.prepare();
       Object.assign(this, { settings, adapters, prepared, error: null });
@@ -570,8 +584,9 @@ export class VisualizerManager {
     }
   }
 
+  // Instances that need a remap source for one speaker: a glava with setchannel shows its channel itself
   oneSpeakerInstances(instances) {
-    return instances.filter(instance => instance.channel && instance.channel !== 'both');
+    return instances.filter(instance => instance.channel && instance.channel !== 'both' && !this.adapters.get(instance.name)?.setsChannel);
   }
 
   // sleeved's side of sleeve's pages (SleevePages): watching it, a song playing elsewhere, showing and reminding
@@ -659,7 +674,7 @@ export class VisualizerManager {
     this.channelsMade = ready.size > 0;
     for (const instance of instances) {
       const adapter = this.adapters.get(instance.name);
-      if (adapter && instance.channel && instance.channel !== 'both') adapter.channelSource = ready.has(instance.channel) ? channelSource(instance.channel) : null;
+      if (adapter && !adapter.setsChannel && instance.channel && instance.channel !== 'both') adapter.channelSource = ready.has(instance.channel) ? channelSource(instance.channel) : null;
     }
   }
 
@@ -674,6 +689,8 @@ export class VisualizerManager {
       key: entryKey(monitor.name, instance.name), monitor, instance, adapter, geometry, child, restarts, output: [], failed: false, window: null,
       colors: null, writing: Promise.resolve(), startedLook: instance.sleeve ?? null, veil, veilKind: veilKindNow
     };
+    // GLava with --print-window says its window id on stdout once mapped and stacked (findWindow)
+    if (adapter.printsWindow) entry.printed = new Promise(resolve => { entry.windowPrinted = resolve; });
     this.entries.set(entry.key, entry);
     if (instance.engine === 'sleeve') this.sleeve.started(entry);
     if (instance.pipe) {
@@ -684,14 +701,22 @@ export class VisualizerManager {
     }
     for (const stream of [child.stdout, child.stderr]) {
       stream?.on('data', chunk => {
-        const lines = String(chunk).split('\n').filter(Boolean);
+        let lines = String(chunk).split('\n').filter(Boolean);
+        if (entry.windowPrinted && stream === child.stdout) {
+          const id = lines.find(line => WINDOW_ID.test(line.trim()));
+          if (id) entry.windowPrinted(Number(id.trim()));
+          lines = lines.filter(line => !WINDOW_ID.test(line.trim()));
+        }
         this.noteOutput(entry, lines);
         entry.output.push(...lines);
         entry.output.splice(0, Math.max(0, entry.output.length - OUTPUT_LINES));
       });
     }
     child.on('error', error => this.logger.error('Failed to launch visualizer', { monitor: monitor.name, instance: instance.name, file, error: error.message }));
-    child.on('exit', (code, signal) => { entry.exited = this.handleExit(entry, code, signal); });
+    child.on('exit', (code, signal) => {
+      entry.windowPrinted?.(null);
+      entry.exited = this.handleExit(entry, code, signal);
+    });
     this.logger.info('Visualizer started', { monitor: monitor.name, instance: instance.name, module: instance.module, geometry: formatGeometry(geometry) });
     // In the background: the window takes a moment to appear
     entry.placed = this.findAndPlace(entry);
@@ -707,12 +732,15 @@ export class VisualizerManager {
   // colorLines gives its own lines, which need no pacing; otherwise GLava's, one line per value (see PIPE_GAP_MS).
   sendColors(entry, colors) {
     entry.colors = colors;
-    const lines = entry.adapter.colorLines?.(colors);
+    const own = entry.adapter.colorLines?.(colors);
+    const lines = own ?? Object.entries(colors).map(([name, value]) => `${name} = ${value}\n`);
+    // A glava that takes lines written together (batchesLines) gets them in one write
+    const paced = !own && !entry.adapter.batchesLines;
     entry.writing = entry.writing.then(async () => {
-      for (const line of lines ?? Object.entries(colors).map(([name, value]) => `${name} = ${value}\n`)) {
+      for (const line of paced ? lines : [lines.join('')].filter(Boolean)) {
         if (!entry.child.stdin || entry.child.stdin.destroyed || entry.colors !== colors) return;
         entry.child.stdin.write(line);
-        if (!lines) await sleep(this.pipeGap);
+        if (paced) await sleep(this.pipeGap);
       }
     });
     return entry.writing;
@@ -728,12 +756,25 @@ export class VisualizerManager {
     const fades = seconds > 0 && from && !entry.adapter.colorLines && names.every(name => HEX.test(from[name] ?? '') && HEX.test(colors[name]));
     if (!fades) return this.sendColors(entry, colors);
     entry.colors = colors;
+    const value = (name, step, steps) => `${name} = ${step === steps ? colors[name] : mixHex(from[name], colors[name], step / steps)}\n`;
+    // Every value of a step in one write for a glava that takes them together, FADE_STEP_MS apart; else one line per gap
+    if (entry.adapter.batchesLines) {
+      const steps = Math.max(1, Math.round((seconds * 1000) / this.fadeStep));
+      entry.writing = entry.writing.then(async () => {
+        for (let step = 1; step <= steps; step++) {
+          if (!entry.child.stdin || entry.child.stdin.destroyed || entry.colors !== colors) return;
+          entry.child.stdin.write(names.map(name => value(name, step, steps)).join(''));
+          if (step < steps) await sleep(this.fadeStep);
+        }
+      });
+      return entry.writing;
+    }
     const steps = Math.max(1, Math.round((seconds * 1000) / (this.pipeGap * names.length)));
     entry.writing = entry.writing.then(async () => {
       for (let step = 1; step <= steps; step++) {
         for (const name of names) {
           if (!entry.child.stdin || entry.child.stdin.destroyed || entry.colors !== colors) return;
-          entry.child.stdin.write(`${name} = ${step === steps ? colors[name] : mixHex(from[name], colors[name], step / steps)}\n`);
+          entry.child.stdin.write(value(name, step, steps));
           await sleep(this.pipeGap);
         }
       }
@@ -825,9 +866,9 @@ export class VisualizerManager {
       await Promise.resolve(this.exec('xdotool', ['windowmove', String(entry.window), String(entry.geometry.x), String(entry.geometry.y)]))
         .catch(error => this.logger.warn('Cannot move the visualizer window', { instance: entry.instance.name, error: error.message }));
     }
-    // GLava keeps one line of what piled up on stdin before it began reading, so the later values of the first
-    // write are lost and would stay unset (a gradient fades to nothing); with its window up it reads them all
-    if (entry.window && entry.colors && !entry.adapter.colorLines) this.sendColors(entry, entry.colors);
+    // GLava before 1.12.1 keeps one line of what piled up on stdin before it began reading, so the later values of the
+    // first write are lost and would stay unset (a gradient fades to nothing); with its window up it reads them all
+    if (entry.window && entry.colors && !entry.adapter.colorLines && !entry.adapter.batchesLines) this.sendColors(entry, entry.colors);
     return this.placeMonitor(entry.monitor.name);
   }
 
@@ -1013,6 +1054,13 @@ export class VisualizerManager {
   }
 
   async findWindow(title, entry) {
+    // What GLava printed, waited for as long as the search would take; without it (an exit, or nothing in that time)
+    // the search below, which also serves a later look
+    if (entry.printed) {
+      const wait = this.windowAttempts * this.windowDelay;
+      const id = await Promise.race([entry.printed, sleep(wait).then(() => null)]);
+      if (id) return id;
+    }
     const pattern = `^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`;
     // A sleeve start takes about 2 s, twice GLava's, and longer on a busy machine
     const attempts = this.windowAttempts * (entry.instance.engine === 'sleeve' ? SLEEVE_WINDOW_FACTOR : 1);

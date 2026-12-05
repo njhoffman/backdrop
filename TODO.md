@@ -984,7 +984,7 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       stops its `--idle` mpv in `afterEach`, so a run killed between (Ctrl-C, a stopped Monitor) leaves it orphaned
       for good: one from 2026-12-04 10:59 was still idle the next day with its `/tmp/bd-int-*` directory. Have
       `startMpv` end its children on SIGINT/SIGTERM too, or give mpv a watchdog (exit when the socket directory goes).
-- [ ] **A second engine for when GLava breaks.** (p3) [feature] Upstream GLava has had no commits since 2021 (the
+- [ ] **A second engine for when GLava breaks.** (p3) [feature] Deferred 2026-12-05: the fork is kept up, so a GLava break can be fixed there; build it if that stops, or for its looks (showcqt, avectorscope). Upstream GLava has had no commits since 2021 (the
       fork, njhoffman/glava, is kept up since 2026-12, which makes this less pressing); a Mesa or distro change could
       stop it for good. The adapter seam allows another engine: mpv's lavfi visualizers (`showcqt`,
       `showfreqs`, `avectorscope`) reading the PulseAudio monitor, in an `xwinwrap -argb` window with a colorkey for
@@ -1000,7 +1000,7 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
         by mpv; showcqt 49% and 16%. GLava here: 7%. So draw at a fraction of the monitor and let mpv scale.
       - Colors take effect only at start (restart on a palette change, decided 2026-12-05). mpv warns "Track 1 can't be
         selected twice" with `[aid1]` in lavfi-complex; harmless.
-- [ ] **Use the glava fork's newer features.** (p2) [refactor] Each gated on `glava --version`, keeping today's way for
+- [x] **Use the glava fork's newer features.** (p2) [refactor] Each gated on `glava --version`, keeping today's way for
       an older glava. Both machines run the fork since 2026-12-04 (here 1.12.1, charon 1.12.0: both need a newer build first).
       - 1.12.1: lines written together are applied in the frame they arrive, so `PIPE_GAP_MS` between lines and the
         resend of the first colors once the window is up can go (fades could then step every frame); names match whole
@@ -1017,6 +1017,10 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       - 1.16.0: `setreference HEIGHT` scales every module's pixel sizes by `screen.y / HEIGHT` (`PX(v)`), the same
         defines as `SCALED_DEFINES`, in place of `scaledDefines`; a `-D` override must be written `PX(300)` to keep
         scaling, a plain number stays in pixels.
+      Done (3.34.0): `GLAVA_FEATURES` in `GlavaVisualizer.js`, the version read by the manager on each configure. Also
+      `setlatency` (1.14) for `latency_ms`. `--config-dir`/`-D` and `setreference` only with `shader_dir: auto` (a shader
+      directory of the user's own keeps the root and `scaledDefines`); `USE_ALPHA` is left out of `-D` for the fork's
+      bars, which lack it. All 16 distinct GLava instances of the built-in presets compile with `--check` on 1.16.1.
       - Not a feature but a finding (glava session, PulseAudio 17 and PipeWire 1.6): an explicit `setsource` is moved
         with the default sink like `auto`, so a remap source or a named monitor does not stay put when the user switches
         outputs; `setchannel` (1.13.0) removes the remap sources, and `onSink` restarting the one-speaker instances is

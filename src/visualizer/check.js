@@ -1,8 +1,9 @@
-import { spawn as spawnProcess } from 'child_process';
+import { execFile, spawn as spawnProcess } from 'child_process';
 import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import { withX11 } from '../display/x11.js';
+import { readGlavaVersion } from './GlavaVisualizer.js';
 import { createVisualizer } from './index.js';
 import { presetsOf, visualizerSettings } from './settings.js';
 
@@ -11,6 +12,12 @@ const RUN_MS = 2000;
 const STOP_GRACE_MS = 1000;
 // Lines of output kept from an instance that exits, to show why
 const OUTPUT_LINES = 8;
+// How long glava --check may take to compile a module offscreen before it counts as failed
+const CHECK_MS = 30000;
+
+const execText = (file, args) => new Promise((resolve, reject) => {
+  execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+});
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -21,7 +28,8 @@ async function onPath(name) {
 }
 
 // Starts every instance of the visualizer section and of each preset (none first, then each by name) as a
-// 1x1 window for RUN_MS, all at once, and reports which exit early. GLava reports a bad raw define or shader
+// 1x1 window for RUN_MS, all at once, and reports which exit early. With the glava fork's --check (1.13.0) a GLava
+// instance instead compiles offscreen and exits, 0 when it compiles, and that is its result; no window is shown. GLava reports a bad raw define or shader
 // only by exiting with code 1, which in the daemon looks like five quick restarts and then nothing. Returns
 // [{ preset, instance, ok, code, signal, output, error }]; error is a section or preset that does not check
 // out (no instance ran). With audio: fifo and nothing writing to the fifo, GLava waits to open it, which
@@ -29,8 +37,10 @@ async function onPath(name) {
 export async function checkVisualizer(section, {
   spawn = spawnProcess, create = createVisualizer, kill = process.kill, runMs = RUN_MS, stopGrace = STOP_GRACE_MS,
   tmpRoot = os.tmpdir(), hasSleeve = () => onPath('sleeve'), hasProjectm = () => onPath('projectMSDL'),
-  signals = process, die = signal => process.kill(process.pid, signal)
+  signals = process, die = signal => process.kill(process.pid, signal),
+  glavaVersion = () => readGlavaVersion(execText), checkMs = CHECK_MS
 } = {}) {
+  const version = await glavaVersion();
   const targets = [null, ...Object.keys(presetsOf(section))];
   const root = await fs.mkdtemp(path.join(tmpRoot, 'bd-vcheck-'));
   const runs = [];
@@ -74,9 +84,11 @@ export async function checkVisualizer(section, {
           continue;
         }
         try {
-          const adapter = create(settings, instance, { runtimeDir: path.join(root, String(index)) });
+          const adapter = create(settings, instance, { runtimeDir: path.join(root, String(index)), glavaVersion: () => version });
           await adapter.prepare();
-          const { file, args, env } = adapter.command({ name: 'check' }, { x: 0, y: 0, width: 1, height: 1 });
+          const target = [{ name: 'check' }, { x: 0, y: 0, width: 1, height: 1 }];
+          const checking = adapter.checkCommand?.(...target) ?? null;
+          const { file, args, env } = checking ?? adapter.command(...target);
           const child = spawn(file, args, { detached: true, stdio: [instance.pipe ? 'pipe' : 'ignore', 'pipe', 'pipe'], env });
           const exited = new Promise(resolve => child.on('exit', (code, signal) => resolve({ code, signal })));
           child.on('error', error => { result.ok = false; result.error = error.code === 'ENOENT' ? `${file} is not installed` : error.message; });
@@ -86,8 +98,8 @@ export async function checkVisualizer(section, {
               result.output.splice(0, Math.max(0, result.output.length - OUTPUT_LINES));
             });
           }
-          // A piped value that never arrives stays unset; sent one per line, as the manager does
-          if (instance.pipe) {
+          // A piped value that never arrives stays unset; sent one per line, as the manager does (not needed to compile)
+          if (instance.pipe && !checking) {
             child.stdin?.on('error', () => {});
             (async () => {
               for (const [name, value] of Object.entries(instance.pipe)) {
@@ -96,7 +108,7 @@ export async function checkVisualizer(section, {
               }
             })();
           }
-          runs.push({ child, exited, result });
+          runs.push({ child, exited, result, checking: Boolean(checking) });
         } catch (error) {
           result.ok = false;
           result.error = error.message;
@@ -104,9 +116,19 @@ export async function checkVisualizer(section, {
       }
     }
 
-    await sleep(runMs);
-    await Promise.all(runs.map(async ({ child, exited, result }) => {
-      if (child.exitCode !== null || child.signalCode !== null) {
+    if (runs.some(run => !run.checking)) await sleep(runMs);
+    await Promise.all(runs.map(async ({ child, exited, result, checking }) => {
+      // glava --check: its exit status, once it has compiled
+      if (checking) {
+        let timer;
+        const done = await Promise.race([exited, new Promise(resolve => { timer = setTimeout(() => resolve(null), checkMs); })]);
+        clearTimeout(timer);
+        if (done) {
+          if (done.code !== 0) Object.assign(result, { ok: false, ...done });
+          return;
+        }
+        Object.assign(result, { ok: false, error: `glava --check did not finish within ${checkMs / 1000} s` });
+      } else if (child.exitCode !== null || child.signalCode !== null) {
         const { code, signal } = await exited;
         Object.assign(result, { ok: false, code, signal });
         return;

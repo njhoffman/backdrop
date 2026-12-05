@@ -11,6 +11,56 @@ const BASE_REQUESTS = [
   'setfloating false', 'setfocused false', 'setmaximized false', 'setprintframes false'
 ];
 
+// What each feature of the glava fork (njhoffman/glava) needs; an older glava, or upstream's 1.6, keeps backdrop's
+// own way of doing the same. Read once per configure from `glava --version` (readGlavaVersion).
+export const GLAVA_FEATURES = {
+  // Every line written to --pipe together is applied in the frame it arrives
+  batchedPipe: [1, 12, 1],
+  // setchannel left|right|mono|both, and --check (compile offscreen and exit 0 or 1)
+  setchannel: [1, 13, 0],
+  check: [1, 13, 0],
+  // --print-window (the window id on stdout once mapped and stacked), setlatency MS
+  printWindow: [1, 14, 0],
+  setlatency: [1, 14, 0],
+  // --config-dir with -D NAME=VALUE: a config directory needs only the files it changes, here none
+  configDir: [1, 15, 0],
+  // setreference HEIGHT, with the module sizes written as PX(...)
+  setreference: [1, 16, 0]
+};
+
+// Defines a module no longer has in the fork, which -D would warn about on every start: its bars premultiply alpha
+// themselves (upstream #198), so USE_ALPHA, which backdrop sets for older bars, does nothing there
+const NOT_IN_FORK = { bars: ['USE_ALPHA'] };
+
+// The version in `glava --version` output ('GLava (glava) v1.16.0-10-gf5d2cc4 (stable, ...)' gives '1.16.0'), or null
+export function glavaVersion(output) {
+  const match = /\bv(\d+\.\d+\.\d+)/.exec(String(output ?? ''));
+  return match ? match[1] : null;
+}
+
+// The installed glava's version, or null when it cannot be run or says none
+export async function readGlavaVersion(exec) {
+  try {
+    return glavaVersion(await exec('glava', ['--version']));
+  } catch {
+    return null;
+  }
+}
+
+// Whether version ('1.16.0') is since ([1, 16, 0]) or later; false for an unknown one
+export function glavaAtLeast(version, since) {
+  const parts = /^\d+\.\d+\.\d+$/.test(version ?? '') ? version.split('.').map(Number) : null;
+  if (!parts) return false;
+  for (let i = 0; i < 3; i++) if (parts[i] !== since[i]) return parts[i] > since[i];
+  return true;
+}
+
+// The window height on a monitor of the reference height that an instance's sizes are written for
+export function referenceWindowHeight({ layout }, referenceHeight) {
+  const reference = { name: '', x: 0, y: 0, width: Math.round(referenceHeight * 16 / 9), height: referenceHeight };
+  return resolveGeometry(reference, layout).height;
+}
+
 // Replaces the #define lines of a module's settings file (e.g. bars.glsl) with the given values and
 // appends the ones it does not have
 export function applyDefines(source, values) {
@@ -43,8 +93,7 @@ export function shaderDefines(source) {
 // plain number there, or missing, stays as it is.
 export function scaledDefines(defines, { scaled = [], layout }, referenceHeight, source = '') {
   if (!referenceHeight || !scaled.length) return defines;
-  const reference = { name: '', x: 0, y: 0, width: Math.round(referenceHeight * 16 / 9), height: referenceHeight };
-  const { height } = resolveGeometry(reference, layout);
+  const height = referenceWindowHeight({ layout }, referenceHeight);
   const defaults = shaderDefines(source);
   const sizes = scaled.flatMap(name => {
     // Some options are already written as float literals
@@ -56,10 +105,20 @@ export function scaledDefines(defines, { scaled = [], layout }, referenceHeight,
   return { ...defines, ...Object.fromEntries(sizes) };
 }
 
+// The sizes as -D values for glava 1.16's setreference: those the config sets, written PX(v) so they scale like the
+// module's own; the rest of the defines as they are (a raw define is the user's exact word)
+export function referenceDefines(defines, { scaled = [] }) {
+  return Object.fromEntries(Object.entries(defines).map(([name, value]) => {
+    const number = Number(value);
+    return [name, scaled.includes(name) && Number.isFinite(number) && String(value).trim() !== '' ? `PX(${value})` : value];
+  }));
+}
+
 // GLava behind the visualizer adapter, for one instance of the visualizer section: prepare() builds its
-// config root, command() launches it on a monitor. GLava reads $XDG_CONFIG_HOME/glava, so pointing that at the root leaves ~/.config/glava
-// alone. The root links every file of the installed shaders, as `glava -C` does, except the module's
-// settings file, which is a copy with backdrop's #defines.
+// config root, command() launches it on a monitor. With glava 1.15 (configDir) and shader_dir auto the root is an
+// empty directory given with --config-dir, so ~/.config/glava is left alone and the installed shaders fill in, with
+// the defines as -D. Otherwise GLava reads $XDG_CONFIG_HOME/glava, pointed at the root, which links every file of the
+// installed shaders, as `glava -C` does, except the module's settings file, a copy with backdrop's #defines.
 // Where shader_dir: auto looks for GLava's installed shaders, in order: a build into ~/.local (the shell
 // repo's glava recipe), one into /usr/local, then the distribution's package
 export const glavaShaderDirs = (home = os.homedir()) => [
@@ -69,12 +128,49 @@ export const glavaShaderDirs = (home = os.homedir()) => [
 ];
 
 export class GlavaVisualizer {
-  constructor(settings, instance, { root, fs = fsExtra, shaderDirs = glavaShaderDirs() }) {
+  constructor(settings, instance, { root, fs = fsExtra, shaderDirs = glavaShaderDirs(), glavaVersion = () => null }) {
     this.settings = settings;
     this.instance = instance;
     this.root = root;
     this.fs = fs;
     this.shaderDirs = shaderDirs;
+    this.glavaVersion = glavaVersion;
+  }
+
+  // The installed glava's version, as the manager last read it (null: unknown, so none of the fork's features)
+  get version() {
+    return this.glavaVersion();
+  }
+
+  has(feature) {
+    return glavaAtLeast(this.version, GLAVA_FEATURES[feature]);
+  }
+
+  // Lines written to the pipe together all count, so no gap between them (VisualizerManager.sendColors)
+  get batchesLines() {
+    return this.has('batchedPipe');
+  }
+
+  // The window id comes on stdout once mapped (--print-window), so no title search (VisualizerManager.findWindow)
+  get printsWindow() {
+    return this.has('printWindow');
+  }
+
+  // A one-speaker instance shows its channel itself (setchannel), with no remap source (channels.js)
+  get setsChannel() {
+    return this.has('setchannel');
+  }
+
+  // An empty --config-dir with -D defines; only over the installed shaders, which shader_dir auto means
+  get usesConfigDir() {
+    return this.has('configDir') && this.settings.glava.shaderDir === 'auto';
+  }
+
+  // Sizes scaled by glava itself (setreference), when the config scales them at all. Only over the installed shaders,
+  // whose defaults are written PX(...) in a glava that has it; a shader_dir of the user's own may hold older ones in
+  // pixels, which backdrop scales itself (scaledDefines) from their values
+  get scalesItself() {
+    return this.has('setreference') && this.usesConfigDir && Boolean(this.settings.referenceHeight);
   }
 
   // The shader directory to use: shader_dir itself, or for auto the first of shaderDirs with the module
@@ -98,10 +194,22 @@ export class GlavaVisualizer {
     return `backdrop-visualizer-${monitor.name}-${this.instance.name}`;
   }
 
+  // The defines as written for this glava: PX(v) sizes for setreference, else GLSL over screen.y (scaledDefines)
+  defines(source = '') {
+    const { defines } = this.instance;
+    if (this.scalesItself) return referenceDefines(defines, this.instance);
+    return scaledDefines(defines, this.instance, this.settings.referenceHeight, source);
+  }
+
   async prepare() {
-    const shaderDir = await this.shaderDir();
-    const { module, defines } = this.instance;
     const dir = path.join(this.root, 'glava');
+    if (this.usesConfigDir) {
+      await this.fs.remove(this.root);
+      await this.fs.ensureDir(dir);
+      return;
+    }
+    const shaderDir = await this.shaderDir();
+    const { module } = this.instance;
     await this.fs.remove(this.root);
     await this.fs.ensureDir(dir);
     for (const entry of await this.fs.readdir(shaderDir)) {
@@ -109,37 +217,64 @@ export class GlavaVisualizer {
       await this.fs.symlink(path.join(shaderDir, entry), path.join(dir, entry));
     }
     const source = await this.fs.readFile(path.join(shaderDir, `${module}.glsl`), 'utf8');
-    await this.fs.writeFile(path.join(dir, `${module}.glsl`), applyDefines(source, scaledDefines(defines, this.instance, this.settings.referenceHeight, source)));
+    await this.fs.writeFile(path.join(dir, `${module}.glsl`), applyDefines(source, this.defines(source)));
   }
 
   // geometry is absolute in the root window: { x, y, width, height }
   command(monitor, geometry, env = process.env) {
-    const { audio, source, glava, latencyMs } = this.settings;
-    const { module, requests } = this.instance;
+    const { audio, source, glava, latencyMs, referenceHeight } = this.settings;
+    const { module, requests, channel } = this.instance;
+    const ownChannel = this.setsChannel && channel && channel !== 'both';
+    const latency = latencyMs && audio === 'pulseaudio' && this.has('setlatency');
     const all = [
       ...BASE_REQUESTS,
       `setgeometry ${geometry.x} ${geometry.y} ${geometry.width} ${geometry.height}`,
       `settitle "${this.title(monitor)}"`,
-      // A one-speaker instance reads its remap source (channels.js) once the manager has made it
-      `setsource "${this.channelSource ?? source}"`,
+      // A one-speaker instance shows its channel itself, or reads its remap source (channels.js) once the manager made it
+      `setsource "${ownChannel ? source : this.channelSource ?? source}"`,
+      ...(ownChannel ? [`setchannel ${channel}`] : []),
+      // GLava's capture fragment, so it stops shrinking the PipeWire graph's quantum (else PULSE_LATENCY_MSEC below)
+      ...(latency ? [`setlatency ${latencyMs}`] : []),
+      ...(this.scalesItself ? [`setreference ${referenceWindowHeight(this.instance, referenceHeight)}`] : []),
       ...requests
     ];
+    const configDir = this.usesConfigDir;
     return {
       file: 'glava',
       args: [
         `--audio=${audio}`, `--force-mod=${module}`, ...all.flatMap(request => ['-r', request]),
+        ...(configDir ? ['--config-dir', path.join(this.root, 'glava'), ...this.defineArgs()] : []),
+        // The window id on stdout once it is mapped and stacked (VisualizerManager.findWindow)
+        ...(this.printsWindow ? ['--print-window'] : []),
         // Colors from the wallpaper arrive on stdin (VisualizerManager writes them)
         ...Object.keys(this.instance.pipe ?? {}).map(name => `--pipe=${name}:vec4`),
         ...glava.args
       ],
-      // PulseAudio keeps its cookie under XDG_CONFIG_HOME, so it is pointed back at the user's own
       env: {
         ...env,
-        XDG_CONFIG_HOME: this.root,
-        PULSE_COOKIE: env.PULSE_COOKIE ?? path.join(env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'pulse', 'cookie'),
+        // GLava reads $XDG_CONFIG_HOME/glava without --config-dir; PulseAudio keeps its cookie there, so it is pointed
+        // back at the user's own
+        ...(configDir ? {} : {
+          XDG_CONFIG_HOME: this.root,
+          PULSE_COOKIE: env.PULSE_COOKIE ?? path.join(env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'pulse', 'cookie')
+        }),
         // libpulse lays this over GLava's own small fragment size, so its capture stops shrinking the graph's quantum
-        ...(latencyMs ? { PULSE_LATENCY_MSEC: String(latencyMs) } : {})
+        ...(latencyMs && !latency ? { PULSE_LATENCY_MSEC: String(latencyMs) } : {})
       }
     };
+  }
+
+  // The defines as -D NAME=VALUE arguments, less those the fork's module does not have
+  defineArgs() {
+    const skip = NOT_IN_FORK[this.instance.module] ?? [];
+    return Object.entries(this.defines()).filter(([name]) => !skip.includes(name)).flatMap(([name, value]) => ['-D', `${name}=${value}`]);
+  }
+
+  // The same command for `visualizer check` with glava 1.13's --check, which compiles the module offscreen and exits 0
+  // or 1 with the errors; null for an older glava, which check.js runs in a small window instead
+  checkCommand(monitor, geometry, env = process.env) {
+    if (!this.has('check')) return null;
+    const command = this.command(monitor, geometry, env);
+    return { ...command, args: ['--check', ...command.args.filter(arg => arg !== '--print-window')] };
   }
 }

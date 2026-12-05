@@ -281,6 +281,80 @@ describe('VisualizerManager', () => {
     expect(asked.at(-1)).to.deep.equal(['release', 'auto']);
   });
 
+  it('makes no one-speaker source for a glava that shows one channel itself (setchannel)', async () => {
+    const asked = [];
+    const channelSources = () => ({
+      sync: async channels => { asked.push(channels); return new Set(channels); },
+      release: async () => new Set(),
+      clear: async () => {}
+    });
+    manager = makeManager({ channelSources });
+    const base = manager.create;
+    manager.create = (settings, instance, options) => ({ ...base(settings, instance, options), setsChannel: instance.name === 'l' });
+    config.set('visualizer.instances', [{ name: 'l', module: 'radial', channel: 'left' }, { name: 'r', module: 'radial', channel: 'right' }]);
+    await manager.configure();
+    await manager.sync();
+    expect(asked[0]).to.deep.equal(['right']);
+    expect(manager.adapters.get('l').channelSource).to.equal(undefined);
+    await manager.stop();
+  });
+
+  it('reads the installed glava\'s version on each configure and gives it to the adapters', async () => {
+    let reads = 0;
+    const given = [];
+    manager = makeManager({ glavaVersion: async () => { reads++; return '1.16.1'; } });
+    const base = manager.create;
+    manager.create = (settings, instance, options) => { given.push(options.glavaVersion()); return base(settings, instance, options); };
+    await manager.configure();
+    await manager.configure();
+    expect(reads).to.equal(2);
+    expect(given).to.deep.equal(['1.16.1', '1.16.1']);
+    // Not for a look without GLava
+    config.set('visualizer.instances', [{ name: 'lyrics', engine: 'sleeve' }]);
+    await manager.configure();
+    expect(reads).to.equal(2);
+  });
+
+  describe('the window id glava prints (--print-window, 1.14)', () => {
+    const printing = (overrides = {}) => {
+      const built = makeManager({
+        spawn: (file, args, options) => {
+          const child = new FakeChild(2000 + spawned.length);
+          child.stdout = new EventEmitter();
+          child.stderr = new EventEmitter();
+          spawned.push({ file, args, options, child });
+          return child;
+        },
+        ...overrides
+      });
+      const base = built.create;
+      built.create = (...args) => ({ ...base(...args), printsWindow: true });
+      return built;
+    };
+
+    it('places the window glava names, without searching for its title, and keeps the id out of its output', async () => {
+      windows.clear();
+      manager = printing({ windowAttempts: 100, windowDelay: 10 });
+      await manager.configure();
+      await manager.sync();
+      spawned[0].child.stdout.emit('data', 'some line\n0x4400002\n');
+      expect(await entry().placed).to.be.true;
+      expect(entry().window).to.equal(0x4400002);
+      expect(xcalls).to.deep.include(['stackAbove', 0x4400002, 0x1200001]);
+      expect(entry().output).to.deep.equal(['some line']);
+      await manager.stop();
+    });
+
+    it('searches by title as before when nothing is printed in time', async () => {
+      manager = printing({ windowAttempts: 2, windowDelay: 5 });
+      await manager.configure();
+      await manager.sync();
+      expect(await entry().placed).to.be.true;
+      expect(entry().window).to.equal(0x3400002);
+      await manager.stop();
+    });
+  });
+
   it('asks for no one-speaker sources when no instance follows one, and clears leftovers once per start', async () => {
     let asked = 0;
     let cleared = 0;
@@ -1317,7 +1391,8 @@ describe('VisualizerManager', () => {
       spawn: (file, args, options) => {
         const child = new FakeChild(2000 + spawned.length);
         child.stderr = new EventEmitter();
-        child.stdin = Object.assign(new EventEmitter(), { destroyed: false, write: line => { writes.push([Date.now(), line]); } });
+        // With the child (pids repeat from test to test): a restarted instance's old child can still be writing into the next test
+        child.stdin = Object.assign(new EventEmitter(), { destroyed: false, write: line => { writes.push([Date.now(), line, child]); } });
         spawned.push({ file, args, options, child });
         return child;
       }
@@ -1383,6 +1458,42 @@ describe('VisualizerManager', () => {
       await manager.recolor('DP-3');
       await first;
       expect(writes.map(([, line]) => line)).to.deep.equal(['fg = #800000ff\n', 'fg2 = #800000ff\n', 'fg = #ff0000ff\n', 'fg2 = #ff0000ff\n']);
+    });
+
+    describe('with a glava that takes lines written together (1.12.1)', () => {
+      // Only this test's instance: an earlier test's old child may still be finishing a paced write
+      const own = () => writes.filter(([, , child]) => child === entry().child);
+      const batching = () => {
+        const built = pipedManager();
+        const base = built.create;
+        built.create = (...args) => ({ ...base(...args), batchesLines: true });
+        return built;
+      };
+
+      it('sends every color in one write, and not again once the window is up', async () => {
+        manager = batching();
+        await manager.configure();
+        await manager.sync();
+        await settled();
+        expect(entry().window).to.exist;
+        expect(own().map(([, line]) => line)).to.deep.equal(['fg = #000000ff\nfg2 = #33aaccff\n']);
+      });
+
+      it('fades with every value of a step in one write, a step each fade step', async () => {
+        // 80 ms at 40 ms a step: 2 steps
+        config.set('visualizer.palette', { source: 'wallpaper', transition: 0.08 });
+        manager = batching();
+        colors = () => ({ fg: '#000000ff', fg2: '#202020ff' });
+        await manager.configure();
+        await manager.sync();
+        await settled();
+        writes.length = 0;
+        colors = () => ({ fg: '#ffffffff', fg2: '#a0a0a000' });
+        await manager.recolor('DP-3');
+        const steps = own();
+        expect(steps.map(([, line]) => line)).to.deep.equal(['fg = #808080ff\nfg2 = #60606080\n', 'fg = #ffffffff\nfg2 = #a0a0a000\n']);
+        expect(steps[1][0] - steps[0][0]).to.be.at.least(30);
+      });
     });
 
     it('starts with the wallpaper\'s colors when known, and recolors only what changed', async () => {
