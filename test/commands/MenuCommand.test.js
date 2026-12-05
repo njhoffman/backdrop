@@ -1,11 +1,12 @@
 import { expect } from 'chai';
+import YAML from 'yaml';
 import { EventEmitter } from 'events';
 import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
-import { MenuCommand, minimalView, NO_SCREENSHOT, panelView, PANEL_THEME } from '../../src/commands/MenuCommand.js';
+import { askText, MenuCommand, minimalView, panelView, PANEL_THEME } from '../../src/commands/MenuCommand.js';
 import { setMode, setModeHold } from '../../src/display/Playlist.js';
 import { readNextFilters } from '../../src/display/nextFilters.js';
 import { stillFor, thumbnailFor } from '../../src/library/thumbnail.js';
@@ -364,6 +365,23 @@ describe('MenuCommand', () => {
         { label: 'a|b <c>', disabled: true }]
     };
 
+    it('asks for text, and with choices tells a listed line from typed text', async () => {
+      const plain = fakeSpawn(0, 'evening\n');
+      expect(await askText([], plain.spawn)('name', 'msg')).to.equal('evening');
+      expect(plain.calls[0].args).to.not.include('-format');
+      expect(plain.calls[0].input()).to.equal('');
+
+      const picked = fakeSpawn(0, '1 calm\n');
+      expect(await askText(['-theme', 't'], picked.spawn)('save preset', null, ['ring', 'calm'])).to.deep.equal({ text: 'calm', picked: true });
+      expect(picked.calls[0].args).to.include.ordered.members(['-dmenu', '-p', 'save preset', '-i', '-format', 'i s', '-theme', 't']);
+      expect(picked.calls[0].input()).to.equal('ring\ncalm\n');
+      // Typed: rofi gives -1 as the index
+      expect(await askText([], fakeSpawn(0, '-1 my look\n').spawn)('save preset', null, ['ring'])).to.deep.equal({ text: 'my look', picked: false });
+      // Escape, or nothing typed
+      expect(await askText([], fakeSpawn(1).spawn)('save preset', null, ['ring'])).to.equal(null);
+      expect(await askText([], fakeSpawn(0, '-1 \n').spawn)('save preset', null, [])).to.equal(null);
+    });
+
     it('minimal: one line per entry with its icon and key, the status under the message', async () => {
       const { spawn, calls } = fakeSpawn(0, '1\n');
       expect(await minimalView(['-theme', 'x.rasi'], spawn)(menu)).to.equal(1);
@@ -558,9 +576,14 @@ describe('MenuCommand', () => {
       if (typeof change.visualizer === 'boolean') vis.enabled = change.visualizer;
       return { monitors, visualizer: vis };
     };
+    // The text prompt: records the prompt and the names offered, answers with asked.answer (typed text, or
+    // { text, picked } for a listed name)
+    const ask = async (prompt, message, choices) => { asked.push(prompt); asked.choices = choices; return asked.answer ?? null; };
     const open = (overrides = {}) => new MenuCommand(config, db, silentLogger, {
-      display, rating, thumbnail, workspace, view: command.view, control: sendControl, ask: async prompt => { asked.push(prompt); return asked.answer ?? null; }, ...overrides
+      display, rating, thumbnail, workspace, view: command.view, control: sendControl, ask, ...overrides
     });
+    const captions = menu => menu.entries.map(entry => entry.caption ?? entry.label);
+    const entryOf = (menu, label) => menu.entries.find(item => item.label === label);
 
     beforeEach(async () => {
       requests = [];
@@ -573,16 +596,23 @@ describe('MenuCommand', () => {
       config.set('visualizer', { enabled: true, bars: { amplify: 300 } });
     });
 
-    it('opens from the main menu with z and as `menu visualizer`, showing the instance\'s settings', async () => {
-      picks = [{ key: 'z' }, null, { key: 'q' }];
+    it('opens from the main menu with z and as `menu visualizer`, about presets, with the settings under customize', async () => {
+      picks = [{ key: 'z' }, 'customize ▸', null, null, { key: 'q' }];
       await open().open();
-      const menu = shown[1];
-      expect(menu.prompt).to.equal('visualizer');
-      expect(menu.entries.map(entry => entry.caption ?? entry.label)).to.deep.equal(
-        ['on', 'wallpaper', 'bars', 'opacity 0.8', 'amplify 300', 'bottom', 'fixed colors', 'load', 'auto off', 'follows wallpaper', 'reset', 'save']);
-      expect(menu.entries.find(entry => entry.label === 'reset').disabled).to.equal(true);
-      expect(menu.status).to.deep.equal(['preset  <b>none</b>', 'colors  <b>#33aacc</b>']);
-      expect(shown[2].prompt).to.equal('backdrop');
+      const [main, customize] = [shown[1], shown[2]];
+      expect(main).to.include({ prompt: 'visualizer', title: 'visualizer' });
+      expect(captions(main)).to.deep.equal(['on', 'load preset', 'auto preset', 'reset preset', 'save preset', 'customize']);
+      // The preset in force and the automatic one under their labels
+      expect(main.entries.map(entry => entry.detail)).to.deep.equal(['visualizer', 'none', 'off', undefined, undefined, undefined]);
+      // Nothing changed: nothing to reset or save
+      expect(main.entries.filter(entry => entry.disabled).map(entry => entry.caption ?? entry.label)).to.deep.equal(['reset preset', 'save preset']);
+      expect(main.status).to.deep.equal(['preset  <b>none</b>']);
+      // Each button its own icon
+      expect(new Set(main.entries.map(entry => entry.icon)).size).to.equal(main.entries.length);
+      expect(customize).to.include({ prompt: 'customize', title: 'visualizer  ›  customize  ›  none' });
+      expect(captions(customize)).to.deep.equal(['wallpaper', 'auto follows', 'bars', 'opacity 0.8', 'amplify 300', 'bottom', 'fixed colors']);
+      expect(customize.status).to.deep.equal(['preset  <b>none</b>', 'colors  <b>#33aacc</b>']);
+      expect(shown.map(menu => menu.prompt)).to.deep.equal(['backdrop', 'visualizer', 'customize', 'visualizer', 'backdrop']);
 
       shown.length = 0;
       picks = [null];
@@ -590,12 +620,14 @@ describe('MenuCommand', () => {
       expect(shown.map(item => item.prompt)).to.deep.equal(['visualizer']);
     });
 
-    it('applies steps, picks, colors and reset live through control requests', async () => {
+    it('applies steps, picks and colors live under customize, and resets the preset from the main menu', async () => {
       picks = [
+        'customize ▸',
         'opacity ▸', '0.4', '+0.1', null,
         'module ▸', 'radial',
         'colors ▸', 'wallpaper complement', 'ember', null,
-        'reset', null
+        null,
+        'reset preset', null
       ];
       await open().open({ page: 'visualizer' });
       expect(requests).to.deep.equal([
@@ -608,105 +640,120 @@ describe('MenuCommand', () => {
         { visualizer_reset: true }
       ]);
       const colorsMenu = shown.find(item => item.prompt === 'colors');
-      expect(colorsMenu.entries.find(entry => entry.label === 'ember').icon).to.equal('<span foreground="#3d0c02">\u25cf</span><span foreground="#ff7a33">\u25cf</span>');
+      expect(colorsMenu.title).to.equal('visualizer  ›  customize  ›  colors');
+      expect(entryOf(colorsMenu, 'ember').icon).to.equal('<span foreground="#3d0c02">●</span><span foreground="#ff7a33">●</span>');
       const changed = shown.filter(item => item.prompt === 'visualizer').at(-2);
       expect(changed.status.at(-1)).to.equal('changed  <b>until restart (r resets)</b>');
+      expect(changed.entries.filter(entry => entry.disabled)).to.deep.equal([]);
     });
 
     it('checks a change before sending it, and reports one the daemon refused', async () => {
       config.set('visualizer.bars', { amplify: 300, colors: ['#000000', '#33aacc', '#ffffff'] });
-      picks = ['opacity ▸', '0.4', null, null];
+      picks = ['customize ▸', 'opacity ▸', '0.4', null, null, null];
       await open().open({ page: 'visualizer' }).catch(() => {});
       expect(requests).to.deep.equal([]);
       expect(notifications.at(-1).at(-1)).to.include('visualizer.bars.colors must be one color, or two for a gradient');
 
       config.set('visualizer.bars', { amplify: 300 });
       notifications.length = 0;
-      picks = ['opacity ▸', '0.4', null, null];
+      picks = ['customize ▸', 'opacity ▸', '0.4', null, null, null];
       const refusing = async (runtimeDir, state, change) => { requests.push(change); return { monitors, visualizer: vis }; };
       await open({ control: refusing }).open({ page: 'visualizer' });
       expect(notifications.at(-1).at(-1)).to.include('The daemon refused the change');
     });
 
     it('turns it off and on, and switches presets', async () => {
-      picks = ['turn off', 'turn on', 'load ▸', 'ring', 'ring', 'load ▸', 'none', 'keep', null];
+      picks = ['turn off', 'turn on', 'load preset ▸', 'ring', 'ring', 'load preset ▸', 'none', 'keep', null];
       await open().open({ page: 'visualizer' });
       // Picking ring again keeps it, the one request that holds it against the automatic preset; tries do not
       expect(requests).to.deep.equal([{ visualizer: false }, { visualizer: true }, { preset: 'ring' }, { hold: 'ring' }, { preset: null }]);
+      const afterRing = shown.filter(menu => menu.prompt === 'visualizer')[3];
+      expect(entryOf(afterRing, 'load preset ▸').detail).to.equal('ring');
     });
 
     // The automatic preset, off by default, and the image it follows (wallpaper by default)
-    it('turns the automatic preset on and switches the image it follows', async () => {
-      picks = ['auto on', 'follow cover', null];
+    it('turns the automatic preset on, and switches the image it follows under customize', async () => {
+      picks = ['auto preset on', 'customize ▸', 'follow cover', null, null];
       await open().open({ page: 'visualizer' });
       expect(requests).to.deep.equal([{ auto: true }, { prefer: 'cover' }]);
-      const labels = shown.find(menu => menu.prompt === 'visualizer').entries.map(entry => entry.label);
-      expect(labels).to.include.members(['auto on', 'follow cover']);
+      expect(shown[0].entries.map(entry => entry.label)).to.include('auto preset on');
+      expect(shown.find(menu => menu.prompt === 'customize').entries.map(entry => entry.label)).to.include('follow cover');
     });
 
-    it('tries presets live in load, going back to the one in force on Escape', async () => {
-      picks = ['load ▸', 'ring', 'wave', null, null];
+    it('says what the automatic preset saw, the rule that matched and its preset', async () => {
+      const auto = {
+        enabled: true, prefer: 'cover', preset: 'lyrics-blurred-soft-tinted', reason: 'the cover, with lyrics', held: null,
+        moment: { view: 'fullscreen', lyrics: true, prefer: 'cover', image: ['muted', 'mid'] }
+      };
+      display.control.state = sinon.stub().callsFake(async () => ({ monitors, visualizer: vis, auto }));
+      picks = [null];
+      await open().open({ page: 'visualizer' });
+      const [main] = shown;
+      expect(entryOf(main, 'auto preset off')).to.include({ caption: 'auto preset', detail: 'lyrics-blurred-soft-tinted', active: true });
+      expect(main.message.split('\n').slice(0, 3)).to.deep.equal([
+        'auto preset  <b>lyrics-blurred-soft-tinted</b>',
+        'because  <b>the cover, with lyrics</b>',
+        'saw  <b>full screen  ·  timed lyrics  ·  cover muted, mid</b>'
+      ]);
+
+      // A preset kept in load holds it; a rule from the config without a reason still says where it came from
+      auto.held = 'ring';
+      auto.reason = null;
+      shown.length = 0;
+      picks = [null];
+      await open().open({ page: 'visualizer' });
+      expect(shown[0].message).to.include('because  <b>a rule in visualizer.auto.rules</b>').and.include('held  <b>ring (kept in load, until the next song or view)</b>');
+    });
+
+    it('tries presets live in load preset, going back to the one in force on Escape', async () => {
+      picks = ['load preset ▸', 'ring', 'wave', null, null];
       await open().open({ page: 'visualizer' });
       expect(requests).to.deep.equal([{ preset: 'ring' }, { preset: 'wave' }, { preset: null }]);
       const loads = shown.filter(menu => menu.prompt === 'load');
+      expect(loads[0]).to.include({ title: 'visualizer  ›  presets' });
       expect(loads[0].entries[0].label).to.equal('none');
       expect(loads[2].entries[0].caption).to.equal('keep wave');
       expect(loads[2].message).to.include('trying wave');
       expect(vis.preset).to.equal(null);
     });
 
-    it('shows each preset\'s screenshot and description in load, and one in full with i', async () => {
+    it('lists presets by name alone, describing one with its screenshot in the info window with i', async () => {
       const thumbs = path.join(runtime, 'thumbs');
       config.set('paths.thumbnails', thumbs);
       await fs.outputFile(path.join(thumbs, 'visualizer-ring.jpg'), 'jpeg');
       config.set('visualizer.presets', { calm: { opacity: 0.3 } });
-      picks = ['load ▸', { inspect: 'ring' }, { inspect: 'wave' }, 'wave', null, null, null];
+      picks = ['load preset ▸', { inspect: 'ring' }, { inspect: 'wave' }, 'wave', null, null, null];
       await open().open({ page: 'visualizer' });
       const [grid, ring, wave, tried, back] = shown.filter(menu => menu.prompt === 'load');
-      const entry = (menu, label) => menu.entries.find(item => item.label === label);
-      expect(entry(grid, 'ring')).to.include({ image: path.join(thumbs, 'visualizer-ring.jpg'), detail: 'A radial ring in the middle of the screen' });
-      // Once one has a screenshot, the others show a stand-in, since rofi leaves room for a picture on every button
-      expect(entry(grid, 'wave').image).to.equal(NO_SCREENSHOT);
-      // Without a description, the summary
-      expect(entry(grid, 'calm').detail).to.equal('bars bottom');
-      expect(entry(grid, 'none').detail).to.equal('No preset: the visualizer section as the config file sets it');
-      expect(grid.message).to.include('i shows the one under the cursor');
-      // In full: the screenshot as a tall banner, the grid without pictures, the cursor kept on it
-      expect(ring).to.include({ title: 'visualizer  ·  ring', preview: path.join(thumbs, 'visualizer-ring.jpg'), banner: 'tall', selected: grid.entries.indexOf(entry(grid, 'ring')) });
+      // No screenshots or descriptions in the buttons, however many presets have one
+      for (const menu of [grid, back]) {
+        expect(menu.entries.filter(item => item.image || item.detail)).to.deep.equal([]);
+        expect(menu.title).to.equal('visualizer  ›  presets');
+      }
+      expect(grid.message).to.include('i describes the one under the cursor');
+      // With i: the screenshot as a tall banner, the description and summary, the cursor kept on it
+      expect(ring).to.include({ title: 'visualizer  ›  presets  ›  ring', preview: path.join(thumbs, 'visualizer-ring.jpg'), banner: 'tall', selected: grid.entries.indexOf(entryOf(grid, 'ring')) });
       expect(ring.message).to.include('<b>ring</b>  A radial ring in the middle of the screen').and.include('radial center');
-      expect(entry(ring, 'ring')).to.not.have.property('image');
       expect(wave).to.not.have.property('preview');
       expect(wave.message).to.include('No screenshot yet');
       // A pick while inspecting tries it and keeps describing what is tried, the cursor following past keep
       expect(requests).to.deep.equal([{ preset: 'wave' }, { preset: null }]);
-      expect(tried.title).to.equal('visualizer  ·  wave');
-      expect(tried.selected).to.equal(tried.entries.indexOf(entry(tried, 'wave')));
-      // Escape leaves the inspection for the pictures first, then the menu, going back to the preset in force
-      expect(back.title).to.equal('visualizer  ·  load a preset');
-      expect(entry(back, 'ring').image).to.equal(path.join(thumbs, 'visualizer-ring.jpg'));
+      expect(tried.title).to.equal('visualizer  ›  presets  ›  wave');
+      expect(tried.selected).to.equal(tried.entries.indexOf(entryOf(tried, 'wave')));
     });
 
     // A swirl look's i also says how its cover moves and what the long look at it showed
     it('shows how a look\'s cover moves and its notes with i', async () => {
       config.set('paths.thumbnails', path.join(runtime, 'empty'));
-      picks = ['load ▸', { inspect: 'lyrics-blurred-soft' }, null, null, null];
+      picks = ['load preset ▸', { inspect: 'lyrics-blurred-soft' }, null, null, null];
       await open().open({ page: 'visualizer' });
       const soft = shown.filter(menu => menu.prompt === 'load')[1];
-      expect(soft.title).to.equal('visualizer  ·  lyrics-blurred-soft');
+      expect(soft.title).to.equal('visualizer  ›  presets  ›  lyrics-blurred-soft');
       expect(soft.message).to.include('CSS swirl (Sunamu\'s, full-resolution cover): layers 2x the screen, brightness 0.75')
         .and.include('blur 50px').and.include('Seen over 80 s on 1440p').and.include('The top pick.');
     });
 
-    it('keeps the load buttons without pictures while no preset has a screenshot', async () => {
-      config.set('paths.thumbnails', path.join(runtime, 'empty'));
-      picks = ['load ▸', null, null];
-      await open().open({ page: 'visualizer' });
-      const load = shown.find(menu => menu.prompt === 'load');
-      expect(load.entries.filter(item => item.image)).to.deep.equal([]);
-      expect(load.entries.find(item => item.label === 'ring').detail).to.equal('A radial ring in the middle of the screen');
-    });
-
-    it('turns the wallpaper off and on, but not off while the visualizer is off', async () => {
+    it('turns the wallpaper off and on under customize, but not off while the visualizer is off', async () => {
       const sendWallpaper = async (runtimeDir, state, change) => {
         requests.push(change);
         if (typeof change.wallpaper === 'boolean') wallpaperOn = change.wallpaper;
@@ -714,41 +761,64 @@ describe('MenuCommand', () => {
       };
       let wallpaperOn = true;
       display.control.state = sinon.stub().callsFake(async () => ({ monitors, visualizer: vis, wallpaper: wallpaperOn }));
-      picks = ['wallpaper off', 'wallpaper on', null];
+      picks = ['customize ▸', 'wallpaper off', 'wallpaper on', null, null];
       await open({ control: sendWallpaper }).open({ page: 'visualizer' });
       expect(requests).to.deep.equal([{ wallpaper: false }, { wallpaper: true }]);
-      const captions = shown.map(menu => menu.entries.find(entry => entry.key === 'w').caption);
-      expect(captions).to.deep.equal(['wallpaper', 'no wallpaper', 'wallpaper']);
+      const customizes = shown.filter(menu => menu.prompt === 'customize');
+      expect(customizes.map(menu => menu.entries.find(entry => entry.key === 'w').detail)).to.deep.equal(['on', 'off', 'on']);
 
       vis.enabled = false;
       shown.length = 0;
       requests.length = 0;
-      picks = ['wallpaper off', null];
+      picks = ['customize ▸', 'wallpaper off', null, null];
       await open({ control: sendWallpaper }).open({ page: 'visualizer' });
-      expect(shown[0].entries.find(entry => entry.key === 'w').disabled).to.equal(true);
+      expect(shown.find(menu => menu.prompt === 'customize').entries.find(entry => entry.key === 'w').disabled).to.equal(true);
       expect(requests).to.deep.equal([]);
     });
 
-    it('saves the look as a preset in the file, keeping its comments, and switches to it', async () => {
+    it('saves a changed look under a new name in the file, keeping its comments, and switches to it', async () => {
       vis.live = { main: { opacity: 0.5 } };
       asked.answer = 'evening';
-      picks = ['save as preset', null];
+      picks = ['save preset ▸', null];
       await open().open({ page: 'visualizer' });
-      expect(asked).to.deep.equal(['preset name']);
+      expect(asked).to.deep.equal(['save preset']);
       expect(await fs.readFile(configFile, 'utf8')).to.equal(
         'visualizer:\n  enabled: true     # kept\n  bars: { amplify: 300 }\n  presets:\n    evening:\n      opacity: 0.5\n');
       expect(requests).to.deep.equal([{ reload_config: true, visualizer_reset: true, preset: 'evening' }]);
     });
 
-    it('asks before replacing a preset, and rejects a bad name', async () => {
+    it('saves only with changes, offering the preset in force and the saved ones to replace', async () => {
+      // Nothing changed: the button does nothing
+      picks = ['save preset ▸', null];
+      await open().open({ page: 'visualizer' });
+      expect(asked).to.deep.equal([]);
+
+      await fs.appendFile(configFile, '  presets:\n    calm:\n      opacity: 0.3\n    evening:\n      opacity: 0.5\n');
+      config.set('visualizer.presets', { calm: { opacity: 0.3 }, evening: { opacity: 0.5 } });
+      vis.preset = 'ring';
+      vis.live = { ring: { opacity: 0.6 } };
+      // Picked from the list: replaced without asking again
+      asked.answer = { text: 'calm', picked: true };
+      picks = ['save preset ▸', null];
+      await open().open({ page: 'visualizer' });
+      expect(asked.choices).to.deep.equal(['ring', 'calm', 'evening']);
+      expect(shown.find(item => item.prompt === 'replace?')).to.equal(undefined);
+      expect(requests.at(-1)).to.deep.equal({ reload_config: true, visualizer_reset: true, preset: 'calm' });
+      const saved = YAML.parse(await fs.readFile(configFile, 'utf8')).visualizer.presets;
+      expect(saved.calm.instances[0]).to.include({ name: 'ring', module: 'radial', opacity: 0.6 });
+      expect(saved.evening).to.deep.equal({ opacity: 0.5 });
+    });
+
+    it('asks before replacing a preset whose name was typed, and rejects a bad name', async () => {
+      vis.live = { main: { opacity: 0.5 } };
       asked.answer = 'ring';
-      picks = ['save as preset', 'keep it', null];
+      picks = ['save preset ▸', 'keep it', null];
       await open().open({ page: 'visualizer' });
       expect(requests).to.deep.equal([]);
-      expect(shown.find(item => item.prompt === 'replace?').title).to.equal('replace preset ring?');
+      expect(shown.find(item => item.prompt === 'replace?').title).to.equal('visualizer  ›  save preset  ›  ring');
 
       asked.answer = 'my look';
-      picks = ['save as preset', null];
+      picks = ['save preset ▸', null];
       await open().open({ page: 'visualizer' });
       expect(notifications.at(-1).at(-1)).to.include('A preset name is letters, digits, - and _, not "my look"');
     });
@@ -756,48 +826,50 @@ describe('MenuCommand', () => {
     it('deletes a saved preset from the preset menu with x, after a confirmation', async () => {
       await fs.appendFile(configFile, '  presets:\n    evening:\n      opacity: 0.5\n');
       config.set('visualizer', { enabled: true, bars: { amplify: 300 }, presets: { evening: { opacity: 0.5 } } });
-      picks = ['load ▸', { key: 'x' }, 'evening', 'keep it', 'load ▸', { key: 'x' }, 'evening', 'delete', null];
+      picks = ['load preset ▸', { key: 'x' }, 'evening', 'keep it', 'load preset ▸', { key: 'x' }, 'evening', 'delete', null];
       await open().open({ page: 'visualizer' });
       const presetMenu = shown.find(menu => menu.prompt === 'load');
       expect(presetMenu.keys).to.deep.equal(['q', 'i', 'x']);
-      expect(shown.find(menu => menu.prompt === 'delete preset').entries.map(entry => entry.label)).to.deep.equal(['evening']);
+      const deleting = shown.find(menu => menu.prompt === 'delete preset');
+      expect(deleting.title).to.equal('visualizer  ›  presets  ›  delete');
+      expect(deleting.entries.map(entry => entry.label)).to.deep.equal(['evening']);
       expect(await fs.readFile(configFile, 'utf8')).to.equal('visualizer:\n  enabled: true     # kept\n  bars: { amplify: 300 }\n');
       expect(requests).to.deep.equal([{ reload_config: true }]);
     });
 
     it('offers projectM its frame rate and preset time instead of GLava\'s controls', async () => {
       config.set('visualizer', { enabled: true, instances: [{ name: 'main', engine: 'projectm' }] });
-      picks = ['fps ▸', '24', null, null];
+      picks = ['customize ▸', 'fps ▸', '24', null, null, null];
       await open().open({ page: 'visualizer' });
-      expect(shown[0].entries.map(entry => entry.caption ?? entry.label)).to.deep.equal(
-        ['on', 'wallpaper', 'fps 30', '30s each', 'opacity 1', 'bottom', 'load', 'auto off', 'follows wallpaper', 'reset', 'save']);
-      expect(shown[0].status).to.deep.equal(['preset  <b>none</b>']);
+      const customize = shown.find(menu => menu.prompt === 'customize');
+      expect(captions(customize)).to.deep.equal(['wallpaper', 'auto follows', 'fps 30', '30s each', 'opacity 1', 'bottom']);
+      expect(customize.status).to.deep.equal(['preset  <b>none</b>']);
       expect(requests[0]).to.deep.equal({ visualizer_set: { instance: 'main', changes: { projectm: { fps: 24 } } } });
     });
 
-    it('gives each of several instances its own menu, which Escape leaves for the visualizer menu', async () => {
+    it('gives each of several instances its own menu under customize, which Escape leaves', async () => {
       vis.instances = ['low', 'ring'];
       config.set('visualizer.instances', [{ name: 'low' }, { name: 'ring', module: 'radial' }]);
-      picks = ['ring ▸', 'module ▸', 'wave', null, 'low ▸', null, null];
+      picks = ['customize ▸', 'ring ▸', 'module ▸', 'wave', null, 'low ▸', null, null, null];
       await open().open({ page: 'visualizer' });
-      expect(shown[0].entries.map(entry => entry.caption ?? entry.label)).to.deep.equal(['on', 'wallpaper', 'low', 'ring', 'load', 'auto off', 'follows wallpaper', 'reset', 'save']);
-      expect(shown[0].status).to.deep.equal(['preset  <b>none</b>']);
-      expect(shown[1].title).to.equal('visualizer  ·  ring');
-      expect(shown[1].entries.map(entry => entry.caption ?? entry.label)).to.deep.equal(['shown', 'radial', 'opacity 0.8', 'amplify 300', 'bottom', 'fixed colors']);
+      expect(captions(shown[1])).to.deep.equal(['wallpaper', 'auto follows', 'low', 'ring']);
+      expect(shown[1].status).to.deep.equal(['preset  <b>none</b>']);
+      expect(shown[2].title).to.equal('visualizer  ›  customize  ›  ring');
+      expect(captions(shown[2])).to.deep.equal(['shown', 'radial', 'opacity 0.8', 'amplify 300', 'bottom', 'fixed colors']);
       expect(requests).to.deep.equal([{ visualizer_set: { instance: 'ring', changes: { module: 'wave' } } }]);
-      expect(shown.map(menu => menu.prompt)).to.deep.equal(['visualizer', 'ring', 'module', 'ring', 'visualizer', 'low', 'visualizer']);
+      expect(shown.map(menu => menu.prompt)).to.deep.equal(['visualizer', 'customize', 'ring', 'module', 'ring', 'customize', 'low', 'customize', 'visualizer']);
     });
 
     it('hides and shows one instance of several, leaving the others and the visualizer on', async () => {
       vis.instances = ['lyrics', 'ring'];
       config.set('visualizer.instances', [{ name: 'lyrics', engine: 'sleeve' }, { name: 'ring', module: 'radial' }]);
-      picks = ['ring ▸', 'hide', null, 'ring ▸', 'show', null, null];
+      picks = ['customize ▸', 'ring ▸', 'hide', null, 'ring ▸', 'show', null, null, null];
       await open().open({ page: 'visualizer' });
       expect(requests).to.deep.equal([
         { visualizer_set: { instance: 'ring', changes: { visible: false } } },
         { visualizer_set: { instance: 'ring', changes: { visible: true } } }
       ]);
-      expect(shown[3].entries.find(entry => entry.label === 'ring ▸').caption).to.equal('ring (hidden)');
+      expect(entryOf(shown.filter(menu => menu.prompt === 'customize')[1], 'ring ▸').detail).to.equal('hidden');
       expect(vis.enabled).to.equal(true);
     });
 
@@ -807,13 +879,13 @@ describe('MenuCommand', () => {
         { name: 'lyrics', engine: 'sleeve', sleeve: { background: 'cover', cover: 'swirl' } },
         { name: 'veiled', engine: 'sleeve', sleeve: { background: 'auto' } }
       ]);
-      picks = ['lyrics ▸', 'cover ▸', 'sharp', null, 'veiled ▸', null, null];
+      picks = ['customize ▸', 'lyrics ▸', 'cover ▸', 'sharp', null, 'veiled ▸', null, null, null];
       await open().open({ page: 'visualizer' });
       const labels = menu => menu.entries.map(entry => entry.label);
-      expect(shown[1].entries.find(entry => entry.label === 'cover ▸').caption).to.equal('swirl');
-      expect(shown[2].prompt).to.equal('cover');
-      expect(labels(shown[2])).to.deep.equal(['blurred', 'flow', 'swirl', 'sharp']);
-      expect(shown[2].entries.find(entry => entry.active).label).to.equal('swirl');
+      expect(entryOf(shown[2], 'cover ▸').caption).to.equal('swirl');
+      expect(shown[3].prompt).to.equal('cover');
+      expect(labels(shown[3])).to.deep.equal(['blurred', 'flow', 'swirl', 'sharp']);
+      expect(shown[3].entries.find(entry => entry.active).label).to.equal('swirl');
       expect(requests).to.deep.equal([{ visualizer_set: { instance: 'lyrics', changes: { sleeve: { cover: 'sharp' } } } }]);
       expect(labels(shown.find(menu => menu.prompt === 'veiled'))).to.not.include('cover ▸');
     });
@@ -825,9 +897,9 @@ describe('MenuCommand', () => {
       display.control.state = sinon.stub().callsFake(async () => ({
         monitors: monitors.map(item => ({ ...item, visualizers: [{ instance: 'lyrics', colors: sent }] })), visualizer: vis
       }));
-      picks = ['lyrics ▸', null, null];
+      picks = ['customize ▸', 'lyrics ▸', null, null, null];
       await open().open({ page: 'visualizer' });
-      expect(shown[1].status).to.deep.equal(['preset  <b>none</b>', 'colors  <b>#0a0f1a to #aabbcc to #334455</b>']);
+      expect(shown[2].status).to.deep.equal(['preset  <b>none</b>', 'colors  <b>#0a0f1a to #aabbcc to #334455</b>']);
     });
   });
 });

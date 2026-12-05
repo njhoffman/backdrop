@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.22.0] - 2026-12-04
+
+### Changed
+
+- The visualizer menu is about presets: on/off, `load preset` and `auto preset` with the preset in force (or the
+  automatic pick) under the label, `reset preset`, `save preset` and `customize`. Reset and save are enabled only
+  with changes. The wallpaper toggle, the image the automatic preset follows and the instances' settings moved under
+  `customize`. Titles show where you are (`visualizer  ›  customize  ›  ring`).
+- While the automatic preset is on, the visualizer menu says what it picked, the rule that matched and what it saw
+  (full screen or behind windows, timed lyrics, the image followed and how it looked).
+- `load preset` lists preset names alone; `i` shows a preset's description and screenshot in the info window.
+- `save preset` lists the preset in force and the saved ones: picking one replaces it, a typed name makes a new one
+  (a typed name that exists is still confirmed).
+
 ## [3.21.5] - 2026-12-04
 
 ### Fixed

@@ -247,7 +247,7 @@ async function startXvfb(attempts = 3) {
     }
   });
 
-  it('draws the preset pictures and inspects one with its screenshot as a tall banner', async () => {
+  it('lists presets by name and inspects one with its screenshot as a tall banner', async () => {
     const runtime = path.join(dir, 'run-presets');
     const thumbs = path.join(dir, 'thumbs');
     await fs.ensureDir(runtime);
@@ -266,18 +266,19 @@ async function startXvfb(attempts = 3) {
         }
       };
       const config = makeConfig({ 'paths.runtime': runtime, 'paths.thumbnails': thumbs, 'menu.workspace': false, 'visualizer.enabled': true });
-      // p opens load, five Rights and i inspect ring (none, subtle, bars, graph, radials, ring), Escape goes back to the
-      // pictures, Escape leaves load, Escape closes
+      // p opens load preset, five Rights and i inspect ring (none, subtle, bars, graph, radials, ring), Escape goes back
+      // to the list, Escape leaves load, Escape closes
       const view = driven(panelView, ['p', 'Right Right Right Right Right i', 'Escape', 'Escape', 'Escape']);
       const command = new MenuCommand(config, db, silentLogger, {
         display, rating: {}, view, thumbnail: async () => null, workspace: async () => async () => {}, control: async () => ({ monitors, visualizer })
       });
       await command.open({ page: 'visualizer' });
-      // Visualizer keys: e w m o a l c p u f r s, then q, from 10; load's: q, i
-      expect(runs.map(run => run.code)).to.deep.equal([17, 11, 1, 1, 1]);
-      expect(runs[1].args).to.include('-show-icons');
+      // Visualizer keys: e p u r s c, then q, from 10; load's: q, i
+      expect(runs.map(run => run.code)).to.deep.equal([11, 11, 1, 1, 1]);
+      // Names alone in the buttons; the screenshot only in the inspection's banner
+      expect(runs[1].args).to.not.include('-show-icons');
       expect(runs[2].args).to.include.members(['-selected-row', '5', 'preview { padding: 205px 0px; }']);
-      expect(runs[3].args).to.include('-show-icons');
+      expect(runs[3].args).to.not.include('-show-icons');
       cleanStderr();
     } finally {
       db.close();
@@ -301,8 +302,9 @@ async function startXvfb(attempts = 3) {
       };
       const sent = [];
       const config = makeConfig({ 'paths.runtime': runtime, 'menu.workspace': false, 'visualizer.enabled': true });
-      // c opens the colors (swatches are markup), Return picks fixed, Escape back, o opacity, Escape, Escape closes
-      const view = driven(panelView, ['c', 'Return', 'Escape', 'o', 'Escape', 'Escape']);
+      // c opens customize, c there the colors (swatches are markup), Return picks fixed, Escape back, o opacity, Escape,
+      // Escape back to the visualizer menu, Escape closes
+      const view = driven(panelView, ['c', 'c', 'Return', 'Escape', 'o', 'Escape', 'Escape', 'Escape']);
       const command = new MenuCommand(config, db, silentLogger, {
         display, rating: {}, view, thumbnail: async () => null, workspace: async () => async () => {},
         control: async (runtimeDir, state, change) => {
@@ -312,8 +314,8 @@ async function startXvfb(attempts = 3) {
         }
       });
       await command.open({ page: 'visualizer' });
-      // Visualizer keys: e w m o a l c p r s, then q, from 10
-      expect(runs.map(run => run.code)).to.deep.equal([16, 0, 1, 13, 1, 1]);
+      // Visualizer keys: e p u r s c, then q, from 10; customize's: w f m o a l c, then q
+      expect(runs.map(run => run.code)).to.deep.equal([15, 16, 0, 1, 13, 1, 1, 1]);
       expect(sent).to.deep.equal([{ visualizer_set: { instance: 'main', changes: { palette: { source: 'config' } } } }]);
       cleanStderr();
     } finally {

@@ -742,6 +742,32 @@ Reviewed: 2026-11-27
       only after `start()` returned; Node met the earlier signal by opening its debugger on 127.0.0.1:9229 (still open
       in that daemon), and the request was never applied. `run()` now takes the signals before starting.
 
+- [x] **Visualizer menu, phase 1: a main menu about presets.** (p2) [feature] The visualizer menu redesign
+      (2026-12-04), first step: on/off; `load preset` and `auto preset` with the preset in force under the label; the
+      automatic preset's info naming what it saw, the rule that matched and its preset; `reset preset`; `save preset`
+      only with changes, listing saved names to replace or a new name typed; `customize` holding today's instance,
+      wallpaper and follow controls until phase 3. Preset buttons without screenshots, `i` shows one in the info
+      window; the title carries the path (`visualizer › presets`) until rofi has breadcrumbs.
+- [ ] **Visualizer menu, phase 2: save auto.** (p2) [feature] A `save auto` button, enabled with a preset in force
+      and nothing unsaved, picking the moment to give it (view, lyrics, music playing or silent, image followed) and
+      writing a rule to `visualizer.auto.rules`. Needs a `music` criterion in autoRules.
+- [ ] **Visualizer menu, phase 3: customize preset.** (p2) [feature] Submenus over the preset's instances as slots
+      (a view, no migration): wallpaper, veil, lyrics (with the now-playing panel), projectM (position, opacity),
+      visualizer 1-4 (GLava: position, amplitude, shader options, many more colors including ones changing over
+      time). Each starts with `disabled`, its default. New instances get slot names.
+- [ ] **Visualizer menu, phase 4: wallpaper presets.** (p2) [feature] Named looks for the root window that presets
+      carry: media by kind, stars, tags and duration (`3 star videos stormy`, `all videos 60s`) or a cover look (soft,
+      sharp, blurred, staged). Loading a preset, or the automatic preset picking one, switches the playlist too; a
+      preset without one leaves it alone.
+- [ ] **Visualizer menu, phase 5: veil following the wallpaper.** (p3) [feature] A veil whose strength or tint
+      follows the wallpaper's brightness or saturation, besides a fixed color and today's sampled tint.
+- [ ] **Visualizer menu, phase 6: the lyrics container's own background.** (p3) [feature] sleeve work: a cover or
+      veil behind the lyrics container alone (opacity, animation), then text options (size, color, fades). Exposed
+      in the lyrics submenu once sleeve has it.
+- [ ] **Visualizer menu, phase 7: rofi's persistent mode.** (p3) [feature] Once the rofi fork has live info and
+      breadcrumbs (~/git/rofi/TODO.md), one rofi with `-persist` and `-control-socket` for the visualizer menus: info
+      as the highlight moves, the path as breadcrumbs, screenshots per highlighted preset.
+
 ## 9. Music visualizer
 
 Backdrop places GLava above its wallpaper and below every window, on each monitor, and drives its options. GLava stays

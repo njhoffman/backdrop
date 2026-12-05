@@ -35,8 +35,6 @@ function startWebServer() {
 
 export { MENU_STYLES } from '../config/schema.js';
 export const PANEL_THEME = fileURLToPath(new URL('../../share/rofi/backdrop-panel.rasi', import.meta.url));
-// The picture of a preset without a screenshot, once another has one: rofi leaves room for an icon on every button
-export const NO_SCREENSHOT = fileURLToPath(new URL('../../share/rofi/no-screenshot.svg', import.meta.url));
 
 // Wallpaper videos only ever play slowed down, so +0.1 stops at 1 (see stepMenu)
 const SPEEDS = ['0.4', '0.5', '0.65', '0.75', '0.85', '1', '1.25', '1.5', '2', '-0.1', '+0.1'];
@@ -76,10 +74,32 @@ const INSPECT_KEY = 'i';
 
 // Font Awesome glyphs for the visualizer menu: power, image, list, cube, adjust, volume, arrows, brush, undo, save
 const VISUALIZER_ICONS = {
-  power: '\uf011', wallpaper: '\uf03e', preset: '\uf03a', module: '\uf1b2', opacity: '\uf042', amplify: '\uf028',
+  power: '\uf011', wallpaper: '\uf03e', preset: '\uf07c', module: '\uf1b2', opacity: '\uf042', amplify: '\uf028',
   position: '\uf047', colors: '\uf1fc', reset: '\uf0e2', save: '\uf0c7', instance: '\uf001', fps: '\uf0e4', duration: '\uf017',
-  auto: '\uf0d0', prefer: '\uf0ec'
+  auto: '\uf0d0', prefer: '\uf0ec', customize: '\uf1de', look: '\uf03a'
 };
+
+// A visualizer menu's title: the path to it, until rofi can show it as breadcrumbs
+export function crumbs(...parts) {
+  return ['visualizer', ...parts].join('  ›  ');
+}
+
+const VIEW_WORDS = { fullscreen: 'full screen', background: 'behind windows' };
+
+// What the automatic preset saw and picked, as message lines: the preset, the rule that matched, and the moment
+export function autoLines(auto) {
+  const field = (name, value) => `${name}  <b>${escapeMarkup(value)}</b>`;
+  const lines = [field('auto preset', auto.preset ?? 'choosing')];
+  if (auto.preset) lines.push(field('because', auto.reason ?? 'a rule in visualizer.auto.rules'));
+  const moment = auto.moment;
+  if (moment) {
+    const lyrics = moment.lyrics === true ? 'timed lyrics' : moment.lyrics === false ? 'no timed lyrics' : 'lyrics unknown';
+    const image = moment.image?.length ? `${moment.prefer ?? auto.prefer} ${moment.image.join(', ')}` : `${moment.prefer ?? auto.prefer}, not sampled`;
+    lines.push(field('saw', [VIEW_WORDS[moment.view] ?? moment.view, lyrics, image].filter(Boolean).join('  ·  ')));
+  }
+  if (auto.held) lines.push(field('held', `${auto.held} (kept in load, until the next song or view)`));
+  return lines;
+}
 const OPACITIES = ['0.2', '0.4', '0.6', '0.8', '1', '-0.1', '+0.1'];
 const AMPLIFIES = ['100', '150', '200', '300', '400', '500', '-50', '+50'];
 const FPS_STEPS = ['15', '24', '30', '45', '60', '-5', '+5'];
@@ -99,16 +119,25 @@ export function stepValue(value, current, { min = -Infinity, max = Infinity, dig
   return Math.min(max, Math.max(min, Math.round(next * factor) / factor));
 }
 
-// Asks for a line of text with rofi; resolves to it, or null when dismissed or empty
+// Asks for a line of text with rofi; resolves to it, or null when dismissed or empty. With choices (lines to pick
+// from, or to start typing from) it resolves to { text, picked }, picked telling a listed line from typed text.
 export function askText(extraArgs = [], spawnProcess = spawn) {
-  return (prompt, message) => new Promise((resolve, reject) => {
-    const child = spawnProcess('rofi', ['-dmenu', '-p', prompt, ...(message ? ['-mesg', message] : []), ...extraArgs],
+  return (prompt, message, choices = null) => new Promise((resolve, reject) => {
+    const listed = Array.isArray(choices);
+    const child = spawnProcess('rofi', ['-dmenu', '-p', prompt, ...(message ? ['-mesg', message] : []), ...(listed ? ['-i', '-format', 'i s'] : []), ...extraArgs],
       { stdio: ['pipe', 'pipe', 'ignore'] });
     let output = '';
     child.stdout.on('data', chunk => { output += chunk; });
     child.on('error', error => reject(error.code === 'ENOENT' ? new Error('rofi is not installed') : error));
-    child.on('close', code => resolve(code === 0 && output.trim() ? output.trim() : null));
-    child.stdin.end('');
+    child.on('close', code => {
+      const line = output.replace(/\n$/, '');
+      if (code !== 0 || !line.trim()) return resolve(null);
+      if (!listed) return resolve(line.trim());
+      // -format 'i s': the line's index (-1 for typed text), a space, the text
+      const [, index, text] = line.match(/^(-?\d+) ([\s\S]*)$/) ?? [null, '-1', line];
+      return resolve(text.trim() ? { text: text.trim(), picked: Number(index) >= 0 } : null);
+    });
+    child.stdin.end(listed ? choices.map(choice => `${choice}\n`).join('') : '');
   });
 }
 
@@ -549,41 +578,70 @@ export class MenuCommand {
     for (;;) {
       const state = await this.control.state();
       const visualizer = state.visualizer ?? {};
+      const section = this.config.get().visualizer;
+      const options = { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
+      const on = Boolean(visualizer.enabled);
+      const changed = Object.keys(options.live).length > 0;
+      // The automatic preset (backdrop visualizer auto), off by default
+      const auto = state.auto ?? { enabled: false, prefer: 'wallpaper' };
+      const entries = [
+        { icon: VISUALIZER_ICONS.power, label: on ? 'turn off' : 'turn on', caption: on ? 'on' : 'off', detail: 'visualizer', key: 'e', active: on,
+          run: () => this.sendVisualizer(state, { visualizer: !on }) },
+        { icon: VISUALIZER_ICONS.preset, label: 'load preset ▸', caption: 'load preset', detail: options.preset ?? 'none', key: 'p', active: Boolean(options.preset),
+          run: () => this.presetMenu(state, section, options.preset) },
+        { icon: VISUALIZER_ICONS.auto, label: auto.enabled ? 'auto preset off' : 'auto preset on', caption: 'auto preset',
+          detail: auto.enabled ? auto.preset ?? 'choosing' : 'off', key: 'u', active: Boolean(auto.enabled),
+          run: () => this.sendVisualizer(state, { auto: !auto.enabled }) },
+        { icon: VISUALIZER_ICONS.reset, label: 'reset preset', key: 'r', disabled: !changed,
+          run: () => this.sendVisualizer(state, { visualizer_reset: true }) },
+        { icon: VISUALIZER_ICONS.save, label: 'save preset ▸', caption: 'save preset', key: 's', disabled: !changed,
+          run: () => this.savePreset(state, section, options) },
+        { icon: VISUALIZER_ICONS.customize, label: 'customize ▸', caption: 'customize', key: 'c', run: () => this.customizeMenu(monitor) }
+      ];
+      const item = await this.describe(monitor);
+      const message = visualizer.error
+        ? `<b>visualizer off:</b> ${escapeMarkup(visualizer.error)}`
+        : [...(auto.enabled ? autoLines(auto) : []), item.message].filter(Boolean).join('\n');
+      const picked = await this.show({ prompt: 'visualizer', title: crumbs(), message, preview: item.preview,
+        status: this.presetStatus(options), entries, keys: [QUIT_KEY], columns: entries.length });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
+      if (!entry || entry.disabled) continue;
+      const result = await this.attempt(entry.run);
+      if (result.quit) return result;
+    }
+  }
+
+  // The preset in force, changed live: the wallpaper and the image the automatic preset follows, then the instances'
+  // settings (one instance's in place, several as a button each); Escape goes back to the visualizer menu
+  async customizeMenu(monitor) {
+    for (;;) {
+      const state = await this.control.state();
+      const visualizer = state.visualizer ?? {};
       const names = visualizer.instances?.length ? visualizer.instances : ['main'];
       const section = this.config.get().visualizer;
       const options = { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
       const on = Boolean(visualizer.enabled);
       const wallpaper = state.wallpaper !== false;
-      const item = await this.describe(monitor);
       const single = names.length === 1;
       const look = single ? instanceLook(section, options, names[0]) : null;
-      // The automatic preset (backdrop visualizer auto), off by default, and the image it follows
-      const auto = state.auto ?? { enabled: false, prefer: 'wallpaper' };
-      const follows = auto.prefer === 'cover' ? 'cover' : 'wallpaper';
+      const follows = state.auto?.prefer === 'cover' ? 'cover' : 'wallpaper';
       const entries = [
-        { icon: VISUALIZER_ICONS.power, label: on ? 'turn off' : 'turn on', caption: on ? 'on' : 'off', key: 'e', active: on,
-          run: () => this.sendVisualizer(state, { visualizer: !on }) },
         // Turning the wallpaper off with the visualizer off would stop the daemon, so that is left to the CLI
-        { icon: VISUALIZER_ICONS.wallpaper, label: wallpaper ? 'wallpaper off' : 'wallpaper on', caption: wallpaper ? 'wallpaper' : 'no wallpaper',
+        { icon: VISUALIZER_ICONS.wallpaper, label: wallpaper ? 'wallpaper off' : 'wallpaper on', caption: 'wallpaper', detail: wallpaper ? 'on' : 'off',
           key: 'w', active: wallpaper, disabled: wallpaper && !on, run: () => this.sendVisualizer(state, { wallpaper: !wallpaper }) },
+        { icon: VISUALIZER_ICONS.prefer, label: follows === 'cover' ? 'follow wallpaper' : 'follow cover', caption: 'auto follows', detail: follows, key: 'f',
+          run: () => this.sendVisualizer(state, { prefer: follows === 'cover' ? 'wallpaper' : 'cover' }) },
         ...(single ? this.instanceEntries(names[0], look) : names.map(name => {
           const visible = instanceLook(section, options, name).visible;
-          return { icon: VISUALIZER_ICONS.instance, label: `${name} ▸`, caption: visible ? name : `${name} (hidden)`, active: visible,
+          return { icon: VISUALIZER_ICONS.instance, label: `${name} ▸`, caption: name, detail: visible ? undefined : 'hidden', active: visible,
             run: () => this.instanceMenu(monitor, name) };
-        })),
-        { icon: VISUALIZER_ICONS.preset, label: 'load ▸', caption: options.preset ?? 'load', key: 'p', active: Boolean(options.preset),
-          run: () => this.presetMenu(state, section, options.preset) },
-        { icon: VISUALIZER_ICONS.auto, label: auto.enabled ? 'auto off' : 'auto on', caption: auto.enabled ? `auto · ${auto.preset ?? '...'}` : 'auto off',
-          key: 'u', active: Boolean(auto.enabled), run: () => this.sendVisualizer(state, { auto: !auto.enabled }) },
-        { icon: VISUALIZER_ICONS.prefer, label: follows === 'cover' ? 'follow wallpaper' : 'follow cover', caption: `follows ${follows}`, key: 'f',
-          run: () => this.sendVisualizer(state, { prefer: follows === 'cover' ? 'wallpaper' : 'cover' }) },
-        { icon: VISUALIZER_ICONS.reset, label: 'reset', key: 'r', disabled: !Object.keys(options.live).length,
-          run: () => this.sendVisualizer(state, { visualizer_reset: true }) },
-        { icon: VISUALIZER_ICONS.save, label: 'save as preset', caption: 'save', key: 's', run: () => this.savePreset(state, section, options) }
+        }))
       ];
+      const item = await this.describe(monitor);
       const status = single ? this.visualizerStatus(state, names[0], look, options) : this.presetStatus(options);
-      const message = visualizer.error ? `<b>visualizer off:</b> ${escapeMarkup(visualizer.error)}` : item.message;
-      const picked = await this.show({ prompt: 'visualizer', title: single ? `visualizer  ·  ${names[0]}` : 'visualizer', message, preview: item.preview,
+      const picked = await this.show({ prompt: 'customize', title: crumbs('customize', options.preset ?? 'none'), message: item.message, preview: item.preview,
         status, entries, keys: [QUIT_KEY], columns: 5 });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
@@ -608,7 +666,7 @@ export class MenuCommand {
           run: () => this.changeVisualizer(instance, { visible: !look.visible }) },
         ...this.instanceEntries(instance, look)
       ];
-      const picked = await this.show({ prompt: instance, title: `visualizer  ·  ${instance}`, message: item.message, preview: item.preview,
+      const picked = await this.show({ prompt: instance, title: crumbs('customize', instance), message: item.message, preview: item.preview,
         status: this.visualizerStatus(state, instance, look, options), entries, keys: [QUIT_KEY], columns: 5 });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
@@ -696,7 +754,7 @@ export class MenuCommand {
 
   // One choice from values (modules, anchors), applied, then back to the visualizer menu
   async pickMenu(instance, name, values, current, toChanges) {
-    const picked = await this.show({ prompt: name, title: `visualizer  ·  ${name}`, message: escapeMarkup(`${name}: ${current}`),
+    const picked = await this.show({ prompt: name, title: crumbs('customize', name), message: escapeMarkup(`${name}: ${current}`),
       columns: values.length, entries: values.map(value => ({ icon: VISUALIZER_ICONS[name === 'module' ? 'module' : 'position'], label: value, active: value === current })),
       keys: [QUIT_KEY] });
     if (picked === null) return {};
@@ -712,7 +770,7 @@ export class MenuCommand {
       const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const current = read(look);
-      const picked = await this.show({ prompt: `${name} (now ${current})`, title: `visualizer  ·  ${name} ${current}`, message: escapeMarkup(`${name}: ${current}`),
+      const picked = await this.show({ prompt: `${name} (now ${current})`, title: crumbs('customize', `${name} ${current}`), message: escapeMarkup(`${name}: ${current}`),
         columns: values.length, entries: values.map(value => ({ icon: VISUALIZER_ICONS[name], label: value, active: Number(value) === current && !/^[+-]/.test(value) })),
         keys: [QUIT_KEY] });
       if (picked === null) return {};
@@ -744,7 +802,7 @@ export class MenuCommand {
           };
         })
       ];
-      const picked = await this.show({ prompt: 'colors', title: 'visualizer  ·  colors', message: escapeMarkup(`colors: ${wallpaper ? `from the wallpaper (${look.palette.pick})` : look.colors.join(' to ')}`),
+      const picked = await this.show({ prompt: 'colors', title: crumbs('customize', 'colors'), message: escapeMarkup(`colors: ${wallpaper ? `from the wallpaper (${look.palette.pick})` : look.colors.join(' to ')}`),
         columns: 5, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
@@ -765,8 +823,6 @@ export class MenuCommand {
     const details = await this.visualizer.presetDetails();
     const none = { description: 'No preset: the visualizer section as the config file sets it', summary: presetSummary(section, null), shot: null };
     const about = name => (name === null ? none : details[name] ?? { description: null, summary: null, shot: null });
-    // With no screenshot at all the buttons stay compact, without pictures
-    const pictures = values.some(name => about(name).shot);
     let current = active;
     // The value under inspection (an index into values), or null for the grid of pictures
     let inspected = null;
@@ -776,17 +832,12 @@ export class MenuCommand {
       const deletable = Object.keys(section.presets ?? {}).filter(name => name !== current && name !== section.preset);
       const entries = [
         ...(tried ? [{ icon: VISUALIZER_ICONS.save, label: 'keep', caption: `keep ${current ?? 'none'}` }] : []),
-        ...values.map(name => {
-          const info = about(name);
-          return {
-            icon: VISUALIZER_ICONS.preset, label: name ?? 'none', active: name === current,
-            ...(inspected === null ? { detail: info.description ?? info.summary ?? undefined, ...(pictures ? { image: info.shot?.path ?? NO_SCREENSHOT } : {}) } : {})
-          };
-        })
+        // Names alone: a preset's description and screenshot show in the info window with i
+        ...values.map(name => ({ icon: VISUALIZER_ICONS.look, label: name ?? 'none', active: name === current }))
       ];
       const hint = tried ? `trying ${current ?? 'none'}: pick it again or keep to keep it, Escape for ${active ?? 'none'}` : `preset: ${active ?? 'none'}`;
-      const keys = `${INSPECT_KEY} shows the one under the cursor${deletable.length ? `, ${DELETE_KEY} deletes a saved one` : ''}`;
-      const menu = { prompt: 'load', title: 'visualizer  ·  load a preset', message: escapeMarkup(`${hint}  (${keys})`),
+      const keys = `${INSPECT_KEY} describes the one under the cursor${deletable.length ? `, ${DELETE_KEY} deletes a saved one` : ''}`;
+      const menu = { prompt: 'load', title: crumbs('presets'), message: escapeMarkup(`${hint}  (${keys})`),
         columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY, INSPECT_KEY, ...(deletable.length ? [DELETE_KEY] : [])] };
       if (inspected !== null) Object.assign(menu, this.inspection(values[inspected], about(values[inspected]), hint), { selected: inspected + offset });
       const picked = await this.show(menu);
@@ -827,13 +878,13 @@ export class MenuCommand {
     if (info.animation) lines.push(`<span alpha="70%">${escapeMarkup(info.animation)}</span>`);
     for (const line of info.details ?? []) lines.push(escapeMarkup(line));
     if (!info.shot) lines.push(`<span alpha="70%">${escapeMarkup(name === null ? 'No screenshot of no preset' : 'No screenshot yet: one is taken after 30 s of it with sound, on a monitor no window covers')}</span>`);
-    lines.push(escapeMarkup(`${hint}  (${INSPECT_KEY} or Escape for the pictures)`));
-    return { title: `visualizer  ·  ${name ?? 'none'}`, message: lines.join('\n'), ...(info.shot ? { preview: info.shot.path, banner: 'tall' } : {}) };
+    lines.push(escapeMarkup(`${hint}  (${INSPECT_KEY} or Escape to go back to the list)`));
+    return { title: crumbs('presets', name ?? 'none'), message: lines.join('\n'), ...(info.shot ? { preview: info.shot.path, banner: 'tall' } : {}) };
   }
 
   // A saved preset to delete, then a confirmation
   async deletePresetMenu(names) {
-    const picked = await this.show({ prompt: 'delete preset', title: 'visualizer  ·  delete a saved preset',
+    const picked = await this.show({ prompt: 'delete preset', title: crumbs('presets', 'delete'),
       message: escapeMarkup('Removed from the config file; a preset saved over a built-in one goes back to the built-in'),
       columns: Math.min(names.length, 5), entries: names.map(name => ({ icon: VISUALIZER_ICONS.reset, label: name })), keys: [QUIT_KEY] });
     if (picked === null) return {};
@@ -847,15 +898,19 @@ export class MenuCommand {
   }
 
   // Writes the active preset with the menu's changes into the config as a preset, keeping the file's other
-  // lines and comments, then switches the daemon to it with the changes dropped, so nothing moves
+  // lines and comments, then switches the daemon to it with the changes dropped, so nothing moves. The names offered
+  // are the one in force and the saved ones: picking one replaces it; a typed name that exists is confirmed first.
   async savePreset(state, section, options) {
-    const name = await this.ask('preset name', escapeMarkup(`Save the current look as visualizer.presets.<name> (letters, digits, - and _)${options.preset ? `; now: ${options.preset}` : ''}`));
-    if (name === null) return {};
+    const saved = Object.keys(section.presets ?? {});
+    const choices = [...new Set([...(options.preset ? [options.preset] : []), ...saved])];
+    const answer = await this.ask('save preset', escapeMarkup(`Pick a preset to replace, or type a new name (letters, digits, - and _)${options.preset ? `; in force: ${options.preset}` : ''}`), choices);
+    if (answer === null) return {};
+    const { text: name, picked } = typeof answer === 'string' ? { text: answer, picked: false } : answer;
     if (!PRESET_NAME.test(name)) throw new Error(`A preset name is letters, digits, - and _, not "${name}"`);
-    if (await this.visualizer.presetExists(name)) {
-      const picked = await this.show({ prompt: 'replace?', title: `replace preset ${name}?`, message: escapeMarkup(`A preset named ${name} exists`),
+    if (!picked && await this.visualizer.presetExists(name)) {
+      const choice = await this.show({ prompt: 'replace?', title: crumbs('save preset', name), message: escapeMarkup(`A preset named ${name} exists`),
         columns: 2, entries: [{ icon: VISUALIZER_ICONS.save, label: 'replace' }, { icon: VISUALIZER_ICONS.reset, label: 'keep it' }], keys: [QUIT_KEY] });
-      if (picked !== 0) return picked?.key === QUIT_KEY ? { quit: true } : {};
+      if (choice !== 0) return choice?.key === QUIT_KEY ? { quit: true } : {};
     }
     await this.visualizer.savePreset(name, { replace: true });
     return {};

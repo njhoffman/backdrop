@@ -273,28 +273,31 @@ refuses the request), so the plain desktop shows only what the section or its ow
 
 ## Menu
 
-`backdrop menu visualizer`, or `z` in the main menu, changes the visualizer live (`MenuCommand.visualizerMenu`):
-on/off, the wallpaper, load (a preset), the automatic preset (`u`, on or off, its caption naming the pick) and the image
-it follows (`f`, the cover or the wallpaper), reset and save for the whole look, and with one instance its settings in the
-same menu. With several, each instance has an entry opening its own menu (`instanceMenu`), where Escape comes back:
+`backdrop menu visualizer`, or `z` in the main menu, is about presets (`MenuCommand.visualizerMenu`): on/off;
+`load preset` and `auto preset`, each with the preset in force (or the automatic pick, `off` while off) on a small line
+under the label; `reset preset` and `save preset`, both only with live changes; and `customize`. While the automatic
+preset is on, the message says what it picked, the rule that matched (its `reason`, or a rule from the config) and what
+it saw (`autoLines`: full screen or behind windows, timed lyrics or not, the image followed and how it was tagged),
+and a preset held from load. Titles carry the path (`visualizer  ›  customize  ›  ring`, `crumbs`) until rofi can show
+breadcrumbs. `customize` (`customizeMenu`) holds the wallpaper toggle, the image the automatic preset follows (`f`, the
+cover or the wallpaper), and with one instance its settings in the same menu. With several, each instance has an entry
+opening its own menu (`instanceMenu`), where Escape comes back:
 show or hide that instance alone (its `visible`, false stopping it while the others run), and its module, opacity,
 amplify, position (anchor) and colors (palette source and pick, or a fixed swatch for the module's color option),
 or sleeve's and projectM's own settings, as `{ visualizer_set: { instance, changes } }`. Load switches to each preset
 picked at once and keeps the list open to try the next; picking the one in force again, or keep, keeps it, and
-Escape goes back to the preset in force on opening. Each load button shows the preset's screenshot as rofi's
-entry icon (`-show-icons`; once any preset has one, the others show `share/rofi/no-screenshot.svg`, since rofi leaves
-room for an icon on every button) and its description, or summary, on a small line under the name. rofi reports
-no change of focus, so `i` shows the preset under the cursor in full instead: the views return `{ key, index }` for a
-bound key, and the menu draws again with that entry selected (`-selected-row`), its name, description and summary as
-the message, its screenshot as a 728x410 banner, and the buttons without pictures, until Escape or `i` on it again;
-a pick meanwhile keeps describing what is tried. A sleeve instance's status shows the colors last sent to it:
+Escape goes back to the preset in force on opening. Its buttons carry the names alone. rofi reports no change of
+focus, so `i` describes the preset under the cursor: the views return `{ key, index }` for a bound key, and the menu
+draws again with that entry selected (`-selected-row`), its name, description and summary as the message and its
+screenshot as a 728x410 banner, until Escape or `i` on it again; a pick meanwhile keeps describing what is tried. A sleeve instance's status shows the colors last sent to it:
 the background under it and the picture's main colors. The manager keeps these changes by instance (`live`, in `state.json`'s visualizer
 summary) and lays them over the section after the active preset (`applyLive` in `settings.js`) until the daemon
 restarts; the menu checks each change against the section first, and the manager refuses one that does not
 check out, leaving the visualizer as it was. GLava reads its settings when it starts, so a change restarts the
 instance (about a second blank), except opacity, which is set on the running window, and the wallpaper color pick
 (`palette.pick`, `min_contrast`), which picks again and sends the colors over the pipe (`startSettings` in
-`VisualizerManager.js` holds what needs a restart). `reset` sends `visualizer_reset`. `save` asks for a name and writes
+`VisualizerManager.js` holds what needs a restart). `reset preset` sends `visualizer_reset`. `save preset` offers the
+preset in force and the saved ones (picking one replaces it; a typed name that exists is confirmed first) and writes
 the active preset with the changes (`lookAsPreset`) to `visualizer.presets.<name>` by splicing only that entry's
 lines into the file (`spliceYaml` in `ConfigManager.js`), so the file's comments and layout stay; it then sends
 `{ reload_config, visualizer_reset, preset }` so the daemon switches to the saved preset in one reload. An
