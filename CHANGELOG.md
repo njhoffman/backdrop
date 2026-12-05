@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.32.1] - 2026-12-04
+
+### Fixed
+- With sleeve 0.59.1 or later, the song's cover and its colors are found for a player whose name holds a colon: backdrop
+  takes the track's key from sleeve instead of cutting it from the player's.
+
 ## [3.32.0] - 2026-12-04
 
 ### Added

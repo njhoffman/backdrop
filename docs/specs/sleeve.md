@@ -108,7 +108,8 @@ works without it and picks up when it appears, showing nothing until then on the
 Since 0.58.0 sleeved sends the colors of the playing track's cover (sleeve's docs/protocol.md): a `cover` message
 `{ type: 'cover', key, colors }` at most once per track, when a sleeve page (a window, an overlay, a browser tab) has
 sampled the cover, and in the greeting while they are known, and `GET /art/colors?key=` on its HTTP port. `key` is the
-track key (`playback.track.key`, a lyrics message's key after `player:`); `colors` is `{ background, main, darkVibrant }`,
+track key (`playback.track.key`; a lyrics message's `trackKey` from sleeve 0.59.1, which backdrop reads, else its `key` after
+`player:`, wrong for a player whose name holds a colon); `colors` is `{ background, main, darkVibrant }`,
 `main` up to six `{ color: '#rrggbb', share }` commonest first, shares of the whole cover as it is (no tint or dim).
 backdrop's `palette.source: cover` takes `main` as its clusters (`sleeveClusters`) when the followed sleeved's hello says
 0.58.0 or later, waiting up to a second after a new song for the message, and samples the cover itself when none comes

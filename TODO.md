@@ -1205,10 +1205,12 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       docs/protocol.md), which `SleevedWatcher.hello` drops: gate on the lower of the two while the relay routes.
       Done (3.31.1): `onHello(version)`, `manager.sleevedVersion` (forgotten on a route change), the adapter's gates
       as getters over `olderVersion`, and a hello that changes them restarts the sleeve pages (`remindSleeved`).
-- [ ] **Track keys from playback messages.** (p3) [refactor] `serverArtUrl` cuts the key from a lyrics message's
+- [x] **Track keys from playback messages.** (p3) [refactor] `serverArtUrl` cuts the key from a lyrics message's
       `player:key` at the first colon; a playback message's `track.key` is the key itself, with no parsing to get wrong.
       sleeve dropped the idea of a key on `lyrics` messages (2026-12-04): read `playback.track.key`, which the cover
       colors above need too.
+      Done (3.32.1) another way: sleeve 0.59.1 puts `trackKey` on `lyrics` messages, which `NowPlaying` reads for the
+      cover and its colors, cutting `key` only for an older sleeve.
 - [ ] **Follow songs through sleeved in the screensaver.** (p3) [refactor] `trackWatcher.js` follows songs with
       `playerctl --all-players --follow`, which misses MPD and reacts to any player (a browser tab); the screensaver
       already has a `SleevedWatcher` whose key changes are the songs sleeve shows.

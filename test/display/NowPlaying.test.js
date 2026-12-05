@@ -154,6 +154,22 @@ describe('NowPlaying', () => {
       expect(now.cover).to.be.an('object');
     });
 
+    it('takes the track key sleeve 0.59.1 gives, for a player whose name holds a colon', async () => {
+      const now = make({ coverWait: 200, coverUrl: undefined });
+      now.coverUrl = async (key, route, track) => `https://example.invalid/${track}.jpg`;
+      now.use('colors');
+      hello('0.59.1');
+      const { onMessage } = watchers[0].options;
+      onMessage({ type: 'cover', key: 'abc', colors: BLUE });
+      await onMessage({ ...song('org.mpris.MediaPlayer2.x:1:abc', null), trackKey: 'abc' });
+      expect(sampled).to.be.empty;
+      expect(now.coverColors[0].color).to.deep.equal([32, 64, 224]);
+      expect(now.trackKeyOf('org.mpris.MediaPlayer2.x:1:abc')).to.equal('abc');
+      // From an older sleeve, cut at the first colon as before
+      await onMessage(song('mpd:/music/a.flac', null));
+      expect(now.trackKeyOf('mpd:/music/a.flac')).to.equal('/music/a.flac');
+    });
+
     it('cuts the track key from a lyrics message\'s player:key', () => {
       expect(trackKey('spotify:track:1')).to.equal('track:1');
       expect(trackKey('mpd:/music/a.flac')).to.equal('/music/a.flac');

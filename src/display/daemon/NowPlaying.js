@@ -12,8 +12,9 @@ const COVER_COLORS_VERSION = [0, 58];
 // under a second after the song changes, and none comes while no page is open
 export const COVER_WAIT_MS = 1000;
 
-// The track key sleeved uses for /art/current and in playback and cover messages, from a lyrics message's
-// "player:track key"; player names (MPRIS bus names, mpd) hold no colon. Null for a key it cannot be.
+// The track key sleeved uses for /art/current and in playback and cover messages, cut from a lyrics message's
+// "player:track key" for a sleeve older than 0.59.1, which sends no trackKey: wrong for a player whose name holds a
+// colon. Null for a key it cannot be.
 export function trackKey(key) {
   const at = typeof key === 'string' ? key.indexOf(':') : -1;
   return at < 1 || at === key.length - 1 ? null : key.slice(at + 1);
@@ -22,8 +23,7 @@ export function trackKey(key) {
 // The URL of the cover the server's sleeved serves for the song a lyrics message names, through the audio relay's
 // tunnel (route.url). sleeved names the song "player:track key" in lyrics messages and takes the track key alone at
 // /art/current; player names (MPRIS bus names, mpd) hold no colon. Null for a key it cannot be.
-export function serverArtUrl(url, key) {
-  const track = trackKey(key);
+export function serverArtUrl(url, key, track = trackKey(key)) {
   return url && track ? `${url}art/current?key=${encodeURIComponent(track)}` : null;
 }
 
@@ -37,7 +37,7 @@ export class NowPlaying {
     // The cover of the song key names, from the sleeved that named it: the server's while the relay follows it (route),
     // else the one here. sleeved finds it for any player (the MPRIS URL, a picture in the file, a cover in the folder),
     // where playerctl would ask whichever MPRIS player it picks, and none under MPD
-    coverUrl = async (key, route) => serverArtUrl(route ? route.url : LOCAL_SLEEVED, key),
+    coverUrl = async (key, route, track) => serverArtUrl(route ? route.url : LOCAL_SLEEVED, key, track ?? trackKey(key)),
     sampleArt = url => sampleCover(url),
     coverWait = COVER_WAIT_MS
   } = {}) {
@@ -57,6 +57,7 @@ export class NowPlaying {
 
   reset() {
     this.track = undefined;
+    this.givenTrackKey = null;
     // true, false, or null while sleeved is looking or has not said
     this.lyrics = null;
     // Whether sleeved says a song plays; null until it has said
@@ -130,7 +131,9 @@ export class NowPlaying {
         if (message?.type === 'playback') return daemon.enqueue(() => this.musicMessage(message.playback?.state === 'playing'));
         if (message?.type !== 'lyrics') return undefined;
         const lyrics = hasLyrics(message);
-        return daemon.enqueue(() => this.lyricsMessage(message.key ?? null, lyrics));
+        // trackKey (sleeve 0.59.1) is the track's own key, else cut from key
+        const track = typeof message.trackKey === 'string' && message.trackKey ? message.trackKey : null;
+        return daemon.enqueue(() => this.lyricsMessage(message.key ?? null, lyrics, track));
       },
       onClose: () => daemon.enqueue(async () => {
         await this.lyricsMessage(this.track ?? null, false);
@@ -141,10 +144,12 @@ export class NowPlaying {
   }
 
   // A sleeved lyrics message: key names the song (a new one samples its cover), lyrics true, false or null (looking)
-  async lyricsMessage(key, lyrics) {
+  async lyricsMessage(key, lyrics, track = null) {
     if (!this.running) return;
     const newSong = key !== this.track;
     this.track = key;
+    // sleeve's own track key when it gives one; kept for the song, since the message closing the connection has none
+    if (newSong || track) this.givenTrackKey = track;
     if (lyrics === true || lyrics === false) this.lyrics = lyrics;
     else if (newSong) this.lyrics = null;
     if (newSong) {
@@ -161,6 +166,11 @@ export class NowPlaying {
     await this.tell('music');
   }
 
+  // The track key of the song key names: the one sleeve gave with it (0.59.1), else cut from key
+  trackKeyOf(key) {
+    return (key === this.track && this.givenTrackKey) || trackKey(key);
+  }
+
   // sleeved's colors of the cover playing (sleeve 0.58.0), once per song and in its greeting
   coverMessage(message) {
     const clusters = sleeveClusters(message.colors);
@@ -172,7 +182,7 @@ export class NowPlaying {
   // sleeve's colors of the song's cover: those it sent already, else those it sends within coverWait; null when none
   // come (no sleeve page open, a song without a cover)
   async sleeveColors(key) {
-    const track = trackKey(key);
+    const track = this.trackKeyOf(key);
     if (!track) return null;
     if (this.sleeveCover?.key === track) return this.sleeveCover.clusters;
     return new Promise(resolve => {
@@ -201,7 +211,7 @@ export class NowPlaying {
       }
     }
     try {
-      const url = await this.coverUrl(key, this.route);
+      const url = await this.coverUrl(key, this.route, this.trackKeyOf(key));
       const buffer = url ? await this.sampleArt(url) : null;
       if (!buffer) return;
       this.cover = imageStats(buffer);
