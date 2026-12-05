@@ -849,6 +849,12 @@ Reviewed: 2026-12-05
       `-persist-events select` does since nh.10). Sketch from the rofi session: `rofi -dmenu -persist -persist-events
       select -control-socket $SOCK -format i -breadcrumb visualizer/customize`, rows with `\0info\x1f<preset>\x1fpreview
       \x1f<shot.png>\x1fdetails\x1f<summary>`, answering `select` with `message` and navigating with `rows` + `breadcrumb`.
+      Blocked again 2026-12-05 (checked against nh.40): rofi fixes at open what differs between these menus: the grid's
+      columns, lines and element height, `-show-icons`, which banner widget shows (`box-banner`, `preview` or none) and
+      the `-kb-custom-N` keys. Asked for in ~/git/rofi/TODO.md (shape, widgets and keys on an open menu). Rows, `active`,
+      `disabled`, `hotkey`, steps, select events, the prompt, breadcrumbs and the status line already change live. A
+      smaller step needs none of it: persist within one menu, so a step or a pick redraws its rows over the socket
+      instead of a new rofi, and only moving to another menu opens one.
 
 ## 9. Music visualizer
 
