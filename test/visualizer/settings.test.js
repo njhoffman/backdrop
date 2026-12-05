@@ -722,7 +722,9 @@ describe('visualizer settings', () => {
         '--lyrics-background-shape', '--lyrics-background-blur', '--lyrics-halo', '--lyrics-halo-size',
         // And the now panel's styling (sleeve 0.80.0)
         '--now-text-scale', '--now-cover-scale', '--now-color', '--now-color-dim', '--now-glow', '--now-weight', '--now-title-weight',
-        '--now-background', '--now-background-padding', '--now-background-radius', '--now-background-edge', '--now-background-shape'];
+        '--now-background', '--now-background-padding', '--now-background-radius', '--now-background-edge', '--now-background-shape',
+        // And the fade on a song change (sleeve 0.81.0)
+        '--song-fade'];
       expect(Object.keys(sleeve({ style: Object.fromEntries(parts.map(name => [name, '40%'])) }).style)).to.deep.equal(parts);
       for (const name of ['--now-preset', '--now-area', '--lyrics-scrim-alpha', '--art-layer-opacity', 'art-size', '--lyrics-word-opacity', '--now-panel-opacity']) {
         expect(() => sleeve({ style: { [name]: '1' } }), name).to.throw(`visualizer.sleeve.style.${name} must be a variable sleeve takes`);

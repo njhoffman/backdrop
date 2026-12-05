@@ -814,7 +814,7 @@ Reviewed: 2026-12-05
       text, line and word colors from the daemon's wallpaper sample, sent live with `sleeve ctl display`.
 - [x] **Time-of-day rules.** (p2) [feature] (added 2026-12-05) (done 2026-12-05 06:12) A time condition for the automatic preset's rules
       (night: dimmer and calmer).
-- [ ] **Smoother song changes in sleeve.** (p3) [feature] (added 2026-12-05) A crossfade of the cover and lyric colors
+- [x] **Smoother song changes in sleeve.** (p3) [feature] (added 2026-12-05) (done 2026-12-05 07:14) A crossfade of the cover and lyric colors
       when the song changes: a sleeve request.
 - [x] **Softer lyrics backings from sleeve.** (p2) [feature] (added 2026-12-05) (done 2026-12-05 07:05) The user asked for lyrics backings
       without hard borders: fading edges (done in the menu: edge and corners) and a blurry or shadowy backing. They

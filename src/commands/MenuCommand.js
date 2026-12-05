@@ -19,7 +19,7 @@ import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EASES, SLEEVE_WORD_EFFECTS, SLEEVE_WORDS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { wallpapersOf } from '../display/wallpapers.js';
-import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES, LYRICS_GLOWS, NOW_MARGINS, NOW_SIZES, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRICS_WORD_GLOWS, LYRICS_WORD_LIFTS, LYRICS_WORD_SCALES, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_TEXT_SCALES, NOW_COVER_SCALES, NOW_COLORS, NOW_DIM_COLORS, NOW_GLOWS, NOW_WEIGHTS, NOW_BACKGROUNDS, NOW_PADDINGS, NOW_CORNERS, NOW_EDGES, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, LYRICS_HALO_SIZES, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { LYRICS_BACKGROUNDS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES, LYRICS_GLOWS, NOW_MARGINS, NOW_SIZES, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS, LYRICS_WORD_GLOWS, LYRICS_WORD_LIFTS, LYRICS_WORD_SCALES, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, SONG_FADE_SINCE, SONG_FADES, songFadeChanges, NOW_STYLE_SINCE, NOW_TEXT_SCALES, NOW_COVER_SCALES, NOW_COLORS, NOW_DIM_COLORS, NOW_GLOWS, NOW_WEIGHTS, NOW_BACKGROUNDS, NOW_PADDINGS, NOW_CORNERS, NOW_EDGES, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, LYRICS_HALO_SIZES, REGIONS, VEILS, choiceName, colorStops, withGradients, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
 import { versionAtLeast } from '../visualizer/SleeveVisualizer.js';
 import { readWebInfo, webAddress } from '../web/info.js';
@@ -1284,6 +1284,7 @@ export class MenuCommand {
     const glow = choiceName(LYRICS_GLOWS, style['--lyrics-current-glow'], 'none');
     const words = look.sleeve.lyrics_words ?? 'fill';
     const lineColor = choiceName(textColors, style['--lyrics-current-color'], 'auto');
+    const songFade = choiceName(SONG_FADES, style['--song-fade'], 'normal');
     return [
       { icon: VISUALIZER_ICONS.veil, label: 'background ▸', caption: `behind: ${background}`, key: 'u',
         about: value(background, 'behind the lyrics alone: a veil or the cover. Shift+H and Shift+L step it'),
@@ -1325,6 +1326,11 @@ export class MenuCommand {
         about: value(lineColor, `the current line alone, apart from the text color: auto keeps the text color. Shift+H and Shift+L step it.${gradientNote}`),
         step: stepped(Object.keys(textColors), lineColor, name => ({ sleeve: { style: { '--lyrics-current-color': textColors[name] } } })),
         run: named('line color', textColors, lineColor, value => ({ sleeve: { style: { '--lyrics-current-color': value } } })) }, WORD_LOOKS_SINCE),
+      // No key, as corners: how the page changes from one song to the next
+      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'song fade ▸', caption: `song fade ${songFade}`,
+        about: value(songFade, 'on a song change the panel dips out and back, its colors ease and the new lyrics fade in; the cover behind crossfades over the same. Shift+H and Shift+L step it'),
+        step: stepped(Object.keys(SONG_FADES), songFade, name => songFadeChanges(SONG_FADES[name])),
+        run: () => this.pickMenu(instance, 'song fade', Object.keys(SONG_FADES), songFade, name => songFadeChanges(SONG_FADES[name])) }, SONG_FADE_SINCE),
       // No key, as corners: the background's shape and blur, and a halo behind the words
       gated({ icon: VISUALIZER_ICONS.veil, label: 'backing ▸', caption: `backing ${this.backingSummary(style)}`,
         about: value(this.backingSummary(style), 'softer backings: an ellipse in place of the rectangle, a frosted blur of the cover behind, and a halo hugging the words'),

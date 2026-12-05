@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.54.0] - 2026-12-05
+
+### Added
+
+- A smoother song change, with sleeve 0.81.0 or later: the lyrics menu's `song fade` (off, quick, normal, slow, very
+  slow) has the now panel dip out and back with the new song, its colors ease and the new lyrics fade in, and sets the
+  cover's crossfade behind to the same time.
+
 ## [3.53.0] - 2026-12-05
 
 ### Added

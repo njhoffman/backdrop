@@ -219,6 +219,13 @@ export const NOW_PADDINGS = { tight: '0.4em', normal: '0.75em', roomy: '1.2em', 
 export const NOW_CORNERS = { square: '0px', rounded: '8px', round: '16px', pill: '999px' };
 export const NOW_EDGES = { hard: '0px', soft: '16px', wide: '32px', 'very wide': '56px' };
 
+// The fade on a song change (sleeve 0.81.0, which first takes --song-fade): the now panel dips out and back with its
+// text and cover swapped at the bottom, its colors ease and the new lyrics fade in over half of it. The menu sets the
+// window's cover crossfade (--art-fade, a CSS time, so 0ms for off) to the same, so they match.
+export const SONG_FADE_SINCE = [0, 81];
+export const SONG_FADES = { off: '0', quick: '400ms', normal: '800ms', slow: '1.5s', 'very slow': '2.5s' };
+export const songFadeChanges = value => ({ sleeve: { style: { '--song-fade': value, '--art-fade': value === '0' ? '0ms' : value } } });
+
 // A part's opacity from its style value (a number, or a percentage), 1 when unset or not a number, as sleeve reads it
 export function partOpacity(value) {
   if (value === undefined || value === null || value === '') return 1;
