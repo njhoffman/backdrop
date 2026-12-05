@@ -779,6 +779,18 @@ Reviewed: 2026-11-27
 - [ ] **Visualizer menu, phase 7: rofi's persistent mode.** (p3) [feature] (added 2026-12-04) Once the rofi fork has live info and
       breadcrumbs (~/git/rofi/TODO.md), one rofi with `-persist` and `-control-socket` for the visualizer menus: info
       as the highlight moves, the path as breadcrumbs, screenshots per highlighted preset.
+      Unblocked 2026-12-05: the fork (njhoffman/rofi, branch next; `rofi -version` ends in `+nh.N`) has all of it, here
+      nh.35, charon nh.32. `-persist` with `-persist-events select` and `-control-socket` (nh.10: `message`, `prompt`,
+      `rows`, `select`, `close`), socket `theme` (nh.11), the `details` widget and row option (nh.16, nh.31), `breadcrumb`
+      (nh.17, socket `breadcrumb`, a clicked crumb exits with its index), `preview` per row (nh.18), `rows` keeping the
+      highlight by `info` (nh.32). Also of use: row steps for live values (nh.22), disabled rows (nh.23), `-history`
+      (nh.34), and `-take-screenshot-quit ready[:ms]` (nh.25) in place of fixed waits in `menu.integration.test.js`.
+      Gate each on `+nh.N`, as the config repo's `~/.config/rofi/FORK.md` table does; the contract is in the fork's man
+      pages and `~/git/rofi/CHANGELOG.md`. Two workarounds go with it: `crumbs` in `MenuCommand.js` (titles until rofi
+      shows breadcrumbs, which it has since nh.17) and the `i` key in visualizer.md (rofi reported no change of focus;
+      `-persist-events select` does since nh.10). Sketch from the rofi session: `rofi -dmenu -persist -persist-events
+      select -control-socket $SOCK -format i -breadcrumb visualizer/customize`, rows with `\0info\x1f<preset>\x1fpreview
+      \x1f<shot.png>\x1fdetails\x1f<summary>`, answering `select` with `message` and navigating with `rows` + `breadcrumb`.
 
 ## 9. Music visualizer
 
