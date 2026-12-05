@@ -29,7 +29,7 @@ describe('styleFields', () => {
     const now = byId(styleFields(look(), '0.81.0'));
     expect(now.edge.disabled).to.equal('pick a background first');
     expect(now.halo_size.disabled).to.equal('turn the halo on first');
-    expect(now.now_backing_edge.disabled).to.equal('pick a backing first');
+    expect(now.now_backing_edge.disabled).to.equal('pick a backing color first');
     const noPanel = byId(styleFields(look({ now: 'lyrics' }), '0.81.0'));
     expect(noPanel.now_glow.disabled).to.equal('the layout lyrics shows no panel');
     expect(noPanel.opacity_now_opacity.disabled).to.equal('the layout lyrics shows no panel');

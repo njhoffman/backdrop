@@ -1,8 +1,8 @@
 // The sleeve settings the rofi menu's lyrics, words, backing, opacity and now panel menus set, as data for the web
 // Visualizer page (docs/specs/web.md): per field its group, label, the name in force, and each choice with the exact
 // live changes it sends, so the page draws a select per field and posts a choice's changes as they are. A field the
-// installed sleeve does not take yet carries `needs` (the version) and is shown disabled. The menu builds the same
-// choices from the same constants (src/commands/MenuCommand.js).
+// installed sleeve does not take yet carries `needs` (the version) and is shown disabled. The rofi menus build their
+// entries from these fields too (MenuCommand.fieldEntry), so a new option goes here once.
 import { strengthOf, withStrength } from './palette.js';
 import { SLEEVE_WORD_EASES, SLEEVE_WORDS } from './settings.js';
 import { versionAtLeast } from './SleeveVisualizer.js';
@@ -25,8 +25,8 @@ const asChoices = values => values.map(value => [value, value]);
 // One field: choices { name: value } (or [name, value] pairs) and how a value becomes changes; the current name, with `own` (no changes, so the
 // page cannot send it) for a value the choices do not name
 function field(group, id, label, choices, current, toChanges, { since = null, disabled = null } = {}) {
-  const list = (Array.isArray(choices) ? choices : Object.entries(choices)).map(([name, value]) => ({ name, changes: toChanges(value) }));
-  if (!list.some(choice => choice.name === current)) list.unshift({ name: current, changes: null });
+  const list = (Array.isArray(choices) ? choices : Object.entries(choices)).map(([name, value]) => ({ name, value, changes: toChanges(value) }));
+  if (!list.some(choice => choice.name === current)) list.unshift({ name: current, value: null, changes: null });
   return { group, id, label, current, choices: list, since, disabled };
 }
 
@@ -64,7 +64,8 @@ export function styleFields(look, sleeveVersion) {
     field('lyrics', 'song_fade', 'Song fade', SONG_FADES, choiceName(SONG_FADES, css['--song-fade'], 'normal'), songFadeChanges, { since: SONG_FADE_SINCE }),
 
     field('words', 'words', 'Style', asChoices(SLEEVE_WORDS), look.sleeve.lyrics_words ?? 'fill', value => ({ sleeve: { lyrics_words: value } }), { since: [0, 67] }),
-    field('words', 'word_ease', 'Ease', asChoices(SLEEVE_WORD_EASES), look.sleeve.lyrics_word_ease ?? 'linear', value => ({ sleeve: { lyrics_word_ease: value } }), { since: [0, 69] }),
+    field('words', 'word_ease', 'Ease', asChoices(SLEEVE_WORD_EASES), look.sleeve.lyrics_word_ease ?? 'linear', value => ({ sleeve: { lyrics_word_ease: value } }),
+      { since: [0, 69], disabled: (look.sleeve.lyrics_words ?? 'fill') === 'none' ? 'whole lines show: no word moves' : null }),
     styleField('words', 'sung_color', 'Sung color', '--lyrics-sung-color', sungColors, look, 'auto', { since: [0, 68] }),
     styleField('words', 'sung_glow', 'Sung glow', '--lyrics-sung-glow', LYRICS_SUNG_GLOWS, look, 'none', { since: [0, 68] }),
     styleField('words', 'word_color', 'Word color', '--lyrics-word-color', sungColors, look, 'auto', { since: WORD_LOOKS_SINCE }),
@@ -73,7 +74,8 @@ export function styleFields(look, sleeveVersion) {
     styleField('words', 'word_lift', 'Word lift', '--lyrics-word-lift', LYRICS_WORD_LIFTS, look, 'none', { since: WORD_LOOKS_SINCE }),
 
     styleField('backing', 'shape', 'Shape', '--lyrics-background-shape', LYRICS_SHAPES, look, 'rectangle', { since: SOFT_BACKINGS_SINCE }),
-    styleField('backing', 'blur', 'Blur', '--lyrics-background-blur', LYRICS_BLURS, look, 'none', { since: SOFT_BACKINGS_SINCE, disabled: noBackground }),
+    styleField('backing', 'blur', 'Blur', '--lyrics-background-blur', LYRICS_BLURS, look, 'none',
+      { since: SOFT_BACKINGS_SINCE, disabled: noBackground && `${noBackground} (a nearly clear veil does)` }),
     styleField('backing', 'halo', 'Halo', '--lyrics-halo', LYRICS_HALOS, look, 'off', { since: SOFT_BACKINGS_SINCE }),
     styleField('backing', 'halo_size', 'Halo size', '--lyrics-halo-size', LYRICS_HALO_SIZES, look, 'normal',
       { since: SOFT_BACKINGS_SINCE, disabled: halo === 'off' ? 'turn the halo on first' : null }),
@@ -101,7 +103,7 @@ export function styleFields(look, sleeveVersion) {
       ['now_backing_edge', 'Backing edge', '--now-background-edge', NOW_EDGES, 'hard'],
       ['now_backing_shape', 'Backing shape', '--now-background-shape', LYRICS_SHAPES, 'rectangle']
     ].map(([id, label, name, choices, fallback]) => styleField('now panel', id, label, name, choices, look, fallback,
-      { since: NOW_STYLE_SINCE, disabled: panelShown ?? (nowBacking === 'none' ? 'pick a backing first' : null) }))
+      { since: NOW_STYLE_SINCE, disabled: panelShown ?? (nowBacking === 'none' ? 'pick a backing color first' : null) }))
   ];
   return fields.map(({ since, disabled, ...rest }) => {
     const needs = since && !versionAtLeast(sleeveVersion, since) ? `sleeve ${since.join('.')}.0` : null;

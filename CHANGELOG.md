@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.56.1] - 2026-12-05
+
+### Changed
+
+- The rofi menus for the lyrics, words, backing and now panel take their choices from the same list as the web
+  Visualizer page, so the two always offer the same settings. The few visible differences: the word ease and the
+  backing's blur say why they are disabled the same way on both, and the panel's halo size names the panel.
+
 ## [3.56.0] - 2026-12-05
 
 ### Added
