@@ -95,8 +95,10 @@ const entryKey = (monitorName, instanceName) => `${monitorName}\t${instanceName}
 
 // What GLava reads when it starts, so a change to it needs a restart. Left out: each instance's opacity (a
 // window property), how colors are picked from the wallpaper (palette.pick and min_contrast, sent over the
-// pipe), wallpaper_dim and screenshots, which running instances take as they are, and the preset names.
-function startSettings(settings) {
+// pipe), wallpaper_dim and screenshots, which running instances take as they are, and the preset names. The
+// instances named in soft (a glava with reloadRequests) also change module, defines and layout over the pipe
+// (takeLive, and sync for the size).
+function startSettings(settings, soft = new Set()) {
   // only_while_playing and an instance's visible start and stop instances (sync), restarting none
   const { preset, presets, instances, wallpaperDim, wallpaper, onlyWhilePlaying, screenshots, ...shared } = settings;
   return JSON.stringify({
@@ -105,12 +107,17 @@ function startSettings(settings) {
     // Piped colors go over stdin: only how many there are is fixed at the start
     // A background's value goes over the pipe too; only whether there is one is fixed (--pipe=background)
     instances: instances.map(({ opacity, visible, palette, sleeve, pipe, pipeDefine, defines, background, ...rest }) => ({
-      ...rest, palette: { source: palette.source }, pipe: pipe && Object.keys(pipe),
+      ...(soft.has(rest.name) ? withoutKeys(rest, ['module', 'scaled', 'layout']) : rest),
+      palette: { source: palette.source }, pipe: pipe && Object.keys(pipe),
       ...(background && background !== 'transparent' ? { background: true } : {}),
-      defines: Object.fromEntries(Object.entries(defines).filter(([name]) => name !== pipeDefine)),
+      ...(soft.has(rest.name) ? {} : { defines: Object.fromEntries(Object.entries(defines).filter(([name]) => name !== pipeDefine)) }),
       ...(sleeve ? { sleeve: { command: sleeve.command, noSandbox: sleeve.noSandbox, mapBelow: sleeve.mapBelow } } : {})
     }))
   });
+}
+
+function withoutKeys(object, keys) {
+  return Object.fromEntries(Object.entries(object).filter(([key]) => !keys.includes(key)));
 }
 
 // The visualizer section's instances on each monitor they name, above that monitor's wallpaper. GLava stacks
@@ -442,9 +449,15 @@ export class VisualizerManager {
     return { live, ...(this.presetOverride === undefined ? {} : { preset: this.presetOverride }) };
   }
 
+  // The instances whose GLava changes module, defines and size over the pipe (GlavaVisualizer.softReloads)
+  softInstances() {
+    return new Set([...this.adapters].filter(([, adapter]) => adapter.softReloads).map(([name]) => name));
+  }
+
   // Whether the running instances can take these settings without a restart
   runsWith(next) {
-    if (!(this.prepared && this.enabled && this.settings) || startSettings(this.settings) !== startSettings(next)) return false;
+    const soft = this.softInstances();
+    if (!(this.prepared && this.enabled && this.settings) || startSettings(this.settings, soft) !== startSettings(next, soft)) return false;
     return [...this.entries.values()].every(entry => !lostStartOption(entry.startedLook, next.instances.find(item => item.name === entry.instance.name)?.sleeve));
   }
 
@@ -452,10 +465,25 @@ export class VisualizerManager {
   // colors picked again
   async takeLive(next) {
     this.settings = next;
+    // Module and defines over the pipe, worked out once per instance from the settings it runs with; an instance that
+    // cannot take them (a dropped define with no default to go back to) restarts
+    const reloads = new Map();
+    for (const instance of next.instances) {
+      const adapter = this.adapters.get(instance.name);
+      if (adapter?.softReloads) reloads.set(instance.name, await adapter.reloadLines(instance));
+    }
     const changed = new Set();
     for (const entry of this.entries.values()) {
       const instance = next.instances.find(item => item.name === entry.instance.name);
       if (!instance) continue;
+      const lines = reloads.get(instance.name);
+      if (lines === null) {
+        this.entries.delete(entry.key);
+        await this.stopEntry(entry);
+      } else if (lines?.length) {
+        this.logger.info('Visualizer reloads in its window', { monitor: entry.monitor.name, instance: instance.name, module: instance.module });
+        this.sendCommands(entry, lines);
+      }
       if (instance.opacity !== entry.instance.opacity) changed.add(entry);
       if (instance.sleeve && changedLook(entry.instance.sleeve, instance.sleeve)) {
         // A veil worked out for another kind (auto, muted) is worked out again
@@ -736,6 +764,10 @@ export class VisualizerManager {
       const instance = instances.find(item => item.name === entry.instance.name);
       const geometry = monitor && instance && this.wanted(instance, monitor);
       if (geometry && formatGeometry(geometry) === formatGeometry(entry.geometry)) continue;
+      if (geometry && this.movesLive(entry)) {
+        await this.move(entry, geometry);
+        continue;
+      }
       this.entries.delete(key);
       await this.stopEntry(entry);
     }
@@ -779,13 +811,37 @@ export class VisualizerManager {
     }
   }
 
+  // A running GLava that takes pipe commands moves and resizes its window itself (setgeometry), rather than restarting
+  movesLive(entry) {
+    return Boolean(entry.adapter.softReloads && entry.child.stdin && entry.child.exitCode === null && entry.child.signalCode === null);
+  }
+
+  async move(entry, geometry) {
+    this.logger.info('Visualizer moves', { monitor: entry.monitor.name, instance: entry.instance.name, geometry: formatGeometry(geometry) });
+    entry.geometry = geometry;
+    await this.sendCommands(entry, [`#request setgeometry ${geometry.x} ${geometry.y} ${geometry.width} ${geometry.height}`]);
+    // A background from the wallpaper under the window is worked out for where it is now
+    await this.recolor(entry.monitor.name);
+  }
+
+  // Writes pipe commands, one line each, together after any earlier writes; resolves once written
+  sendCommands(entry, lines) {
+    entry.writing = entry.writing.then(async () => {
+      if (!entry.child.stdin || entry.child.stdin.destroyed) return;
+      await this.pipeWrite(entry, lines.map(line => `${line}\n`).join(''));
+    });
+    return entry.writing;
+  }
+
   start(monitor, instance, geometry, restarts = []) {
     const adapter = this.adapters.get(instance.name);
     const veilKindNow = veilKind(instance.sleeve?.background);
     const veil = veilKindNow ? this.veilFor(monitor, geometry, instance.sleeve.lyricsArea, veilKindNow) : null;
     // Only sleeve takes a veil; GLava's third argument is its environment
     const { file, args, env } = veil ? adapter.command(monitor, geometry, veil) : adapter.command(monitor, geometry);
-    const child = this.spawn(file, args, { detached: true, stdio: [instance.pipe ? 'pipe' : 'ignore', 'pipe', 'pipe'], env });
+    // GLava reads stdin for piped colors, and for pipe commands (softReloads)
+    const piped = Boolean(instance.pipe || adapter.softReloads);
+    const child = this.spawn(file, args, { detached: true, stdio: [piped ? 'pipe' : 'ignore', 'pipe', 'pipe'], env });
     const entry = {
       key: entryKey(monitor.name, instance.name), monitor, instance, adapter, geometry, child, restarts, output: [], failed: false, window: null,
       colors: null, writing: Promise.resolve(), startedLook: instance.sleeve ?? null, veil, veilKind: veilKindNow
@@ -794,9 +850,9 @@ export class VisualizerManager {
     if (adapter.printsWindow) entry.printed = new Promise(resolve => { entry.windowPrinted = resolve; });
     this.entries.set(entry.key, entry);
     if (instance.engine === 'sleeve') this.sleeve.started(entry);
+    if (piped) child.stdin?.on('error', () => {});
     if (instance.pipe) {
       // A piped value that never arrives stays unset: the wallpaper's colors when known, else the configured ones
-      child.stdin?.on('error', () => {});
       this.sendColors(entry, this.pipedColors(entry));
       if (instance.palette?.source === 'cycle') this.startCycle();
     }

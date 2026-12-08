@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.60.0] - 2026-12-08
+
+### Changed
+- Visualizer: with glava 1.26.0 a change to an instance's module, its options and defines, or its placement and size takes effect in the running window, with no second of blank: backdrop sends GLava `#request mod`, `#define` lines and `#reload` over its pipe, and moves or resizes the window with `#request setgeometry`. A dropped option goes back to the module's default. Every GLava instance now reads stdin for this. A change to what is piped, the audio, channel, requests or window settings still restarts it, as does any change with an older glava.
+
 ## [3.59.1] - 2026-12-08
 
 ### Changed

@@ -40,6 +40,15 @@ upstream's 1.6.3:
 | 1.16.0 | `setreference HEIGHT`, sizes given as `PX(v)` | sizes written as GLSL over `screen.y` (`scaledDefines`) |
 | 1.17.0 | exit status 2 for a configuration error | five restarts in a minute before giving up (`exitIsConfigError`) |
 | 1.17.1 | `--pipe=background`, shown behind the module | a transparent window: `background` is not sent (`pipesBackground`) |
+| 1.26.0 | pipe commands: `#request setgeometry` live, `#request mod`/`setreference` and `#define NAME VALUE` kept for `#reload`, which keeps the window, GL context and audio (`softReloads`, `reloadLines`) | a restart, about a second blank, for a change of module, module options, defines or placement |
+
+With 1.26.0 (and shader_dir auto, so the defines are `-D` values) every GLava instance reads stdin, with a bare `--pipe`
+when it pipes no colors. A saved or menu change that differs only in an instance's module, defines (its options, the
+scaled sizes) or layout is taken live: `takeLive` sends the adapter's `reloadLines` (the module, setreference, each
+changed define and a dropped one's installed default, then `#reload`), and `sync` moves a window whose geometry changed
+with `#request setgeometry` instead of restarting it. Still a restart: what is piped (which colors, a background),
+the audio, channel, requests, opacity mode and window settings, and a dropped define the module's settings file lacks.
+A define that fails to compile ends GLava with status 2 on the reload, as it would at a start.
 
 The fork's later features are in `GLAVA_FEATURES` too but not used yet; each has a TODO.md item (section 9, "The
 glava fork's 1.18 to 1.24 features") saying what it would replace:
@@ -51,12 +60,7 @@ glava fork's 1.18 to 1.24 features") saying what it would replace:
 | 1.21.0 | a piped binding keeps its default until its first value | the reason fixed colors are not piped: GLava drew nothing (0) until they arrived |
 | 1.22.0 | `--status-fd=N`: `ready` (window and geometry), `error` (file, line, message), `audio`, `reload`, `exit` as JSON lines | `--print-window` with the xdotool fallback, and reading errors from GLava's output |
 | 1.22.0 | `--check --strict`: a `-D` matching no `#define` is an error | `-D` names that silently do nothing in `visualizer check` |
-| 1.23.0 | `#request setgeometry ARGS` (and `setbg`, `setidle`, `setidlehide`, `setchannel`, ...) on the pipe, applied live | a restart to move or resize an instance |
-| 1.23.0 | `#define NAME VALUE` then `#reload` on the pipe; a reload keeps the window, GL context and audio when the window and audio settings match | a restart (about a second blank) for any other option |
 | 1.24.0 | `COLOR_MODE` `HEIGHT`, `SPECTRUM`, `LEVEL`, `CYCLE`, `HUE` over a `PALETTE` of 1-8 colors, `PALETTE_PERIOD` | `palette.source: cycle` writing new colors every 250 ms; two-color gradients only |
-
-A soft reload cannot switch the module yet: GLava refuses `#request mod` on the pipe (only its live requests are
-taken), so changing `-m` still restarts the instance until the fork keeps other requests for the next reload.
 
 ### Background
 

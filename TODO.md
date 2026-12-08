@@ -1124,7 +1124,7 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
         with the default sink like `auto`, so a remap source or a named monitor does not stay put when the user switches
         outputs; `setchannel` (1.13.0) removes the remap sources, and `onSink` restarting the one-speaker instances is
         then unneeded.
-- [ ] **Change GLava's settings without restarting it.** (p1) [feature] (added 2026-12-08) every option but opacity and colors restarts the instance, about a second blank
+- [x] **Change GLava's settings without restarting it.** (p1) [feature] (added 2026-12-08) (done 2026-12-08 12:18) every option but opacity and colors restarts the instance, about a second blank
       glava 1.23.0 (`softReload`, `pipeCommands`): with `--pipe` on, `#define NAME VALUE` lines then `#reload` recompile
       the module in the same window and GL context, keeping the audio (60 ms on Xvfb; a few frames on the desktop);
       `#request setgeometry X Y W H` moves and resizes the window at once. So `runsWith`/`takeLive` can take most of
@@ -1136,7 +1136,10 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       `--status-fd` with the same window id, so the stacking need not be redone. Every instance needs `--pipe` from
       the start, which 1.21.0 makes safe (next item). Gate on `GLAVA_FEATURES.softReload`, restarting as today for an
       older glava. Test with a fake glava reading its stdin, and once on the desktop.
-- [ ] **Pipe every instance from the start.** (p2) [refactor] (added 2026-12-08) needed by the item above
+      3.60.0: gated on glava 1.26.0 (`reloadRequests`, which also keeps `#request mod` for the reload), so the module
+      switches in place too; layout via `sync`'s `move()`; a bare `--pipe` for instances that pipe nothing. The
+      numeric bindings of the next item would make amplify and sizes live without even a reload.
+- [ ] **Pipe every instance from the start.** (p2) [refactor] (added 2026-12-08) every instance reads stdin since 3.60.0; the bindings remain
       glava 1.21.0 (`pipedDefaults`): a piped binding keeps its default until its first value, so `--pipe` no longer
       means drawing nothing (0) until backdrop writes. Turn `--pipe` on for every GLava instance (colors, background,
       and the numeric settings of 1.19.0, `pipedSettings`: `--pipe=amplify:float` and the rest, named after the

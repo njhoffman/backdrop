@@ -218,6 +218,49 @@ describe('GlavaVisualizer', () => {
       expect(childEnv).to.not.have.property('PULSE_LATENCY_MSEC');
     });
 
+    describe('in the running window (1.26.0, reloadRequests)', () => {
+      const instanceOf = section => visualizerSettings({ enabled: true, glava: { shader_dir: 'auto' }, placement: { anchor: 'bottom', height: '25%' }, ...section }).instances[0];
+
+      it('reads pipe commands from stdin, a bare --pipe when nothing else is piped, only with -D defines', () => {
+        // radial with its own colors pipes nothing else
+        const unpiped = { module: 'radial' };
+        expect(fork('1.26.0', unpiped).softReloads).to.be.true;
+        expect(fork('1.26.0', unpiped).command(monitor, geometry, env).args).to.include('--pipe');
+        expect(fork('1.25.0', unpiped).softReloads).to.be.false;
+        expect(fork('1.25.0', unpiped).command(monitor, geometry, env).args).to.not.include('--pipe');
+        const piped = fork('1.26.0').command(monitor, geometry, env).args.filter(arg => arg.startsWith('--pipe'));
+        expect(piped).to.deep.equal(['--pipe=fg:vec4']);
+        // A shader_dir of its own takes the settings in a file of the config root
+        const normalized = visualizerSettings({ enabled: true, glava: { shader_dir: shaders } });
+        expect(new GlavaVisualizer(normalized, normalized.instances[0], { root: dir, glavaVersion: () => '1.26.0' }).softReloads).to.be.false;
+      });
+
+      it('sends changed defines, one dropped back to the module\'s default, then #reload; nothing for no change', async () => {
+        await fs.outputFile(path.join(shaders, 'bars.glsl'), '#define BAR_WIDTH PX(@bar_width:5)\n#define SPIN 4\n');
+        const visualizer = fork('1.26.0', { bars: { width: 9 }, defines: { SPIN: 7 } });
+        expect(await visualizer.reloadLines(instanceOf({ bars: { width: 9 }, defines: { SPIN: 7 } }))).to.deep.equal([]);
+        expect(await visualizer.reloadLines(instanceOf({ bars: { width: 12 } }))).to.deep.equal(['#define SPIN 4', '#define BAR_WIDTH PX(12)', '#reload']);
+      });
+
+      it('restarts for a dropped define the module\'s file lacks, set in another file', async () => {
+        const visualizer = fork('1.26.0', { defines: { GAP_RAW: 3 } });
+        expect(await visualizer.reloadLines(instanceOf({}))).to.equal(null);
+      });
+
+      it('switches the module, leaving the old module\'s defines that the new one lacks', async () => {
+        await fs.outputFile(path.join(shaders, 'radial.glsl'), '#define C_RADIUS 128\n');
+        const lines = await fork('1.26.0', { bars: { width: 9 } }).reloadLines(instanceOf({ module: 'radial' }));
+        expect(lines[0]).to.equal('#request mod radial');
+        expect(lines.at(-1)).to.equal('#reload');
+        expect(lines.some(line => line.includes('BAR_WIDTH'))).to.be.false;
+      });
+
+      it('gives a resized window its new reference height', async () => {
+        const lines = await fork('1.26.0').reloadLines(instanceOf({ placement: { anchor: 'bottom', height: '50%' } }));
+        expect(lines).to.deep.equal(['#request setreference 720', '#reload']);
+      });
+    });
+
     it('writes PX only around plain numbers among the scaled sizes', () => {
       expect(referenceDefines({ A: 4, B: '2.5', C: '(1 + 2)', D: 7 }, { scaled: ['A', 'B', 'C'] })).to.deep.equal({ A: 'PX(4)', B: 'PX(2.5)', C: '(1 + 2)', D: 7 });
     });

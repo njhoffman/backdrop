@@ -9,6 +9,8 @@ import { notifications } from '../helpers/setup.js';
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+const formatGeometryOf = ({ geometry: { width, height, x, y } }) => `${width}x${height}+${x}+${y}`;
+
 describe('VisualizerManager', () => {
   let config, monitors, screens, spawned, kills, prepared, logs, manager, time, windows, xcalls, above, watchers, compositor;
   let shadowless = [];
@@ -2065,6 +2067,107 @@ describe('VisualizerManager', () => {
       expect(manager.settings.instances[0]).to.include({ opacity: 0.8 });
       await manager.setPreset('subtle');
       expect(manager.settings.instances[0]).to.include({ opacity: 0.3 });
+    });
+  });
+
+  describe('a glava that reloads in its window (1.26.0)', () => {
+    let writes, answer, asked;
+    beforeEach(() => {
+      writes = []; answer = undefined; asked = [];
+      // Colors jump, so a test need not wait for a fade
+      config.set('visualizer.palette', { transition: 0 });
+      manager = makeManager({
+        pipeGap: 0,
+        spawn: (file, args, options) => {
+          const child = new FakeChild(2000 + spawned.length);
+          child.stderr = new EventEmitter();
+          child.stdin = Object.assign(new EventEmitter(), { destroyed: false, write: text => { writes.push(text); } });
+          spawned.push({ file, args, options, child });
+          return child;
+        }
+      });
+      const base = manager.create;
+      manager.create = (...args) => ({
+        ...base(...args), softReloads: true,
+        // The lines the adapter would send: a fixed answer, else the module and amplify it changes to
+        async reloadLines(next) {
+          asked.push([this.instance.module, next.module]);
+          if (answer !== undefined) return answer;
+          return next.module === this.instance.module ? ['#define AMPLIFY PX(120)', '#reload'] : [`#request mod ${next.module}`, '#reload'];
+        }
+      });
+    });
+
+    const started = async () => {
+      await manager.configure();
+      await manager.sync();
+      await entry().placed;
+    };
+
+    it('opens stdin for it, though it pipes nothing', async () => {
+      config.set('visualizer.module', 'radial');
+      await started();
+      expect(spawned[0].options.stdio[0]).to.equal('pipe');
+    });
+
+    it('changes settings and the module over the pipe, with no restart, and runs on with them', async () => {
+      await started();
+      await manager.setLive({ instance: 'main', changes: { bars: { amplify: 120 } } });
+      await entry().writing;
+      expect(spawned).to.have.length(1);
+      expect(kills).to.deep.equal([]);
+      expect(writes.at(-1)).to.equal('#define AMPLIFY PX(120)\n#reload\n');
+      expect(asked.at(-1)).to.deep.equal(['bars', 'bars']);
+
+      // Two colors piped, as the bars here pipe two: different colors to pipe would mean a restart
+      config.set('visualizer.module', 'radial');
+      config.set('visualizer.radial', { colors: ['#112233', '#445566'] });
+      await manager.refresh();
+      await entry().writing;
+      expect(spawned).to.have.length(1);
+      // The module first, then its colors
+      const reload = writes.indexOf('#request mod radial\n#reload\n');
+      expect(reload).to.be.at.least(0);
+      expect(writes.indexOf('fg = #112233ff\n')).to.be.above(reload);
+      // The adapter runs with what was sent, for the next change and a restart
+      expect(entry().adapter.instance.module).to.equal('radial');
+      expect(manager.describe('DP-3')[0].module).to.equal('radial');
+    });
+
+    it('restarts when the adapter cannot send a change', async () => {
+      await started();
+      answer = null;
+      await manager.setLive({ instance: 'main', changes: { bars: { amplify: 120 } } });
+      expect(spawned).to.have.length(2);
+    });
+
+    it('moves and resizes the window with setgeometry rather than a restart', async () => {
+      await started();
+      answer = [];
+      config.set('visualizer.placement', { anchor: 'bottom', height: '50%' });
+      await manager.refresh();
+      await entry().writing;
+      expect(spawned).to.have.length(1);
+      expect(writes).to.include('#request setgeometry 0 720 2560 720\n');
+      expect(formatGeometryOf(entry())).to.equal('2560x720+0+720');
+      expect(manager.describe('DP-3')[0].geometry).to.equal('2560x720+0+720');
+    });
+
+    it('restarts one that exited, rather than writing to it', async () => {
+      await started();
+      answer = [];
+      spawned[0].child.exitCode = 1;
+      config.set('visualizer.placement', { anchor: 'bottom', height: '50%' });
+      await manager.refresh();
+      expect(writes.some(text => text.includes('setgeometry'))).to.be.false;
+    });
+
+    it('restarts for a change in what is piped, as before', async () => {
+      await started();
+      config.set('visualizer.module', 'radial');
+      await manager.refresh();
+      expect(spawned).to.have.length(2);
+      expect(asked).to.deep.equal([]);
     });
   });
 

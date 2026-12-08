@@ -30,6 +30,12 @@ export const GLAVA_FEATURES = {
   configExit: [1, 17, 0],
   // --pipe=background sets the window's background (1.17.0), which shows behind the modules from 1.17.1
   background: [1, 17, 1],
+  // pipe commands: `#request setgeometry|setbg|setidle|... ARGS` applies live, `#define NAME VALUE` and `#reload`; a
+  // reload (also SIGUSR1) keeps the window, its GL context and the audio unless the window or audio settings changed
+  pipeCommands: [1, 23, 0],
+  softReload: [1, 23, 0],
+  // every `#request` on the pipe, one that cannot change live (mod, setreference) kept for the next #reload
+  reloadRequests: [1, 26, 0],
   // Not used yet (TODO.md, "The glava fork's 1.18 to 1.24 features"): the contract in docs/specs/visualizer.md.
   // --list=defines -m MODULE: a module's settings with their values and comments
   listDefines: [1, 18, 0],
@@ -41,10 +47,6 @@ export const GLAVA_FEATURES = {
   // --check --strict fails on a -D that matches no #define
   statusFd: [1, 22, 0],
   strictCheck: [1, 22, 0],
-  // pipe commands: `#request setgeometry|setbg|setidle|... ARGS` applies live, `#define NAME VALUE` and `#reload`; a
-  // reload (also SIGUSR1) keeps the window, its GL context and the audio unless the window or audio settings changed
-  pipeCommands: [1, 23, 0],
-  softReload: [1, 23, 0],
   // COLOR_MODE (HEIGHT, SPECTRUM, LEVEL, CYCLE, HUE), PALETTE of 1-8 colors and PALETTE_PERIOD in every module
   palettes: [1, 24, 0]
 };
@@ -201,6 +203,12 @@ export class GlavaVisualizer {
     return this.has('configDir') && this.settings.glava.shaderDir === 'auto';
   }
 
+  // Module, settings and size change in the running window over the pipe (reloadLines, VisualizerManager.takeLive), so
+  // every instance reads stdin. Only with -D defines: a settings file copied into the config root would need writing.
+  get softReloads() {
+    return this.has('reloadRequests') && this.usesConfigDir;
+  }
+
   // Sizes scaled by glava itself (setreference), when the config scales them at all. Only over the installed shaders,
   // whose defaults are written PX(...) in a glava that has it; a shader_dir of the user's own may hold older ones in
   // pixels, which backdrop scales itself (scaledDefines) from their values
@@ -209,9 +217,8 @@ export class GlavaVisualizer {
   }
 
   // The shader directory to use: shader_dir itself, or for auto the first of shaderDirs with the module
-  async shaderDir() {
+  async shaderDir(module = this.instance.module) {
     const { shaderDir } = this.settings.glava;
-    const { module } = this.instance;
     const has = async dir => this.fs.pathExists(path.join(dir, `${module}.glsl`));
     if (shaderDir !== 'auto') {
       if (!await has(shaderDir)) {
@@ -230,10 +237,10 @@ export class GlavaVisualizer {
   }
 
   // The defines as written for this glava: PX(v) sizes for setreference, else GLSL over screen.y (scaledDefines)
-  defines(source = '') {
-    const { defines } = this.instance;
-    if (this.scalesItself) return referenceDefines(defines, this.instance);
-    return scaledDefines(defines, this.instance, this.settings.referenceHeight, source);
+  defines(source = '', instance = this.instance) {
+    const { defines } = instance;
+    if (this.scalesItself) return referenceDefines(defines, instance);
+    return scaledDefines(defines, instance, this.settings.referenceHeight, source);
   }
 
   async prepare() {
@@ -284,6 +291,8 @@ export class GlavaVisualizer {
         // Colors from the wallpaper arrive on stdin (VisualizerManager writes them)
         ...Object.keys(this.instance.pipe ?? {}).map(name => `--pipe=${name}:vec4`),
         ...(this.pipesBackground ? ['--pipe=background:vec4'] : []),
+        // Pipe commands only (reloadLines): the default binding, which nothing sends values to
+        ...(this.softReloads && !this.instance.pipe && !this.pipesBackground ? ['--pipe'] : []),
         ...glava.args
       ],
       env: {
@@ -302,8 +311,43 @@ export class GlavaVisualizer {
 
   // The defines as -D NAME=VALUE arguments, less those the fork's module does not have
   defineArgs() {
-    const skip = NOT_IN_FORK[this.instance.module] ?? [];
-    return Object.entries(this.defines()).filter(([name]) => !skip.includes(name)).flatMap(([name, value]) => ['-D', `${name}=${value}`]);
+    return Object.entries(this.defineValues()).flatMap(([name, value]) => ['-D', `${name}=${value}`]);
+  }
+
+  defineValues(instance = this.instance) {
+    const skip = NOT_IN_FORK[instance.module] ?? [];
+    return Object.fromEntries(Object.entries(this.defines('', instance)).filter(([name]) => !skip.includes(name)));
+  }
+
+  // The pipe commands that take the running GLava from this.instance to next without a restart (softReloads): the
+  // module, setreference and each changed define, then #reload; [] when nothing GLava draws changed. A define next
+  // drops goes back to the module's installed default. One the new module does not have stays as it was (glava warns
+  // that it matches nothing); null when the same module's settings file lacks it (set in another file), for a restart.
+  async reloadLines(next) {
+    const before = this.instance;
+    const lines = [];
+    if (next.module !== before.module) lines.push(`#request mod ${next.module}`);
+    const { referenceHeight } = this.settings;
+    if (this.scalesItself && referenceWindowHeight(next, referenceHeight) !== referenceWindowHeight(before, referenceHeight)) {
+      lines.push(`#request setreference ${referenceWindowHeight(next, referenceHeight)}`);
+    }
+    const old = this.defineValues(before);
+    const now = this.defineValues(next);
+    const dropped = Object.keys(old).filter(name => !(name in now));
+    let defaults = {};
+    if (dropped.length) {
+      try {
+        defaults = shaderDefines(await this.fs.readFile(path.join(await this.shaderDir(next.module), `${next.module}.glsl`), 'utf8'));
+      } catch {
+        return null;
+      }
+      if (next.module === before.module && dropped.some(name => !(name in defaults))) return null;
+    }
+    for (const name of dropped.filter(item => item in defaults)) lines.push(`#define ${name} ${defaults[name]}`);
+    for (const [name, value] of Object.entries(now)) {
+      if (old[name] !== value) lines.push(`#define ${name} ${value}`);
+    }
+    return lines.length ? [...lines, '#reload'] : [];
   }
 
   // The same command for `visualizer check` with glava 1.13's --check, which compiles the module offscreen and exits 0
