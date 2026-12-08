@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.60.1] - 2026-12-08
+
+### Fixed
+- Visualizer (glava 1.26.0 and later):
+  - An instance given up on, such as after a define that failed to compile, starts again once you fix the setting. Before, it stayed down until a reload.
+  - A setting an earlier module left set is reset when you switch back to the module it belongs to.
+  - A define longer than GLava's pipe line, 127 bytes, restarts the instance. Before, GLava dropped it silently.
+  - A monitor change no longer waits on a GLava that stopped reading, which held up the daemon. That instance restarts instead.
+  - A moved window samples its colors and background from the monitor as it now is.
+  - Changing only a piped color's default, or writing a number as a string, no longer recompiles the shader for nothing.
+
 ## [3.60.0] - 2026-12-08
 
 ### Changed

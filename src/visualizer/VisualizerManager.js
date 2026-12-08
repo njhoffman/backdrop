@@ -477,7 +477,10 @@ export class VisualizerManager {
       const instance = next.instances.find(item => item.name === entry.instance.name);
       if (!instance) continue;
       const lines = reloads.get(instance.name);
-      if (lines === null) {
+      // One that exited, or was given up on (a define that failed to compile, say), starts again with a change that
+      // would reload it, as a restart for that change always did
+      const down = entry.failed || entry.child.exitCode !== null || entry.child.signalCode !== null;
+      if (lines === null || (down && lines?.length)) {
         this.entries.delete(entry.key);
         await this.stopEntry(entry);
       } else if (lines?.length) {
@@ -765,7 +768,9 @@ export class VisualizerManager {
       const geometry = monitor && instance && this.wanted(instance, monitor);
       if (geometry && formatGeometry(geometry) === formatGeometry(entry.geometry)) continue;
       if (geometry && this.movesLive(entry)) {
-        await this.move(entry, geometry);
+        // The monitor object is replaced when it changes, and colors and veils are sampled through it
+        entry.monitor = monitor;
+        this.move(entry, geometry);
         continue;
       }
       this.entries.delete(key);
@@ -811,17 +816,21 @@ export class VisualizerManager {
     }
   }
 
-  // A running GLava that takes pipe commands moves and resizes its window itself (setgeometry), rather than restarting
+  // A running GLava that takes pipe commands moves and resizes its window itself (setgeometry), rather than restarting.
+  // Not one whose pipe is full: it is not reading, so the move would wait behind it; a restart is sure.
   movesLive(entry) {
-    return Boolean(entry.adapter.softReloads && entry.child.stdin && entry.child.exitCode === null && entry.child.signalCode === null);
+    return Boolean(entry.adapter.softReloads && entry.child.stdin && !entry.blocked && !entry.failed
+      && entry.child.exitCode === null && entry.child.signalCode === null);
   }
 
-  async move(entry, geometry) {
+  // Sends the move and the colors for the new place without waiting for them, so sync (and the daemon's queue
+  // behind it) never waits on GLava reading its pipe, or on a color fade in progress
+  move(entry, geometry) {
     this.logger.info('Visualizer moves', { monitor: entry.monitor.name, instance: entry.instance.name, geometry: formatGeometry(geometry) });
     entry.geometry = geometry;
-    await this.sendCommands(entry, [`#request setgeometry ${geometry.x} ${geometry.y} ${geometry.width} ${geometry.height}`]);
+    void this.sendCommands(entry, [`#request setgeometry ${geometry.x} ${geometry.y} ${geometry.width} ${geometry.height}`]);
     // A background from the wallpaper under the window is worked out for where it is now
-    await this.recolor(entry.monitor.name);
+    void this.recolor(entry.monitor.name);
   }
 
   // Writes pipe commands, one line each, together after any earlier writes; resolves once written

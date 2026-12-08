@@ -255,6 +255,38 @@ describe('GlavaVisualizer', () => {
         expect(lines.some(line => line.includes('BAR_WIDTH'))).to.be.false;
       });
 
+      it('resets a define an earlier module left set, on coming back to the module', async () => {
+        await fs.outputFile(path.join(shaders, 'bars.glsl'), '#define BAR_WIDTH PX(5)\n#define INVERT 0\n');
+        await fs.outputFile(path.join(shaders, 'radial.glsl'), '#define C_RADIUS 128\n');
+        const visualizer = fork('1.26.0', { defines: { INVERT: 1 } });
+        visualizer.command(monitor, geometry, env);
+        const radial = instanceOf({ module: 'radial' });
+        // radial has no INVERT: it stays set in GLava, which only warns
+        expect((await visualizer.reloadLines(radial)).some(line => line.includes('INVERT'))).to.be.false;
+        visualizer.instance = radial;
+        expect(await visualizer.reloadLines(instanceOf({}))).to.include('#define INVERT 0');
+      });
+
+      it('sends nothing for a piped color\'s default alone, or a number written as a string', async () => {
+        const piped = fork('1.26.0', { palette: { source: 'wallpaper' } });
+        piped.command(monitor, geometry, env);
+        expect(await piped.reloadLines(instanceOf({ palette: { source: 'wallpaper' }, bars: { colors: '#ff0000' } }))).to.deep.equal([]);
+        const typed = fork('1.26.0', { defines: { SPIN: 7 } });
+        typed.command(monitor, geometry, env);
+        expect(await typed.reloadLines(instanceOf({ defines: { SPIN: '7' } }))).to.deep.equal([]);
+      });
+
+      it('restarts for a line longer than glava\'s pipe reads, and a check leaves what GLava holds alone', async () => {
+        const visualizer = fork('1.26.0');
+        visualizer.command(monitor, geometry, env);
+        expect(await visualizer.reloadLines(instanceOf({ defines: { LONG: `(${'1.0 + '.repeat(25)}1.0)` } }))).to.equal(null);
+        const held = visualizer.held;
+        fork('1.26.0').checkCommand(monitor, geometry, env);
+        visualizer.instance = instanceOf({ defines: { SPIN: 3 } });
+        visualizer.checkCommand(monitor, geometry, env);
+        expect(visualizer.held).to.equal(held);
+      });
+
       it('gives a resized window its new reference height', async () => {
         const lines = await fork('1.26.0').reloadLines(instanceOf({ placement: { anchor: 'bottom', height: '50%' } }));
         expect(lines).to.deep.equal(['#request setreference 720', '#reload']);

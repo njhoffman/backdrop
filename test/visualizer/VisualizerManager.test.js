@@ -2162,6 +2162,45 @@ describe('VisualizerManager', () => {
       expect(writes.some(text => text.includes('setgeometry'))).to.be.false;
     });
 
+    it('starts an instance given up on again once a change would reload it', async () => {
+      await started();
+      entry().adapter.exitIsConfigError = code => code === 2;
+      spawned[0].child.exit(2, null);
+      await tick(); await tick();
+      expect(entry().failed).to.be.true;
+      await manager.setLive({ instance: 'main', changes: { bars: { amplify: 120 } } });
+      expect(spawned).to.have.length(2);
+      expect(entry().failed).to.not.be.ok;
+    });
+
+    it('restarts one that stopped reading rather than moving it, and sync never waits on the pipe', async () => {
+      await started();
+      answer = [];
+      // Writes that never drain: a glava that is alive but not reading
+      spawned[0].child.stdin.write = text => { writes.push(text); return false; };
+      void manager.sendCommands(entry(), ['#request setidle 3']);
+      // The earlier color writes go first; the commands then fill the pipe
+      for (let i = 0; i < 100 && !entry().blocked; i++) await pause(5);
+      expect(entry().blocked).to.be.ok;
+      const done = await Promise.race([
+        (async () => { config.set('visualizer.placement', { anchor: 'bottom', height: '50%' }); await manager.refresh(); return 'done'; })(),
+        pause(500).then(() => 'hung')
+      ]);
+      expect(done).to.equal('done');
+      expect(spawned).to.have.length(2);
+    });
+
+    it('takes the changed monitor for a moved window, so its colors are sampled there', async () => {
+      await started();
+      answer = [];
+      monitors.set('DP-3', { ...monitor('DP-3'), width: 1920, height: 1080 });
+      await manager.sync();
+      await entry().writing;
+      expect(spawned).to.have.length(1);
+      expect(entry().monitor.width).to.equal(1920);
+      expect(writes.some(text => text.startsWith('#request setgeometry'))).to.be.true;
+    });
+
     it('restarts for a change in what is piped, as before', async () => {
       await started();
       config.set('visualizer.module', 'radial');

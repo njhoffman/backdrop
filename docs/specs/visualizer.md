@@ -48,7 +48,11 @@ scaled sizes) or layout is taken live: `takeLive` sends the adapter's `reloadLin
 changed define and a dropped one's installed default, then `#reload`), and `sync` moves a window whose geometry changed
 with `#request setgeometry` instead of restarting it. Still a restart: what is piped (which colors, a background),
 the audio, channel, requests, opacity mode and window settings, and a dropped define the module's settings file lacks.
-A define that fails to compile ends GLava with status 2 on the reload, as it would at a start.
+A define that fails to compile ends GLava with status 2 on the reload, as it would at a start; the next change that
+would reload it starts it again. GLava keeps every define it was given for the life of the process, so the adapter
+diffs against what it holds (`held`: its `-D` values and every define sent since), not the settings before, and a
+define an earlier module left set is reset on coming back. A line longer than GLava's pipe reads (127 bytes) means a
+restart instead. A move never waits on the pipe: an instance whose pipe is full (not reading) restarts.
 
 The fork's later features are in `GLAVA_FEATURES` too but not used yet; each has a TODO.md item (section 9, "The
 glava fork's 1.18 to 1.24 features") saying what it would replace:

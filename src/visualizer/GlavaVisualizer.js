@@ -51,6 +51,9 @@ export const GLAVA_FEATURES = {
   palettes: [1, 24, 0]
 };
 
+// The longest line glava's --pipe reads (its buffer is 128 bytes); a longer one is dropped with a warning
+export const GLAVA_PIPE_LINE_MAX = 127;
+
 // glava's exit status for a configuration error: started again unchanged, it fails the same way
 export const GLAVA_CONFIG_EXIT = 2;
 
@@ -285,7 +288,7 @@ export class GlavaVisualizer {
       file: 'glava',
       args: [
         `--audio=${audio}`, `--force-mod=${module}`, ...all.flatMap(request => ['-r', request]),
-        ...(configDir ? ['--config-dir', path.join(this.root, 'glava'), ...this.defineArgs()] : []),
+        ...(configDir ? ['--config-dir', path.join(this.root, 'glava'), ...this.defineArgs({ hold: true })] : []),
         // The window id on stdout once it is mapped and stacked (VisualizerManager.findWindow)
         ...(this.printsWindow ? ['--print-window'] : []),
         // Colors from the wallpaper arrive on stdin (VisualizerManager writes them)
@@ -309,9 +312,12 @@ export class GlavaVisualizer {
     };
   }
 
-  // The defines as -D NAME=VALUE arguments, less those the fork's module does not have
-  defineArgs() {
-    return Object.entries(this.defineValues()).flatMap(([name, value]) => ['-D', `${name}=${value}`]);
+  // The defines as -D NAME=VALUE arguments, less those the fork's module does not have. With hold, a start records
+  // them as what GLava holds (reloadLines diffs against that).
+  defineArgs({ hold = false } = {}) {
+    const values = this.defineValues();
+    if (hold) this.held = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, String(value)]));
+    return Object.entries(values).flatMap(([name, value]) => ['-D', `${name}=${value}`]);
   }
 
   defineValues(instance = this.instance) {
@@ -320,9 +326,14 @@ export class GlavaVisualizer {
   }
 
   // The pipe commands that take the running GLava from this.instance to next without a restart (softReloads): the
-  // module, setreference and each changed define, then #reload; [] when nothing GLava draws changed. A define next
-  // drops goes back to the module's installed default. One the new module does not have stays as it was (glava warns
-  // that it matches nothing); null when the same module's settings file lacks it (set in another file), for a restart.
+  // module, setreference and each changed define, then #reload; [] when nothing GLava draws changed. Defines are
+  // diffed against what GLava holds (this.held: its -D values and every define sent since, which it keeps for the
+  // life of the process), not against this.instance, so one an earlier module left set is reset on coming back. A
+  // define next drops goes back to the module's installed default; one the new module does not have stays as it was
+  // (glava warns that it matches nothing). null for a restart: a dropped define the same module's settings file lacks
+  // (set in another file), or a line longer than glava's pipe reads. The piped colors' define (pipeDefine) holds
+  // only their defaults, so a change to it alone sends nothing while the module stays.
+  // Sending the lines is the caller's: this.held is updated to them.
   async reloadLines(next) {
     const before = this.instance;
     const lines = [];
@@ -331,8 +342,11 @@ export class GlavaVisualizer {
     if (this.scalesItself && referenceWindowHeight(next, referenceHeight) !== referenceWindowHeight(before, referenceHeight)) {
       lines.push(`#request setreference ${referenceWindowHeight(next, referenceHeight)}`);
     }
-    const old = this.defineValues(before);
-    const now = this.defineValues(next);
+    const old = this.held ?? Object.fromEntries(Object.entries(this.defineValues(before)).map(([name, value]) => [name, String(value)]));
+    const now = Object.fromEntries(Object.entries(this.defineValues(next)).map(([name, value]) => [name, String(value)]));
+    if (next.module === before.module && next.pipeDefine && next.pipeDefine === before.pipeDefine && next.pipeDefine in old) {
+      now[next.pipeDefine] = old[next.pipeDefine];
+    }
     const dropped = Object.keys(old).filter(name => !(name in now));
     let defaults = {};
     if (dropped.length) {
@@ -343,10 +357,16 @@ export class GlavaVisualizer {
       }
       if (next.module === before.module && dropped.some(name => !(name in defaults))) return null;
     }
-    for (const name of dropped.filter(item => item in defaults)) lines.push(`#define ${name} ${defaults[name]}`);
+    const held = { ...old, ...now };
+    for (const name of dropped.filter(item => item in defaults)) {
+      lines.push(`#define ${name} ${defaults[name]}`);
+      held[name] = defaults[name];
+    }
     for (const [name, value] of Object.entries(now)) {
       if (old[name] !== value) lines.push(`#define ${name} ${value}`);
     }
+    if (lines.some(line => Buffer.byteLength(line) > GLAVA_PIPE_LINE_MAX)) return null;
+    this.held = held;
     return lines.length ? [...lines, '#reload'] : [];
   }
 
@@ -354,7 +374,10 @@ export class GlavaVisualizer {
   // or 1 with the errors; null for an older glava, which check.js runs in a small window instead
   checkCommand(monitor, geometry, env = process.env) {
     if (!this.has('check')) return null;
+    // A check starts no GLava of its own instance, so what the running one holds stays as it was
+    const { held } = this;
     const command = this.command(monitor, geometry, env);
+    this.held = held;
     return { ...command, args: ['--check', ...command.args.filter(arg => arg !== '--print-window')] };
   }
 }
