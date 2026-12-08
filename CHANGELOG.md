@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.61.1] - 2026-12-08
+
+### Fixed
+
+- A sleeve page change refused as an option the installed sleeve does not take is logged as a failure, from sleeve
+  0.87.0 on, where `sleeve ctl` exits 3 for sleeved not running and 2 for a usage error; before, it could pass as
+  sleeved not running. With an older sleeve, 2 still means sleeved not running.
+
 ## [3.61.0] - 2026-12-08
 
 ### Added

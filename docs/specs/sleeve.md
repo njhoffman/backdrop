@@ -92,7 +92,8 @@ sleeve ctl display --instance DP-3-lyrics --reset     # back to its start option
 
 Without `--instance` it applies to every sleeve page; an instance's change wins over that for the instance, and `--reset`
 without `--instance` forgets them all. It takes effect on the next frame, with no restart. Exit status: 0 done, 1 refused
-(a value it does not know, named on stderr), 2 sleeved not running.
+(a value it does not know, named on stderr), 2 a usage error (an option this sleeve does not take, as an older one says of
+a newer option), 3 sleeved not running. Before sleeve 0.87.0, 2 meant sleeved not running and an unknown option was 1.
 
 The same goes over sleeved's socket as `{"type":"display","instance":"DP-3-lyrics","preset":"full"}`
 (`docs/protocol.md` in sleeve). Changes last until sleeved restarts, which forgets them: backdrop should send what it
@@ -105,7 +106,7 @@ sleeved that has forgotten its changes: send them again then. A client that sent
 ## sleeved
 
 The lyrics come from the daemon `sleeved`, a user service of its own, which backdrop neither starts nor stops. The window
-works without it and picks up when it appears, showing nothing until then on the overlay. `sleeve ctl` exits 2 until it runs.
+works without it and picks up when it appears, showing nothing until then on the overlay. `sleeve ctl` exits 3 until it runs (2 before sleeve 0.87.0).
 
 ### The cover's colors
 

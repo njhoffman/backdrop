@@ -1,4 +1,5 @@
 import { DEFAULT_VEIL, LYRIC_ROLES, scaleVeil, veilKind, veilStrength, wallpaperLyrics } from './palette.js';
+import { versionAtLeast } from './SleeveVisualizer.js';
 
 // sleeve's pages as VisualizerManager runs them: what each shows (`sleeve ctl display`), the veil worked out from
 // the wallpaper for a `background: auto`, a still color for a cover while the system is busy, and hiding the lyrics
@@ -124,13 +125,15 @@ export class SleevePages {
   }
 
   // Tells a running sleeve page about a change. In the background and best effort: without sleeved there is
-  // nothing on the page to change (status 2), and it starts with the start options when sleeved appears. One at a
+  // nothing on the page to change (status 3 from sleeve 0.87.0, 2 before, when 2 was also its usage error), and it
+  // starts with the start options when sleeved appears. One at a
   // time per page, in the order sent: sleeved's hello and the playing song arrive together, and a --hide from the
   // first landing after the --show from the second would leave the lyrics hidden through the song.
   display(entry, change) {
     const { file, args } = entry.adapter.display(entry.monitor, change);
     entry.displaying = (entry.displaying ?? Promise.resolve()).then(() => this.manager.exec(file, args)).catch(error => {
-      if (error.code === 2) this.manager.logger.debug('sleeved is not running', { instance: entry.instance.name });
+      const notRunning = versionAtLeast(entry.adapter.version, [0, 87]) ? 3 : 2;
+      if (error.code === notRunning) this.manager.logger.debug('sleeved is not running', { instance: entry.instance.name });
       else this.manager.logger.warn('sleeve ctl display failed', { instance: entry.instance.name, error: error.message });
     });
     return entry.displaying;

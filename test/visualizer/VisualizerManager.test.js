@@ -1338,6 +1338,25 @@ describe('VisualizerManager', () => {
       expect(manager.entries.size).to.equal(1);
       await manager.stop();
     });
+
+    it('reads sleeve ctl\'s status by its version: 3 for sleeved not running from 0.87.0, where 2 is a usage error', async () => {
+      const displayFailures = () => logs.filter(([level, message]) => level === 'warn' && message === 'sleeve ctl display failed');
+      for (const [version, code, warned] of [[null, 2, false], ['0.86.0', 2, false], ['0.87.0', 3, false], ['0.87.0', 2, true]]) {
+        logs.length = 0;
+        const failing = Object.assign(new Error(`exit ${code}`), { code });
+        const manager = sleeveManager({ exec: async (file, args) => {
+          if (file === 'sleeve' && args[0] === '--version' && version) return `${version}\n`;
+          if (file === 'sleeve' && args[0] === 'ctl') throw failing;
+          throw new Error('exit 1');
+        } });
+        await manager.configure();
+        await manager.sync();
+        const entry = [...manager.entries.values()][0];
+        await entry.displaying;
+        expect(displayFailures().length > 0, `${version} exit ${code}`).to.equal(warned);
+        await manager.stop();
+      }
+    });
   });
 
   describe('wallpaper dim while music plays', () => {
