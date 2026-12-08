@@ -54,6 +54,10 @@ line on stderr saying what to do, and no use retrying; 1 anything else.
   fills in within a moment of that. Allow for it in `windowAttempts`.
 - SIGTERM stops it cleanly: 159 ms measured, status 0, no children left. `sleeve shell` is one process with Electron under
   it, so kill the process group as for GLava.
+- Since sleeve 0.85.1 it also stops, status 0, when its stdin is a pipe or a socket and that ends: the program holding the
+  other end is gone (SIGKILLed, crashed), and nothing else would stop the window. So hold stdin open for as long as the
+  window should live, and close it to stop the window if you like. A stdin of `/dev/null` (spawn's `ignore`) or a
+  terminal never ends it, so a start without stdin goes on as before, outliving its program as before.
 - Because a start is slow, do not stop it for silence: hide it (below). `only_while_playing` should use `--hide` and `--show`.
 - Since 0.35.0 a hidden window keeps its background, which goes on moving and costing: on an opaque window that background is the
   wallpaper. A `transparent` window draws nothing while hidden, as before, and nearly stops costing anything. If an instance with a
@@ -74,7 +78,7 @@ they change, one JSON object a line, with the same shape as an overlay's `colors
 ```
 
 A value sent before the page is ready is kept and passed on. A bad line is logged and skipped. No stdin at all is fine:
-the text keeps its default colors and shadow. It does not read GLava's `fg = #rrggbbaa` lines.
+the text keeps its default colors and shadow. Ending a piped stdin stops the window (since 0.85.1; see Lifetime). It does not read GLava's `fg = #rrggbbaa` lines.
 
 ## Changing a running instance
 
