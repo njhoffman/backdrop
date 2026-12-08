@@ -1265,7 +1265,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [ ] **Preset screenshots on the real desktop.** (p2) [test] (added 2026-11-21) Only Xvfb and fakes have run them. Leave a preset on an
       empty i3 workspace with music for 30 s and check `visualizer-<preset>.jpg` in the thumbnail folder: polybar
       cropped, picom's transparency as shown, nothing else in it.
-- [ ] **Sleeve windows outlive a killed backdrop.** (p3) [robustness] (added 2026-12-08) backdrop stops its instances by
+- [ ] **Sleeve windows outlive a killed backdrop.** (p3) [bug] (added 2026-12-08) backdrop stops its instances by
       process group, but a SIGKILLed or crashed daemon leaves its sleeve windows on screen. From sleeve 0.85.1 a
       `--managed` window stops when a piped stdin ends (`docs/specs/sleeve.md`, Lifetime), and backdrop pipes stdin
       only with `pipe` set (`VisualizerManager.js`, `piped`). Pipe it for every sleeve instance, writing nothing without
