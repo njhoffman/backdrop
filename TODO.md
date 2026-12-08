@@ -1270,6 +1270,13 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       `--managed` window stops when a piped stdin ends (`docs/specs/sleeve.md`, Lifetime), and backdrop pipes stdin
       only with `pipe` set (`VisualizerManager.js`, `piped`). Pipe it for every sleeve instance, writing nothing without
       `pipe`, so each goes with the daemon; GLava would need the same through a wrapper.
+- [ ] **Late cover colors from sleeve.** (p2) [bug] (added 2026-12-08) Since sleeve 0.85.0 a page retries a cover that
+      failed to load (after 2, 10 and 30 s), and sleeved's `cover` message for the track comes when it loads (spec, The
+      cover's colors). NowPlaying waits a second for it (`sleeveColors`), then samples here, which fails too while the
+      cover will not load; `coverMessage` then keeps the late colors in `sleeveCover` but leaves `coverColors` null and
+      tells no one, so `palette.source: cover` stays without colors for the song. Take a late message for the song
+      playing when `coverColors` is null (and the automatic preset is not the user, which needs a sample: resample then),
+      and `tell('cover')`. Test with a fake sleeved sending the cover after the wait.
 - [x] **A preset edited in force keeps its old screenshot.** (p3) [feature] (done 2026-11-21 22:23) A screenshot is taken once per switch,
       keyed by the preset's name, so editing the preset in the config while it is in force leaves the old picture
       until the next switch. Key `PresetShots` on the look (`fileLook`) instead of the name.

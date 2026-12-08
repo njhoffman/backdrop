@@ -120,6 +120,15 @@ backdrop's `palette.source: cover` takes `main` as its clusters (`sleeveClusters
 0.58.0 or later, waiting up to a second after a new song for the message, and samples the cover itself when none comes
 (no page open, no cover, an older sleeve) or the automatic preset needs what the cover is like, which only a sample gives.
 
+Since 0.85.0 a page whose cover failed to load (Spotify's server busy, the network down for a moment) tries again after
+2, 10 and 30 seconds, and the `cover` message for the track comes when it loads: possibly well after the song began,
+and after backdrop's own sample here failed the same way. A `cover` message for the track playing is good whenever it
+comes; one for another track is stale.
+
+Since 0.85.0 sleeved also answers `{ "type": "ping" }` at once with an empty reply, for a client that wants to know a
+connection still works; an older one answers `Unknown command`, which says as much. backdrop's watcher needs none: a
+Unix socket closes with sleeved, and the tunnel's (SleevedTunnel) closes when SSH's keepalive gives up.
+
 ## Requirements
 
 - sleeve's shell installed (`just shell-install` in its checkout), and `sleeve` on `PATH` (a link to
