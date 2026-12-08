@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.59.1] - 2026-12-08
+
+### Changed
+
+- The visualizer spec (`docs/specs/visualizer.md`) lists the glava fork's features from 1.18 to 1.24 that backdrop
+  does not use yet, with what each would replace: settings changed without a restart (`#define` and `#reload` on the
+  pipe, a reload that keeps the window), `#request setgeometry` on the pipe, piped settings that keep their defaults,
+  `--status-fd` and GLava's own color palettes.
+
 ## [3.59.0] - 2026-12-05
 
 ### Added

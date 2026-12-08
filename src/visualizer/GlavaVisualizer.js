@@ -29,7 +29,24 @@ export const GLAVA_FEATURES = {
   // exit status 2 for an error in its options, requests, modules or shaders (GLAVA_CONFIG_EXIT), 1 for other failures
   configExit: [1, 17, 0],
   // --pipe=background sets the window's background (1.17.0), which shows behind the modules from 1.17.1
-  background: [1, 17, 1]
+  background: [1, 17, 1],
+  // Not used yet (TODO.md, "The glava fork's 1.18 to 1.24 features"): the contract in docs/specs/visualizer.md.
+  // --list=defines -m MODULE: a module's settings with their values and comments
+  listDefines: [1, 18, 0],
+  // the modules' numeric settings as --pipe bindings (--pipe=amplify:float, then `amplify = 2.5`)
+  pipedSettings: [1, 19, 0],
+  // a piped binding keeps its default until its first value, instead of 0 (nothing drawn)
+  pipedDefaults: [1, 21, 0],
+  // --status-fd=N: ready (window, geometry), error (file, line, message), audio, reload and exit as JSON lines;
+  // --check --strict fails on a -D that matches no #define
+  statusFd: [1, 22, 0],
+  strictCheck: [1, 22, 0],
+  // pipe commands: `#request setgeometry|setbg|setidle|... ARGS` applies live, `#define NAME VALUE` and `#reload`; a
+  // reload (also SIGUSR1) keeps the window, its GL context and the audio unless the window or audio settings changed
+  pipeCommands: [1, 23, 0],
+  softReload: [1, 23, 0],
+  // COLOR_MODE (HEIGHT, SPECTRUM, LEVEL, CYCLE, HUE), PALETTE of 1-8 colors and PALETTE_PERIOD in every module
+  palettes: [1, 24, 0]
 };
 
 // glava's exit status for a configuration error: started again unchanged, it fails the same way

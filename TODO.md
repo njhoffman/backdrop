@@ -1124,6 +1124,38 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
         with the default sink like `auto`, so a remap source or a named monitor does not stay put when the user switches
         outputs; `setchannel` (1.13.0) removes the remap sources, and `onSink` restarting the one-speaker instances is
         then unneeded.
+- [ ] **Change GLava's settings without restarting it.** (p1) [feature] (added 2026-12-08) every option but opacity and colors restarts the instance, about a second blank
+      glava 1.23.0 (`softReload`, `pipeCommands`): with `--pipe` on, `#define NAME VALUE` lines then `#reload` recompile
+      the module in the same window and GL context, keeping the audio (60 ms on Xvfb; a few frames on the desktop);
+      `#request setgeometry X Y W H` moves and resizes the window at once. So `runsWith`/`takeLive` can take most of
+      what `startSettings` sends to a restart today: module options and `SCALED_DEFINES` (as `-D` values now, then
+      `#define` lines), placement and size (`setgeometry`, then `place()` again for the stacking), `setidle`,
+      `setchannel`. Still a restart: the module (`-m`: glava refuses `#request mod` on the pipe; a glava item would keep
+      non-live requests for the next reload), opacity mode, window type and states, the audio source, latency and
+      rate (a reload restarts GLava's audio for those, a restart is as good). A reload re-emits `ready` on
+      `--status-fd` with the same window id, so the stacking need not be redone. Every instance needs `--pipe` from
+      the start, which 1.21.0 makes safe (next item). Gate on `GLAVA_FEATURES.softReload`, restarting as today for an
+      older glava. Test with a fake glava reading its stdin, and once on the desktop.
+- [ ] **Pipe every instance from the start.** (p2) [refactor] (added 2026-12-08) needed by the item above
+      glava 1.21.0 (`pipedDefaults`): a piped binding keeps its default until its first value, so `--pipe` no longer
+      means drawing nothing (0) until backdrop writes. Turn `--pipe` on for every GLava instance (colors, background,
+      and the numeric settings of 1.19.0, `pipedSettings`: `--pipe=amplify:float` and the rest, named after the
+      setting in lower case), so fixed colors and the menu's amplify, size and gradient steps change live with no
+      reload at all. `glava --list=defines -m MODULE` (1.18.0) lists which settings a module pipes (`@name:` in their
+      values).
+- [ ] **Follow GLava through --status-fd.** (p2) [refactor] (added 2026-12-08) in place of --print-window and reading its output
+      glava 1.22.0 (`statusFd`): `--status-fd=3` with a pipe on fd 3 gives JSON lines: `ready` with the window id and
+      geometry once mapped (again after each reload), `error` with kind, file, line and message for each shader or
+      config error, `audio` (opened, waiting), `reload` and `exit` with the status. Replaces `--print-window` and the
+      xdotool fallback, `exitIsConfigError`'s guessing, and lets a failing preset's notification name the file and
+      line. `visualizer check` can add `--strict` (`strictCheck`) so a `-D` that matches no `#define` fails.
+- [ ] **GLava's palettes for colors that change.** (p2) [feature] (added 2026-12-08) "many more colors including ones changing over time" (phase 3)
+      glava 1.24.0 (`palettes`): every module takes `COLOR_MODE` (`HEIGHT` gradient, `SPECTRUM` by frequency, `LEVEL`
+      by bar height, `CYCLE` through the palette, `HUE` turning the gradient's hue), `PALETTE` (one to eight colors)
+      and `PALETTE_PERIOD` (seconds) as `-D` values. `palette.source: cycle` could hand its turning to `HUE` instead of
+      writing colors every 250 ms (no writes while hidden or idle, and smoother); the menu's color submenu could offer
+      the modes, a palette from the wallpaper's main colors (more than two stops), and the period. A piped `fg` still
+      overrides the palette, so the wallpaper source keeps working as it is. GLava's presets/ (1.25.0) show each mode.
 - [x] **Retire the old GLava setup.** (p3) [chore] (done 2026-10-30 18:40) The i3 `exec glava` is gone, the `glava.*` aliases were removed in
       `~/.shell` 0.23.1 and `~/.config/glava` was deleted (2026-10-30; still in the dotbare history).
 

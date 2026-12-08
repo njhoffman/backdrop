@@ -41,6 +41,23 @@ upstream's 1.6.3:
 | 1.17.0 | exit status 2 for a configuration error | five restarts in a minute before giving up (`exitIsConfigError`) |
 | 1.17.1 | `--pipe=background`, shown behind the module | a transparent window: `background` is not sent (`pipesBackground`) |
 
+The fork's later features are in `GLAVA_FEATURES` too but not used yet; each has a TODO.md item (section 9, "The
+glava fork's 1.18 to 1.24 features") saying what it would replace:
+
+| glava | Feature | Would replace |
+|---|---|---|
+| 1.18.0 | `--list=defines -m MODULE`: each setting of a module with its value and comment | the module options backdrop lists itself |
+| 1.19.0 | the modules' numeric settings as `--pipe` bindings (`--pipe=amplify:float`) | a restart for an amplify, size or gradient change |
+| 1.21.0 | a piped binding keeps its default until its first value | the reason fixed colors are not piped: GLava drew nothing (0) until they arrived |
+| 1.22.0 | `--status-fd=N`: `ready` (window and geometry), `error` (file, line, message), `audio`, `reload`, `exit` as JSON lines | `--print-window` with the xdotool fallback, and reading errors from GLava's output |
+| 1.22.0 | `--check --strict`: a `-D` matching no `#define` is an error | `-D` names that silently do nothing in `visualizer check` |
+| 1.23.0 | `#request setgeometry ARGS` (and `setbg`, `setidle`, `setidlehide`, `setchannel`, ...) on the pipe, applied live | a restart to move or resize an instance |
+| 1.23.0 | `#define NAME VALUE` then `#reload` on the pipe; a reload keeps the window, GL context and audio when the window and audio settings match | a restart (about a second blank) for any other option |
+| 1.24.0 | `COLOR_MODE` `HEIGHT`, `SPECTRUM`, `LEVEL`, `CYCLE`, `HUE` over a `PALETTE` of 1-8 colors, `PALETTE_PERIOD` | `palette.source: cycle` writing new colors every 250 ms; two-color gradients only |
+
+A soft reload cannot switch the module yet: GLava refuses `#request mod` on the pipe (only its live requests are
+taken), so changing `-m` still restarts the instance until the fork keeps other requests for the next reload.
+
 ### Background
 
 A GLava instance's `background` (default `transparent`) is the window behind its module: a color (`#rrggbb` or
