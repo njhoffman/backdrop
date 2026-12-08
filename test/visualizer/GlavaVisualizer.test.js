@@ -287,6 +287,29 @@ describe('GlavaVisualizer', () => {
         expect(visualizer.held).to.equal(held);
       });
 
+      it('asks glava 1.29 for its reload events, and goes back to what GLava runs when one fails', async () => {
+        await fs.outputFile(path.join(shaders, 'radial.glsl'), '#define C_RADIUS 128\n');
+        expect(fork('1.28.0').command(monitor, geometry, env).args).to.not.include('--status-fd=3');
+        const visualizer = fork('1.29.0', { defines: { SPIN: 1 } });
+        expect(visualizer.followsReloads).to.be.true;
+        const args = visualizer.command(monitor, geometry, env).args;
+        expect(args).to.include('--status-fd=3');
+        expect(visualizer.checkCommand(monitor, geometry, env).args).to.not.include('--status-fd=3');
+        const good = instanceOf({ defines: { SPIN: 2 } });
+        expect(await visualizer.reloadLines(good)).to.deep.equal(['#define SPIN 2', '#reload']);
+        visualizer.instance = good;
+        visualizer.reloadConfirmed();
+        const bad = instanceOf({ module: 'radial', defines: { SPIN: 'abc' } });
+        expect(await visualizer.reloadLines(bad)).to.include('#define SPIN abc');
+        visualizer.instance = bad;
+        // GLava undid it: back to bars with SPIN 2, so the same settings are sent again on the next change
+        expect(visualizer.reloadFailed().module).to.equal('bars');
+        expect(visualizer.held.SPIN).to.equal('2');
+        const again = await visualizer.reloadLines(bad);
+        expect(again).to.include('#request mod radial');
+        expect(again).to.include('#define SPIN abc');
+      });
+
       it('gives a resized window its new reference height', async () => {
         const lines = await fork('1.26.0').reloadLines(instanceOf({ placement: { anchor: 'bottom', height: '50%' } }));
         expect(lines).to.deep.equal(['#request setreference 720', '#reload']);

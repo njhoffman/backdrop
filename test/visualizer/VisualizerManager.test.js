@@ -2201,6 +2201,31 @@ describe('VisualizerManager', () => {
       expect(writes.some(text => text.startsWith('#request setgeometry'))).to.be.true;
     });
 
+    it('reads glava\'s reload events on a pipe of their own, and reports a failed reload without a restart', async () => {
+      let failed = 0, confirmed = 0;
+      const base = manager.create;
+      manager.create = (...args) => ({
+        ...base(...args), followsReloads: true,
+        reloadConfirmed() { confirmed++; },
+        reloadFailed() { failed++; return { module: 'bars' }; }
+      });
+      const status = new EventEmitter();
+      const spawn = manager.spawn;
+      manager.spawn = (...args) => { const child = spawn(...args); child.stdio = [null, null, null, status]; return child; };
+      await started();
+      expect(spawned[0].options.stdio).to.have.length(4);
+      const errors = [];
+      manager.logger = { ...manager.logger, error: (message, context) => errors.push([message, context]) };
+      status.emit('data', '{"event":"reload"}\n{"event":"error","kind":"shader","message":"syntax error, unexpected IDENTIFIER"}\n{"event":"rel');
+      status.emit('data', 'oad_failed"}\n');
+      expect(confirmed).to.equal(1);
+      expect(failed).to.equal(1);
+      expect(errors).to.have.length(1);
+      expect(errors[0][1].errors).to.deep.equal(['syntax error, unexpected IDENTIFIER']);
+      expect(entry().reloadFailed.module).to.equal('bars');
+      expect(spawned).to.have.length(1);
+    });
+
     it('restarts for a change in what is piped, as before', async () => {
       await started();
       config.set('visualizer.module', 'radial');

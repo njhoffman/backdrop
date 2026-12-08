@@ -49,7 +49,10 @@ changed define and a dropped one's installed default, then `#reload`), and `sync
 with `#request setgeometry` instead of restarting it. Still a restart: what is piped (which colors, a background),
 the audio, channel, requests, opacity mode and window settings, and a dropped define the module's settings file lacks.
 A define that fails to compile ends GLava with status 2 on the reload, as it would at a start; the next change that
-would reload it starts it again. GLava keeps every define it was given for the life of the process, so the adapter
+would reload it starts it again. From glava 1.29.0 (`reloadUndo`) GLava undoes such a reload instead and keeps running
+its last settings: the adapter starts it with `--status-fd=3` on a fourth pipe, a `reload` event confirms the oldest
+reload sent, and `reload_failed` takes the adapter back to the last confirmed defines and module (so the next change
+sends the failing setting again) and is logged as an error with the compiler's messages (the `error` events before it). GLava keeps every define it was given for the life of the process, so the adapter
 diffs against what it holds (`held`: its `-D` values and every define sent since), not the settings before, and a
 define an earlier module left set is reset on coming back. A line longer than GLava's pipe reads (127 bytes) means a
 restart instead. A move never waits on the pipe: an instance whose pipe is full (not reading) restarts.

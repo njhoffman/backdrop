@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.61.0] - 2026-12-08
+
+### Added
+- Visualizer (glava 1.29.0 and later): a setting that does not compile is reported in the log with GLava's compiler errors, while GLava keeps drawing with the settings it had. Before, GLava quit and backdrop marked the instance failed. Fix the setting and the next change applies it.
+
 ## [3.60.1] - 2026-12-08
 
 ### Fixed

@@ -48,11 +48,17 @@ export const GLAVA_FEATURES = {
   statusFd: [1, 22, 0],
   strictCheck: [1, 22, 0],
   // COLOR_MODE (HEIGHT, SPECTRUM, LEVEL, CYCLE, HUE), PALETTE of 1-8 colors and PALETTE_PERIOD in every module
-  palettes: [1, 24, 0]
+  palettes: [1, 24, 0],
+  // A soft reload that fails to compile is undone (the running shaders stay, the commands since the last reload are
+  // dropped) and --status-fd says so with reload_failed, after the compiler's errors; each good one sends reload
+  reloadUndo: [1, 29, 0]
 };
 
 // The longest line glava's --pipe reads (its buffer is 128 bytes); a longer one is dropped with a warning
 export const GLAVA_PIPE_LINE_MAX = 127;
+
+// The descriptor GLava writes its --status-fd events to, a pipe the manager opens after stdin, stdout and stderr
+export const STATUS_FD = 3;
 
 // glava's exit status for a configuration error: started again unchanged, it fails the same way
 export const GLAVA_CONFIG_EXIT = 2;
@@ -296,6 +302,8 @@ export class GlavaVisualizer {
         ...(this.pipesBackground ? ['--pipe=background:vec4'] : []),
         // Pipe commands only (reloadLines): the default binding, which nothing sends values to
         ...(this.softReloads && !this.instance.pipe && !this.pipesBackground ? ['--pipe'] : []),
+        // Whether each reload took (VisualizerManager reads fd 3: reloadConfirmed, reloadFailed)
+        ...(this.followsReloads ? [`--status-fd=${STATUS_FD}`] : []),
         ...glava.args
       ],
       env: {
@@ -316,7 +324,12 @@ export class GlavaVisualizer {
   // them as what GLava holds (reloadLines diffs against that).
   defineArgs({ hold = false } = {}) {
     const values = this.defineValues();
-    if (hold) this.held = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, String(value)]));
+    if (hold) {
+      this.held = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, String(value)]));
+      // What GLava runs, as far as its reload events have said: a start is the first, the reloads sent since wait
+      this.confirmed = { held: this.held, instance: this.instance };
+      this.pendingReloads = [];
+    }
     return Object.entries(values).flatMap(([name, value]) => ['-D', `${name}=${value}`]);
   }
 
@@ -367,7 +380,30 @@ export class GlavaVisualizer {
     }
     if (lines.some(line => Buffer.byteLength(line) > GLAVA_PIPE_LINE_MAX)) return null;
     this.held = held;
+    if (lines.length && this.followsReloads) this.pendingReloads?.push({ held, instance: next });
     return lines.length ? [...lines, '#reload'] : [];
+  }
+
+  // A GLava that says whether each reload took (--status-fd, glava 1.29): only with pipe commands to reload by
+  get followsReloads() {
+    return Boolean(this.softReloads && this.has('reloadUndo'));
+  }
+
+  // GLava's reload event: the oldest reload sent took
+  reloadConfirmed() {
+    const next = this.pendingReloads?.shift();
+    if (next) this.confirmed = next;
+  }
+
+  // GLava's reload_failed event: a shader did not compile, and GLava undid the reload and dropped every command sent
+  // since the last one that took. The adapter goes back to that, so the next change is worked out against what GLava
+  // runs (and sends the failing setting again). Returns the settings GLava runs.
+  reloadFailed() {
+    this.pendingReloads = [];
+    if (!this.confirmed) return this.instance;
+    this.held = this.confirmed.held;
+    this.instance = this.confirmed.instance;
+    return this.instance;
   }
 
   // The same command for `visualizer check` with glava 1.13's --check, which compiles the module offscreen and exits 0
@@ -375,9 +411,9 @@ export class GlavaVisualizer {
   checkCommand(monitor, geometry, env = process.env) {
     if (!this.has('check')) return null;
     // A check starts no GLava of its own instance, so what the running one holds stays as it was
-    const { held } = this;
+    const { held, confirmed, pendingReloads } = this;
     const command = this.command(monitor, geometry, env);
-    this.held = held;
-    return { ...command, args: ['--check', ...command.args.filter(arg => arg !== '--print-window')] };
+    Object.assign(this, { held, confirmed, pendingReloads });
+    return { ...command, args: ['--check', ...command.args.filter(arg => arg !== '--print-window' && !arg.startsWith('--status-fd='))] };
   }
 }

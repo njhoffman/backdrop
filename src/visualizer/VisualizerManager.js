@@ -850,7 +850,9 @@ export class VisualizerManager {
     const { file, args, env } = veil ? adapter.command(monitor, geometry, veil) : adapter.command(monitor, geometry);
     // GLava reads stdin for piped colors, and for pipe commands (softReloads)
     const piped = Boolean(instance.pipe || adapter.softReloads);
-    const child = this.spawn(file, args, { detached: true, stdio: [piped ? 'pipe' : 'ignore', 'pipe', 'pipe'], env });
+    // A GLava that says whether each reload took writes its events to one more pipe (GlavaVisualizer STATUS_FD)
+    const stdio = [piped ? 'pipe' : 'ignore', 'pipe', 'pipe', ...(adapter.followsReloads ? ['pipe'] : [])];
+    const child = this.spawn(file, args, { detached: true, stdio, env });
     const entry = {
       key: entryKey(monitor.name, instance.name), monitor, instance, adapter, geometry, child, restarts, output: [], failed: false, window: null,
       colors: null, writing: Promise.resolve(), startedLook: instance.sleeve ?? null, veil, veilKind: veilKindNow
@@ -878,6 +880,7 @@ export class VisualizerManager {
         entry.output.splice(0, Math.max(0, entry.output.length - OUTPUT_LINES));
       });
     }
+    if (adapter.followsReloads) this.followStatus(entry, child.stdio?.[3]);
     child.on('error', error => this.logger.error('Failed to launch visualizer', { monitor: monitor.name, instance: instance.name, file, error: error.message }));
     child.on('exit', (code, signal) => {
       entry.windowPrinted?.(null);
@@ -887,6 +890,37 @@ export class VisualizerManager {
     // In the background: the window takes a moment to appear
     entry.placed = this.findAndPlace(entry);
     return entry;
+  }
+
+  // GLava's --status-fd events (JSON lines): a reload that took, or one that failed to compile and was undone, which
+  // GLava survives, so it is reported here with the compiler's errors (the error events before it)
+  followStatus(entry, stream) {
+    if (!stream) return;
+    let rest = '';
+    const errors = [];
+    stream.on('error', () => {});
+    stream.on('data', chunk => {
+      const lines = (rest + String(chunk)).split('\n');
+      rest = lines.pop();
+      for (const line of lines) {
+        let event;
+        try { event = JSON.parse(line); } catch { continue; }
+        if (event.event === 'error') {
+          errors.push(event.message);
+          errors.splice(0, Math.max(0, errors.length - OUTPUT_LINES));
+        } else if (event.event === 'reload') {
+          errors.length = 0;
+          entry.adapter.reloadConfirmed?.();
+        } else if (event.event === 'reload_failed') {
+          const running = entry.adapter.reloadFailed?.();
+          entry.reloadFailed = { errors: [...errors], module: running?.module };
+          this.logger.error('Visualizer settings did not compile; it keeps the ones it had', {
+            monitor: entry.monitor.name, instance: entry.instance.name, module: running?.module, errors: [...errors]
+          });
+          errors.length = 0;
+        }
+      }
+    });
   }
 
   // Tells a running sleeve page about a change (SleevePages)
