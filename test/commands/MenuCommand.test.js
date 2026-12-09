@@ -503,7 +503,7 @@ describe('MenuCommand', () => {
 
     describe('a kept rofi (forkView persist)', () => {
       // rofi left open: what it was started with, its stdin, and lines it writes as events; the socket's writes
-      function keptRofi({ relayout = false, closedHook } = {}) {
+      function keptRofi({ relayout = false, closedHook, inputEvents = false } = {}) {
         const runs = [];
         const written = [];
         const spawn = (file, args) => {
@@ -527,9 +527,40 @@ describe('MenuCommand', () => {
         };
         const event = (line, run = runs.at(-1)) => run.child.stdout.emit('data', `${line}\n`);
         const raised = [];
-        return { runs, written, event, raised, view: forkView([], spawn, FORK_THEME, { persist: true, relayout, closedHook, connect, socketPath: '/run/menu.sock', resignal: signal => raised.push(signal) }) };
+        return { runs, written, event, raised, view: forkView([], spawn, FORK_THEME, { persist: true, relayout, closedHook, inputEvents, connect, socketPath: '/run/menu.sock', resignal: signal => raised.push(signal) }) };
       }
       const stepping = { ...menu, entries: [...menu.entries.slice(0, 3), { label: 'size', caption: 'size 1', step: () => {} }] };
+
+      it('answers typing in the open window (nh.47): rows again for the text, letters free of moves and steps', async () => {
+        const { runs, written, event, view } = keptRofi({ relayout: true, inputEvents: true });
+        expect(view.typing).to.equal(true);
+        const first = view(menu);
+        expect(runs[0].args[runs[0].args.indexOf('-persist-events') + 1]).to.equal('input');
+        event('accept\t0 a');
+        await first;
+        const entries = [{ label: 'calm' }];
+        const typing = view({ prompt: 'save preset', entries, input: text => { entries.splice(0, entries.length, { label: text }, { label: 'calm' }); return 0; } });
+        expect(runs).to.have.length(1);
+        const keysLine = written.find(line => line.startsWith('keys '));
+        expect(keysLine).to.include('kb-row-left=Control+Page_Up ').and.include('kb-custom-18= ').and.not.include(',h');
+        written.length = 0;
+        event('input\thello');
+        expect(written[0]).to.equal('rows 2');
+        expect(written.at(-1)).to.equal('select 0');
+        event('accept\t0 hello');
+        expect(await typing).to.equal(0);
+        expect(entries[0].label).to.equal('hello');
+        // The next menu moves with h j k l again, and typing in it is not answered
+        written.length = 0;
+        const after = view(menu);
+        expect(written.find(line => line.startsWith('keys '))).to.include('kb-row-left=Control+Page_Up,h');
+        written.length = 0;
+        event('input\tx');
+        expect(written).to.deep.equal([]);
+        event('accept\t1 b');
+        await after;
+        view.close();
+      });
 
       it('takes the workspace hook when it opens (nh.50), read then', async () => {
         let command = 'workspace "1"';
@@ -637,7 +668,7 @@ describe('MenuCommand', () => {
         const second = view(shots);
         expect(runs).to.have.length(1);
         const keys = written.find(line => line.startsWith('keys '));
-        expect(keys).to.match(/^keys kb-custom-1=r kb-custom-2=x kb-custom-3=Tab kb-custom-4= /).and.match(/kb-custom-15= kb-element-next=$/);
+        expect(keys).to.match(/^keys kb-custom-1=r kb-custom-2=x kb-custom-3=Tab kb-custom-4= /).and.match(/kb-custom-15= kb-element-next= kb-row-left=Control\+Page_Up,h /);
         const layout = written.find(line => line.startsWith('layout '));
         expect(layout).to.include('configuration { show-icons: false; eh: 1; }').and.include('listview { columns: 1; lines: 2; }')
           .and.include('mainbox { children: [ "preview", "inputbar", "info", "listview" ]; }');
@@ -653,7 +684,7 @@ describe('MenuCommand', () => {
         expect(await third).to.equal(1);
         // A menu without Tab of its own: Tab moves between buttons again
         view({ ...stepping, keys: [] });
-        expect(written.find(line => line.startsWith('keys '))).to.match(/kb-element-next=Tab$/);
+        expect(written.find(line => line.startsWith('keys '))).to.match(/kb-element-next=Tab kb-row-left/);
         expect(runs).to.have.length(1);
         view.close();
       });
@@ -661,7 +692,7 @@ describe('MenuCommand', () => {
       it('reads the build for the layout: a kept rofi for every shape from nh.42', () => {
         expect(LAYOUT_SINCE).to.equal(42);
         expect(forkLayout({ eh: 3, icons: true, rasi: ['a { b: c; }'] })).to.equal('configuration { show-icons: true; eh: 3; } a { b: c; }');
-        expect(forkKeys([]).split(' ')).to.have.length(17);
+        expect(forkKeys([]).split(' ')).to.have.length(23);
       });
 
       it('leaves Escape out of the keys a menu may bind', async () => {
@@ -1324,6 +1355,23 @@ describe('MenuCommand', () => {
       expect(await fs.readFile(configFile, 'utf8')).to.equal(
         'visualizer:\n  enabled: true     # kept\n  bars: { amplify: 300 }\n  presets:\n    evening:\n      opacity: 0.5\n');
       expect(requests).to.deep.equal([{ reload_config: true, visualizer_reset: true, preset: 'evening' }]);
+    });
+
+    it('takes the name typed in the open menu on the rofi fork nh.47, with no text prompt', async () => {
+      const typing = Object.assign(menu => command.view(menu), { typing: true });
+      vis.live = { main: { opacity: 0.5 } };
+      let offered;
+      // A name that is no name is faded and does nothing; a new one is first and saves
+      picks = ['save preset ▸', menu => { menu.input('no good'); offered = menu.entries[0]; return 0; },
+        menu => { expect(menu.input('morning')).to.equal(0); return 0; }, null];
+      await open({ view: typing }).open({ page: 'visualizer' });
+      expect(asked).to.deep.equal([]);
+      expect(offered).to.include({ label: 'no good', caption: 'no good', detail: 'not a name', disabled: true });
+      const menu = shown.find(item => item.prompt === 'save preset');
+      expect(menu.keys).to.equal(undefined);
+      expect(menu.entries.every(entry => !entry.key)).to.equal(true);
+      expect(requests).to.deep.equal([{ reload_config: true, visualizer_reset: true, preset: 'morning' }]);
+      expect(YAML.parse(await fs.readFile(configFile, 'utf8')).visualizer.presets.morning).to.deep.equal({ opacity: 0.5 });
     });
 
     it('saves only with changes, offering the preset in force and the saved ones to replace', async () => {

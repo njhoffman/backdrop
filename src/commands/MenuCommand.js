@@ -61,6 +61,9 @@ export const LAYOUT_SINCE = 42;
 export const PREFIX_SORT_SINCE = 49;
 // From nh.50 rofi runs -on-menu-closed once its window is gone (on any close, the deliberate ones too)
 export const CLOSED_HOOK_SINCE = 50;
+// From nh.47 the kept rofi writes what is typed (-persist-events input), so a menu can answer it with rows of its own
+// in the open window: a preset's name is typed there rather than in a text prompt of its own
+export const INPUT_SINCE = 47;
 
 // A word as GLib's shell parser (rofi's for hook commands) takes it: single quotes, a ' inside as '\''
 const shellWord = text => `'${String(text).replace(/'/g, "'\\''")}'`;
@@ -351,6 +354,10 @@ const NAV_KEYS = ['h', 'j', 'k', 'l'];
 const NAV_ARGS = ['-kb-row-left', 'Control+Page_Up,h', '-kb-row-right', 'Control+Page_Down,l',
   '-kb-row-up', 'Up,Control+p,Control+P,k', '-kb-row-down', 'Down,Control+n,j'];
 const STEP_ARGS = ['-kb-custom-18', 'H', '-kb-custom-19', 'L'];
+// A menu that takes typed text (nh.47's menu.input) moves with the arrows only and steps nothing, so every letter types
+const TYPING_NAV_ARGS = ['-kb-row-left', 'Control+Page_Up', '-kb-row-right', 'Control+Page_Down',
+  '-kb-row-up', 'Up,Control+p,Control+P', '-kb-row-down', 'Down,Control+n'];
+const TYPING_STEP_ARGS = ['-kb-custom-18', '', '-kb-custom-19', ''];
 
 // Runs rofi -dmenu on the given input and resolves to the picked index, { key } for one of keys, or null
 // when dismissed. -format i returns the index, so labels never have to be parsed back; -no-custom rejects
@@ -358,11 +365,12 @@ const STEP_ARGS = ['-kb-custom-18', 'H', '-kb-custom-19', 'L'];
 // by default, so it is unbound first. A single click runs an entry: rofi's default selects on click and
 // accepts on double click. With fork, -format 'i v' adds the value of what closed the menu: the crumb clicked
 // ({ crumb }) or the row step ({ step, index }).
-function keyArgsFor(keys, { fork = false, most = MAX_KEYS } = {}) {
+function keyArgsFor(keys, { fork = false, most = MAX_KEYS, typing = false } = {}) {
   if (keys.length > most) throw new Error(`A menu binds at most ${most} keys, not ${keys.length}`);
   const taken = keys.filter(key => NAV_KEYS.includes(key));
   if (taken.length) throw new Error(`${taken.join(', ')} move through the menu and cannot be a button's key`);
-  const keyArgs = ['-me-select-entry', '', '-me-accept-entry', 'MousePrimary', ...NAV_ARGS, ...(fork ? STEP_ARGS : []),
+  const keyArgs = ['-me-select-entry', '', '-me-accept-entry', 'MousePrimary', ...(typing ? TYPING_NAV_ARGS : NAV_ARGS),
+    ...(fork ? (typing ? TYPING_STEP_ARGS : STEP_ARGS) : []),
     ...keys.flatMap((key, index) => [`-kb-custom-${index + 1}`, key])];
   if (keys.includes('Tab')) keyArgs.unshift('-kb-element-next', '');
   return keyArgs;
@@ -523,7 +531,7 @@ const DETAILS_MAX = 8;
 // ({ crumb }), the status is a line under it, disabled buttons are rofi's, and buttons with a step change with Left
 // and Right ({ step, index }). A menu whose buttons have pictures of their own (entry.preview, a preset's screenshot)
 // shows the highlighted one's as its banner, the item's for those without; else the banner is the item's picture.
-export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, relayout = false, prefixSort = false, closedHook = () => [], connect, socketPath, resignal } = {}) {
+export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, relayout = false, prefixSort = false, inputEvents = false, closedHook = () => [], connect, socketPath, resignal } = {}) {
   const kept = persist ? new KeptRofi({ spawnProcess, connect, socketPath, resignal }) : null;
   const view = menu => {
     const lines = Math.ceil(menu.entries.length / (menu.columns ?? PANEL_COLUMNS));
@@ -536,10 +544,11 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
     const message = menu.message?.trim() ? menu.message : null;
     // The details take the lines of the longest, up to DETAILS_MAX: one longer is cut short rather than the window growing
     const detailLines = Math.min(DETAILS_MAX, Math.max(DETAILS_LINES, ...menu.entries.map(entry => detailsMarkup(entry, message).split('\n').length)));
-    const rows = menu.entries.map(entry => forkRow(entry, {
+    const rowsOf = () => menu.entries.map(entry => forkRow(entry, {
       details: detailsMarkup(entry, message, detailLines),
       preview: pictures ? entry.preview ?? menu.preview ?? null : null
     }));
+    const rows = rowsOf();
     const path = (menu.path ?? [menuTitle(menu)]).map(part => String(part).replace(/\//g, '∕')).join('/');
     // The banner: the highlighted button's picture (the preview widget), the item's (box-banner, tall for a 16:9 one), or
     // none; the item's picture itself is not part of the layout
@@ -551,21 +560,30 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
         `listview { columns: ${columns}; lines: ${lines}; }`,
         `element-icon { size: ${IMAGE_SIZE}; }`,
         `mainbox { children: [ ${[...(BANNER_WIDGET[bannerKind] ? [BANNER_WIDGET[bannerKind]] : []), 'inputbar', 'info', 'listview'].map(name => `"${name}"`).join(', ')} ]; }`,
-        `box-banner { padding: ${bannerKind === 'tall' ? TALL_BANNER : BANNER_PADDING} 0px; }`
+        `box-banner { padding: ${bannerKind === 'tall' ? TALL_BANNER : BANNER_PADDING} 0px; }`,
+        // The theme has no entry: a menu that takes typed text (menu.input) shows one under the breadcrumb
+        inputEvents && kept && menu.input
+          ? `inputbar { children: [ "breadcrumb", "entry", "textbox-status" ]; } entry { placeholder: ${rasiString(menu.placeholder ?? 'type')}; }`
+          : 'inputbar { children: [ "breadcrumb", "textbox-status" ]; }'
       ]
     };
     const status = `textbox-status { content: ${rasiMarkup(menu.status?.join('  ·  ') || ' ')}; }`;
     const picture = bannerKind === 'banner' || bannerKind === 'tall' ? `box-banner { background-image: url(${rasiString(menu.preview)}, width); }` : null;
     // What rofi takes when it opens: the theme and the config's own arguments, and the layout
-    const base = ['-markup-rows', '-sep', '|', ...(prefixSort ? ['-sort', '-sorting-method', 'prefix'] : []), ...(kept ? closedHook() : []), '-theme', theme, ...extraArgs];
+    const base = ['-markup-rows', '-sep', '|', ...(prefixSort ? ['-sort', '-sorting-method', 'prefix'] : []),
+      ...(kept && inputEvents ? ['-persist-events', 'input'] : []), ...(kept ? closedHook() : []), '-theme', theme, ...extraArgs];
     const fixed = [...base, '-eh', String(height), ...(images ? ['-show-icons'] : []), ...layout.rasi.flatMap(rasi => ['-theme-str', rasi])];
     const live = ['-theme-str', status, ...(picture ? ['-theme-str', picture] : []), '-breadcrumb', path, '-p', menuTitle(menu),
       ...(Number.isInteger(menu.selected) ? ['-selected-row', String(menu.selected)] : [])];
     const keys = menuKeys(menu);
     if (!kept) return runRofi([...fixed, ...live], rows.join('|'), spawnProcess, keys, { fork: true });
-    return kept.draw({ fixed, live, rows, keys, base: relayout ? base : null, layout,
+    // A menu that answers typing (menu.input) changes its entries in place for the typed text, and is drawn again
+    const onInput = inputEvents && menu.input ? text => ({ selected: menu.input(text), rows: rowsOf() }) : null;
+    return kept.draw({ fixed, live, rows, keys, base: relayout ? base : null, layout, onInput,
       update: { prompt: menuTitle(menu), path, status, picture, selected: menu.selected } });
   };
+  // Whether menus can take typed text in the open window (menu.input)
+  view.typing = Boolean(kept && inputEvents);
   // Closes a kept rofi: before another window takes the keyboard (a text prompt), and when the menu ends
   view.close = () => kept?.close();
   return view;
@@ -582,9 +600,13 @@ export function forkLayout({ eh, icons, rasi }) {
 
 // A menu's keys as the fork's `keys` command takes it, the whole set: kb-custom-1.. take the menu's keys, the rest none,
 // and Tab moves between buttons unless the menu binds it
-export function forkKeys(keys) {
+// The row and step keys are named every time, since a binding left out goes back to its startup keys, which are the
+// typing ones in a rofi started for a menu that takes typed text
+export function forkKeys(keys, { typing = false } = {}) {
   const custom = Array.from({ length: BACK_KEY - 1 }, (_, index) => `kb-custom-${index + 1}=${keys[index] ?? ''}`);
-  return ['keys', ...custom, `kb-element-next=${keys.includes('Tab') ? '' : 'Tab'}`].join(' ');
+  const pairs = args => Array.from({ length: args.length / 2 }, (_, index) => `${args[2 * index].slice(1)}=${args[2 * index + 1]}`);
+  const moves = pairs([...(typing ? TYPING_NAV_ARGS : NAV_ARGS), ...(typing ? TYPING_STEP_ARGS : STEP_ARGS)]);
+  return ['keys', ...custom, `kb-element-next=${keys.includes('Tab') ? '' : 'Tab'}`, ...moves].join(' ');
 }
 
 // In a kept rofi, Escape is the last key a menu may bind (kb-custom-16): an event that goes back, not an exit, so the
@@ -620,20 +642,24 @@ export class KeptRofi {
 
   // base: with the fork's layout and keys commands (LAYOUT_SINCE), what only a new rofi can change (the theme and the
   // config's arguments), so a menu of another layout or keys is drawn in the open one too; null without them
-  draw({ fixed, live, rows, keys, update, base = null, layout = null }) {
-    const shape = JSON.stringify(base ? [base] : [fixed, keys]);
+  draw({ fixed, live, rows, keys, update, base = null, layout = null, onInput = null }) {
+    const typing = Boolean(onInput);
+    const shape = JSON.stringify(base ? [base] : [fixed, keys, typing]);
     const reuse = this.run && this.run.shape === shape;
     keyArgsFor(keys, { fork: true, most: BACK_KEY - 1 });
     if (!reuse) {
       this.close();
-      this.start(shape, [...fixed, ...live], rows.join('|'), keys);
+      this.start(shape, [...fixed, ...live], rows.join('|'), keys, typing);
       this.run.layout = JSON.stringify(layout);
     }
     const { run } = this;
+    // What is typed from now on is this menu's
+    run.onInput = onInput;
     const drawn = new Promise((resolve, reject) => { run.waiting = { resolve, reject }; });
     if (reuse) {
       const changed = base && JSON.stringify(layout) !== run.layout;
-      const rekeyed = base && JSON.stringify(keys) !== JSON.stringify(run.keys);
+      const rekeyed = base && (JSON.stringify(keys) !== JSON.stringify(run.keys) || typing !== run.typing);
+      run.typing = typing;
       run.layout = JSON.stringify(layout);
       // Events from now on are for this menu's keys
       run.keys = keys;
@@ -642,7 +668,7 @@ export class KeptRofi {
         `breadcrumb ${update.path}`,
         `theme ${update.status}`,
         ...(update.picture ? [`theme ${update.picture}`] : []),
-        ...(rekeyed ? [forkKeys(keys)] : []),
+        ...(rekeyed ? [forkKeys(keys, { typing })] : []),
         ...(changed ? [`layout ${forkLayout(layout)}`] : []),
         `rows ${rows.length}`, ...rows.map(socketRow),
         ...(Number.isInteger(update.selected) ? [`select ${update.selected}`] : [])
@@ -651,11 +677,11 @@ export class KeptRofi {
     return drawn;
   }
 
-  start(shape, args, input, keys) {
-    const keyArgs = keyArgsFor(keys, { fork: true, most: BACK_KEY - 1 });
+  start(shape, args, input, keys, typing = false) {
+    const keyArgs = keyArgsFor(keys, { fork: true, most: BACK_KEY - 1, typing });
     const child = this.spawnProcess('rofi', ['-dmenu', '-i', '-no-custom', '-format', 'i v', '-persist', '-control-socket', this.socketPath,
       '-kb-cancel', 'Control+g,Control+bracketleft', `-kb-custom-${BACK_KEY}`, 'Escape', ...keyArgs, ...args], { stdio: ['pipe', 'pipe', 'ignore'] });
-    const run = { child, shape, keys, waiting: null, socket: null, buffer: '' };
+    const run = { child, shape, keys, typing, waiting: null, socket: null, buffer: '' };
     this.run = run;
     process.once('exit', this.onExit);
     for (const signal of KEPT_SIGNALS) process.once(signal, this.onSignal);
@@ -670,6 +696,10 @@ export class KeptRofi {
       while ((at = run.buffer.indexOf('\n')) !== -1) {
         const line = run.buffer.slice(0, at);
         run.buffer = run.buffer.slice(at + 1);
+        if (line.startsWith('input\t')) {
+          this.answerInput(run, line.slice('input\t'.length));
+          continue;
+        }
         const picked = keptEvent(line, run.keys);
         if (picked !== undefined) settle('resolve', picked);
       }
@@ -682,6 +712,13 @@ export class KeptRofi {
       else settle('reject', new Error(`rofi exited with code ${code}`));
     });
     child.stdin.end(input);
+  }
+
+  // Typed text (nh.47's input event) for a menu that answers it: its rows again, the one it names highlighted
+  answerInput(run, text) {
+    if (!run.onInput || !run.waiting) return;
+    const { rows, selected } = run.onInput(text);
+    this.send(run, [`rows ${rows.length}`, ...rows.map(socketRow), ...(Number.isInteger(selected) ? [`select ${selected}`] : [])]);
   }
 
   // Commands for the open rofi; the socket is opened on the first, once rofi has drawn a menu and made it
@@ -838,7 +875,7 @@ export class MenuCommand {
     // On the fork one rofi stays open while the menus drawn in it keep its shape (forkView's persist)
     return this.fork
       ? forkView(args, spawn, FORK_THEME, {
-        persist: true, relayout: this.forkBuild >= LAYOUT_SINCE, prefixSort: this.forkBuild >= PREFIX_SORT_SINCE,
+        persist: true, relayout: this.forkBuild >= LAYOUT_SINCE, prefixSort: this.forkBuild >= PREFIX_SORT_SINCE, inputEvents: this.forkBuild >= INPUT_SINCE,
         // The workspace the menu left, read on each new rofi: a monitor change closes it and enters another
         closedHook: () => (this.forkBuild >= CLOSED_HOOK_SINCE ? closedHookArgs(this.leaving?.command) : [])
       })
@@ -2140,13 +2177,42 @@ export class MenuCommand {
     }
   }
 
+  // The preset's name typed in the open menu (rofi fork nh.47): the presets to replace, with the typed name first as a
+  // new one while it is no preset's, faded while it is not a name. No letter keys, since letters are the name.
+  async typePresetName(choices, options) {
+    const entriesFor = text => {
+      const typed = text.trim();
+      // The caption is the name, since rofi matches what is typed against the button's text
+      const shown = choices.map(name => ({ icon: VISUALIZER_ICONS.save, label: name, caption: name, detail: name === options.preset ? 'in force' : 'replace',
+        about: escapeMarkup(`writes this look over ${name}`), name, picked: true }));
+      if (!typed || choices.includes(typed)) return shown;
+      const valid = PRESET_NAME.test(typed);
+      return [{ icon: VISUALIZER_ICONS.save, label: typed, caption: typed, detail: valid ? 'new' : 'not a name', disabled: !valid, name: typed, picked: false,
+        about: escapeMarkup(valid ? `saves this look as ${typed}` : 'a preset name is letters, digits, - and _') }, ...shown];
+    };
+    const entries = entriesFor('');
+    const input = text => {
+      entries.splice(0, entries.length, ...entriesFor(text));
+      const exact = entries.findIndex(entry => entry.name === text.trim());
+      return exact === -1 ? 0 : exact;
+    };
+    for (;;) {
+      const picked = await this.show({ prompt: 'save preset', title: crumbs('save preset'), entries, input, placeholder: 'a new name, or pick one to replace',
+        message: escapeMarkup(`Type a new name (letters, digits, - and _), or pick a preset to replace${options.preset ? `; in force: ${options.preset}` : ''}`) });
+      if (picked === null) return null;
+      if (picked.again) continue;
+      const entry = entries[Number.isInteger(picked) ? picked : picked.index];
+      if (entry && !entry.disabled) return { text: entry.name, picked: entry.picked };
+    }
+  }
+
   // Writes the active preset with the menu's changes into the config as a preset, keeping the file's other
   // lines and comments, then switches the daemon to it with the changes dropped, so nothing moves. The names offered
   // are the one in force and the saved ones: picking one replaces it; a typed name that exists is confirmed first.
   async savePreset(state, section, options) {
     const saved = Object.keys(section.presets ?? {});
     const choices = [...new Set([...(options.preset ? [options.preset] : []), ...saved])];
-    const answer = await this.ask('save preset', escapeMarkup(`Pick a preset to replace, or type a new name (letters, digits, - and _)${options.preset ? `; in force: ${options.preset}` : ''}`), choices);
+    const answer = this.current?.show?.typing ? await this.typePresetName(choices, options) : await this.ask('save preset', escapeMarkup(`Pick a preset to replace, or type a new name (letters, digits, - and _)${options.preset ? `; in force: ${options.preset}` : ''}`), choices);
     if (answer === null) return {};
     const { text: name, picked } = typeof answer === 'string' ? { text: answer, picked: false } : answer;
     if (!PRESET_NAME.test(name)) throw new Error(`A preset name is letters, digits, - and _, not "${name}"`);

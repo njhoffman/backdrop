@@ -390,6 +390,49 @@ async function startXvfb(attempts = 3) {
       cleanStderr();
     });
 
+    it('answers typing in the kept rofi (nh.47): the typed name a row of its own, h and l typed rather than moving', async () => {
+      const socketPath = path.join(dir, 'typing.sock');
+      const view = forkView([], spawnRofi, FORK_THEME, { persist: true, relayout: true, inputEvents: true, socketPath });
+      try {
+        const first = view(menu());
+        await waitForRofi();
+        await sleep(300);
+        xdotool(['key', 'Return']);
+        expect(await first).to.equal(0);
+        const entries = [{ label: 'calm', caption: 'calm', detail: 'replace' }, { label: 'evening', caption: 'evening', detail: 'replace' }];
+        const choices = [...entries];
+        const typed = [];
+        const named = view({ prompt: 'save preset', entries, input: text => {
+          typed.push(text);
+          entries.splice(0, entries.length, ...(text ? [{ label: text, caption: text, detail: 'new' }] : []), ...choices);
+          return 0;
+        } });
+        await sleep(500);
+        xdotool(['type', '--delay', '40', 'hello']);
+        await sleep(800);
+        const shot = path.join(dir, `typing-${screenshots.length}.png`);
+        execFileSync('import', ['-window', 'root', shot], { env });
+        screenshots.push(shot);
+        xdotool(['key', 'Return']);
+        const picked = await Promise.race([named, sleep(5000).then(() => 'no answer')]);
+        expect(typed).to.deep.equal(['hello']);
+        expect(picked).to.equal(0);
+        expect(entries[0].label).to.equal('hello');
+        // The next menu, with no entry, shows every row: the typed text does not stay behind as a filter
+        const after = view(menu());
+        await sleep(500);
+        const shot2 = path.join(dir, `typing-${screenshots.length}.png`);
+        execFileSync('import', ['-window', 'root', shot2], { env });
+        screenshots.push(shot2);
+        xdotool(['key', 'Right', 'Return']);
+        expect(await Promise.race([after, sleep(5000).then(() => 'no answer')])).to.equal(1);
+      } finally {
+        view.close();
+      }
+      for (let waited = 0; rofiWindow() && waited < 5000; waited += 50) await sleep(50);
+      cleanStderr();
+    });
+
     it('runs the visualizer menus in a kept rofi: into customize and back out with Escape, closed at the end', async () => {
       const runtime = path.join(dir, 'run-kept');
       await fs.ensureDir(runtime);

@@ -863,7 +863,7 @@ Reviewed: 2026-12-05
       a new one.
       rofi nh.43 (2026-12-05) ends a -persist rofi once its stdout's reader is gone, so a SIGKILLed backdrop no longer
       leaves a window holding the keyboard (charon gets it with the next fork push).
-- [~] **Menu: rofi fork nh.44 to nh.53.** (p3) [feature] (added 2026-12-08) Newer fork features the menu could use, each
+- [ ] **Menu: rofi fork nh.44 to nh.53.** (p3) [feature] (added 2026-12-08) Newer fork features the menu could use, each
       gated on `+nh.N` beside `FORK_SINCE` / `LAYOUT_SINCE` (both machines have nh.53 from 2026-12-08). nh.45: the
       socket's `select N` on a row the filter hides is kept and applied once the row shows, so `rows` + `select` after
       typing no longer lands on row 0. nh.47: `-persist-events input` (`input<TAB>text` lines, 50 ms debounce) with
@@ -878,7 +878,13 @@ Reviewed: 2026-12-05
       3.62.0: nh.49's prefix sort in every fork menu (`PREFIX_SORT_SINCE`, in the base arguments, so no new window).
       3.63.0: nh.50's `-on-menu-closed` (`closedHookArgs`, `CLOSED_HOOK_SINCE`) runs the menu's i3 restore only once the
       menu's process is gone, since the kept rofi also closes for a new theme or a text prompt; checked on Xvfb with a
-      SIGKILLed reader. Left: nh.47 (typing answered in the open window) and nh.51 (multi-select), questions below.
+      SIGKILLed reader. Left: nh.51 (multi-select), questions below.
+      3.73.0: nh.47's input events: save preset's name typed in the open menu (`typePresetName`, `INPUT_SINCE`), the
+      layout adding an entry to the input bar and the keys freeing h j k l and H L while it shows.
+- [ ] **Typing does nothing in the fork's menus.** (p3) [bug] (added 2026-12-08) `backdrop-fork.rasi`'s input bar has no
+      `entry`, so typed text goes nowhere: 3.62.0's prefix sort (nh.49) never applies, as an Xvfb run showed while
+      adding nh.47 (typing hello left every row shown). Letters are mostly menu keys and h j k l move, so an entry
+      would type only the unbound ones; decide whether menus should filter at all, else drop `-sort -sorting-method prefix`.
 
 ## 9. Music visualizer
 
