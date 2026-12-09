@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.69.0] - 2026-12-08
+
+### Added
+
+- The visualizer menu's colors offer GLava's palette modes for fixed colors (`mode`: height, spectrum, level,
+  cycle, hue, drift, or off) and, for the modes that turn, how long a turn takes (`period`). Needs glava 1.24.
+
 ## [3.68.1] - 2026-12-08
 
 ### Fixed

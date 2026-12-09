@@ -20,7 +20,7 @@ import { enterWorkspace, workspaceName } from '../utils/workspace.js';
 import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { styleFields } from '../visualizer/styleFields.js';
-import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
+import { ANCHORS, MODULES, PALETTE_MODES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { wallpapersOf } from '../display/wallpapers.js';
 import { LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
@@ -200,6 +200,13 @@ const VEIL_ABOUT = {
 
 // The choices of the pick menus, for their details: by the menu's name, then the value
 const PICK_ABOUT = {
+  // GLava's own palette (glava 1.24, drift 1.31), over the fixed colors
+  'palette mode': {
+    off: 'the colors as they are piped: the gradient between the first two', height: 'a gradient along each bar through every color',
+    spectrum: 'each bar a color by its place from low to high', level: 'each bar one color, by how high it is',
+    cycle: 'every bar the same color, moving through them once a period', hue: 'the height gradient with its hue turned round once a period',
+    drift: 'every bar the same color, easing to a new random one each period'
+  },
   now: {
     lyrics: 'no panel: the lyrics alone', minimal: 'the title and artist, small', full: 'the cover, title, artist, album and progress',
     card: 'a card with the cover and the title', strip: 'one line across the monitor with the cover and progress'
@@ -236,7 +243,7 @@ const WORD_EFFECT_ABOUT = {
   trail: 'the words just sung keep a glow that fades after them'
 };
 const PICK_ICONS = {
-  module: 'module', now: 'module', cover: 'module', 'lyrics background': 'veil', 'text color': 'colors', 'sung color': 'colors',
+  module: 'module', 'palette mode': 'colors', now: 'module', cover: 'module', 'lyrics background': 'veil', 'text color': 'colors', 'sung color': 'colors',
   'coming color': 'colors', 'line color': 'colors', 'word color': 'colors', 'word glow': 'lyrics', 'word size': 'lyrics', 'word lift': 'lyrics', 'panel size': 'lyrics', 'panel margin': 'position', edge: 'veil', corners: 'veil', 'text size': 'lyrics', glow: 'lyrics', 'sung glow': 'lyrics', 'word style': 'lyrics', 'word ease': 'duration'
 };
 
@@ -285,6 +292,10 @@ const AMPLIFIES = ['100', '150', '200', '300', '400', '500', '-50', '+50'];
 const FPS_STEPS = ['15', '24', '30', '45', '60', '-5', '+5'];
 const LAVFI_BARS = ['24', '32', '48', '64', '96', '128', '-8', '+8'];
 const PRESET_DURATIONS = ['10', '20', '30', '60', '120', '-10', '+10'];
+// palette.period's steps, seconds
+const PALETTE_PERIODS = ['5', '10', '30', '60', '120', '-5', '+5'];
+// The palette modes that turn over palette.period
+const PERIOD_MODES = ['cycle', 'hue', 'drift'];
 
 // The colors the daemon last sent an instance, as #rrggbb: GLava's values, or sleeve's background and the picture's
 // main colors ({ background, main: [{ color, share }] })
@@ -1924,13 +1935,28 @@ export class MenuCommand {
             about: `${colors.map(color => `<span foreground="${color}">${color}</span>`).join(' to ')}  ·  ${escapeMarkup('fixed colors')}`,
             changes: { palette: { source: 'config' }, [look.module]: { [look.colorOption]: look.colors.length === 2 ? colors : colors[0] } }
           };
-        })
+        }),
+        // GLava drawing the fixed colors itself (palette.mode, glava 1.24), and how long a turn takes for the modes that turn
+        ...(!wallpaper && !cover && MODULES.includes(look.module) ? [
+          { icon: VISUALIZER_ICONS.colors, label: 'mode ▸', caption: `mode ${look.palette.mode ?? 'off'}`, key: 'm',
+            about: `now <b>${escapeMarkup(look.palette.mode ?? 'off')}</b>  ·  ${escapeMarkup(`${PICK_ABOUT['palette mode'][look.palette.mode ?? 'off']}. GLava draws the fixed colors itself (glava 1.24)`)}`,
+            run: () => this.pickMenu(instance, 'palette mode', ['off', ...PALETTE_MODES], look.palette.mode ?? 'off',
+              mode => ({ palette: { source: 'config', mode: mode === 'off' ? null : mode } })) },
+          ...(PERIOD_MODES.includes(look.palette.mode) ? [{ icon: VISUALIZER_ICONS.duration, label: 'period ▸', caption: `period ${look.palette.period ?? 30}s`, key: 'p',
+            about: `now <b>${look.palette.period ?? 30}s</b>  ·  ${escapeMarkup(`how long ${look.palette.mode} takes to come round`)}`,
+            run: () => this.visualizerStep(instance, 'period', PALETTE_PERIODS, current => current.palette.period ?? 30,
+              (value, current) => ({ palette: { period: stepValue(value, current, { min: 1, digits: 0 }) } })) }] : [])
+        ] : [])
       ];
       const picked = await this.show({ prompt: 'colors', title: crumbs('customize', 'colors'), message: escapeMarkup(`colors: ${wallpaper ? `from the wallpaper (${look.palette.pick})` : cover ? `from the song's cover (${look.palette.pick})` : look.colors.join(' to ')}`),
         columns: 5, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
       if (picked.again) continue;
+      if (entries[picked]?.run) {
+        if ((await entries[picked].run())?.quit) return { quit: true };
+        continue;
+      }
       await this.changeVisualizer(instance, entries[picked].changes);
     }
   }

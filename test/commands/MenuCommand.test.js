@@ -973,6 +973,24 @@ describe('MenuCommand', () => {
       expect(changed.entries.filter(entry => entry.disabled).map(entry => entry.caption)).to.deep.equal(['save auto']);
     });
 
+    it('picks GLava\'s palette mode under colors, and steps the period of one that turns', async () => {
+      picks = ['customize ▸', 'visualizer 1 ▸', 'colors ▸', 'mode ▸', 'cycle', null, null, null, null];
+      await open().open({ page: 'visualizer' });
+      expect(requests).to.deep.equal([{ visualizer_set: { instance: 'main', changes: { palette: { source: 'config', mode: 'cycle' } } } }]);
+      const modes = shown.find(item => item.prompt === 'palette mode');
+      expect(modes.entries.map(entry => entry.label)).to.deep.equal(['off', 'height', 'spectrum', 'level', 'cycle', 'hue', 'drift']);
+      // No period while the mode does not turn
+      expect(shown.find(item => item.prompt === 'colors').entries.map(entry => entry.label)).to.include('mode ▸').and.not.include('period ▸');
+
+      requests.length = 0;
+      shown.length = 0;
+      vis.live = { main: { palette: { mode: 'hue' } } };
+      picks = ['customize ▸', 'visualizer 1 ▸', 'colors ▸', 'period ▸', '60', null, null, null, null, null];
+      await open().open({ page: 'visualizer' });
+      expect(requests).to.deep.equal([{ visualizer_set: { instance: 'main', changes: { palette: { period: 60 } } } }]);
+      expect(entryOf(shown.find(item => item.prompt === 'colors'), 'mode ▸').caption).to.equal('mode hue');
+    });
+
     it('saves a rule for the automatic preset from what it saw, each condition stepping through any and its values', async () => {
       vis.preset = 'ring';
       display.control.state = sinon.stub().callsFake(async () => ({
