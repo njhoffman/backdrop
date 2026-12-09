@@ -863,7 +863,7 @@ Reviewed: 2026-12-05
       a new one.
       rofi nh.43 (2026-12-05) ends a -persist rofi once its stdout's reader is gone, so a SIGKILLed backdrop no longer
       leaves a window holding the keyboard (charon gets it with the next fork push).
-- [ ] **Menu: rofi fork nh.44 to nh.53.** (p3) [feature] (added 2026-12-08) Newer fork features the menu could use, each
+- [~] **Menu: rofi fork nh.44 to nh.53.** (p3) [feature] (added 2026-12-08) Newer fork features the menu could use, each
       gated on `+nh.N` beside `FORK_SINCE` / `LAYOUT_SINCE` (both machines have nh.53 from 2026-12-08). nh.45: the
       socket's `select N` on a row the filter hides is kept and applied once the row shows, so `rows` + `select` after
       typing no longer lands on row 0. nh.47: `-persist-events input` (`input<TAB>text` lines, 50 ms debounce) with
@@ -1170,6 +1170,28 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       the module's own color expression until a value comes, so `fg`/`fg2` and `background` could be bound for every
       GLava instance and a first fixed color or background sent live, instead of the restart `pipesFixedColors` and the
       manager's piped-count check cause now (`settings.js`, `VisualizerManager`'s "number of piped colors").
+- [~] **Place GLava by monitor with glava 1.33's setmonitor.** (p3) [refactor] (added 2026-12-08) `GLAVA_FEATURES` gains
+      `setmonitor: [1, 33, 0]`. `#request setmonitor NAME` (or `--monitor`) with `setgeometry` in percent of the monitor
+      (`setgeometry 0 75% 100% 25%`) replaces the pixel geometry backdrop works out from xrandr, and GLava places its
+      window again on a monitor change (`placed` and `monitor` status events). Keep the pixel way for older glava.
+      Contract: docs/specs/visualizer.md, the 1.33.0 rows.
+- [~] **Drop COMMANDS_BINDING from glava 1.33.** (p3) [refactor] (added 2026-12-08) glava 1.33.0 names the bare `--pipe` binding's
+      uniforms `_IN_0`/`_SET_0`, so it compiles on NVIDIA again; from 1.33.0 the bare `--pipe` can open the pipe for
+      commands instead of `--pipe=backdrop:float`. glava now refuses binding names starting with `_` or holding `__`:
+      check `settingBindings` never builds one.
+- [~] **Offer glava 1.34's vu module.** (p3) [feature] (added 2026-12-08) `GLAVA_FEATURES` `vu: [1, 34, 0]`. Add `vu` to the
+      module list, the menu and presets (meters along a monitor's edge; `STYLE NEEDLE` or `LEDS`; `VU_REFERENCE`
+      dBFS for 0 VU, a binding `vu_reference`). Its sizes `METER_GAP`, `SEGMENT_GAP`, `SCALE_WIDTH`, `NEEDLE_WIDTH`
+      are `PX` bindings for `SCALED_DEFINES`. LEDS take `PALETTE`/`COLOR_MODE`, so `palettePlan` applies; NEEDLE's
+      colors are fixed defines. With `setautogain` the meters read the gained level.
+- [~] **Bloom from glava 1.34.** (p3) [feature] (added 2026-12-08) `GLAVA_FEATURES` `bloom: [1, 34, 0]`. Every module takes `BLOOM`
+      (percent, a whole number: a define, since glava tests it with `#if`, so a change is a reload), `BLOOM_RADIUS`
+      (`PX(@bloom_radius:14)`: `SCALED_DEFINES`, piped) and `BLOOM_REACT` (`@bloom_react:60`, piped). A menu entry
+      and a preset or two; it costs one more pass per frame, so check the load section's levels.
+- [~] **Vertical visualizers along a monitor's edge.** (p3) [feature] (added 2026-12-08) glava 1.34.0 `MIRROR_YX 1` in graph and
+      wave (bars had it): a placement down the left or right edge (`FLIP 1` for bars, `INVERT 1` for graph on the
+      right; wave is centered). With setmonitor and percent geometry (`setgeometry 92% 0 8% 100%`) it stays on the
+      edge.
 - [x] **Follow GLava through --status-fd.** (p2) [refactor] (added 2026-12-08) (done 2026-12-08 19:43) in place of --print-window and reading its output
       glava 1.22.0 (`statusFd`): `--status-fd=3` with a pipe on fd 3 gives JSON lines: `ready` with the window id and
       geometry once mapped (again after each reload), `error` with kind, file, line and message for each shader or
@@ -1325,7 +1347,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [x] **Every page change spawns a `sleeve ctl` process.** (p3) [perf] (added 2026-12-08) (done 2026-12-08 20:40) SleevePages.js:132-140 runs `sleeve ctl display` per page for every wallpaper sample, remind, lighten and show or hide: 0.40 s and about 114 MB peak each (measured). The contract allows `{type:'display', id, ...}` over the watcher's open socket, whose reply says ok or the error; that also drops the exit-code-by-version reading, which goes stale when sleeve is upgraded across 0.87 while backdrop runs (adapter.version is read in prepare only).
 - [x] **`visualizer check` sleeve windows outlive a SIGKILL.** (p3) [bug] (added 2026-12-08) (done 2026-12-08 20:34) check.js:92 spawns with stdin `instance.pipe ? 'pipe' : 'ignore'`; the manager's fix does not reach it. Pipe stdin for sleeve there too, so sleeve 0.85.1+ ends the 1x1 windows when the check is killed.
 - [x] **`visualizer.sleeve.command` is ignored outside the adapter.** (p3) [bug] (added 2026-12-08) (done 2026-12-08 20:34) DoctorCommand.js (35, 376-377), MenuCommand.js:764, VisualizerService.js:28 and check.js:39 run `sleeve` from PATH: with `command` pointing at a checkout and no sleeve on PATH, doctor skips its sleeve checks, the check says not installed, and the menu and web page gate options on the wrong version or none. Neither uses the relay server's version (manager.sleevedVersion).
-- [~] **doctor checks sleeved.** (p3) [feature] (added 2026-12-08) Whether sleeved runs (`sleeve ctl` exits 3 since 0.87.0), whether it is older than the installed sleeve (not restarted after an upgrade), and whether the local or server sleeve is older than the look's options need (they are dropped quietly); the version floor is still 0.33/0.36. Pairs with a `sleeve ctl ping`/`version` asked of sleeve.
+- [x] **doctor checks sleeved.** (p3) [feature] (added 2026-12-08) (done 2026-12-08 20:47) Whether sleeved runs (`sleeve ctl` exits 3 since 0.87.0), whether it is older than the installed sleeve (not restarted after an upgrade), and whether the local or server sleeve is older than the look's options need (they are dropped quietly); the version floor is still 0.33/0.36. Pairs with a `sleeve ctl ping`/`version` asked of sleeve.
 - [~] **One follower of sleeved rather than three.** (p3) [refactor] (added 2026-12-08) SleevePages.watch, NowPlaying and Screensaver each follow sleeved and parse every `lyrics` message, which carries every candidate and rejected one with lines and word times, sent again on partial answers and overlays and over the relay's tunnel. One shared follower; sleeve is asked for a lighter subscription.
 - [x] **A page restart from sleeved's hello runs outside the daemon queue.** (p3) [bug] (added 2026-12-08) (done 2026-12-08 20:34) onHello calls remindSleeved straight from the socket (VisualizerManager.js:739-760, SleevePages.js:80): when the version gates change it stops pages and runs sync() alongside a reload or preset switch in the queue, possibly starting pages from settings mid-change; a route change to an older server restarts the pages twice (local gates, then the server's hello). Queue it.
 - [x] **The options table in docs/specs/sleeve.md is broken.** (p3) [chore] (added 2026-12-08) (done 2026-12-08 20:34) The paragraph "backdrop sends an older sleeve only what it takes..." sits inside the table (28-31), so the rows after it (--background, --lyrics-background, --style, --map-below, --no-sandbox) no longer render as a table.

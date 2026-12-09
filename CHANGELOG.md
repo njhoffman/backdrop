@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.71.0] - 2026-12-08
+
+### Added
+
+- `backdrop doctor` checks sleeve's daemon for the lyrics: whether it runs, whether it still runs an older version
+  than the sleeve installed (not restarted since an upgrade), and which options the config sets that the sleeve in use
+  leaves out, here or on the machine the audio relay takes the lyrics from.
+
 ## [3.70.0] - 2026-12-08
 
 ### Added

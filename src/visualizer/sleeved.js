@@ -20,6 +20,37 @@ export function hasLyrics(message) {
   return message.loading ? null : false;
 }
 
+// Whether sleeved runs at socket, and the version its hello says (null from one that does not), from one short
+// connection: { running, version }. For backdrop doctor.
+export function readSleevedHello(socket = sleevedSocket(), { connect = net.connect, timeout = 1500 } = {}) {
+  return new Promise(resolve => {
+    let done = false;
+    let buffered = '';
+    const finish = result => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      connection.destroy();
+      resolve(result);
+    };
+    const connection = connect(socket);
+    const timer = setTimeout(() => finish({ running: true, version: null }), timeout);
+    connection.on('error', () => finish({ running: false, version: null }));
+    connection.on('close', () => finish({ running: false, version: null }));
+    connection.on('data', chunk => {
+      buffered += chunk;
+      const end = buffered.indexOf('\n');
+      if (end === -1) return;
+      try {
+        const message = JSON.parse(buffered.slice(0, end));
+        finish({ running: true, version: message?.type === 'hello' && typeof message.version === 'string' ? message.version : null });
+      } catch {
+        finish({ running: true, version: null });
+      }
+    });
+  });
+}
+
 // Whether the lyrics a `lyrics` message shows carry word times from their source (NetEase's from sleeve 0.88.0, word-
 // timed lyrics ranked first from 0.89.0; the page estimates them otherwise, which never reaches the message): as
 // hasLyrics, true or false once known, null while looking, undefined for any other message

@@ -92,8 +92,9 @@ with `--pipe=bar_width:float`, and a later change of only such settings is `bar_
 number otherwise, since a bare number in `PX()` would start scaling with the window; any other value is a define as
 before, which leaves the binding out. Only bindings GLava was started with are piped; after a module change, its new
 settings go by reload until the next start. With nothing bound at all, the pipe is opened for commands with
-`--pipe=backdrop:float` (`COMMANDS_BINDING`), a binding no module has: a bare `--pipe` makes glava 1.32 fail to compile
-(`names containing '__'`, its default binding's name).
+`--pipe=backdrop:float` (`COMMANDS_BINDING`), a binding no module has: a bare `--pipe` makes glava 1.32 fail to compile on NVIDIA
+(`names containing '__'`, its default binding's name). glava 1.33.0 fixes that, so from 1.33.0 the bare `--pipe` would
+do (see the table below).
 
 From glava 1.24.0 (`palettes`, 3.66.0) GLava can draw the palette itself (`palettePlan`): with `palette.mode` (`height`,
 `spectrum`, `level`, `cycle`, `hue`, or `drift` from 1.31) and `palette.period` (seconds, 30) on an instance with
@@ -111,6 +112,11 @@ glava fork's 1.18 to 1.24 features") saying what it would replace:
 |---|---|---|
 | 1.18.0 | `--list=defines -m MODULE`: each setting of a module with its value and comment | the module options backdrop lists itself |
 | 1.21.0 | a piped binding keeps its default until its first value | the reason fixed colors are not piped: GLava drew nothing (0) until they arrived |
+| 1.33.0 | `#request setmonitor NAME` (an XRandR output, `primary`, or an index from the left) or `--monitor NAME`, with `setgeometry` in percent of that monitor (`setgeometry 0 75% 100% 25%`); GLava places its window again when monitors change, and `--status-fd` reports `placed` and `monitor` events | working out each monitor's geometry in pixels from xrandr and sending `setgeometry` again after a layout change |
+| 1.33.0 | a bare `--pipe` compiles everywhere: the default binding's uniforms are `_IN_0` and `_SET_0` (NVIDIA refused `_IN__`); a binding name starting with `_` or holding `__` is refused | `COMMANDS_BINDING` (`--pipe=backdrop:float`) and the warning against a bare `--pipe` |
+| 1.34.0 | the `vu` module: left and right VU meters, `STYLE NEEDLE` (analog dials, peak lamp) or `LEDS` (segmented ladders colored along `PALETTE`), 0 VU at `VU_REFERENCE` dBFS (`@vu_reference:-18`); sizes `METER_GAP`, `SEGMENT_GAP` as `PX` bindings; uniforms `vu_l`, `vu_r`, `peak_l`, `peak_r` (dBFS) for modules of one's own | nothing yet: a new module for the module list, the menu and `SCALED_DEFINES` |
+| 1.34.0 | `BLOOM` (percent, 0 off: a plain number, no binding), `BLOOM_RADIUS` (`PX(@bloom_radius:14)`) and `BLOOM_REACT` (`@bloom_react:60`, the share that follows the music's level) in every module: a glow pass at the end | nothing yet: a new option for every module |
+| 1.34.0 | `MIRROR_YX 1` in `graph` and `wave` as in `bars` (along the window's height); `graph`'s `INVERT 1` grows it from the right edge, `bars`' `FLIP 1` likewise | nothing yet: vertical placements along a monitor's left or right edge |
 
 ### Background
 

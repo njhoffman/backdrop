@@ -1,5 +1,7 @@
 import fs from 'fs-extra';
 import { sleeveCommand } from '../visualizer/sleeveVersion.js';
+import { readSleevedHello } from '../visualizer/sleeved.js';
+import { SleeveVisualizer, olderVersion } from '../visualizer/SleeveVisualizer.js';
 import path from 'path';
 import { readState, statePath } from '../display/Daemon.js';
 import { findOrphans } from '../display/children.js';
@@ -42,6 +44,8 @@ const TOOLS = [
 ];
 
 // The first sleeve with the contract in docs/specs/sleeve.md
+// A version past every sleeve gate, to see what a config asks of sleeve before any is left out
+const UNBOUNDED_VERSION = '9999.0.0';
 const SLEEVE_MIN = [0, 33];
 // And with the wallpaper layer's areas, background and --map-below
 const SLEEVE_LAYER_MIN = [0, 36];
@@ -79,9 +83,11 @@ export class DoctorCommand {
     checkVisualizers = checkVisualizer, pathExists = fs.pathExists, exec = run,
     // The GPUs' render nodes (renderD128 and on), one per GPU
     readText = file => fs.readFile(file, 'utf8'),
-    renderNodes = () => fs.readdir('/dev/dri').then(names => names.filter(name => name.startsWith('renderD'))).catch(() => [])
+    renderNodes = () => fs.readdir('/dev/dri').then(names => names.filter(name => name.startsWith('renderD'))).catch(() => []),
+    // sleeved's hello on its socket: { running, version }
+    sleevedHello = () => readSleevedHello()
   } = {}) {
-    Object.assign(this, { config, database, logger, version, which, x11, readStateFile, orphans, checkVisualizers, pathExists, exec, readText, renderNodes });
+    Object.assign(this, { config, database, logger, version, which, x11, readStateFile, orphans, checkVisualizers, pathExists, exec, readText, renderNodes, sleevedHello });
   }
 
   async run(options = {}) {
@@ -383,9 +389,48 @@ export class DoctorCommand {
     const needed = usesSleeveLayer(settings.visualizer) ? SLEEVE_LAYER_MIN : SLEEVE_MIN;
     if (version && (major > needed[0] || (major === needed[0] && minor >= needed[1]))) add('visualizer', 'sleeve', 'ok', `version ${version}`);
     else add('visualizer', 'sleeve', 'warn', `version ${version ?? 'unknown'}; this config needs ${needed.join('.')} or later`, 'update sleeve');
+    await this.checkSleeved(settings, add, version);
     const shell = await this.exec('systemctl', ['--user', 'is-active', 'sleeve-shell.service']).then(text => text.trim(), () => 'inactive');
     if (shell === 'active') {
       add('visualizer', 'sleeve overlay', 'warn', 'sleeve-shell.service runs as well as the sleeve engine, so the lyrics draw twice', 'systemctl --user disable --now sleeve-shell.service');
+    }
+  }
+
+  // sleeved, which the pages load from: whether it runs, whether it was restarted since sleeve was upgraded, and
+  // whether the sleeve in use (the older of this one and the sleeved the daemon follows, a relay server's) leaves out
+  // options this config sets, which the adapter drops without a word so that the page still starts
+  async checkSleeved(settings, add, installed) {
+    const hello = await this.sleevedHello();
+    if (!hello.running) {
+      add('visualizer', 'sleeved', 'warn', 'not running: the lyrics pages stay empty until it starts', 'systemctl --user start sleeved.service');
+    } else if (installed && hello.version && hello.version !== installed && olderVersion(hello.version, installed) === hello.version) {
+      add('visualizer', 'sleeved', 'warn', `version ${hello.version}, older than the installed sleeve ${installed}: not restarted since the upgrade`, 'systemctl --user restart sleeved.service');
+    } else {
+      add('visualizer', 'sleeved', 'ok', `runs${hello.version ? `, version ${hello.version}` : ''}`);
+    }
+    const followed = (await this.readStateFile(settings.paths?.runtime).catch(() => null))?.visualizer?.sleevedVersion ?? hello.version;
+    let section;
+    try {
+      section = visualizerSettings(settings.visualizer);
+    } catch {
+      return;
+    }
+    const dropped = new Set();
+    for (const instance of section.instances.filter(item => item.engine === 'sleeve')) {
+      const argsFor = (version, sleeved) => {
+        const adapter = new SleeveVisualizer(section, instance, { sleevedVersion: () => sleeved });
+        adapter.version = version;
+        return adapter.command({ name: 'doctor' }, { x: 0, y: 0, width: 1920, height: 1080 }).args
+          .filter(arg => arg.startsWith('--')).map(arg => (arg.startsWith('--style=') ? arg.replace(/^(--style=--[^=]+)=.*/, '$1') : arg.replace(/=.*/, '')));
+      };
+      const all = argsFor(UNBOUNDED_VERSION, null);
+      const kept = new Set(argsFor(installed, followed));
+      for (const arg of all) if (!kept.has(arg)) dropped.add(arg.replace(/^--style=/, ''));
+    }
+    if (dropped.size) {
+      const inUse = olderVersion(installed, followed);
+      add('visualizer', 'sleeve options', 'warn', `sleeve ${inUse ?? '(version unknown)'} leaves out what this config sets: ${[...dropped].join(', ')}`,
+        followed && olderVersion(installed, followed) === followed && followed !== installed ? 'update sleeve on the machine whose sleeved the lyrics come from' : 'update sleeve');
     }
   }
 

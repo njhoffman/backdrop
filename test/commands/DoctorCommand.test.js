@@ -263,10 +263,12 @@ describe('DoctorCommand', () => {
   });
 
   describe('sleeve', () => {
-    const sleeveChecks = async ({ version = '0.33.0\n', shell = 'inactive\n', which = async () => true, section = { enabled: true, engine: 'sleeve' } } = {}) => {
+    const sleeveChecks = async ({ version = '0.33.0\n', shell = 'inactive\n', which = async () => true, section = { enabled: true, engine: 'sleeve' }, hello = { running: true, version: version instanceof Error ? null : version.trim() }, state = null } = {}) => {
       config.set('visualizer', section);
       const checks = await doctor({
         which,
+        sleevedHello: async () => hello,
+        readStateFile: async () => state,
         exec: async file => {
           if (file === 'sleeve') { if (version instanceof Error) throw version; return version; }
           return shell;
@@ -291,6 +293,28 @@ describe('DoctorCommand', () => {
       expect(looked).to.include('/opt/sleeve/bin/sleeve').and.not.include('sleeve');
       expect(asked).to.include('/opt/sleeve/bin/sleeve');
       expect(checks.find(check => check.group === 'visualizer' && check.name === 'sleeve')).to.include({ status: 'ok', detail: 'version 0.88.0' });
+    });
+
+    it('says whether sleeved runs, and when it was not restarted after sleeve was upgraded', async () => {
+      const sleeved = checks => checks.find(check => check.name === 'sleeved');
+      expect(sleeved(await sleeveChecks({ version: '0.91.0\n' }))).to.include({ status: 'ok', detail: 'runs, version 0.91.0' });
+      expect(sleeved(await sleeveChecks({ hello: { running: false, version: null } }))).to.include({ status: 'warn', hint: 'systemctl --user start sleeved.service' });
+      const stale = sleeved(await sleeveChecks({ version: '0.91.0\n', hello: { running: true, version: '0.89.2' } }));
+      expect(stale).to.include({ status: 'warn', hint: 'systemctl --user restart sleeved.service' });
+      expect(stale.detail).to.include('0.89.2, older than the installed sleeve 0.91.0');
+    });
+
+    it('names the options this config sets that the sleeve in use leaves out, here or on a relay server', async () => {
+      const section = { enabled: true, engine: 'sleeve', sleeve: { lyrics_background: 'cover@0.6', style: { '--lyrics-scale': '1.2' } } };
+      const options = checks => checks.find(check => check.name === 'sleeve options');
+      expect(options(await sleeveChecks({ version: '0.91.0\n', section }))).to.equal(undefined);
+      const here = options(await sleeveChecks({ version: '0.55.0\n', section }));
+      expect(here).to.include({ status: 'warn', hint: 'update sleeve' });
+      expect(here.detail).to.include('sleeve 0.55.0 leaves out').and.include('--lyrics-background').and.include('--lyrics-scale');
+      // The relay's server runs the older sleeve
+      const server = options(await sleeveChecks({ version: '0.91.0\n', section, state: { visualizer: { sleevedVersion: '0.55.2' } } }));
+      expect(server.detail).to.include('sleeve 0.55.2 leaves out');
+      expect(server.hint).to.include('the machine whose sleeved the lyrics come from');
     });
 
     it('accepts a new enough sleeve', async () => {

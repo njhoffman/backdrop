@@ -98,7 +98,12 @@ a newer option), 3 sleeved not running. Before sleeve 0.87.0, 2 meant sleeved no
 The same goes over sleeved's socket as `{"type":"display","instance":"DP-3-lyrics","preset":"full"}`
 (`docs/protocol.md` in sleeve). backdrop sends it that way (since 3.69.1) over the connection it keeps open to watch sleeved
 (`SleevedWatcher.request`, a reply matched by its `id`; `SleeveVisualizer.displayChange` builds it), and runs
-`sleeve ctl display` only while that connection is down: a `ctl` process took about 0.46 s and 114 MB each. Changes last until sleeved restarts, which forgets them: backdrop should send what it
+`sleeve ctl display` only while that connection is down: a `ctl` process took about 0.46 s and 114 MB each.
+
+`backdrop doctor` (3.71.0) reads sleeved's hello over one short connection (`readSleevedHello`): not running, or a
+version older than the installed `sleeve --version` (not restarted since an upgrade), is a warning. It also builds each
+sleeve instance's start command under the version in use (the older of the installed sleeve and the sleeved the daemon
+follows, from `state.json`) and under one past every gate, and names what the first leaves out. Changes last until sleeved restarts, which forgets them: backdrop should send what it
 wants again when it starts, and treat the start options as what survives.
 
 To notice sleeved restarting on its own, stay connected to its Unix socket (`$XDG_RUNTIME_DIR/sleeve/sleeved.sock`, one JSON message a

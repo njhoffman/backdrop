@@ -3,7 +3,7 @@ import fs from 'fs-extra';
 import net from 'net';
 import os from 'os';
 import path from 'path';
-import { SleevedWatcher, hasLyrics, sleevedSocket } from '../../src/visualizer/sleeved.js';
+import { SleevedWatcher, hasLyrics, hasWordTimes, readSleevedHello, sleevedSocket } from '../../src/visualizer/sleeved.js';
 
 describe('SleevedWatcher', () => {
   let dir, socket, server, watcher, hellos, versions;
@@ -46,6 +46,20 @@ describe('SleevedWatcher', () => {
     expect(hasLyrics({ type: 'lyrics', key: 'spotify:1', loading: false, result: null, error: 'offline' })).to.equal(false);
     expect(hasLyrics({ type: 'lyrics', key: null, loading: false, result: null })).to.equal(false);
     expect(hasLyrics({ type: 'playback', playback: null })).to.equal(undefined);
+  });
+
+  it('reads whether sleeved runs and its version from one connection, for doctor', async () => {
+    expect(await readSleevedHello(socket)).to.deep.equal({ running: false, version: null });
+    server = await listen(HELLO);
+    expect(await readSleevedHello(socket)).to.deep.equal({ running: true, version: '0.37.0' });
+  });
+
+  it('tells lyrics with the source\'s word times from those without', () => {
+    const lyrics = lines => ({ type: 'lyrics', key: 'k', loading: false, result: { best: { lyrics: { lines } } } });
+    expect(hasWordTimes(lyrics([{ time: 0, text: 'a b', words: [{ time: 0, text: 'a' }] }]))).to.equal(true);
+    expect(hasWordTimes(lyrics([{ time: 0, text: 'a b' }, { time: 9, text: 'c', words: [] }]))).to.equal(false);
+    expect(hasWordTimes({ type: 'lyrics', key: 'k', loading: true, result: null })).to.equal(null);
+    expect(hasWordTimes({ type: 'playback' })).to.equal(undefined);
   });
 
   it('sends a command over its connection and takes the reply with its id, not passing it on', async () => {
