@@ -52,6 +52,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says, as the first did; a first line that is no hello no longer counts as one.
 - A visualizer's output line cut across two reads (GLava's window id, sleeve's GPU line) is read whole.
 - GLava's wave, circle and vu get no `fg2` color, which they do not read, so glava 1.37 has nothing to warn about.
+- An upload to an offload host that fails because the file moved (a rating mid-upload) puts that item back in its
+  queue, rather than dropping the host for five minutes and encoding everything here.
+- A smoothing job begun on another machine whose host goes during its reversal goes back to the queue for this
+  machine's load and idle gates, rather than reversing here past them.
+- A smoothing job stopped for the load or a pause keeps only its finished chunks, not the frames of the chunk under
+  way (lossless PNGs, gigabytes at 4K).
 
 ## [3.77.0] - 2026-12-08
 

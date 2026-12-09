@@ -4,6 +4,7 @@ import { bounces, entryPath, isSmoothedUrl, neededSize } from '../bounce.js';
 import { probeMedia } from '../../library/probe.js';
 import { renameIdCopies } from '../../library/copies.js';
 import { OffloadUnavailable } from '../../offload/RemoteEncoder.js';
+import { UNAVAILABLE } from './Bounce.js';
 import { CHECKED_FILE, listReverseWork, removeBrokenCopies } from '../../library/reverse.js';
 import { MODE_KINDS } from '../Playlist.js';
 import { gpuTrouble, processName } from '../kernelLog.js';
@@ -357,8 +358,10 @@ export class Smooth {
     if (bounces(media, display) && !smoothedReversedReady(media, dir, size)) {
       const fps = media.fps * smoothFactor(media.fps, media.speed, this.target);
       const copy = { id: media.id, copyKey: `${media.sha256}@${media.speed}.reversed`, kind: media.kind, path: smoothedPath(media, dir), duration: media.duration, fps, ...size };
-      const reversed = await this.daemon.reverseAnywhere(copy, smoothedReversedPath(media, dir), { signal, dir });
-      if (signal.aborted) return this.requeue(media);
+      // A job begun on the other machine runs past this machine's gates (pause and load stop only a local one): its
+      // reversal may not fall back to here, but goes back to the queue for the gates to start, as Bounce's does
+      const reversed = await this.daemon.reverseAnywhere(copy, smoothedReversedPath(media, dir), { signal, dir, local: !this.remote });
+      if (reversed === UNAVAILABLE || signal.aborted) return this.requeue(media);
       if (!reversed || reversed !== smoothedReversedPath(media, dir)) this.daemon.logger.warn('No reversed smoothed copy', { mediaId: media.id });
     }
     await this.daemon.enqueue(async () => {

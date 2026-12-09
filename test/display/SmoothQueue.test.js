@@ -5,6 +5,7 @@ import path from 'path';
 import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { Smooth } from '../../src/display/daemon/Smooth.js';
+import { UNAVAILABLE } from '../../src/display/daemon/Bounce.js';
 import { bounceUrl } from '../../src/display/bounce.js';
 import { RifeTimeoutError, smoothWorkPath, smoothedPath, smoothedReversedPath, smoothedSizePath } from '../../src/library/smooth.js';
 import { FakeMpvClient, fakeSha, makeConfig, silentLogger } from '../helpers/fakes.js';
@@ -82,6 +83,40 @@ describe('Smooth (daemon)', () => {
     expect(made[0].size).to.deep.equal({ width: 1920, height: 1080 });
     // Each finished item's entries are swapped for its copy
     expect(swapped.map(ids => ids.at(-1))).to.deep.equal([high.id, low.id]);
+  });
+
+  it('puts a job begun on the other machine back in the queue when the host goes during its reversal, not reversing here', async () => {
+    const asked = [];
+    daemon.offload = {
+      canSmooth: true,
+      smooth: async (media, target, { size }) => {
+        await fs.outputFile(target, 'smoothed');
+        await fs.writeJson(smoothedSizePath(media, path.dirname(target)), size);
+        return target;
+      }
+    };
+    // As the daemon's: the host gone, a job that may run here reverses here, one that may not gets UNAVAILABLE
+    daemon.reverseAnywhere = async (media, target, options) => {
+      asked.push(options.local);
+      daemon.offload.canSmooth = false;
+      return options.local === false ? UNAVAILABLE : daemon.reverse(media, options);
+    };
+    const item = await video(1, { bounce: true });
+    // The load not normal: the job put back must wait for this machine's gates, not start here at once
+    daemon.load.level = 'high';
+    smooth.want(item);
+    smooth.kick();
+    for (let i = 0; i < 100 && smooth.running; i++) await wait(5);
+    // Not allowed to fall back to this machine, which the job's gates never checked
+    expect(asked).to.deep.equal([false]);
+    expect(reversed).to.deep.equal([]);
+    expect([...smooth.queue.keys()]).to.include(item.id);
+    // Once the gates allow it, it is made here
+    daemon.load.level = 'normal';
+    smooth.kick();
+    await settle();
+    expect(asked).to.deep.equal([false, true]);
+    expect(reversed).to.have.length(1);
   });
 
   it('shares one encode slot with the bounce queue, which goes first', async () => {

@@ -179,6 +179,16 @@ describe('RemoteEncoder', () => {
     expect(error).to.be.instanceOf(OffloadUnavailable);
     expect(remote.available).to.equal(false);
 
+    // A source moved mid-upload (rsync 23, "some files vanished" 24): back to the queue, the host kept for the rest
+    for (const code of [23, 24]) {
+      remote = new RemoteEncoder({ config, logger, probe: playable, spawn: host({ upload: code }).spawn });
+      await remote.check();
+      error = null;
+      await remote.reverse(media, target).catch(caught => { error = caught; });
+      expect(error).to.be.instanceOf(OffloadUnavailable);
+      expect(remote.available).to.equal(true);
+    }
+
     // ssh itself fails before the worker starts
     const unreachable = fakeSpawn((child, file, args) => {
       if (args.at(-1).includes('--hello')) {

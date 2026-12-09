@@ -332,8 +332,11 @@ export async function smoothVideo(media, dir, {
       }
       logger?.warn('Smoothing failed', { mediaId: media.id, encoder: name, error: error.message.split('\n')[0] });
     } finally {
-      // A stopped job keeps its chunks; a finished or failed one leaves nothing
+      // A stopped job keeps its chunks (p*.mp4, job.json), which are all a resume needs; the chunk under way starts
+      // again, so its frames go: lossless PNGs, gigabytes at 4K, kept while the job waits and counted by no cache limit.
+      // A finished or failed job leaves nothing.
       if (!keepWork) await fs.remove(work).catch(() => {});
+      else await Promise.all(['in', 'out'].map(folder => fs.remove(path.join(work, folder)).catch(() => {})));
     }
   }
   return null;

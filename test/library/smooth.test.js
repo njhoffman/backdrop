@@ -225,6 +225,8 @@ describe('smooth', () => {
       const work = smoothWorkPath(media, dir);
       expect(work).to.equal(path.join(dir, `${S3}@0.5.smooth.work`));
       expect((await fs.readdir(work)).filter(name => name.endsWith('.mp4'))).to.deep.equal(['p00000.mp4']);
+      // The frames of the chunk under way go (made again on resuming), only the chunks and the job kept
+      expect((await fs.readdir(work)).sort()).to.deep.equal(['job.json', 'p00000.mp4']);
       calls = [];
       const reports = [];
       const copy = await smoothVideo(media, dir, options(fakeExec(), { onProgress: report => reports.push(report) }));
