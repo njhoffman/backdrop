@@ -233,7 +233,15 @@ Since 0.46.0, `--style NAME=VALUE` on `sleeve shell` and `sleeve ctl display`, o
 | `--lyrics-opacity`, `--lyrics-current-opacity`, `--lyrics-coming-opacity`, `--lyrics-past-opacity`, `--lyrics-glow-opacity`, `--lyrics-background-opacity`, `--background-opacity`, `--now-opacity`, `--now-cover-opacity`, `--now-text-opacity` | since 0.78.0: an opacity for each part, 0 to 1 or a percentage, 1 by default (an older sleeve refuses the names). The lyrics menu's `part opacity` and the now panel menu's `opacity` (key o) step all but `--lyrics-background-opacity`, which the lyrics menu's `background opacity` covers through the veil's strength; the config takes all ten |
 | `--lyrics-scrim*` | the scrim behind the lyrics over a busy cover: `--lyrics-scrim` (`auto` or 0 to 1), `--lyrics-scrim-blur`, `--lyrics-scrim-edge` |
 | `--lyrics-*` text | since 0.56.0: `--lyrics-scale` (the text's size, 1 as the area gives it), `--lyrics-color` (the current line and the words sung) and `--lyrics-color-coming` (the lines and words to come), each `auto` or `#rrggbb`, `--lyrics-weight` (every line, 700), `--lyrics-current-weight`, `--lyrics-current-glow` (a length, `0px`), and the edge fades `--lyrics-fade-top` (20%), `--lyrics-fade-bottom` (24%), `--lyrics-clear-top` (8%), `--lyrics-clear-bottom` (0%). A fixed color is kept whatever is behind it; sleeve strengthens its shadow as contrast falls |
+| `--lyrics-count-in` | since 0.70.0: the count-in after a break of 5 s or more, three dots filling over the next line's last seconds: a time (`3s` by default, `800ms`) or `off` |
+| `--lyrics-backing-size`, `--lyrics-backing-opacity` | since 0.72.0: backing vocals, a line's parts in parentheses: their size against the line (`0.8em`) and how much of their color shows (`0.7`); `1em` and `1` draw them as the rest of the line |
 | `--lyrics-background-*`, `--lyrics-art-*`, `--lyrics-flow-*`, `--lyrics-swirl-*` | since 0.57.0, with `--lyrics-background`: its edge (`--lyrics-background-edge`, a fade in from each side, `0%` hard) and corner radius (`--lyrics-background-radius`), and its cover's look, each name standing for the window's `--art-*`, `--flow-*` or `--swirl-*` of the same name on that layer alone |
+
+The lyrics menu's `text` submenu (the `text` group of `styleFields`, also on the web page) sets the lyric text's own names
+by steps of sleeve's defaults: `--lyrics-weight`, `--lyrics-current-weight`, the fades and clear strips at the top and
+bottom, `--lyrics-scrim-blur` and `--lyrics-scrim-edge` (disabled while a lyrics background stands in for the scrim),
+`--lyrics-count-in`, the backing vocals' size and opacity, and `--lyrics-swell-size` and `--lyrics-pulse-glow` (disabled
+until their word effect is on). Flow-background tuning and the cover's animation and fit stay config-only.
 
 `src/renderer/style.css` in sleeve lists each with its default. A sleeve older than a name's version does not know it and refuses it, as any name it does not take, so backdrop sends
 each only to a sleeve of that version or later: the older of `sleeve --version` here and the version in the hello of the

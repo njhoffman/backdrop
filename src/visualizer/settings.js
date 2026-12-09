@@ -39,6 +39,8 @@ const SLEEVE_STYLE_NAME = new RegExp([
   '^--(?:lyrics(?:-current|-coming|-past|-glow|-background)?|now(?:-cover|-text)?|background)-opacity$',
   // A soft pill behind each row of the lyrics (0.79.0); the background's shape and blur go with its other names
   '^--lyrics-halo(?:-size)?$',
+  // The count-in before a line after a break (0.70.0), and the backing vocals' size and opacity (0.72.0)
+  '^--lyrics-count-in$', '^--lyrics-backing-(?:size|opacity)$',
   // The now panel's own styling (0.80.0)
   '^--now-(?:text-scale|cover-scale|color|color-dim|glow|weight|title-weight|halo|halo-size)$', '^--song-fade$', '^--now-background(?:-padding|-radius|-edge|-shape)?$',
   `^(?:${SLEEVE_TEXT_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_BACKGROUND_STYLE.source.slice(1, -1)})$`,

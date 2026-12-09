@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.83.0] - 2026-12-09
+
+### Added
+
+- The visualizer menu's lyrics page has a `text` submenu (also on the web Visualizer page) for the lyric text itself:
+  the lines' and the current line's weights, the fades and clear strips at the top and bottom, the scrim's blur and
+  edge, the count-in after a break, the backing vocals' size and opacity, and the swell and pulse word effects' sizes.
+  Each is offered from the sleeve version that takes it.
+
+### Fixed
+
+- `--lyrics-count-in`, `--lyrics-backing-size` and `--lyrics-backing-opacity` are accepted in `sleeve.style`, and sent
+  only to a sleeve that takes them (0.70.0 and 0.72.0).
+
 ## [3.82.0] - 2026-12-09
 
 ### Added

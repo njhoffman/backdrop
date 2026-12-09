@@ -217,6 +217,18 @@ describe('SleeveVisualizer', () => {
       expect(await sent('0.82.0')).to.have.members(Object.keys(style));
     });
 
+    it('passes the count-in from sleeve 0.70.0 and the backing vocals\' names from 0.72.0', async () => {
+      const style = { '--lyrics-weight': '600', '--lyrics-count-in': '2s', '--lyrics-backing-size': '1em', '--lyrics-backing-opacity': '0.4' };
+      const sent = async at => {
+        const adapter = adapterFor({ style }, version(at));
+        await adapter.prepare();
+        return adapter.command(monitor, geometry).args.filter(arg => arg.startsWith('--style')).map(arg => arg.split('=')[1]);
+      };
+      expect(await sent('0.69.0')).to.deep.equal(['--lyrics-weight']);
+      expect(await sent('0.70.0')).to.have.members(['--lyrics-weight', '--lyrics-count-in']);
+      expect(await sent('0.72.0')).to.have.members(Object.keys(style));
+    });
+
     it('gates on the older of the shell here and the sleeved the page loads from', async () => {
       let remote = null;
       const adapter = new SleeveVisualizer(visualizerSettings({ engine: 'sleeve', sleeve: { lyrics_background: 'cover' } }), visualizerSettings({ engine: 'sleeve', sleeve: { lyrics_background: 'cover' } }).instances[0],

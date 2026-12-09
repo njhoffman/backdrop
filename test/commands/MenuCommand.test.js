@@ -1853,7 +1853,7 @@ describe('MenuCommand', () => {
         { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { lyrics_area: '33%x100%+0+0', now: 'full' } } } }
       ]);
       expect(captions(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['enabled', 'full', 'left', 'opacity 0.8', 'behind: none', 'opacity 1', 'edge hard', 'corners square', 'size 1', 'text auto', 'coming auto', 'glow none',
-        'line auto', 'song fade normal', 'backing plain', 'part opacity', 'words fill']);
+        'line auto', 'song fade normal', 'backing plain', 'text 700', 'part opacity', 'words fill']);
     });
 
     it('steps the veil\'s strength, and keeps it when another worked-out veil or cover is picked', async () => {
@@ -1879,7 +1879,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'background ▸', 'dark veil', 'text size ▸', '1.5', 'text color ▸', 'warm', 'glow ▸', 'soft', null, null, null];
       await open().open({ page: 'visualizer' });
       const lyrics = shown.find(menu => menu.prompt === 'lyrics');
-      expect(captions(lyrics).slice(-13, -5)).to.deep.equal(['behind: faded cover', 'opacity 0.6', 'edge hard', 'corners square', 'size 1', 'text own', 'coming auto', 'glow none']);
+      expect(captions(lyrics).slice(-14, -6)).to.deep.equal(['behind: faded cover', 'opacity 0.6', 'edge hard', 'corners square', 'size 1', 'text own', 'coming auto', 'glow none']);
       const background = shown.find(menu => menu.prompt === 'lyrics background');
       expect(background.entries.map(entry => entry.label)).to.deep.equal(['none', 'light shade', 'dark veil', 'deep veil', 'light veil', 'cover', 'faded cover', 'soft cover']);
       expect(background.entries.find(entry => entry.active).label).to.equal('faded cover');

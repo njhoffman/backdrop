@@ -203,6 +203,25 @@ export const LYRICS_BLURS = { none: '0px', light: '4px', frosted: '8px', heavy: 
 export const LYRICS_HALOS = { off: '0', faint: '0.25', soft: '0.45', strong: '0.7', solid: '0.9' };
 export const LYRICS_HALO_SIZES = { tight: '0.2em', normal: '0.35em', wide: '0.6em', wider: '0.9em' };
 
+// The lyric text's own settings (the menu's lyrics text): its weights, the fades at the top and bottom and the clear
+// strips beyond them (sleeve takes these in --style from 0.56.0, TEXT_STYLE_VERSION), the scrim's blur and edge (any
+// sleeve with --style), the count-in before a line after a break (0.70.0), the backing vocals' size and opacity
+// (0.72.0) and the swell and pulse effects' sizes (0.77.0). The first of each table's names is the smallest.
+export const TEXT_STYLE_SINCE = [0, 56];
+export const COUNT_IN_SINCE = [0, 70];
+export const BACKING_VOCALS_SINCE = [0, 72];
+export const LYRICS_WEIGHTS = ['300', '400', '500', '600', '700', '800'];
+export const LYRICS_FADES_TOP = { none: '0%', short: '10%', normal: '20%', long: '35%', longest: '50%' };
+export const LYRICS_FADES_BOTTOM = { none: '0%', short: '12%', normal: '24%', long: '36%', longest: '50%' };
+export const LYRICS_CLEARS = { none: '0%', small: '4%', normal: '8%', large: '15%', largest: '25%' };
+export const LYRICS_SCRIM_BLURS = { none: '0px', light: '6px', frosted: '14px', heavy: '28px' };
+export const LYRICS_SCRIM_EDGES = { hard: '0%', normal: '12%', soft: '25%', softest: '40%' };
+export const LYRICS_COUNT_INS = { off: 'off', quick: '800ms', short: '2s', normal: '3s', long: '5s' };
+export const BACKING_VOCAL_SIZES = { small: '0.65em', normal: '0.8em', full: '1em' };
+export const BACKING_VOCAL_OPACITIES = ['0.4', '0.55', '0.7', '0.85', '1'];
+export const LYRICS_SWELL_SIZES = { subtle: '0.1', normal: '0.2', big: '0.35', huge: '0.5' };
+export const LYRICS_PULSE_GLOWS = { soft: '8px', normal: '14px', strong: '24px', blazing: '36px' };
+
 // The now panel's own styling (sleeve 0.80.0, which first takes the names): its text and cover sizes on top of
 // --now-scale, solid colors (the panel's lines end in an ellipsis, which a gradient does not draw), a glow, weights,
 // and a backing behind it (a color, with padding, corners, an edge fading in and a shape); its auto colors are worked
@@ -237,7 +256,9 @@ export const SLEEVE_STYLE_SINCE = [
   [/^--(?:lyrics|lyrics-current|lyrics-coming|lyrics-past|lyrics-glow|background|now|now-cover|now-text)-opacity$/, PART_OPACITIES_SINCE],
   [/^--now-(?:text-scale|cover-scale|color|color-dim|glow|weight|title-weight|background|background-[a-z-]+)$/, NOW_STYLE_SINCE],
   [/^--song-fade$/, SONG_FADE_SINCE],
-  [/^--now-halo(?:-size)?$/, NOW_HALO_SINCE]
+  [/^--now-halo(?:-size)?$/, NOW_HALO_SINCE],
+  [/^--lyrics-count-in$/, COUNT_IN_SINCE],
+  [/^--lyrics-backing-(?:size|opacity)$/, BACKING_VOCALS_SINCE]
 ];
 
 // A part's opacity from its style value (a number, or a percentage), 1 when unset or not a number, as sleeve reads it

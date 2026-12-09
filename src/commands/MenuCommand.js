@@ -22,7 +22,7 @@ import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { styleFields } from '../visualizer/styleFields.js';
 import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_MODES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { wallpapersOf } from '../display/wallpapers.js';
-import { LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { TEXT_STYLE_SINCE, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
 import { GLAVA_FEATURES, glavaAtLeast, readGlavaVersion } from '../visualizer/GlavaVisualizer.js';
 import { pageSleeveVersion } from '../visualizer/sleeveVersion.js';
@@ -1725,6 +1725,10 @@ export class MenuCommand {
       gated({ icon: VISUALIZER_ICONS.veil, label: 'backing ▸', caption: `backing ${this.backingSummary(style)}`,
         about: value(this.backingSummary(style), 'softer backings: an ellipse in place of the rectangle, a frosted blur of the cover behind, and a halo hugging the words'),
         run: () => this.backingMenu(instance) }, SOFT_BACKINGS_SINCE),
+      // No key, as corners: the text's weights, fades, scrim, count-in and backing vocals
+      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'text ▸', caption: `text ${this.textSummary(style)}`,
+        about: value(this.textSummary(style), 'the lyric text itself: its weights, the fades and clear strips at the top and bottom, the scrim behind it, the count-in after a break, the backing vocals and two word effects\' sizes'),
+        run: () => this.textMenu(instance) }, TEXT_STYLE_SINCE),
       // No key, as corners: the lines, the glow and the page's background, each apart
       gated({ icon: VISUALIZER_ICONS.opacity, label: 'part opacity ▸', caption: 'part opacity',
         about: value(this.opacitySummary(style, false), 'an opacity for each part: the lyrics, the current, coming and past lines, the glow and the page\'s background'),
@@ -1804,6 +1808,51 @@ export class MenuCommand {
       choice('halo', 'a', current => `halo ${current}`, 'a soft pill behind each row of the words in their shadow color, at this alpha; it works over any wallpaper', 'the halo'),
       choice('halo_size', 'z', current => `size ${current}`, 'how far the halo reaches past the words; larger is softer', 'the halo\'s size')
     ];
+  }
+
+  // The lyric text's settings in a few words: its weight and those changed from sleeve's own, e.g. "700, fades long"
+  textSummary(style) {
+    const weight = String(style['--lyrics-weight'] ?? '700');
+    const changed = [['fade', style['--lyrics-fade-top'] ?? style['--lyrics-fade-bottom']], ['count-in', style['--lyrics-count-in']],
+      ['scrim', style['--lyrics-scrim-blur'] ?? style['--lyrics-scrim-edge']], ['backing', style['--lyrics-backing-size'] ?? style['--lyrics-backing-opacity']]]
+      .filter(([, set]) => set !== undefined).map(([name]) => name);
+    return [weight, ...changed].join(', ');
+  }
+
+  // The lyric text's own settings: each a pick, Shift+H and Shift+L stepping the highlighted one
+  async textMenu(instance) {
+    for (;;) {
+      const state = await this.control.state();
+      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const look = instanceLook(this.config.get().visualizer, options, instance);
+      const fields = this.fieldsOf(look);
+      const choice = (id, key, caption, text) => this.fieldEntry(instance, fields[id], { key, icon: VISUALIZER_ICONS.lyrics, caption,
+        about: `${text}. Shift+H and Shift+L step it`, what: fields[id].label.toLowerCase(), pick: fields[id].label.toLowerCase() });
+      const entries = [
+        choice('weight', 'w', current => `weight ${current}`, 'every line\'s font weight'),
+        choice('current_weight', 'c', current => `current ${current}`, 'the current line\'s font weight'),
+        choice('fade_top', 't', current => `fade top ${current}`, 'how far the lyrics take to fade out toward the top: shorter is a harder edge'),
+        choice('fade_bottom', 'b', current => `fade bottom ${current}`, 'the same toward the bottom'),
+        choice('clear_top', 'a', current => `clear above ${current}`, 'the empty strip above the top fade'),
+        choice('clear_bottom', 'e', current => `clear below ${current}`, 'the empty strip below the bottom fade'),
+        choice('scrim_blur', 's', current => `scrim blur ${current}`, 'frosts the cover behind the scrim over a cover; costly under a moving cover'),
+        choice('scrim_edge', 'd', current => `scrim edge ${current}`, 'how far in from each side of the lyrics the scrim fades in'),
+        choice('count_in', 'n', current => `count-in ${current}`, 'three dots filling over the last seconds before a line after a break of 5 s or more'),
+        choice('backing_size', 'v', current => `backing ${current}`, 'backing vocals, the parts of a line in parentheses: their size against the line'),
+        choice('backing_opacity', 'o', current => `backing opacity ${current}`, 'how much of their color the backing vocals show'),
+        choice('swell_size', 'r', current => `swell ${current}`, 'how much the swell word effect grows a word held long'),
+        choice('pulse_glow', 'p', current => `pulse ${current}`, 'the glow the pulse word effect flashes with')
+      ];
+      const picked = await this.show({ prompt: 'lyrics text', title: crumbs('customize', 'lyrics', 'text'),
+        message: escapeMarkup(`text: ${this.textSummary(look.sleeve.style ?? {})}`), columns: 4, entries, keys: [QUIT_KEY] });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
+      const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
+      if (!entry || entry.disabled) continue;
+      const result = await this.attempt(entry.run);
+      if (result.quit) return result;
+    }
   }
 
   // The parts' opacities that are not 1, e.g. "past lines 0.5, glow 0.6", or "all 1"

@@ -20,6 +20,30 @@ describe('styleFields', () => {
     expect(fields.background_opacity.choices[1].changes).to.deep.equal({ sleeve: { lyrics_background: 'auto@0.2' } });
   });
 
+  it('offers the lyric text\'s settings, each from the sleeve that takes it, sending sleeve\'s own values', () => {
+    const fields = byId(styleFields(look({ style: { '--lyrics-weight': '600', '--lyrics-fade-top': '35%', '--lyrics-count-in': 'off' } }), '0.93.0'));
+    expect(Object.values(fields).filter(item => item.group === 'text').map(item => item.id)).to.deep.equal([
+      'weight', 'current_weight', 'fade_top', 'fade_bottom', 'clear_top', 'clear_bottom', 'scrim_blur', 'scrim_edge', 'count_in',
+      'backing_size', 'backing_opacity', 'swell_size', 'pulse_glow'
+    ]);
+    // The current line's weight follows the lines' until set; unset ones name sleeve's defaults
+    expect([fields.weight.current, fields.current_weight.current, fields.fade_top.current, fields.fade_bottom.current]).to.deep.equal(['600', '600', 'long', 'normal']);
+    expect([fields.clear_top.current, fields.clear_bottom.current, fields.count_in.current, fields.backing_size.current]).to.deep.equal(['normal', 'none', 'off', 'normal']);
+    expect(fields.count_in.choices.find(choice => choice.name === 'quick').changes).to.deep.equal({ sleeve: { style: { '--lyrics-count-in': '800ms' } } });
+    expect(fields.backing_opacity.choices.find(choice => choice.name === '0.4').changes).to.deep.equal({ sleeve: { style: { '--lyrics-backing-opacity': '0.4' } } });
+    // Every value passes sleeve's STYLE_VALUE
+    const values = Object.values(fields).filter(item => item.group === 'text').flatMap(item => item.choices.map(choice => choice.value)).filter(Boolean);
+    expect(values.every(value => /^[a-z0-9 .,%()#+-]{0,100}$/i.test(value))).to.equal(true);
+    // The two effects' sizes wait on their effect; the scrim on there being no lyrics background, which stands in for it
+    expect(fields.swell_size.disabled).to.equal('turn the swell word effect on first');
+    expect(byId(styleFields(look({ lyrics_word_effects: ['pulse', 'swell'] }), '0.93.0')).swell_size.disabled).to.equal(null);
+    expect(byId(styleFields(look({ lyrics_background: 'cover' }), '0.93.0')).scrim_blur.disabled).to.equal('a lyrics background stands in for the scrim');
+    const old = byId(styleFields(look(), '0.71.0'));
+    expect([old.weight.disabled, old.count_in.disabled, old.scrim_edge.disabled]).to.deep.equal([null, null, null]);
+    expect(old.backing_size.disabled).to.equal('needs sleeve 0.72.0 or later (found 0.71.0)');
+    expect(byId(styleFields(look(), '0.55.0')).fade_top.disabled).to.equal('needs sleeve 0.56.0 or later (found 0.55.0)');
+  });
+
   it('disables what the installed sleeve lacks, and what waits on another setting, saying why', () => {
     const old = byId(styleFields(look(), '0.77.4'));
     expect(old.song_fade).to.include({ needs: 'sleeve 0.81.0', disabled: 'needs sleeve 0.81.0 or later (found 0.77.4)' });
