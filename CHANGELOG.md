@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.67.0] - 2026-12-08
+
 ### Added
 
 - The daemon shows a notification with its version when it starts and when it stops, so a restart after an
