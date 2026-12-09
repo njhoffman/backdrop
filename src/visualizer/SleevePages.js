@@ -1,8 +1,9 @@
 import { DEFAULT_VEIL, LYRIC_ROLES, scaleVeil, veilKind, veilStrength, wallpaperLyrics } from './palette.js';
 import { versionAtLeast } from './SleeveVisualizer.js';
 
-// How long `sleeve ctl display` may take before it is given up
-const CTL_TIMEOUT_MS = 15000;
+// How long `sleeve ctl display` may take before it is given up: past sleeve's own limits (from 0.93.0, 10 s for the
+// greeting and 30 s for the reply), so its exit 1 and the reason it gives are what gets logged
+const CTL_TIMEOUT_MS = 45000;
 
 // sleeve's pages as VisualizerManager runs them: what each shows (`sleeve ctl display`), the veil worked out from
 // the wallpaper for a `background: auto`, a still color for a cover while the system is busy, and hiding the lyrics

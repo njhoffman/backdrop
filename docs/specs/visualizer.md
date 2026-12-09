@@ -283,7 +283,9 @@ The contract:
 - Since 3.33.0 the daemon's X watcher finds the window when it maps with the mark and follows a change of
   mark by itself. An overlay program for an older backdrop runs `backdrop restack` when the window maps, when it
   changes the mark, and when backdrop's daemon pid (in `state.json`) changes; that still works, and is no longer
-  needed. A request looks at every monitor; a monitor that had overlays at its last look, or that has instances,
+  needed. sleeve's overlay (0.93.0) reads `version` in `state.json` for this: from 3.33.0 it runs no
+  `backdrop restack`, and it still does for an older backdrop or a state file without a version, so `version` stays
+  in `state.json` as part of this contract. A request looks at every monitor; a monitor that had overlays at its last look, or that has instances,
   is looked at again on every later placement too, so a wallpaper restart keeps them in order.
 - An overlay belongs to the monitor holding its center. Bottom to top: the wallpaper, `below` overlays, the
   instances in the section's order, `above` overlays; overlays keep their own order within each group.

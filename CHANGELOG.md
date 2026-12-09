@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `sleeve ctl display` is given 45 s rather than 15 s, past sleeve 0.93.0's own limits, so the log shows sleeve's reason
+  when sleeved does not answer.
+
 ## [3.76.0] - 2026-12-08
 
 ### Added

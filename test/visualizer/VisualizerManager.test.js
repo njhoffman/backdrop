@@ -702,7 +702,7 @@ describe('VisualizerManager', () => {
       await new Promise(setImmediate);
       expect(raw.at(-1)).to.deep.equal(['ctl', '--socket', '/run/peer-sleeved.sock', 'display', '--instance', 'minerva-DP-3-main', '--reset']);
       // Bounded, so a sleeved that never replies holds no later change
-      expect(options.at(-1)).to.deep.equal({ timeout: 15000 });
+      expect(options.at(-1)).to.deep.equal({ timeout: 45000 });
       expect(watched).to.deep.equal([undefined, 'stopped', '/run/peer-sleeved.sock']);
       expect([...manager.entries.values()].find(entry => entry.instance.name === 'bars').child).to.equal(glava);
 

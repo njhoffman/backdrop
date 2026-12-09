@@ -88,7 +88,7 @@ describe('visualizer check', () => {
     const section = {
       presets: { broken: { bars: { width: 7 }, defines: { BAR_WIDTH: 'broken(' } }, bad: { module: 'spiral' } }
     };
-    const results = await checkVisualizer(section, { spawn, create, kill, hasSleeve: async () => false, runMs: 20, stopGrace: 20 });
+    const results = await checkVisualizer(section, { spawn, create, kill, hasSleeve: async () => false, runMs: 20, stopGrace: 20, glavaVersion: () => '1.33.0' });
     const broken = results.find(result => result.preset === 'broken');
     expect(broken).to.deep.include({ instance: 'main', ok: false, code: 1, signal: null });
     expect(broken.output).to.deep.equal(['Shader compilation failed', '"1.frag":84(31): error: syntax error']);

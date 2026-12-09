@@ -99,8 +99,10 @@ without `--instance` forgets them all. It takes effect on the next frame, with n
 (a value it does not know, named on stderr), 2 a usage error (an option this sleeve does not take, as an older one says of
 a newer option), 3 sleeved not running. Before sleeve 0.87.0, 2 meant sleeved not running and an unknown option was 1.
 Since 0.90.0 it exits 1 also for a sleeved that takes the connection but does not greet within 10 s (it was 3, which
-backdrop logged at debug; it is now a warning). backdrop gives the command 15 s (3.76.0), so a sleeved that greets but
-never answers cannot hold a page's later changes behind it.
+backdrop logged at debug; it is now a warning). From sleeve 0.93.0 `ctl` also gives up after 30 s without a
+reply (exit 1, "sleeved did not reply to <command> in 30 s"). backdrop gives the command 45 s (15 s in 3.76.0), past
+both limits, so a sleeved that greets but never answers cannot hold a page's later changes behind it, and sleeve's own
+reason is what gets logged.
 
 The same goes over sleeved's socket as `{"type":"display","instance":"DP-3-lyrics","preset":"full"}`
 (`docs/protocol.md` in sleeve). backdrop sends it that way (since 3.69.1) over the one connection to sleeved the daemon keeps for each socket
