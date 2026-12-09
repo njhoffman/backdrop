@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.72.0] - 2026-12-08
+
 ### Added
 
 - Bloom for glava 1.34: every GLava module takes `bloom` (percent), `bloom_radius` and `bloom_react` (how much of
