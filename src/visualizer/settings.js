@@ -444,6 +444,15 @@ function configuredColors(module, raw, prefix) {
   return (Array.isArray(value) ? value : [value]).map((item, index) => color(`${prefix}${module}.${option}[${index}]`, item).slice(0, 7));
 }
 
+// The colors a module draws with when none are configured, as piped values ({ fg } or { fg, fg2 }, #rrggbbaa): what
+// glava 1.35 is sent for an instance that configures none (GlavaVisualizer.bindsColors)
+export function defaultPipe(module) {
+  const fallback = PIPED_COLORS[module]?.fallback;
+  if (!fallback) return null;
+  const [fg, fg2] = (Array.isArray(fallback) ? fallback : [fallback]).map(item => `${item.toLowerCase()}ff`);
+  return fg2 ? { fg, fg2 } : { fg };
+}
+
 function pipesFixedColors(module, raw) {
   const { define, option } = PIPED_COLORS[module];
   return raw.defines?.[define] === undefined && (module === 'bars' || raw[module]?.[option] !== undefined);

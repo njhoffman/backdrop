@@ -9,7 +9,7 @@ import { createVisualizer } from './index.js';
 import { DEFAULT_VEIL, scaleVeil, turnHue, veilKind, veilStrength, wallpaperLyrics } from './palette.js';
 import { SleevedWatcher } from './sleeved.js';
 import { SleevePages, changedLook, droppedLook, lostStartOption, styleChange } from './SleevePages.js';
-import { deepMerge, fileLook, layoutFor, resolveGeometry, visualizerSettings } from './settings.js';
+import { deepMerge, defaultPipe, fileLook, layoutFor, resolveGeometry, visualizerSettings } from './settings.js';
 import { notifyLoad, notifyMode } from '../utils/notify.js';
 
 // sleeve shell's stderr lines when Chromium composites in software and when it has the GPU again (sleeve 0.55.0)
@@ -106,7 +106,9 @@ const entryKey = (monitorName, instanceName) => `${monitorName}\t${instanceName}
 // pipe), wallpaper_dim and screenshots, which running instances take as they are, and the preset names. The
 // instances named in soft (a glava with reloadRequests) also change module, defines and layout over the pipe
 // (takeLive, and sync for the size).
-function startSettings(settings, soft = new Set()) {
+// The instances in bound (glava 1.35, GlavaVisualizer.bindsColors) bind their colors and background whatever the
+// settings, so neither what is piped nor whether there is a background is fixed at their start.
+function startSettings(settings, soft = new Set(), bound = new Set()) {
   // only_while_playing and an instance's visible start and stop instances (sync), restarting none
   const { preset, presets, instances, wallpaperDim, wallpaper, onlyWhilePlaying, screenshots, ...shared } = settings;
   return JSON.stringify({
@@ -120,8 +122,10 @@ function startSettings(settings, soft = new Set()) {
       // A palette mode, or a tint or pulse beside cycle, decides whether GLava draws the colors (palettePlan) and so
       // what is bound; the palette's colors and period are defines
       palette: { source: palette.source, mode: palette.mode ?? null, shifts: Boolean(palette.tint?.length || palette.songPulse > 0) },
-      pipe: pipe && Object.keys(pipe),
-      ...(background && background !== 'transparent' ? { background: true } : {}),
+      ...(bound.has(rest.name) ? {} : {
+        pipe: pipe && Object.keys(pipe),
+        ...(background && background !== 'transparent' ? { background: true } : {})
+      }),
       ...(soft.has(rest.name) ? {} : { defines: Object.fromEntries(Object.entries(defines).filter(([name]) => name !== pipeDefine)) }),
       ...(sleeve ? { sleeve: { command: sleeve.command, noSandbox: sleeve.noSandbox, mapBelow: sleeve.mapBelow } } : {})
     }))
@@ -474,7 +478,8 @@ export class VisualizerManager {
   // Whether the running instances can take these settings without a restart
   runsWith(next) {
     const soft = this.softInstances();
-    if (!(this.prepared && this.enabled && this.settings) || startSettings(this.settings, soft) !== startSettings(next, soft)) return false;
+    const bound = new Set([...this.adapters].filter(([, adapter]) => adapter.bindsColors).map(([name]) => name));
+    if (!(this.prepared && this.enabled && this.settings) || startSettings(this.settings, soft, bound) !== startSettings(next, soft, bound)) return false;
     return [...this.entries.values()].every(entry => !lostStartOption(entry.startedLook, next.instances.find(item => item.name === entry.instance.name)?.sleeve));
   }
 
@@ -899,7 +904,7 @@ export class VisualizerManager {
     // GLava reads stdin for piped colors, and for pipe commands (softReloads). sleeve gets one always, written to only
     // with piped colors: from sleeve 0.85.1 its window stops when that pipe ends, so it goes with a daemon that is
     // SIGKILLed or crashes, which leaves no one to stop it by its process group (docs/specs/sleeve.md, Lifetime)
-    const piped = Boolean(instance.pipe || adapter.softReloads || instance.engine === 'sleeve');
+    const piped = Boolean(instance.pipe || adapter.bindsColors || adapter.softReloads || instance.engine === 'sleeve');
     // GLava 1.22 writes its events to one more pipe (GlavaVisualizer STATUS_FD)
     const stdio = [piped ? 'pipe' : 'ignore', 'pipe', 'pipe', ...(adapter.followsStatus ? ['pipe'] : [])];
     const child = this.spawn(file, args, { detached: true, stdio, env });
@@ -914,7 +919,7 @@ export class VisualizerManager {
     this.entries.set(entry.key, entry);
     if (instance.engine === 'sleeve') this.sleeve.started(entry);
     if (piped) child.stdin?.on('error', () => {});
-    if (instance.pipe) {
+    if (instance.pipe || adapter.bindsColors) {
       // A piped value that never arrives stays unset: the wallpaper's colors when known, else the configured ones
       this.sendColors(entry, this.pipedColors(entry));
       if (instance.palette?.source === 'cycle' && !adapter.drawsPalette) this.startCycle();
@@ -1087,7 +1092,7 @@ export class VisualizerManager {
   pipedColors(entry) {
     const { instance } = entry;
     let colors;
-    if (instance.palette?.source !== 'cycle') colors = this.colorsFor(entry.monitor, instance, entry.geometry) ?? instance.pipe;
+    if (instance.palette?.source !== 'cycle') colors = this.colorsFor(entry.monitor, instance, entry.geometry) ?? instance.pipe ?? (entry.adapter.bindsColors ? defaultPipe(instance.module) : null);
     else {
       this.cycleStart ??= this.now();
       const period = instance.palette.cycle * 1000;
@@ -1095,15 +1100,24 @@ export class VisualizerManager {
     }
     // GLava draws the palette itself (GlavaVisualizer.palettePlan): its colors are not written
     if (entry.adapter.drawsPalette) colors = withoutKeys(colors ?? {}, ['fg', 'fg2']);
+    // A bound fg2 keeps its last value: one color is sent as both, so going from two colors to one needs no restart
+    if (entry.adapter.bindsColors && colors?.fg) colors = { ...colors, fg2: colors.fg2 ?? colors.fg };
     const tint = this.tintFor(instance);
     if (tint) colors = Object.fromEntries(Object.entries(colors).map(([name, value]) => [name, HEX.test(value) ? towards(value, tint.color, tint.amount) : value]));
     return entry.adapter.pipesBackground ? { ...colors, background: this.backgroundFor(entry) } : colors;
   }
 
+  // Whether an entry's colors are piped: configured or sampled ones, or (glava 1.35) every GLava instance's
+  pipesColors(entry) {
+    return Boolean(entry.instance.pipe || entry.adapter.bindsColors);
+  }
+
   // A GLava instance's background as #rrggbbaa: its color, or for auto and muted the veil worked out from the
   // wallpaper under the window (the default veil until that is sampled), with its strength
   backgroundFor(entry) {
-    const { background } = entry.instance;
+    const background = entry.instance.background ?? 'transparent';
+    // Bound always from glava 1.35: none is sent as clear, so going back to none needs no restart
+    if (background === 'transparent') return '#00000000';
     const strength = veilStrength(background);
     if (strength === null) return background;
     return scaleVeil(this.veilFor(entry.monitor, entry.geometry, null, veilKind(background)) ?? DEFAULT_VEIL, strength);
@@ -1180,7 +1194,7 @@ export class VisualizerManager {
       // The lyric colors after the veil, which they are worked out against
       const veil = [...this.reveil(entry), ...this.sleeve.relyric(entry)];
       // A cycling instance changes with every step anyway
-      if (!entry.instance.pipe || entry.instance.palette?.source === 'cycle') return veil;
+      if (!this.pipesColors(entry) || entry.instance.palette?.source === 'cycle') return veil;
       const colors = this.pipedColors(entry);
       if (JSON.stringify(colors) === JSON.stringify(entry.colors)) return veil;
       this.logger.info('Visualizer colors', { monitor: name, instance: entry.instance.name, colors });

@@ -64,7 +64,10 @@ export const GLAVA_FEATURES = {
   mirrorYX: [1, 34, 0],
   // setmonitor NAME and setgeometry in percent of it: GLava places the window again itself when the monitors change
   // (status events placed and monitor)
-  setmonitor: [1, 33, 0]
+  setmonitor: [1, 33, 0],
+  // Every module's palette reads @fg (bars, graph and radial @fg2 too), each keeping its default until its first value:
+  // fg, fg2 and background are bound always and sent live, so no color change needs a restart (bindsColors)
+  colorBindings: [1, 35, 0]
 };
 
 // The longest line glava's --pipe reads (its buffer is 128 bytes); a longer one is dropped with a warning
@@ -229,7 +232,17 @@ export class GlavaVisualizer {
 
   // The instance's background goes over the pipe (--pipe=background); an older glava keeps it transparent
   get pipesBackground() {
-    return (this.instance.background ?? 'transparent') !== 'transparent' && this.has('background');
+    return this.has('background') && ((this.instance.background ?? 'transparent') !== 'transparent' || this.bindsColors);
+  }
+
+  // glava 1.35: fg and fg2 are bound whatever the settings, and colors always sent (the module's own when none are
+  // configured), unless GLava draws the palette (palettePlan) or the user's own #define sets the color
+  get bindsColors() {
+    return this.bindsColorsFor(this.instance);
+  }
+
+  bindsColorsFor(instance) {
+    return Boolean(this.has('colorBindings') && !this.palettePlan(instance) && !rawColorDefine(instance));
   }
 
   // Whether an exit with this status means GLava rejects what it was given, so a restart would fail the same way.
@@ -444,8 +457,10 @@ export class GlavaVisualizer {
     const plan = this.palettePlan(instance);
     // A number for a bound setting stays in its binding, as its default (settingBindings); with a palette GLava draws,
     // the piped colors' define is left out (the module's own COLOR reads the palette) and the palette's are added
+    // From 1.35 the module's own palette reads the bound colors, so backdrop's define for them is left out too
+    const ownColors = plan || this.bindsColorsFor(instance);
     return Object.fromEntries([...Object.entries(this.defines('', instance))
-      .filter(([name]) => !skip.includes(name) && !(plan && name === instance.pipeDefine))
+      .filter(([name]) => !skip.includes(name) && !(ownColors && name === instance.pipeDefine))
       .map(([name, value]) => [name, bindings[name]?.number(value) ? bindings[name].wrap(bindings[name].number(value)) : value]),
     ...Object.entries(plan ?? {})]);
   }
@@ -479,6 +494,7 @@ export class GlavaVisualizer {
 
   // The values bound with --pipe=NAME:vec4: the instance's piped colors and background, without the colors GLava draws
   pipedColorNames(instance = this.instance) {
+    if (this.bindsColorsFor(instance)) return ['fg', 'fg2'];
     const plan = this.palettePlan(instance);
     return Object.keys(instance.pipe ?? {}).filter(name => !(plan && (name === 'fg' || name === 'fg2')));
   }

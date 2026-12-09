@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- With glava 1.35 a GLava instance takes any change of its colors or background live: a first configured color, a
+  second one, dropping one, or a background coming or going no longer restarts it.
+
 ## [3.74.0] - 2026-12-08
 
 ### Added

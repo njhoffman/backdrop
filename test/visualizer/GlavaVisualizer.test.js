@@ -218,6 +218,25 @@ describe('GlavaVisualizer', () => {
       expect(childEnv).to.not.have.property('PULSE_LATENCY_MSEC');
     });
 
+    it('binds fg, fg2 and background always from glava 1.35, leaving backdrop\'s color define out', () => {
+      const bars = fork('1.35.0', { bars: { colors: ['#112233'] } });
+      const args = bars.command(monitor, geometry, env).args;
+      expect(args).to.include.members(['--pipe=fg:vec4', '--pipe=fg2:vec4', '--pipe=background:vec4']);
+      expect(bars.defineValues()).to.not.have.property('COLOR');
+      expect(bars.bindsColors).to.equal(true);
+      // A module that configures no colors binds them too, for a first color sent live
+      const wave = fork('1.35.0', { module: 'wave' });
+      expect(wave.command(monitor, geometry, env).args).to.include.members(['--pipe=fg:vec4', '--pipe=fg2:vec4', '--pipe=background:vec4']);
+      expect(wave.defineValues()).to.not.have.property('BASE_COLOR');
+      // Before 1.35, and with a palette GLava draws, as before
+      const old = fork('1.34.0', { bars: { colors: ['#112233'] } });
+      expect(old.defineValues()).to.have.property('COLOR');
+      expect(old.command(monitor, geometry, env).args).to.not.include('--pipe=fg2:vec4');
+      const drawn = fork('1.35.0', { palette: { mode: 'cycle' }, bars: { colors: ['#112233', '#445566'] } });
+      expect(drawn.bindsColors).to.equal(false);
+      expect(drawn.command(monitor, geometry, env).args).to.not.include('--pipe=fg:vec4');
+    });
+
     it('places the window by its monitor in percent from glava 1.33, and in pixels before or without a monitor size', () => {
       const dp = { name: 'DP-2', x: 2560, y: 0, width: 1920, height: 1080 };
       const box = { x: 2560, y: 810, width: 1920, height: 270 };

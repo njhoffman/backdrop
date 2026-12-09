@@ -122,6 +122,14 @@ poll finds nothing to move, and a `monitor` event (the monitor is gone) is logge
 or moves the instance. A live move sends both requests. Before 1.33, and for `visualizer check`'s 1x1 window, the box
 goes in pixels on the root window.
 
+From glava 1.35.0 (`colorBindings`) every module's palette reads `@fg` (bars, graph and radial `@fg2` too), each
+keeping its default until its first value, so the adapter binds `fg`, `fg2` and `background` for every instance
+(`bindsColors`) and leaves backdrop's own color define (`pipeDefine`) out: the module's own `COLOR`
+draws them, a gradient of the two along the bar as backdrop's define did. The manager sends colors to every such instance, the module's own (`defaultPipe`) when none
+are configured, one color as both `fg` and `fg2`, and no background as `#00000000`; `startSettings` leaves their pipe
+and background out, so a first color, a second, dropping one, or a background comes and goes without a restart. Not
+while GLava draws the palette (`palettePlan`) or a raw #define sets the color.
+
 From glava 1.24.0 (`palettes`, 3.66.0) GLava can draw the palette itself (`palettePlan`): with `palette.mode` (`height`,
 `spectrum`, `level`, `cycle`, `hue`, or `drift` from 1.31) and `palette.period` (seconds, 30) on an instance with
 `palette.source: config`, and for `palette.source: cycle` as `HUE` over `palette.cycle`, the adapter leaves out the piped

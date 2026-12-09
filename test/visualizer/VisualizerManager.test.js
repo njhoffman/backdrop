@@ -1935,6 +1935,49 @@ describe('VisualizerManager', () => {
       });
     });
 
+    describe('with the colors bound always (glava 1.35)', () => {
+      const own = () => writes.filter(([, , child]) => child === entry().child).map(([, line]) => line);
+      const bound = () => {
+        const built = pipedManager();
+        const base = built.create;
+        built.create = (...args) => ({ ...base(...args), batchesLines: true, bindsColors: true, pipesBackground: true });
+        return built;
+      };
+
+      it('sends the module\'s own colors with none configured, then a first color and a background live, restarting nothing', async () => {
+        config.set('visualizer.palette', { source: 'config', transition: 0 });
+        config.set('visualizer.bars', {});
+        config.set('visualizer.module', 'wave');
+        manager = bound();
+        await manager.configure();
+        await manager.sync();
+        await settled();
+        expect(spawned[0].options.stdio[0]).to.equal('pipe');
+        // wave's one color is sent as both, and no background as clear
+        expect(own()[0]).to.equal('fg = #b33373ff\nfg2 = #b33373ff\nbackground = #00000000\n');
+        config.set('visualizer.wave', { color: '#112233' });
+        config.set('visualizer.background', '#10203040');
+        await manager.refresh();
+        await settled();
+        expect(spawned).to.have.length(1);
+        expect(own().at(-1)).to.equal('fg = #112233ff\nfg2 = #112233ff\nbackground = #10203040\n');
+      });
+
+      it('goes from two colors to one without a restart, fg2 following fg', async () => {
+        config.set('visualizer.palette', { source: 'config', transition: 0 });
+        manager = bound();
+        await manager.configure();
+        await manager.sync();
+        await settled();
+        expect(own()[0]).to.equal('fg = #000000ff\nfg2 = #33aaccff\nbackground = #00000000\n');
+        config.set('visualizer.bars', { colors: ['#ff0000'] });
+        await manager.refresh();
+        await settled();
+        expect(spawned).to.have.length(1);
+        expect(own().at(-1)).to.equal('fg = #ff0000ff\nfg2 = #ff0000ff\nbackground = #00000000\n');
+      });
+    });
+
     describe('with a background (glava 1.17.1)', () => {
       let veil;
       const own = () => writes.filter(([, , child]) => child === entry().child).map(([, line]) => line);
