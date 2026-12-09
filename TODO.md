@@ -1172,10 +1172,12 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       `--list=defines` needed), `pipesSettings` from 1.21 binds them with the value as the binding's default, and
       `reloadLines` sends `name = value` for a change of only those. Not done: fixed colors and the background still
       bind only when set, so setting a first fixed color or a background restarts GLava (next item).
-- [~] **Bind the colors from the start too.** (p3) [refactor] (added 2026-12-08) From glava 1.21 `--pipe=fg:vec4` keeps
+- [ ] **Bind the colors from the start too.** (p3) [refactor] (added 2026-12-08) From glava 1.21 `--pipe=fg:vec4` keeps
       the module's own color expression until a value comes, so `fg`/`fg2` and `background` could be bound for every
       GLava instance and a first fixed color or background sent live, instead of the restart `pipesFixedColors` and the
       manager's piped-count check cause now (`settings.js`, `VisualizerManager`'s "number of piped colors").
+      Waiting (decided 2026-12-08: ask glava for @fg2): every module but bars has no `@fg2` binding, so `--pipe=fg2:vec4`
+      matches nothing there; the glava session adds one in a release after 1.34 (`fg2Binding` in `GLAVA_FEATURES`).
 - [x] **Place GLava by monitor with glava 1.33's setmonitor.** (p3) [refactor] (added 2026-12-08) (done 2026-12-08 21:11) `GLAVA_FEATURES` gains
       `setmonitor: [1, 33, 0]`. `#request setmonitor NAME` (or `--monitor`) with `setgeometry` in percent of the monitor
       (`setgeometry 0 75% 100% 25%`) replaces the pixel geometry backdrop works out from xrandr, and GLava places its
