@@ -118,12 +118,19 @@ export class SleeveVisualizer {
   // the options it does not know, so that is reported here by name. Without an answer (not installed) the start
   // reports it.
   async prepare() {
-    const version = await Promise.resolve().then(() => this.exec(this.file, ['--version'])).then(text => text.trim(), () => null);
-    this.version = parts(version) ? version : null;
+    const version = await this.readVersion();
     const { lyricsArea, nowArea, background, mapBelow } = this.instance.sleeve;
     if (this.version && !atLeast(this.version, LAYER_VERSION) && (lyricsArea || nowArea || background || mapBelow)) {
       throw new Error(`visualizer.sleeve areas, background and map_below need sleeve ${LAYER_VERSION.join('.')}.0 or later (found ${version})`);
     }
+  }
+
+  // `sleeve --version` again, kept as this.version when it answers with one: also after an upgrade, which a new
+  // sleeved's hello tells (remindSleeved). Returns what it said.
+  async readVersion() {
+    const version = await Promise.resolve().then(() => this.exec(this.file, ['--version'])).then(text => text.trim(), () => null);
+    this.version = parts(version) ? version : null;
+    return version;
   }
 
   mapsBelow(monitor, { width, height }) {

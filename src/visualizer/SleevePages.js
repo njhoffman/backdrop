@@ -1,6 +1,9 @@
 import { DEFAULT_VEIL, LYRIC_ROLES, scaleVeil, veilKind, veilStrength, wallpaperLyrics } from './palette.js';
 import { versionAtLeast } from './SleeveVisualizer.js';
 
+// How long `sleeve ctl display` may take before it is given up
+const CTL_TIMEOUT_MS = 15000;
+
 // sleeve's pages as VisualizerManager runs them: what each shows (`sleeve ctl display`), the veil worked out from
 // the wallpaper for a `background: auto`, a still color for a cover while the system is busy, and hiding the lyrics
 // in silence unless sleeved says a song plays (on another device). Given the manager, whose state (entries,
@@ -147,7 +150,9 @@ export class SleevePages {
         }
       }
       const { file, args } = entry.adapter.display(entry.monitor, change);
-      await this.manager.exec(file, args);
+      // Bounded: a sleeved that greets but never replies would hold every later change of the page behind it (the
+      // greeting alone may take 10 s since sleeve 0.90.0)
+      await this.manager.exec(file, args, { timeout: CTL_TIMEOUT_MS });
     };
     entry.displaying = (entry.displaying ?? Promise.resolve()).then(send).catch(error => {
       const notRunning = versionAtLeast(entry.adapter.version, [0, 87]) ? 3 : 2;

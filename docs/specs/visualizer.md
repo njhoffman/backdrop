@@ -380,8 +380,8 @@ first pick and turning auto off do not wait; a preset picked by hand holds throu
 A rule's `when` takes `view` (`screensaver` or `desktop`; the older `fullscreen` and `background` read as these, and a
 rule naming no view is for the screensaver only, so only a rule saying `view: desktop` changes the desktop's look),
 `lyrics` and `music` (true or false), `words` (true or false, since 3.70.0: whether the lyrics shown carry their
-source's word times, NetEase's from sleeve 0.88.0, `hasWordTimes`; sleeve's page estimates them otherwise, and those
-never count; `words: true` implies timed lyrics), `prefer` (`cover`,
+source's word times, NetEase's from sleeve 0.88.0, `hasWordTimes`, which follows sleeve's rule from 0.91.0 (3.76.0): at
+least half the sung lines carry words; sleeve's page estimates them otherwise, and those never count; `words: true` implies timed lyrics), `prefer` (`cover`,
 `wallpaper`), `image` (a tag or a list of tags, all of which must apply) and `time` (a range of the day such as
 `22:00-06:00`, wrapping past midnight, or a list of them, any of which may hold; 2026-12-05); a condition left out fits
 anything. With a time rule `AutoPreset.scheduleClock` keeps a timer for the next start or end of any rule's range

@@ -58,6 +58,10 @@ line on stderr saying what to do, and no use retrying; 1 anything else.
   other end is gone (SIGKILLed, crashed), and nothing else would stop the window. So hold stdin open for as long as the
   window should live, and close it to stop the window if you like. A stdin of `/dev/null` (spawn's `ignore`) or a
   terminal never ends it, so a start without stdin goes on as before, outliving its program as before.
+- Since sleeve 0.91.0 Electron also quits within about 2 s once the `sleeve shell` process itself is gone
+  (`SLEEVE_SHELL_WRAPPER`), so killing only that process no longer leaves a window behind. 0.91.0 and 0.92.0 got this
+  wrong and close every `sleeve shell` window within 2 s (Electron's launcher stood between them); 0.92.1 fixes it, checking
+  the process with `kill(pid, 0)`. Do not run the engine against those two: `backdrop doctor` warns of them (3.76.0).
 - Because a start is slow, do not stop it for silence: hide it (below). `only_while_playing` should use `--hide` and `--show`.
 - Since 0.35.0 a hidden window keeps its background, which goes on moving and costing: on an opaque window that background is the
   wallpaper. A `transparent` window draws nothing while hidden, as before, and nearly stops costing anything. If an instance with a
@@ -94,11 +98,15 @@ Without `--instance` it applies to every sleeve page; an instance's change wins 
 without `--instance` forgets them all. It takes effect on the next frame, with no restart. Exit status: 0 done, 1 refused
 (a value it does not know, named on stderr), 2 a usage error (an option this sleeve does not take, as an older one says of
 a newer option), 3 sleeved not running. Before sleeve 0.87.0, 2 meant sleeved not running and an unknown option was 1.
+Since 0.90.0 it exits 1 also for a sleeved that takes the connection but does not greet within 10 s (it was 3, which
+backdrop logged at debug; it is now a warning). backdrop gives the command 15 s (3.76.0), so a sleeved that greets but
+never answers cannot hold a page's later changes behind it.
 
 The same goes over sleeved's socket as `{"type":"display","instance":"DP-3-lyrics","preset":"full"}`
-(`docs/protocol.md` in sleeve). backdrop sends it that way (since 3.69.1) over the connection it keeps open to watch sleeved
-(`SleevedWatcher.request`, a reply matched by its `id`; `SleeveVisualizer.displayChange` builds it), and runs
-`sleeve ctl display` only while that connection is down: a `ctl` process took about 0.46 s and 114 MB each.
+(`docs/protocol.md` in sleeve). backdrop sends it that way (since 3.69.1) over the one connection to sleeved the daemon keeps for each socket
+(`SleevedHub`, since 3.73.0): the pages' follower sends it (`request`, a reply matched by its `id`;
+`SleeveVisualizer.displayChange` builds it), and `sleeve ctl display` runs only while that connection is down: a `ctl`
+process took about 0.46 s and 114 MB each.
 
 `backdrop doctor` (3.71.0) reads sleeved's hello over one short connection (`readSleevedHello`): not running, or a
 version older than the installed `sleeve --version` (not restarted since an upgrade), is a warning. It also builds each
@@ -109,6 +117,18 @@ wants again when it starts, and treat the start options as what survives.
 To notice sleeved restarting on its own, stay connected to its Unix socket (`$XDG_RUNTIME_DIR/sleeve/sleeved.sock`, one JSON message a
 line, both ways). Every connection starts with a `hello` message, so a connection that closes and comes back with a new `hello` means a
 sleeved that has forgotten its changes: send them again then. A client that sent changes itself also sees each `display` message.
+
+backdrop's hub (3.76.0):
+- tries again 300 ms after a connection is lost, doubling up to 5 s while sleeved stays away, so pages that came back
+  with their start options get their looks soon;
+- reads the hello's `protocol`: another than 1 is a warning (and one from `backdrop doctor`), and no command is sent;
+- after each hello, sends `{"type":"subscribe","lines":false,"lyrics":"best"}` (sleeve 0.91.0), since backdrop reads only
+  `result.best` and the candidates with their lines and word times came with every lyrics message; `lines: false` since a
+  sleeved before 0.91.0 refuses a subscribe without it. The greeting's own lyrics came before it, whole;
+- reads the socket as UTF-8 across reads, so a character split between two is not lost;
+- reads `sleeve --version` again when a hello names another version than the last (an upgrade), as the pages gate
+  their options on the older of the two;
+- on a relay client, `backdrop doctor` asks the server's sleeved through the tunnel (`state.json` `visualizer.sleevedSocket`).
 
 ## sleeved
 

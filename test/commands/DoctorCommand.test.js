@@ -304,6 +304,32 @@ describe('DoctorCommand', () => {
       expect(stale.detail).to.include('0.89.2, older than the installed sleeve 0.91.0');
     });
 
+    it('asks the relay server\'s sleeved on a relay client, and warns of another protocol', async () => {
+      const sleeved = checks => checks.find(check => check.name === 'sleeved');
+      const asked = [];
+      config.set('visualizer', { enabled: true, engine: 'sleeve' });
+      const checks = await doctor({
+        which: async () => true,
+        sleevedHello: async socket => { asked.push(socket); return socket ? { running: true, version: '0.92.1', protocol: 1 } : { running: false, version: null, protocol: null }; },
+        readStateFile: async () => ({ visualizer: { sleevedVersion: '0.92.1', sleevedSocket: '/run/user/1000/backdrop/sleeved-peer.sock' } }),
+        exec: async file => (file === 'sleeve' ? '0.92.1\n' : 'inactive\n')
+      }).run();
+      expect(asked).to.deep.equal(['/run/user/1000/backdrop/sleeved-peer.sock']);
+      expect(sleeved(checks)).to.include({ status: 'ok' });
+      expect(sleeved(checks).detail).to.include('relay server');
+      const foreign = sleeved(await sleeveChecks({ version: '0.92.1\n', hello: { running: true, version: '2.0.0', protocol: 2 } }));
+      expect(foreign).to.include({ status: 'warn' });
+      expect(foreign.detail).to.include('protocol 2');
+    });
+
+    it('warns of the sleeve versions whose shell windows close themselves', async () => {
+      for (const version of ['0.91.0', '0.92.0']) {
+        const check = (await sleeveChecks({ version: `${version}\n` })).find(item => item.name === 'sleeve');
+        expect(check).to.include({ status: 'warn', hint: 'update sleeve to 0.92.1 or later' });
+      }
+      expect((await sleeveChecks({ version: '0.92.1\n' })).find(item => item.name === 'sleeve').status).to.equal('ok');
+    });
+
     it('names the options this config sets that the sleeve in use leaves out, here or on a relay server', async () => {
       const section = { enabled: true, engine: 'sleeve', sleeve: { lyrics_background: 'cover@0.6', style: { '--lyrics-scale': '1.2' } } };
       const options = checks => checks.find(check => check.name === 'sleeve options');

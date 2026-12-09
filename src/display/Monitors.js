@@ -1,7 +1,8 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 
-export const run = async (file, args) => (await promisify(execFile)(file, args)).stdout;
+// options: execFile's (a timeout, say)
+export const run = async (file, args, options = {}) => (await promisify(execFile)(file, args, options)).stdout;
 
 // Parses `xrandr --listactivemonitors`, e.g. " 0: +*DP-3 2304/698x1296/393+0+0  DP-3".
 // Only active monitors are listed, so connected-but-disabled outputs are skipped.

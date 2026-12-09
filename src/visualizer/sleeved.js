@@ -2,6 +2,13 @@ import net from 'net';
 import path from 'path';
 
 const RETRY_MS = 5000;
+// The first reconnect after a connection is lost: a restarted sleeved has forgotten the pages' looks, so they are sent
+// again soon; later tries double up to RETRY_MS
+const FIRST_RETRY_MS = 300;
+// The protocol sleeved's hello names (sleeve's PROTOCOL_VERSION); another means messages and commands may not fit
+export const SLEEVED_PROTOCOL = 1;
+// sleeve calls lyrics word-timed when at least this share of the sung lines carry words (src/core/words.ts)
+const WORD_TIMED_SHARE = 0.5;
 // How long a command over the socket waits for its reply
 const REQUEST_MS = 3000;
 
@@ -34,18 +41,21 @@ export function readSleevedHello(socket = sleevedSocket(), { connect = net.conne
       resolve(result);
     };
     const connection = connect(socket);
-    const timer = setTimeout(() => finish({ running: true, version: null }), timeout);
-    connection.on('error', () => finish({ running: false, version: null }));
-    connection.on('close', () => finish({ running: false, version: null }));
+    const timer = setTimeout(() => finish({ running: true, version: null, protocol: null }), timeout);
+    connection.on('error', () => finish({ running: false, version: null, protocol: null }));
+    connection.on('close', () => finish({ running: false, version: null, protocol: null }));
+    // Whole characters: one split across reads would otherwise be decoded in halves
+    connection.setEncoding?.('utf8');
     connection.on('data', chunk => {
       buffered += chunk;
       const end = buffered.indexOf('\n');
       if (end === -1) return;
       try {
         const message = JSON.parse(buffered.slice(0, end));
-        finish({ running: true, version: message?.type === 'hello' && typeof message.version === 'string' ? message.version : null });
+        const hello = message?.type === 'hello';
+        finish({ running: true, version: hello && typeof message.version === 'string' ? message.version : null, protocol: hello && Number.isInteger(message.protocol) ? message.protocol : null });
       } catch {
-        finish({ running: true, version: null });
+        finish({ running: true, version: null, protocol: null });
       }
     });
   });
@@ -57,7 +67,9 @@ export function readSleevedHello(socket = sleevedSocket(), { connect = net.conne
 export function hasWordTimes(message) {
   const lyrics = hasLyrics(message);
   if (lyrics !== true) return lyrics;
-  return message.result.best.lyrics.lines.some(line => Array.isArray(line.words) && line.words.length > 0);
+  // As sleeve decides (0.91.0, wordTimed): at least half the sung lines carry words
+  const sung = message.result.best.lyrics.lines.filter(line => typeof line?.text === 'string' && line.text.trim());
+  return sung.length > 0 && sung.filter(line => Array.isArray(line.words) && line.words.length > 0).length >= sung.length * WORD_TIMED_SHARE;
 }
 
 // Stays connected to sleeved so as to notice it starting. sleeved forgets every `sleeve ctl display` change when it
@@ -66,8 +78,12 @@ export function hasWordTimes(message) {
 export class SleevedWatcher {
   // onMessage, when given, gets every message after the greeting's hello, parsed; onClose, a connection lost or
   // never made (sleeved not running)
-  constructor({ onHello = () => {}, onMessage = null, onClose = () => {}, socket = sleevedSocket(), connect = net.connect, retry = RETRY_MS, logger }) {
-    Object.assign(this, { onHello, onMessage, onClose, socket, connect, retry, logger });
+  constructor({ onHello = () => {}, onMessage = null, onClose = () => {}, socket = sleevedSocket(), connect = net.connect, retry = RETRY_MS, firstRetry = FIRST_RETRY_MS, logger }) {
+    Object.assign(this, { onHello, onMessage, onClose, socket, connect, retry, firstRetry, logger });
+    // Reconnects tried since the last hello, for the backoff
+    this.failures = 0;
+    // A hello naming another protocol: messages still go to onMessage, but no command is sent (ready is false)
+    this.foreign = false;
     this.stopped = true;
     this.connection = null;
     this.timer = null;
@@ -79,7 +95,7 @@ export class SleevedWatcher {
 
   // Whether a command can go over the socket now: connected, and greeted
   get ready() {
-    return Boolean(this.connection && this.greeted);
+    return Boolean(this.connection && this.greeted && !this.foreign);
   }
 
   // Sends one command over the open connection ({ type, ... }) and resolves with its reply's data, or rejects with
@@ -128,11 +144,11 @@ export class SleevedWatcher {
     const connection = this.connect(this.socket);
     this.connection = connection;
     connection.unref?.();
+    connection.setEncoding?.('utf8');
     let buffered = '';
     let greeted = false;
     this.greeted = false;
     connection.on('data', chunk => {
-      if (greeted && !this.onMessage && !this.pending.size) return;
       buffered += chunk;
       for (let end = buffered.indexOf('\n'); end !== -1; end = buffered.indexOf('\n')) {
         const line = buffered.slice(0, end);
@@ -144,7 +160,6 @@ export class SleevedWatcher {
         } else {
           this.message(line);
         }
-        if (!this.onMessage && !this.pending.size) return;
       }
     });
     // A close follows an error; only sleeved going away or never being there reaches here
@@ -155,9 +170,16 @@ export class SleevedWatcher {
       this.greeted = false;
       this.failPending();
       this.onClose();
-      this.timer = setTimeout(() => this.open(), this.retry);
+      this.timer = setTimeout(() => this.open(), this.nextWait());
       this.timer.unref?.();
     });
+  }
+
+  // How long until the next try: soon after a connection is lost, doubling up to retry while sleeved stays away
+  nextWait() {
+    const wait = Math.min(this.retry, this.firstRetry * 2 ** this.failures);
+    this.failures++;
+    return wait;
   }
 
   message(line) {
@@ -177,8 +199,14 @@ export class SleevedWatcher {
   hello(line) {
     try {
       const message = JSON.parse(line);
+      if (message.type !== 'hello') return;
+      this.failures = 0;
+      // A sleeved of another protocol is followed for what it says that still reads, but sent no command
+      const foreign = Number.isInteger(message.protocol) && message.protocol !== SLEEVED_PROTOCOL;
+      if (foreign && !this.foreign) this.logger?.warn('sleeved speaks another protocol: no commands are sent to it', { protocol: message.protocol, expected: SLEEVED_PROTOCOL });
+      this.foreign = foreign;
       // sleeved's version, so that a client sends it only what it takes; null from one that does not say
-      if (message.type === 'hello') this.onHello(typeof message.version === 'string' ? message.version : null);
+      this.onHello(typeof message.version === 'string' ? message.version : null);
     } catch (error) {
       this.logger?.debug('Unexpected first message from sleeved', { error: error.message });
     }
@@ -188,6 +216,7 @@ export class SleevedWatcher {
 // What sleeved sends a client after its hello, in its order (sleeve's server.ts snapshot): the last of each is kept,
 // so a follower joining a connection already open gets what a connection of its own would have
 const SNAPSHOT_TYPES = ['playback', 'lyrics', 'display', 'cover', 'players'];
+const BEST_LYRICS = { type: 'subscribe', lines: false, lyrics: 'best' };
 
 // The daemon's one connection to each sleeved, shared by everything that follows it (the sleeve pages, NowPlaying, the
 // screensaver), so each message is read and parsed once. follow() gives a follower with SleevedWatcher's own interface
@@ -227,6 +256,10 @@ export class SleevedHub {
         link.version = version;
         link.closed = false;
         link.latest.clear();
+        // Only the lyrics that show (sleeve 0.91.0): backdrop reads result.best alone, and the candidates with their lines
+        // and word times come again with every partial answer. lines: false, since a sleeved before 0.91.0 refuses a
+        // subscribe without it (and ignores lyrics). The greeting's lyrics came before, whole.
+        if (link.watcher.ready) link.watcher.request(BEST_LYRICS).catch(error => this.logger?.debug('sleeved took no subscribe', { error: error.message }));
         each(one => one.onHello(version));
       },
       onMessage: message => {

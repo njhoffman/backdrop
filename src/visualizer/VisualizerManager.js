@@ -788,7 +788,15 @@ export class VisualizerManager {
   // were started with (the relay's server running an older sleeve), which a restart under the new gates puts right
   async remindSleeved(version = this.sleevedVersion) {
     const pages = [...this.entries].filter(([, entry]) => entry.adapter?.features !== undefined);
+    // Another sleeved than the last (an upgrade, say): sleeve itself may be new too, and the pages gate their options
+    // on the older of the two, so its version is read again rather than kept from the start
+    const changed = this.helloVersion !== undefined && version !== this.helloVersion;
+    this.helloVersion = version;
     this.sleevedVersion = version;
+    if (changed) {
+      const adapters = new Set(pages.map(([, entry]) => entry.adapter).filter(adapter => adapter.readVersion));
+      await Promise.all([...adapters].map(adapter => adapter.readVersion()));
+    }
     if (!pages.some(([, entry]) => entry.adapter.features !== entry.features)) {
       this.sleeve.remind();
       return;
@@ -1612,7 +1620,9 @@ export class VisualizerManager {
       // The visualizer menu's changes, by instance
       live: this.live,
       // The version the followed sleeved gave (a relay server's), which the menu and web page gate options by too
-      sleevedVersion: this.sleevedVersion
+      sleevedVersion: this.sleevedVersion,
+      // The relay server's sleeved socket the pages follow, null for this machine's, so doctor asks the right one
+      sleevedSocket: this.sleevedRoute?.socket ?? null
     };
   }
 }

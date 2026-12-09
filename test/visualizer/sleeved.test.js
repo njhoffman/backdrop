@@ -49,15 +49,19 @@ describe('SleevedWatcher', () => {
   });
 
   it('reads whether sleeved runs and its version from one connection, for doctor', async () => {
-    expect(await readSleevedHello(socket)).to.deep.equal({ running: false, version: null });
+    expect(await readSleevedHello(socket)).to.deep.equal({ running: false, version: null, protocol: null });
     server = await listen(HELLO);
-    expect(await readSleevedHello(socket)).to.deep.equal({ running: true, version: '0.37.0' });
+    expect(await readSleevedHello(socket)).to.deep.equal({ running: true, version: '0.37.0', protocol: 1 });
   });
 
   it('tells lyrics with the source\'s word times from those without', () => {
     const lyrics = lines => ({ type: 'lyrics', key: 'k', loading: false, result: { best: { lyrics: { lines } } } });
     expect(hasWordTimes(lyrics([{ time: 0, text: 'a b', words: [{ time: 0, text: 'a' }] }]))).to.equal(true);
     expect(hasWordTimes(lyrics([{ time: 0, text: 'a b' }, { time: 9, text: 'c', words: [] }]))).to.equal(false);
+    // As sleeve (0.91.0): word-timed only when at least half the sung lines carry words, blank lines left out
+    const some = Array.from({ length: 4 }, (_, index) => ({ time: index, text: `line ${index}`, ...(index === 0 ? { words: [{ time: index, text: 'line' }] } : {}) }));
+    expect(hasWordTimes(lyrics(some))).to.equal(false);
+    expect(hasWordTimes(lyrics([...some.slice(0, 2).map(line => ({ ...line, words: [{ time: line.time, text: 'x' }] })), ...some.slice(2), { time: 9, text: '  ' }]))).to.equal(true);
     expect(hasWordTimes({ type: 'lyrics', key: 'k', loading: true, result: null })).to.equal(null);
     expect(hasWordTimes({ type: 'playback' })).to.equal(undefined);
   });
@@ -184,13 +188,16 @@ describe('SleevedHub', () => {
   const until = async check => { for (let i = 0; i < 200 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 10)); expect(check()).to.equal(true); };
   const listen = greeting => new Promise(resolve => {
     const clients = [];
+    const received = [];
     const created = net.createServer(client => {
       connections++;
       clients.push(client);
       client.on('error', () => {});
+      client.on('data', data => received.push(...String(data).split('\n').filter(Boolean)));
       client.write(greeting);
     });
     created.clients = clients;
+    created.received = received;
     created.closeAll = () => new Promise(done => { clients.forEach(client => client.destroy()); created.close(done); });
     created.listen(socket, () => resolve(created));
   });
@@ -241,6 +248,8 @@ describe('SleevedHub', () => {
     await until(() => third.seen.length === 4);
     expect(third.seen).to.deep.equal(['hello 0.91.0', 'playback', 'lyrics', 'players']);
     expect(connections).to.equal(1);
+    // One subscribe for the lyrics that show, on the one connection
+    expect(server.received.map(line => JSON.parse(line)).map(({ id, ...command }) => command)).to.deep.equal([{ type: 'subscribe', lines: false, lyrics: 'best' }]);
   });
 
   it('closes the connection with the last follower, and opens another for the next', async () => {
@@ -273,6 +282,42 @@ describe('SleevedHub', () => {
     let refused;
     await follower.request({ type: 'display' }).catch(error => { refused = error.code; });
     expect(refused).to.equal('ENOTCONN');
+  });
+
+  it('sends no command to a sleeved of another protocol, warning once, and still follows what it says', async () => {
+    const warnings = [];
+    hub = new SleevedHub({ retry: 10, logger: { warn: (...args) => warnings.push(args), debug() {} } });
+    server = await listen(SNAPSHOT.replace('"protocol":1', '"protocol":2'));
+    const seen = recorder();
+    const follower = hub.follow(seen.options);
+    follower.start();
+    await until(() => seen.seen.length === 5);
+    expect(follower.ready).to.equal(false);
+    expect(warnings).to.have.length(1);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    expect(server.received).to.deep.equal([]);
+  });
+
+  it('reads characters split across reads whole', async () => {
+    server = await listen('');
+    const seen = [];
+    const follower = hub.follow({ socket, onMessage: message => seen.push(message.key) });
+    follower.start();
+    await until(() => server.clients.length === 1);
+    const bytes = Buffer.from('{"type":"hello","protocol":1,"version":"0.92.1"}\n{"type":"lyrics","key":"björk"}\n');
+    const cut = bytes.indexOf(Buffer.from('ö')) + 1;
+    server.clients[0].write(bytes.subarray(0, cut));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    server.clients[0].write(bytes.subarray(cut));
+    await until(() => seen.length === 1);
+    expect(seen).to.deep.equal(['björk']);
+  });
+
+  it('tries again soon after a lost connection, then backs off, starting over with a hello', () => {
+    const watcher = new SleevedWatcher({ socket, retry: 5000 });
+    expect(Array.from({ length: 6 }, () => watcher.nextWait())).to.deep.equal([300, 600, 1200, 2400, 4800, 5000]);
+    watcher.hello('{"type":"hello","protocol":1,"version":"0.92.1"}');
+    expect(watcher.nextWait()).to.equal(300);
   });
 
   it('keeps one connection for each socket (the relay\'s route apart from this machine\'s)', async () => {

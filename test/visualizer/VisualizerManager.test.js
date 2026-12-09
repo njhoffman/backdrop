@@ -103,7 +103,7 @@ describe('VisualizerManager', () => {
     expect(spawned).to.have.length(0);
     expect(prepared).to.deep.equal([]);
     expect(manager.summary()).to.deep.equal({
-      enabled: false, error: null, generation: 1, preset: null, presets: ['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'glow-bars', 'glow-ring', 'edge-bars', 'meters', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now'], instances: ['main'], silenced: false, suspended: false, hidesWallpaper: false, compositor: null, software: [], musicDim: 0, live: {}, sleevedVersion: null
+      enabled: false, error: null, generation: 1, preset: null, presets: ['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'glow-bars', 'glow-ring', 'edge-bars', 'meters', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now'], instances: ['main'], silenced: false, suspended: false, hidesWallpaper: false, compositor: null, software: [], musicDim: 0, live: {}, sleevedVersion: null, sleevedSocket: null
     });
 
     config.set('visualizer.enabled', true);
@@ -687,8 +687,9 @@ describe('VisualizerManager', () => {
         })
       });
       const exec = manager.exec;
-      manager.exec = async (file, args) => {
-        if (args[0] === 'ctl') raw.push(args);
+      const options = [];
+      manager.exec = async (file, args, given) => {
+        if (args[0] === 'ctl') { raw.push(args); options.push(given); }
         return exec(file, args);
       };
       await manager.configure();
@@ -700,6 +701,8 @@ describe('VisualizerManager', () => {
       expect(page.args.join(' ')).to.include('--url http://127.0.0.1:41000/').and.include('--instance minerva-DP-3-main');
       await new Promise(setImmediate);
       expect(raw.at(-1)).to.deep.equal(['ctl', '--socket', '/run/peer-sleeved.sock', 'display', '--instance', 'minerva-DP-3-main', '--reset']);
+      // Bounded, so a sleeved that never replies holds no later change
+      expect(options.at(-1)).to.deep.equal({ timeout: 15000 });
       expect(watched).to.deep.equal([undefined, 'stopped', '/run/peer-sleeved.sock']);
       expect([...manager.entries.values()].find(entry => entry.instance.name === 'bars').child).to.equal(glava);
 
@@ -1224,6 +1227,39 @@ describe('VisualizerManager', () => {
       // Another sleeved forgets the version it said
       await manager.setSleevedRoute({ url: 'http://127.0.0.1:41234/', socket: '/run/peer.sock' });
       expect(manager.sleevedVersion).to.equal(null);
+      await manager.stop();
+    });
+
+    it('reads sleeve\'s version again after an upgrade, which a new sleeved\'s hello tells, starting its pages under the new gates', async () => {
+      config.set('visualizer.sleeve', { lyrics_background: 'cover@0.6' });
+      let told;
+      let installed = '0.55.2';
+      let asked = 0;
+      const manager = sleeveManager({
+        sleevedWatcher: ({ onHello }) => { told = onHello; return { start() {}, stop() {} }; },
+        exec: async (file, args) => {
+          if (args[0] === '--version') { asked++; return `${installed}\n`; }
+          if (file === 'xdotool' && windows.has(args[2])) return `${windows.get(args[2])}\n`;
+          if (args[0] === 'ctl') { ctl.push(args.slice(2)); return ''; }
+          throw new Error('exit 1');
+        }
+      });
+      await manager.configure();
+      await manager.sync();
+      await new Promise(setImmediate);
+      expect(spawned[0].args).to.not.include('--lyrics-background');
+      await told('0.55.2');
+      expect(asked).to.equal(1);
+      // The same sleeved again (a reconnect): nothing read
+      await told('0.55.2');
+      expect(asked).to.equal(1);
+      expect(spawned).to.have.length(1);
+      // Upgraded: the restarted sleeved says 0.57.0, and the shell is that too
+      installed = '0.57.0';
+      await told('0.57.0');
+      expect(asked).to.equal(2);
+      expect(spawned).to.have.length(2);
+      expect(spawned[1].args).to.include('--lyrics-background');
       await manager.stop();
     });
 

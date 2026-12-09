@@ -1,6 +1,6 @@
 import fs from 'fs-extra';
 import { sleeveCommand } from '../visualizer/sleeveVersion.js';
-import { readSleevedHello } from '../visualizer/sleeved.js';
+import { readSleevedHello, SLEEVED_PROTOCOL } from '../visualizer/sleeved.js';
 import { SleeveVisualizer, olderVersion } from '../visualizer/SleeveVisualizer.js';
 import path from 'path';
 import { readState, statePath } from '../display/Daemon.js';
@@ -18,6 +18,9 @@ import { SMOOTH_BELOW, SMOOTH_FPS, SMOOTH_GPU, listSmoothed, rifeModel, smoothed
 import { wallpapersOf } from '../display/wallpapers.js';
 import { wantsJson } from '../utils/mediaView.js';
 import { out, fmt, displayPath, formatBytes } from '../utils/output.js';
+
+// sleeve versions whose `sleeve shell` windows close themselves within 2 s (fixed in 0.92.1)
+const BROKEN_SHELL = ['0.91.0', '0.92.0'];
 
 // mpv's IPC socket path limit; the daemon refuses longer ones
 const MAX_SOCKET_PATH = 107;
@@ -84,8 +87,8 @@ export class DoctorCommand {
     // The GPUs' render nodes (renderD128 and on), one per GPU
     readText = file => fs.readFile(file, 'utf8'),
     renderNodes = () => fs.readdir('/dev/dri').then(names => names.filter(name => name.startsWith('renderD'))).catch(() => []),
-    // sleeved's hello on its socket: { running, version }
-    sleevedHello = () => readSleevedHello()
+    // sleeved's hello on its socket (here, or the relay server's the daemon follows): { running, version, protocol }
+    sleevedHello = socket => readSleevedHello(socket ?? undefined)
   } = {}) {
     Object.assign(this, { config, database, logger, version, which, x11, readStateFile, orphans, checkVisualizers, pathExists, exec, readText, renderNodes, sleevedHello });
   }
@@ -387,7 +390,8 @@ export class DoctorCommand {
     const version = await this.exec(sleeve, ['--version']).then(text => text.trim(), () => null);
     const [major, minor] = (version ?? '').split('.').map(Number);
     const needed = usesSleeveLayer(settings.visualizer) ? SLEEVE_LAYER_MIN : SLEEVE_MIN;
-    if (version && (major > needed[0] || (major === needed[0] && minor >= needed[1]))) add('visualizer', 'sleeve', 'ok', `version ${version}`);
+    if (BROKEN_SHELL.includes(version)) add('visualizer', 'sleeve', 'warn', `version ${version} closes every \`sleeve shell\` window within 2 s, so the pages keep restarting`, 'update sleeve to 0.92.1 or later');
+    else if (version && (major > needed[0] || (major === needed[0] && minor >= needed[1]))) add('visualizer', 'sleeve', 'ok', `version ${version}`);
     else add('visualizer', 'sleeve', 'warn', `version ${version ?? 'unknown'}; this config needs ${needed.join('.')} or later`, 'update sleeve');
     await this.checkSleeved(settings, add, version);
     const shell = await this.exec('systemctl', ['--user', 'is-active', 'sleeve-shell.service']).then(text => text.trim(), () => 'inactive');
@@ -400,15 +404,24 @@ export class DoctorCommand {
   // whether the sleeve in use (the older of this one and the sleeved the daemon follows, a relay server's) leaves out
   // options this config sets, which the adapter drops without a word so that the page still starts
   async checkSleeved(settings, add, installed) {
-    const hello = await this.sleevedHello();
+    const state = await this.readStateFile(settings.paths?.runtime).catch(() => null);
+    // A relay client's pages load from the server's sleeved, through the tunnel the daemon keeps
+    const relayed = state?.visualizer?.sleevedSocket ?? null;
+    const hello = await this.sleevedHello(relayed);
+    const where = relayed ? ' (the relay server\'s, through the tunnel)' : '';
     if (!hello.running) {
-      add('visualizer', 'sleeved', 'warn', 'not running: the lyrics pages stay empty until it starts', 'systemctl --user start sleeved.service');
+      add('visualizer', 'sleeved', 'warn', relayed ? `not answering${where}: the lyrics pages stay empty` : 'not running: the lyrics pages stay empty until it starts',
+        relayed ? 'backdrop audio status' : 'systemctl --user start sleeved.service');
+    } else if (hello.protocol !== null && hello.protocol !== undefined && hello.protocol !== SLEEVED_PROTOCOL) {
+      add('visualizer', 'sleeved', 'warn', `speaks protocol ${hello.protocol}${where}, where backdrop knows ${SLEEVED_PROTOCOL}: no changes are sent to it`, 'update backdrop or sleeve so they match');
+    } else if (relayed) {
+      add('visualizer', 'sleeved', 'ok', `runs${hello.version ? `, version ${hello.version}` : ''}${where}`);
     } else if (installed && hello.version && hello.version !== installed && olderVersion(hello.version, installed) === hello.version) {
       add('visualizer', 'sleeved', 'warn', `version ${hello.version}, older than the installed sleeve ${installed}: not restarted since the upgrade`, 'systemctl --user restart sleeved.service');
     } else {
       add('visualizer', 'sleeved', 'ok', `runs${hello.version ? `, version ${hello.version}` : ''}`);
     }
-    const followed = (await this.readStateFile(settings.paths?.runtime).catch(() => null))?.visualizer?.sleevedVersion ?? hello.version;
+    const followed = state?.visualizer?.sleevedVersion ?? hello.version;
     let section;
     try {
       section = visualizerSettings(settings.visualizer);

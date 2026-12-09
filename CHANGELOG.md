@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `backdrop doctor` warns of sleeve 0.91.0 and 0.92.0, whose shell windows close themselves within 2 s, and of a sleeved
+  that speaks another protocol than backdrop knows. On a relay client it asks the server's sleeved, the one the lyrics
+  come from, rather than reporting this machine's as not running.
+
+### Changed
+
+- The daemon asks sleeved (0.91.0 and later) for only the lyrics that show, rather than every candidate with its lines and
+  word times on each update, which also lightens the relay tunnel.
+- Lyrics count as word-timed for `when.words` as sleeve counts them: when at least half the sung lines carry words.
+- After sleeved restarts the pages get their looks back within a moment, rather than up to 5 s later.
+
+### Fixed
+
+- After a sleeve upgrade, the pages take its new options once the restarted sleeved greets, without `backdrop reload`.
+- A song or artist name with a character split across two reads of sleeved's socket is no longer garbled (the cover's
+  colors and art then matched no key).
+- A sleeved that greets but never answers can no longer hold a page's later changes back: `sleeve ctl display` gives
+  up after 15 s.
+
 ## [3.75.0] - 2026-12-08
 
 ### Changed
