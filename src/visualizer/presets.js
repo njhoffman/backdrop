@@ -117,6 +117,14 @@ const PRESETS = {
       radial: { radius: 150, bars: 180, width: 4, amplify: 250, colors: ['#33aacc', '#a0e0ff'], bloom: 50, bloom_radius: 24, bloom_react: 80 }
     }]
   },
+  // Bars down the left and right edges, rising inward (MIRROR_YX; bars have had it in every glava)
+  'edge-bars': {
+    description: 'Bars down the left and right edges of the screen, rising inward',
+    instances: [
+      { name: 'left', module: 'bars', placement: { anchor: 'left', width: '8%', height: '100%' }, bars: { vertical: true, width: 10, gap: 3 } },
+      { name: 'right', module: 'bars', placement: { anchor: 'right', width: '8%', height: '100%' }, bars: { vertical: true, flip: true, width: 10, gap: 3 } }
+    ]
+  },
   // glava 1.34's vu module: LED meters in the bottom right corner
   meters: {
     description: 'Left and right VU meters as LED ladders in the bottom right corner (glava 1.34)',

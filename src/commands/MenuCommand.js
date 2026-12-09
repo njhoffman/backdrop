@@ -1793,6 +1793,7 @@ export class MenuCommand {
   }
 
   instanceEntries(instance, look) {
+    const isGlava = !['sleeve', 'projectm', 'lavfi'].includes(look.engine);
     return [
       ...(look.engine === 'sleeve' ? [
         { icon: VISUALIZER_ICONS.module, label: 'now panel ▸', caption: look.sleeve.now ?? 'own', key: 'n',
@@ -1845,8 +1846,14 @@ export class MenuCommand {
           run: () => this.visualizerStep(instance, 'amplify', AMPLIFIES, current => current.amplify,
             (value, current, now) => ({ [now.module]: { amplify: stepValue(value, current, { min: 10, digits: 0 }) } })) }
       ]),
+      // Along the window's height: bars in every glava, graph and wave from 1.34
+      ...(isGlava && ['bars', 'graph', 'wave'].includes(look.module) && (look.module === 'bars' || this.glavaHas('mirrorYX')) ? [
+        { icon: VISUALIZER_ICONS.position, label: 'vertical', caption: look.vertical ? 'vertical' : 'across', key: 'v', active: look.vertical,
+          about: escapeMarkup(look.vertical ? 'drawn across the window again' : `drawn down the window's height, for a placement along the left or right edge${look.module === 'wave' ? '' : ' (flip puts it on the right)'}`),
+          run: () => this.changeVisualizer(instance, { [look.module]: { vertical: !look.vertical } }) }
+      ] : []),
       // glava 1.34's glow around what it draws: one more pass a frame
-      ...(MODULES.includes(look.module) && this.glavaHas('bloom') ? [
+      ...(isGlava && MODULES.includes(look.module) && this.glavaHas('bloom') ? [
         { icon: VISUALIZER_ICONS.amplify, label: 'bloom ▸', caption: look.bloom ? `bloom ${look.bloom}%` : 'bloom off', key: 'g',
           about: `now <b>${look.bloom ? `${look.bloom}%` : 'off'}</b>  ·  ${escapeMarkup('a glow around what GLava draws, which costs one more pass a frame. Shift+H and Shift+L step it by 10')}`,
           step: delta => this.changeVisualizer(instance, { [look.module]: { bloom: stepValue(delta > 0 ? '+10' : '-10', look.bloom, { min: 0, max: 100, digits: 0 }) } }),

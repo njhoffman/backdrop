@@ -109,6 +109,11 @@ so `palette.mode` applies), `reference` (dBFS that reads 0 VU, -18), `peak_lamp`
 amplify. The menu offers it only with a glava that has it, and `visualizer check` skips the built-in `meters` preset
 (LED meters in the bottom right corner) before 1.34.
 
+`vertical` (`MIRROR_YX`) draws bars, graph and wave down the window's height, for a placement along a monitor's
+left or right edge: bars and graph on the window's left side, or its right with `flip` (bars' `FLIP`, graph's
+`INVERT`); wave centered. Bars have had it in every glava; graph and wave from 1.34.0 (`mirrorYX`), the adapter
+leaving it out before. The menu toggles it (v), and the built-in `edge-bars` preset puts bars down both edges.
+
 From glava 1.24.0 (`palettes`, 3.66.0) GLava can draw the palette itself (`palettePlan`): with `palette.mode` (`height`,
 `spectrum`, `level`, `cycle`, `hue`, or `drift` from 1.31) and `palette.period` (seconds, 30) on an instance with
 `palette.source: config`, and for `palette.source: cycle` as `HUE` over `palette.cycle`, the adapter leaves out the piped

@@ -279,7 +279,9 @@ const MODULE_OPTIONS = {
     highlight: ['DRAW_HIGHLIGHT', 'flag'],
     anti_alias: ['ANTI_ALIAS', 'flag'],
     join_channels: ['JOIN_CHANNELS', 'flag'],
-    flip: ['INVERT', 'flag']
+    flip: ['INVERT', 'flag'],
+    // Along the window's height (glava 1.34): down a monitor's left edge, or its right with flip
+    vertical: ['MIRROR_YX', 'flag']
   },
   radial: {
     radius: ['C_RADIUS', 'size'],
@@ -308,7 +310,9 @@ const MODULE_OPTIONS = {
     min_thickness: ['MIN_THICKNESS', 'size'],
     max_thickness: ['MAX_THICKNESS', 'size'],
     amplify: ['AMPLIFY', 'count'],
-    outline_color: ['OUTLINE', 'background']
+    outline_color: ['OUTLINE', 'background'],
+    // Along the window's height (glava 1.34), centered in it
+    vertical: ['MIRROR_YX', 'flag']
   },
   // glava 1.34's left and right VU meters: analog dials (needle) or LED ladders (leds, colored along the palette)
   vu: {
@@ -335,7 +339,7 @@ export const BLOOM_DEFINES = ['BLOOM', 'BLOOM_RADIUS', 'BLOOM_REACT'];
 const BLOOM_OPTIONS = { bloom: ['BLOOM', 'percent'], bloom_radius: ['BLOOM_RADIUS', 'size'], bloom_react: ['BLOOM_REACT', 'percent'] };
 for (const options of Object.values(MODULE_OPTIONS)) Object.assign(options, BLOOM_OPTIONS);
 
-const BARS_OPTIONS = ['width', 'gap', 'outline', 'amplify', 'colors', 'gradient', 'direction', 'flip', ...Object.keys(BLOOM_OPTIONS)];
+const BARS_OPTIONS = ['width', 'gap', 'outline', 'amplify', 'colors', 'gradient', 'direction', 'flip', 'vertical', ...Object.keys(BLOOM_OPTIONS)];
 
 // Rejects keys of a mapping that are not in known, naming what is (key is the mapping's full key)
 function knownKeys(key, value, known, what) {
@@ -473,6 +477,8 @@ function barsDefines(value, prefix = '') {
     COLOR: gradientColor(key('colors'), value.colors ?? '#33aacc', 'd'),
     DIRECTION: DIRECTIONS[oneOf(key('direction'), value.direction ?? 'inward', Object.keys(DIRECTIONS))],
     FLIP: boolean(key('flip'), value.flip ?? false) ? 1 : 0,
+    // Along the window's height: bars rising from the left edge, or the right with flip
+    ...(value.vertical === undefined ? {} : { MIRROR_YX: boolean(key('vertical'), value.vertical) ? 1 : 0 }),
     // Needed for "native" transparency to fade the bars
     USE_ALPHA: 1,
     ...Object.fromEntries(Object.entries(BLOOM_OPTIONS).filter(([name]) => value[name] !== undefined)
@@ -1094,6 +1100,7 @@ export function instanceLook(section = {}, options = {}, name = 'main') {
     amplify: item[module]?.amplify ?? AMPLIFY_DEFAULTS[module],
     // glava 1.34's glow, in percent; 0 (off) unless set
     bloom: item[module]?.bloom ?? 0,
+    vertical: item[module]?.vertical ?? false,
     colors: Array.isArray(colors) ? colors : [colors],
     colorOption: option
   };

@@ -119,7 +119,7 @@ describe('visualizer settings', () => {
     let settings = visualizerSettings(section);
     expect(settings.preset).to.equal('calm');
     expect(settings.instances[0]).to.include({ module: 'wave', opacity: 0.3 });
-    expect(settings.presets).to.deep.equal(['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'glow-bars', 'glow-ring', 'meters', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'calm']);
+    expect(settings.presets).to.deep.equal(['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'glow-bars', 'glow-ring', 'edge-bars', 'meters', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'calm']);
     // Built-in presets bring their own instances; the section's ring replaces the built-in one
     settings = visualizerSettings(section, { preset: 'party' });
     expect(settings.instances.map(item => [item.name, item.module, item.opacity])).to.deep.equal([['base', 'bars', 0.7], ['ring', 'radial', 0.7]]);
@@ -127,7 +127,7 @@ describe('visualizer settings', () => {
     expect(visualizerSettings(section, { preset: null }).preset).to.be.null;
 
     const fails = (value, message, options) => expect(() => visualizerSettings(value, options)).to.throw(message);
-    fails(section, 'visualizer.preset must be one of the presets (subtle, bars, graph, radials, ring, wave, glow-bars, glow-ring, meters, party, lyrics, lyrics-only, lyrics-side, lyrics-veil, lyrics-blend, screensaver, screensaver-instrumental, screensaver-projectm, lyrics-stage, lyrics-cover, lyrics-blurred-swirl, lyrics-blurred-swirl-tinted, lyrics-blurred-slow, lyrics-blurred-sunamu, lyrics-blurred-tinted, lyrics-blurred-soft, lyrics-blurred-soft-tinted, lyrics-blurred-soft-tinted-strip, lyrics-blurred-offset, lyrics-blurred-vivid, lyrics-blurred-vivid-strip, lyrics-sharp-tinted, lyrics-sharp-tinted-strip, lyrics-sharp-bright, lyrics-sharp-bright-tinted, lyrics-sharp-duotone, lyrics-sharp-duotone-strip, cover-radials, lyrics-now, calm), not "loud"', { preset: 'loud' });
+    fails(section, 'visualizer.preset must be one of the presets (subtle, bars, graph, radials, ring, wave, glow-bars, glow-ring, edge-bars, meters, party, lyrics, lyrics-only, lyrics-side, lyrics-veil, lyrics-blend, screensaver, screensaver-instrumental, screensaver-projectm, lyrics-stage, lyrics-cover, lyrics-blurred-swirl, lyrics-blurred-swirl-tinted, lyrics-blurred-slow, lyrics-blurred-sunamu, lyrics-blurred-tinted, lyrics-blurred-soft, lyrics-blurred-soft-tinted, lyrics-blurred-soft-tinted-strip, lyrics-blurred-offset, lyrics-blurred-vivid, lyrics-blurred-vivid-strip, lyrics-sharp-tinted, lyrics-sharp-tinted-strip, lyrics-sharp-bright, lyrics-sharp-bright-tinted, lyrics-sharp-duotone, lyrics-sharp-duotone-strip, cover-radials, lyrics-now, calm), not "loud"', { preset: 'loud' });
     fails({ presets: { bad: { bars: { width: 0 } } } }, 'visualizer.presets.bad.bars.width must be an integer from 1');
     fails({ presets: { bad: { enabled: true } } }, 'visualizer.presets.bad.enabled must be left out of a preset');
   });
@@ -312,7 +312,7 @@ describe('visualizer settings', () => {
     it('describes an instance as the menu shows it', () => {
       expect(instanceLook(section)).to.deep.equal({
         module: 'bars', visible: true, opacity: 0.8, anchor: 'bottom', rect: null, palette: { source: 'config', pick: 'vivid', min_contrast: 3 },
-        amplify: 300, bloom: 0, colors: ['#000000', '#33aacc'], colorOption: 'colors'
+        amplify: 300, bloom: 0, vertical: false, colors: ['#000000', '#33aacc'], colorOption: 'colors'
       });
       const ring = instanceLook(section, { preset: 'duo', live: { ring: { placement: { anchor: 'center' }, palette: { source: 'wallpaper' } } } }, 'ring');
       expect(ring).to.include({ module: 'radial', anchor: 'center', amplify: 300 });
@@ -411,6 +411,14 @@ describe('visualizer settings', () => {
     expect(vu.scaled).to.include.members(['METER_GAP', 'SEGMENT_GAP', 'SCALE_WIDTH', 'NEEDLE_WIDTH']);
     expect(() => visualizerSettings({ enabled: true, module: 'vu', vu: { style: 'analog' } })).to.throw('visualizer.vu.style must be needle, leds');
     expect(visualizerSettings({ enabled: true, module: 'vu', palette: { source: 'wallpaper' } }).instances[0].pipeDefine).to.equal('NEEDLE_COLOR');
+  });
+
+  it('draws bars, graph and wave down the window with vertical (MIRROR_YX), set only when given', () => {
+    expect(visualizerSettings({ enabled: true, bars: { vertical: true, flip: true } }).instances[0].defines).to.include({ MIRROR_YX: 1, FLIP: 1 });
+    expect(visualizerSettings({ enabled: true }).instances[0].defines).to.not.have.property('MIRROR_YX');
+    expect(visualizerSettings({ enabled: true, module: 'graph', graph: { vertical: true } }).instances[0].defines).to.include({ MIRROR_YX: 1 });
+    expect(visualizerSettings({ enabled: true, module: 'wave', wave: { vertical: false } }).instances[0].defines).to.include({ MIRROR_YX: 0 });
+    expect(() => visualizerSettings({ enabled: true, module: 'circle', circle: { vertical: true } })).to.throw('circle.vertical');
   });
 
   describe('engine lavfi', () => {

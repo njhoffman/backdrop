@@ -59,7 +59,9 @@ export const GLAVA_FEATURES = {
   // BLOOM, BLOOM_RADIUS and BLOOM_REACT in every module: a glow pass at the end
   bloom: [1, 34, 0],
   // the vu module: left and right VU meters (MODULE_FEATURES in settings.js)
-  vu: [1, 34, 0]
+  vu: [1, 34, 0],
+  // MIRROR_YX in graph and wave as in bars: drawn along the window's height
+  mirrorYX: [1, 34, 0]
 };
 
 // The longest line glava's --pipe reads (its buffer is 128 bytes); a longer one is dropped with a warning
@@ -325,10 +327,11 @@ export class GlavaVisualizer {
 
   // The defines as written for this glava: PX(v) sizes for setreference, else GLSL over screen.y (scaledDefines)
   defines(source = '', instance = this.instance) {
-    // An older glava has no bloom: its defines would match nothing (and fail --check --strict)
-    if (!this.has('bloom')) {
-      const defines = Object.fromEntries(Object.entries(instance.defines).filter(([name]) => !BLOOM_DEFINES.includes(name)));
-      instance = { ...instance, defines, scaled: (instance.scaled ?? []).filter(name => !BLOOM_DEFINES.includes(name)) };
+    // An older glava has no bloom, nor a vertical graph or wave: their defines would match nothing (and fail --check --strict)
+    const missing = [...(this.has('bloom') ? [] : BLOOM_DEFINES), ...(this.has('mirrorYX') || instance.module === 'bars' ? [] : ['MIRROR_YX'])];
+    if (missing.length) {
+      const defines = Object.fromEntries(Object.entries(instance.defines).filter(([name]) => !missing.includes(name)));
+      instance = { ...instance, defines, scaled: (instance.scaled ?? []).filter(name => !missing.includes(name)) };
     }
     const { defines } = instance;
     if (this.scalesItself) return referenceDefines(defines, instance);

@@ -312,7 +312,7 @@ async function startXvfb(attempts = 3) {
       // picks fixed, Escape back, o opacity, Escape, Escape back to customize, Escape to the visualizer menu, Escape closes
       const view = driven(panelView, ['c', '1', 'c', 'Return', 'Escape', 'o', 'Escape', 'Escape', 'Escape', 'Escape']);
       const command = new MenuCommand(config, db, silentLogger, {
-        display, rating: {}, view, thumbnail: async () => null, workspace: async () => async () => {},
+        display, rating: {}, view, thumbnail: async () => null, workspace: async () => async () => {}, glavaVersion: async () => null,
         control: async (runtimeDir, state, change) => {
           sent.push(change);
           visualizer.live = { main: { ...(visualizer.live.main ?? {}), ...change.visualizer_set.changes } };
@@ -320,8 +320,8 @@ async function startXvfb(attempts = 3) {
         }
       });
       await command.open({ page: 'visualizer' });
-      // Visualizer keys: e p u r s a c, then q, from 10; customize's: w f v y p 1 2 3 4, then q; the slot's: e m o a r c
-      expect(runs.map(run => run.code)).to.deep.equal([16, 15, 15, 0, 1, 12, 1, 1, 1, 1]);
+      // Visualizer keys: e p u r s a c, then q, from 10; customize's: w f v y p 1 2 3 4, then q; the slot's: e m o a v r c
+      expect(runs.map(run => run.code)).to.deep.equal([16, 15, 16, 0, 1, 12, 1, 1, 1, 1]);
       expect(sent).to.deep.equal([{ visualizer_set: { instance: 'main', changes: { palette: { source: 'config' } } } }]);
       cleanStderr();
     } finally {

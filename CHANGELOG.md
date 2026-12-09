@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   their reference level, peak lamp, sizes and colors under `vu`. The visualizer menu offers it with a glava that
   has it, and the preset `meters` puts LED meters in the bottom right corner.
 
+- Vertical visualizers: `vertical: true` under bars, graph or wave (graph and wave from glava 1.34) draws them down
+  the window, for a placement along the left or right edge (`flip` for the right). The visualizer menu toggles it,
+  and the preset `edge-bars` puts bars down both edges of the screen.
+
 ### Changed
 
 - From glava 1.33 a GLava with no piped settings opens its command pipe with a plain `--pipe`.

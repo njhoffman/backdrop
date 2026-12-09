@@ -218,6 +218,12 @@ describe('GlavaVisualizer', () => {
       expect(childEnv).to.not.have.property('PULSE_LATENCY_MSEC');
     });
 
+    it('draws graph and wave vertically from glava 1.34, and bars in any', () => {
+      expect(fork('1.33.0', { module: 'graph', graph: { vertical: true } }).defineValues()).to.not.have.property('MIRROR_YX');
+      expect(fork('1.34.0', { module: 'graph', graph: { vertical: true } }).defineValues()).to.include({ MIRROR_YX: 1 });
+      expect(fork('1.33.0', { bars: { vertical: true } }).defineValues()).to.include({ MIRROR_YX: 1 });
+    });
+
     it('glows with bloom from glava 1.34, leaving it out for an older one, its radius scaled as a size', () => {
       const section = { module: 'radial', radial: { bloom: 40, bloom_radius: 20, bloom_react: 70 } };
       const old = defines(fork('1.33.0', section).command(monitor, geometry, env).args);

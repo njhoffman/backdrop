@@ -1188,7 +1188,7 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       (percent, a whole number: a define, since glava tests it with `#if`, so a change is a reload), `BLOOM_RADIUS`
       (`PX(@bloom_radius:14)`: `SCALED_DEFINES`, piped) and `BLOOM_REACT` (`@bloom_react:60`, piped). A menu entry
       and a preset or two; it costs one more pass per frame, so check the load section's levels.
-- [~] **Vertical visualizers along a monitor's edge.** (p3) [feature] (added 2026-12-08) glava 1.34.0 `MIRROR_YX 1` in graph and
+- [x] **Vertical visualizers along a monitor's edge.** (p3) [feature] (added 2026-12-08) (done 2026-12-08 21:09) glava 1.34.0 `MIRROR_YX 1` in graph and
       wave (bars had it): a placement down the left or right edge (`FLIP 1` for bars, `INVERT 1` for graph on the
       right; wave is centered). With setmonitor and percent geometry (`setgeometry 92% 0 8% 100%`) it stays on the
       edge.

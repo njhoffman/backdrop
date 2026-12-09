@@ -973,6 +973,17 @@ describe('MenuCommand', () => {
       expect(changed.entries.filter(entry => entry.disabled).map(entry => entry.caption)).to.deep.equal(['save auto']);
     });
 
+    it('turns bars vertical, and a graph only with glava 1.34', async () => {
+      picks = ['customize ▸', 'visualizer 1 ▸', 'vertical', null, null, null, null];
+      await open().open({ page: 'visualizer' });
+      expect(requests).to.deep.equal([{ visualizer_set: { instance: 'main', changes: { bars: { vertical: true } } } }]);
+      shown.length = 0;
+      vis.live = { main: { module: 'graph' } };
+      picks = ['customize ▸', 'visualizer 1 ▸', null, null, null];
+      await open().open({ page: 'visualizer' });
+      expect(shown.find(item => item.prompt === 'visualizer 1').entries.map(entry => entry.label)).to.not.include('vertical');
+    });
+
     it('offers the vu module only with a glava that has it, and no amplify for it', async () => {
       picks = ['customize ▸', 'visualizer 1 ▸', 'module ▸', null, null, null, null];
       await open().open({ page: 'visualizer' });
