@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.80.0] - 2026-12-09
+
+### Added
+
+- `visualizer.glava.framerate` caps how many frames a second GLava draws (0, the default, keeps glava's own limit).
+- `visualizer.glava.load_framerate` (default 20) is the frame rate GLava drops to while the load is above normal,
+  back when it falls; 0 turns the drop off. With glava 1.39 both change in the running window, with no restart.
+- With `only_while_playing` and glava 1.39, GLava keeps running in silence and pauses drawing itself, hidden until
+  the sound comes back, instead of being stopped and started again. Other engines and older glava stop as before.
+
+### Changed
+
+- With glava 1.39, a visualizer window is placed above the wallpaper again as soon as GLava says its monitor is
+  back.
+- A change of `visualizer.silence_grace` no longer restarts the visualizer.
+
 ## [3.79.1] - 2026-12-09
 
 ### Fixed

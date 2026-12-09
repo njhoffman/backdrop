@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { SLEEVE_COVERS, applyLive, coverShown, instanceLook, layoutFor, lookAsPreset, lookInstances, lookWallpaper, presetInfo, presetSummary, presetsOf, resolveGeometry, visualizerSettings, enginesOf, resolveArea } from '../../src/visualizer/settings.js';
+import { SLEEVE_COVERS, glavaFramerate, applyLive, coverShown, instanceLook, layoutFor, lookAsPreset, lookInstances, lookWallpaper, presetInfo, presetSummary, presetsOf, resolveGeometry, visualizerSettings, enginesOf, resolveArea } from '../../src/visualizer/settings.js';
 import { BUILTIN_PRESETS } from '../../src/visualizer/presets.js';
 import { makeConfig } from '../helpers/fakes.js';
 
@@ -18,7 +18,7 @@ describe('visualizer settings', () => {
       BAR_WIDTH: 20, BAR_GAP: 1, BAR_OUTLINE_WIDTH: 0, AMPLIFY: 200, GRADIENT: 80,
       COLOR: 'mix(@fg:#000000 , @fg2:#33aacc , clamp(d / GRADIENT, 0, 1))', DIRECTION: 0, FLIP: 0, USE_ALPHA: 1
     });
-    expect(settings.glava).to.deep.equal({ shaderDir: 'auto', args: [] });
+    expect(settings.glava).to.deep.equal({ shaderDir: 'auto', args: [], framerate: 0, loadFramerate: 20 });
     expect(layoutFor(settings.instances[0], 'DP-3')).to.equal(settings.instances[0].layout);
   });
 
@@ -86,6 +86,8 @@ describe('visualizer settings', () => {
     fails({ auto: { song_grace: 3e6 } }, 'visualizer.auto.song_grace must be a number from 0 to 86400');
     fails({ only_while_playing: true, audio: 'fifo' }, 'visualizer.only_while_playing must be false with audio: fifo');
     fails({ wallpaper_dim: 101 }, 'visualizer.wallpaper_dim must be an integer from 0 to 100');
+    fails({ glava: { framerate: 30.5 } }, 'visualizer.glava.framerate must be an integer from 0 to 1000');
+    fails({ glava: { load_framerate: -1 } }, 'visualizer.glava.load_framerate must be an integer from 0 to 1000');
     fails({ wallpaper_dim: 20, audio: 'fifo' }, 'visualizer.wallpaper_dim must be 0 with audio: fifo');
   });
 
@@ -859,5 +861,14 @@ describe('visualizer settings', () => {
       expect(visualizerSettings({}).wallpaperPreset).to.equal(null);
       expect(() => visualizerSettings({ wallpaper: '  ' })).to.throw('visualizer.wallpaper must be true, false or a wallpaper preset name');
     });
+  });
+
+  it('runs GLava at the configured frame rate, under load at the lower of it and load_framerate, which 0 turns off', () => {
+    expect(glavaFramerate({ framerate: 0, loadFramerate: 20 })).to.equal(0);
+    expect(glavaFramerate({ framerate: 0, loadFramerate: 20 }, true)).to.equal(20);
+    expect(glavaFramerate({ framerate: 60, loadFramerate: 20 }, true)).to.equal(20);
+    expect(glavaFramerate({ framerate: 15, loadFramerate: 20 }, true)).to.equal(15);
+    expect(glavaFramerate({ framerate: 60, loadFramerate: 0 }, true)).to.equal(60);
+    expect(glavaFramerate({ framerate: 0, loadFramerate: 0 }, true)).to.equal(0);
   });
 });

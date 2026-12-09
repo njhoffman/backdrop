@@ -342,6 +342,16 @@ const MODULE_OPTIONS = {
 // percent (0 off; a #define glava tests with #if, so a change reloads), its radius in pixels and the share that
 // follows the music's level (bindings, so they change live)
 export const BLOOM_DEFINES = ['BLOOM', 'BLOOM_RADIUS', 'BLOOM_REACT'];
+
+// The highest frame rate glava.framerate and glava.load_framerate take
+export const FRAMERATE_MAX = 1000;
+
+// The frame rate a GLava instance runs at: the configured one, or under load the lower of it and load_framerate
+// (0, glava's own limit, counts as unlimited); 0 for glava's own
+export function glavaFramerate({ framerate, loadFramerate }, lowered = false) {
+  if (!lowered || !loadFramerate) return framerate;
+  return framerate ? Math.min(framerate, loadFramerate) : loadFramerate;
+}
 const BLOOM_OPTIONS = { bloom: ['BLOOM', 'percent'], bloom_radius: ['BLOOM_RADIUS', 'size'], bloom_react: ['BLOOM_REACT', 'percent'] };
 for (const options of Object.values(MODULE_OPTIONS)) Object.assign(options, BLOOM_OPTIONS);
 
@@ -842,7 +852,12 @@ function normalize(raw, prefix) {
     glava: {
       // auto: the first of ~/.local/etc/xdg/glava, /usr/local/etc/xdg/glava and /etc/xdg/glava with the module
       shaderDir: text(`${prefix}glava.shader_dir`, glava.shader_dir ?? 'auto', 'a path or auto'),
-      args: stringList(`${prefix}glava.args`, glava.args ?? [])
+      args: stringList(`${prefix}glava.args`, glava.args ?? []),
+      // Frames a second GLava draws at most (setframerate); 0 leaves glava's own limit (its rc.glsl, the monitor's
+      // refresh with vsync)
+      framerate: integer(`${prefix}glava.framerate`, glava.framerate ?? 0, { max: FRAMERATE_MAX }),
+      // The rate GLava drops to while the load is above normal (load section, LoadShedding); 0 keeps the rate
+      loadFramerate: integer(`${prefix}glava.load_framerate`, glava.load_framerate ?? 20, { max: FRAMERATE_MAX })
     }
   };
   if (settings.onlyWhilePlaying && settings.audio !== 'pulseaudio') {

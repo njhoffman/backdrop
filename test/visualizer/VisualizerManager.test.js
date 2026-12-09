@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import { EventEmitter } from 'events';
 import { createVisualizer } from '../../src/visualizer/index.js';
 import { VisualizerManager } from '../../src/visualizer/VisualizerManager.js';
-import { SLEEVE_COVERS } from '../../src/visualizer/settings.js';
+import { SLEEVE_COVERS, glavaFramerate } from '../../src/visualizer/settings.js';
 import { FakeChild, FakeMpvClient, makeConfig, silentLogger } from '../helpers/fakes.js';
 import { notifications } from '../helpers/setup.js';
 
@@ -307,6 +307,35 @@ describe('VisualizerManager', () => {
     await held;
     await following;
     expect(spawned).to.have.length(2);
+    await manager.stop();
+  });
+
+  it('keeps a GLava 1.39 running in silence, hidden while it says it idles, rather than stopping it', async () => {
+    config.set('visualizer.only_while_playing', true);
+    const status = new EventEmitter();
+    const spawn = manager.spawn;
+    manager.spawn = (...args) => { const child = spawn(...args); child.stdio = [null, null, null, status]; return child; };
+    const base = manager.create;
+    manager.create = (...args) => ({ ...base(...args), followsStatus: true, idlesInSilence: true });
+    await manager.configure();
+    await manager.sync();
+    const entry = manager.entries.values().next().value;
+    await entry.placed;
+    await watchers[0].onChange(false);
+    expect(manager.summary().silenced).to.be.true;
+    // Not stopped: GLava pauses drawing itself
+    expect(manager.entries.size).to.equal(1);
+    expect(spawned).to.have.length(1);
+    const opacities = () => xcalls.filter(call => call[0] === 'opacity' && call[1] === entry.window).map(call => call[2]);
+    status.emit('data', '{"event":"idle","state":"on"}\n');
+    await manager.placing.get('DP-3');
+    expect(opacities().at(-1)).to.equal(0);
+    status.emit('data', '{"event":"idle","state":"off"}\n');
+    await manager.placing.get('DP-3');
+    expect(opacities().at(-1)).to.equal(entry.instance.opacity);
+    // Sound again starts nothing new
+    await watchers[0].onChange(true);
+    expect(spawned).to.have.length(1);
     await manager.stop();
   });
 
@@ -1719,6 +1748,25 @@ describe('VisualizerManager', () => {
       await manager.stop();
     });
 
+    it('places the window above the wallpaper again when GLava 1.39 says its monitor is back, without a warning', async () => {
+      const manager = makeManager();
+      const base = manager.create;
+      manager.create = (...args) => ({ ...base(...args), followsStatus: true, printsWindow: true });
+      const status = new EventEmitter();
+      const spawn = manager.spawn;
+      manager.spawn = (...args) => { const child = spawn(...args); child.stdio = [null, null, null, status]; return child; };
+      await manager.configure();
+      await manager.sync();
+      const entry = manager.entries.values().next().value;
+      await entry.placed;
+      const placed = [];
+      manager.placeMonitor = async name => { placed.push(name); };
+      status.emit('data', '{"event":"monitor","state":"present","name":"DP-3"}\n');
+      expect(placed).to.deep.equal(['DP-3']);
+      expect(logs.some(log => log[0] === 'warn' && log[1].startsWith('GLava cannot find its monitor'))).to.equal(false);
+      await manager.stop();
+    });
+
     it('gives up at once on a configuration error, says why in its state, and notifies once until reload', async () => {
       notifications.length = 0;
       const manager = strict();
@@ -2457,6 +2505,79 @@ describe('VisualizerManager', () => {
       await manager.sync();
       await entry().placed;
     };
+
+    // A GLava taking frame rates live (1.39) or not, as GlavaVisualizer gives them
+    const rates = live => {
+      const base = manager.create;
+      manager.create = (...args) => ({
+        ...base(...args), liveFramerate: live,
+        framerate() { return glavaFramerate(this.settings.glava, this.lowered); },
+        framerateLine() { return `#request setframerate ${this.framerate()}`; }
+      });
+    };
+    const rateLines = () => writes.filter(text => text.startsWith('#request setframerate'));
+
+    it('drops a GLava 1.39 to glava.load_framerate under load and back, and takes a new frame rate live', async () => {
+      rates(true);
+      await started();
+      expect(rateLines()).to.deep.equal([]);
+      await manager.setLightened(true);
+      await entry().writing;
+      expect(rateLines()).to.deep.equal(['#request setframerate 20\n']);
+      // Still lightened: nothing new to send
+      await manager.setLightened(true);
+      await manager.setLightened(false);
+      await entry().writing;
+      expect(rateLines().at(-1)).to.equal('#request setframerate 0\n');
+      config.set('visualizer.glava', { framerate: 30, load_framerate: 0 });
+      await manager.refresh();
+      await entry().writing;
+      expect(rateLines()).to.deep.equal(['#request setframerate 20\n', '#request setframerate 0\n', '#request setframerate 30\n']);
+      expect(spawned).to.have.length(1);
+      // load_framerate 0: no drop under load
+      await manager.setLightened(true);
+      await entry().writing;
+      expect(rateLines()).to.have.length(3);
+    });
+
+    it('sends a running GLava 1.39 a new only_while_playing or silence_grace, showing an idle one again when turned off', async () => {
+      const base = manager.create;
+      manager.create = (...args) => ({
+        ...base(...args),
+        idleLines() { return this.settings.onlyWhilePlaying ? [`#request setidle ${this.settings.silenceGrace}`, '#request setidlehide true'] : ['#request setidle 3', '#request setidlehide false']; }
+      });
+      await started();
+      const idleWrites = () => writes.filter(text => text.startsWith('#request setidle'));
+      config.set('visualizer.only_while_playing', true);
+      config.set('visualizer.silence_grace', 6);
+      await manager.refresh();
+      await entry().writing;
+      expect(idleWrites()).to.deep.equal(['#request setidle 6\n#request setidlehide true\n']);
+      expect(spawned).to.have.length(1);
+      entry().idle = true;
+      config.set('visualizer.only_while_playing', false);
+      await manager.refresh();
+      await entry().writing;
+      expect(idleWrites().at(-1)).to.equal('#request setidle 3\n#request setidlehide false\n');
+      expect(entry().idle).to.equal(false);
+      // Nothing for a change elsewhere
+      config.set('visualizer.bars', { amplify: 120 });
+      await manager.refresh();
+      expect(idleWrites()).to.have.length(2);
+    });
+
+    it('leaves an older GLava\'s frame rate under load, and restarts it for a new glava.framerate', async () => {
+      rates(false);
+      await started();
+      await manager.setLightened(true);
+      expect(rateLines()).to.deep.equal([]);
+      config.set('visualizer.glava', { framerate: 30 });
+      await manager.refresh();
+      expect(spawned).to.have.length(2);
+      // It starts again at the rate for the load now: lowered, the lower of 30 and 20
+      await entry().placed;
+      expect(entry().framerate).to.equal(20);
+    });
 
     it('opens stdin for it, though it pipes nothing', async () => {
       config.set('visualizer.module', 'radial');

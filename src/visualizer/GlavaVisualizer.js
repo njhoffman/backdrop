@@ -1,7 +1,7 @@
 import fsExtra from 'fs-extra';
 import os from 'os';
 import path from 'path';
-import { BLOOM_DEFINES, resolveGeometry } from './settings.js';
+import { BLOOM_DEFINES, glavaFramerate, resolveGeometry } from './settings.js';
 
 // Requests every instance needs to sit transparently between the wallpaper and the windows: an unmanaged
 // window stacked low ("!-"), clicks passing through, and "native" (compositor) transparency. "xroot"
@@ -67,7 +67,11 @@ export const GLAVA_FEATURES = {
   setmonitor: [1, 33, 0],
   // Every module's palette reads @fg (bars, graph and radial @fg2 too), each keeping its default until its first value:
   // fg, fg2 and background are bound always and sent live, so no color change needs a restart (bindsColors)
-  colorBindings: [1, 35, 0]
+  colorBindings: [1, 35, 0],
+  // #request setframerate on the pipe applies at once (before, it waited for a reload); the status events idle (on,
+  // off: drawing paused for silent input, setidle) and monitor present (the monitor setmonitor follows is back)
+  liveFramerate: [1, 39, 0],
+  idleEvents: [1, 39, 0]
 };
 
 // The longest line glava's --pipe reads (its buffer is 128 bytes); a longer one is dropped with a warning
@@ -226,6 +230,8 @@ export class GlavaVisualizer {
     this.root = root;
     this.fs = fs;
     this.shaderDirs = shaderDirs;
+    // Under load (VisualizerManager.setLightened): the frame rate drops to glava.load_framerate
+    this.lowered = false;
     this.glavaVersion = glavaVersion;
   }
 
@@ -289,6 +295,42 @@ export class GlavaVisualizer {
   // every instance reads stdin. Only with -D defines: a settings file copied into the config root would need writing.
   get softReloads() {
     return this.has('reloadRequests') && this.usesConfigDir;
+  }
+
+  // The frame rate to run at (glavaFramerate): lowered while the load is above normal (VisualizerManager sets it)
+  framerate() {
+    return glavaFramerate(this.settings.glava, this.lowered);
+  }
+
+  // Whether a running GLava takes a frame rate change at once on its pipe (#request setframerate, 1.39), which only a
+  // GLava taking pipe commands has open (softReloads)
+  get liveFramerate() {
+    return this.has('liveFramerate') && this.softReloads;
+  }
+
+  // The pipe line that sets the frame rate of a running GLava (liveFramerate)
+  framerateLine() {
+    return `#request setframerate ${this.framerate()}`;
+  }
+
+  // Whether GLava pauses drawing in silence itself and says so (setidle, the idle status event, 1.39), so with
+  // only_while_playing it keeps running rather than being stopped and started again (VisualizerManager.idlesItself).
+  // Only one taking pipe commands (softReloads), which a change of only_while_playing or silence_grace reaches
+  get idlesInSilence() {
+    return Boolean(this.settings.onlyWhilePlaying) && this.has('idleEvents') && this.followsStatus && this.softReloads;
+  }
+
+  // The requests for that: drawing pauses after silence_grace seconds of silent input (setidle 0 would never pause, so
+  // at least 1), hidden meanwhile (setidlehide). Without only_while_playing, glava's own defaults back (rc.glsl's 3
+  // and false), for one that had them changed live (idleLines)
+  idleRequests() {
+    if (!this.settings.onlyWhilePlaying) return ['setidle 3', 'setidlehide false'];
+    return [`setidle ${this.settings.silenceGrace || 1}`, 'setidlehide true'];
+  }
+
+  // The same as pipe lines for a running GLava, when only_while_playing or silence_grace changed (both apply at once)
+  idleLines() {
+    return this.has('idleEvents') && this.followsStatus && this.softReloads ? this.idleRequests().map(request => `#request ${request}`) : [];
   }
 
   // A numeric setting goes to GLava inside its module's binding (settingBindings), bound with --pipe=NAME:float, so a
@@ -408,6 +450,9 @@ export class GlavaVisualizer {
       // GLava's capture fragment, so it stops shrinking the PipeWire graph's quantum (else PULSE_LATENCY_MSEC below)
       ...(latency ? [`setlatency ${latencyMs}`] : []),
       ...(this.scalesItself ? [`setreference ${referenceWindowHeight(this.instance, referenceHeight)}`] : []),
+      // Before the instance's own requests, which may set it too; 0 leaves rc.glsl's
+      ...(this.framerate() ? [`setframerate ${this.framerate()}`] : []),
+      ...(this.idlesInSilence ? this.idleRequests() : []),
       ...requests
     ];
     const configDir = this.usesConfigDir;

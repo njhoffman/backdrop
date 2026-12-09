@@ -109,10 +109,13 @@ const entryKey = (monitorName, instanceName) => `${monitorName}\t${instanceName}
 // The instances in bound (glava 1.35, GlavaVisualizer.bindsColors) bind their colors and background whatever the
 // settings, so neither what is piped nor whether there is a background is fixed at their start.
 function startSettings(settings, soft = new Set(), bound = new Set()) {
-  // only_while_playing and an instance's visible start and stop instances (sync), restarting none
-  const { preset, presets, instances, wallpaperDim, wallpaper, onlyWhilePlaying, screenshots, ...shared } = settings;
+  // only_while_playing and an instance's visible start and stop instances (sync), restarting none; silence_grace is the
+  // audio watcher's, started again for it (watchAudio), and a GLava pausing itself takes it live (takeLive)
+  const { preset, presets, instances, wallpaperDim, wallpaper, onlyWhilePlaying, silenceGrace, screenshots, glava, ...shared } = settings;
   return JSON.stringify({
     ...shared,
+    // The frame rates go live, or decide a restart themselves (runsWith)
+    ...(glava ? { glava: withoutKeys(glava, ['framerate', 'loadFramerate']) } : {}),
     // sleeve takes its look over `sleeve ctl display` (changedLook)
     // Piped colors go over stdin: only how many there are is fixed at the start
     // A background's value goes over the pipe too; only whether there is one is fixed (--pipe=background)
@@ -365,7 +368,7 @@ export class VisualizerManager {
   // Root-window geometry for an instance on a monitor, or null when it does not run there now
   wanted(instance, monitor) {
     // sleeve hides for silence rather than stopping, since a start takes about 2 s
-    if (!this.active || this.suspended || !instance.visible || (this.silenced && instance.engine !== 'sleeve')) return null;
+    if (!this.active || this.suspended || !instance.visible || (this.silenced && instance.engine !== 'sleeve' && !this.idlesItself(instance))) return null;
     // The costliest by far, and the first to go under load
     if (instance.engine === 'projectm' && this.lightened) return null;
     const layout = layoutFor(instance, monitor.name);
@@ -408,7 +411,25 @@ export class VisualizerManager {
   // Sleeve's moving covers give way to a color while the system is busy, and come back after
   async setLightened(on) {
     this.loadLightened = on;
+    this.applyFramerates();
     await this.applyLightened();
+  }
+
+  // Sends each running GLava that takes it live (1.39) the frame rate it should run at, when that changed: the load
+  // (glava.load_framerate) or a new glava.framerate. An older GLava keeps its rate under load, and restarts for a new
+  // glava.framerate (runsWith)
+  applyFramerates() {
+    for (const adapter of this.adapters.values()) {
+      if (adapter.framerate) adapter.lowered = this.loadLightened;
+    }
+    for (const entry of this.entries.values()) {
+      if (!entry.adapter?.liveFramerate || !this.current(entry)) continue;
+      const rate = entry.adapter.framerate();
+      if (rate === entry.framerate) continue;
+      entry.framerate = rate;
+      this.logger.info('Visualizer frame rate changes', { monitor: entry.monitor.name, instance: entry.instance.name, framerate: rate || 'glava\'s own' });
+      this.sendCommands(entry, [entry.adapter.framerateLine()]);
+    }
   }
 
   // Tells the pages when lightened changed, and restarts projectM, which does not run lightened. resend: tell them
@@ -480,13 +501,35 @@ export class VisualizerManager {
     const soft = this.softInstances();
     const bound = new Set([...this.adapters].filter(([, adapter]) => adapter.bindsColors).map(([name]) => name));
     if (!(this.prepared && this.enabled && this.settings) || startSettings(this.settings, soft, bound) !== startSettings(next, soft, bound)) return false;
+    // A new frame rate goes to a GLava that takes it live (applyFramerates); an older one starts again with it
+    const rates = settings => settings.glava && [settings.glava.framerate, settings.glava.loadFramerate];
+    if (JSON.stringify(rates(this.settings)) !== JSON.stringify(rates(next))
+      && [...this.adapters.values()].some(adapter => adapter.framerate && !adapter.liveFramerate)) return false;
     return [...this.entries.values()].every(entry => !lostStartOption(entry.startedLook, next.instances.find(item => item.name === entry.instance.name)?.sleeve));
   }
 
   // Takes settings that differ only in what applies live: each running instance gets its new opacity and its
   // colors picked again
   async takeLive(next) {
+    const idling = settings => [settings?.onlyWhilePlaying, settings?.silenceGrace];
+    const idleChanged = JSON.stringify(idling(this.settings)) !== JSON.stringify(idling(next));
     this.settings = next;
+    // The adapters' settings too, for what they work out live from them (the frame rate, idling)
+    for (const adapter of this.adapters.values()) adapter.settings = next;
+    this.applyFramerates();
+    // A GLava pausing itself in silence (1.39) takes a new only_while_playing or silence_grace at once; turned off, it
+    // shows again if it was idle
+    if (idleChanged) {
+      for (const entry of this.entries.values()) {
+        const lines = entry.adapter?.idleLines?.() ?? [];
+        if (!lines.length || !this.current(entry)) continue;
+        this.sendCommands(entry, lines);
+        if (!next.onlyWhilePlaying && entry.idle) {
+          entry.idle = false;
+          this.placeMonitor(entry.monitor.name).catch(error => this.logger.warn('Cannot place the visualizer window', { instance: entry.instance.name, error: error.message }));
+        }
+      }
+    }
     // Module and defines over the pipe, worked out once per instance from the settings it runs with; an instance that
     // cannot take them (a dropped define with no default to go back to) restarts
     const reloads = new Map();
@@ -659,7 +702,15 @@ export class VisualizerManager {
 
   // An instance's opacity as shown: its own, times where a fade has it
   opacityOf(entry) {
+    // A GLava idling in silence (idlesItself) shows nothing, its background color included, as one stopped would
+    if (entry.idle) return 0;
     return Math.round(entry.instance.opacity * (entry.fadeLevel ?? 1) * 1000) / 1000;
+  }
+
+  // Whether an instance keeps running in silence with only_while_playing: a GLava that pauses drawing itself and says
+  // so (setidle, idle events, 1.39), which a start would cost more than; the rest stop (wanted), sleeve hides
+  idlesItself(instance) {
+    return instance.engine === 'glava' && Boolean(this.adapters.get(instance.name)?.idlesInSilence);
   }
 
   // Steps the entries' windows from where each is to level (0 to 1) over ms, in fadeStep steps, through one X
@@ -922,6 +973,8 @@ export class VisualizerManager {
     const adapter = this.adapters.get(instance.name);
     const veilKindNow = veilKind(instance.sleeve?.background);
     const veil = veilKindNow ? this.veilFor(monitor, geometry, instance.sleeve.lyricsArea, veilKindNow) : null;
+    // GLava starts at the frame rate for the load now (glava.load_framerate)
+    if (instance.engine === 'glava') adapter.lowered = this.loadLightened;
     // Only sleeve takes a veil; GLava's third argument is its environment
     const { file, args, env } = veil ? adapter.command(monitor, geometry, veil) : adapter.command(monitor, geometry);
     // GLava reads stdin for piped colors, and for pipe commands (softReloads). sleeve gets one always, written to only
@@ -935,7 +988,9 @@ export class VisualizerManager {
       key: entryKey(monitor.name, instance.name), monitor, instance, adapter, geometry, child, restarts, output: [], failed: false, window: null,
       colors: null, writing: Promise.resolve(), startedLook: instance.sleeve ?? null, veil, veilKind: veilKindNow,
       // A sleeve page's gates when started, which a hello's version may change (remindSleeved)
-      features: adapter?.features
+      features: adapter?.features,
+      // The frame rate GLava was given, so a change sends only what differs (applyFramerates)
+      framerate: adapter?.framerate?.() ?? null
     };
     // GLava with --print-window says its window id on stdout once mapped and stacked (findWindow)
     if (adapter.printsWindow) entry.printed = new Promise(resolve => { entry.windowPrinted = resolve; });
@@ -1026,6 +1081,23 @@ export class VisualizerManager {
           // daemon's own poll finds nothing to move
           if ([event.x, event.y, event.width, event.height].every(Number.isFinite)) entry.geometry = { x: event.x, y: event.y, width: event.width, height: event.height };
           this.logger.debug('Visualizer placed', { monitor: entry.monitor.name, instance: entry.instance.name, geometry: formatGeometry(entry.geometry) });
+        } else if (event.event === 'idle' && (event.state === 'on' || event.state === 'off')) {
+          // GLava (1.39, setidle) paused drawing for silent input, or resumed: hidden meanwhile (opacityOf)
+          const idle = event.state === 'on';
+          if (Boolean(entry.idle) !== idle) {
+            entry.idle = idle;
+            this.logger.info(idle ? 'Visualizer idles in silence' : 'Visualizer draws again', { monitor: entry.monitor.name, instance: entry.instance.name });
+            if (this.current(entry)) {
+              this.placeMonitor(entry.monitor.name).catch(error => this.logger.warn('Cannot place the visualizer window', { instance: entry.instance.name, error: error.message }));
+            }
+          }
+        } else if (event.event === 'monitor' && event.state === 'present') {
+          // GLava (1.39) found its monitor again and moved its window back (a placed event may follow): it is placed
+          // above that monitor's wallpaper again, with its opacity, as after any start
+          this.logger.info('GLava found its monitor again', { monitor: event.name ?? entry.monitor.name, instance: entry.instance.name });
+          if (this.current(entry)) {
+            this.placeMonitor(entry.monitor.name).catch(error => this.logger.warn('Cannot place the visualizer window', { instance: entry.instance.name, error: error.message }));
+          }
         } else if (event.event === 'monitor') {
           this.logger.warn('GLava cannot find its monitor; it covers the whole screen until the daemon moves it', {
             monitor: event.name ?? entry.monitor.name, instance: entry.instance.name, state: event.state

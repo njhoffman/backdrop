@@ -461,6 +461,30 @@ source or server events, reads the state of the output the visualizer listens to
 daemon does not stop for it when the wallpaper is off. When the state cannot be read, sound is assumed. Only
 `audio: pulseaudio` can be watched.
 
+From glava 1.39 (`idleEvents`) a GLava instance is not stopped in silence (`VisualizerManager.idlesItself`): it starts
+with `setidle <silence_grace>` (at least 1, since 0 never pauses) and `setidlehide true`, so GLava pauses drawing once
+its input has been silent that long, and its `idle` status events (`on`, `off`) set the window's opacity to 0 and back
+(`opacityOf`), hiding a configured background color too, as a stopped one was. Sound resumes it within 50 ms, with no
+start. A change of `only_while_playing` or `silence_grace` reaches it on the pipe (`idleLines`; turned off, glava's
+own `setidle 3` and `setidlehide false`), and `silence_grace` restarts no instance. Only a GLava taking pipe commands
+(`softReloads`, `shader_dir: auto`) idles; one with a shader directory of its own, an older glava, and the other
+engines stop as before.
+
+## Frame rate
+
+`glava.framerate` (0, the default: glava's own limit, its `rc.glsl`, the monitor's refresh with vsync) starts every
+GLava instance with `setframerate N`. `glava.load_framerate` (default 20; 0 turns it off) is the rate GLava drops to
+while the load section's level is above normal (`setLightened`), the lower of the two when both are set
+(`glavaFramerate`). From glava 1.39 (`liveFramerate`) a running GLava takes either change on its pipe
+(`#request setframerate N`, `applyFramerates`); before, a new `glava.framerate` restarts it and the load leaves its rate
+alone. Each entry records the rate it was given, so only a change is sent.
+
+## Monitor coming back
+
+glava 1.33's `setmonitor` makes GLava move its window back itself when the monitor it follows returns. From 1.39 it
+says so with a `monitor` event of state `present`, on which the manager places that monitor's windows again (above the
+wallpaper, with their opacity, `placeMonitor`); a `missing` event is a warning, as before.
+
 `wallpaper_dim` (0-100, default 0: off) dims the wallpaper while the visualizer is on and the same watcher reports
 sound, so the bars stand out without changing their colors. It is a floor: each monitor shows the stronger of its
 item's own dim and `wallpaper_dim` (`Daemon.shownDim`), and goes back to the item's dim, read again from the

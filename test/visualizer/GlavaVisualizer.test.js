@@ -336,6 +336,37 @@ describe('GlavaVisualizer', () => {
         expect(lines).to.include('#define BLOOM 40').and.include('#define BLOOM_RADIUS PX(@bloom_radius:20.0)');
       });
 
+      it('starts at glava.framerate, or under load at load_framerate, and takes a change live only from 1.39', () => {
+        const requested = visualizer => requests(visualizer.command(monitor, geometry, env).args);
+        expect(requested(fork('1.39.0')).some(request => request.startsWith('setframerate'))).to.equal(false);
+        const set = fork('1.39.0', { glava: { shader_dir: 'auto', framerate: 50 } });
+        expect(requested(set)).to.include('setframerate 50');
+        set.lowered = true;
+        expect(requested(set)).to.include('setframerate 20');
+        expect(set.framerateLine()).to.equal('#request setframerate 20');
+        expect(set.liveFramerate).to.equal(true);
+        expect(fork('1.38.0').liveFramerate).to.equal(false);
+      });
+
+      it('with only_while_playing has glava 1.39 pause itself after silence_grace, hidden, and gives the lines for a change', () => {
+        const requested = visualizer => requests(visualizer.command(monitor, geometry, env).args);
+        const idling = fork('1.39.0', { only_while_playing: true, silence_grace: 8 });
+        expect(idling.idlesInSilence).to.equal(true);
+        expect(requested(idling)).to.include.members(['setidle 8', 'setidlehide true']);
+        // silence_grace 0 still pauses, after a second: setidle 0 would never pause
+        expect(requested(fork('1.39.0', { only_while_playing: true, silence_grace: 0 }))).to.include('setidle 1');
+        // Turned off: glava's own defaults back, over the pipe
+        const off = fork('1.39.0');
+        expect(off.idlesInSilence).to.equal(false);
+        expect(requested(off).some(request => request.startsWith('setidle'))).to.equal(false);
+        expect(off.idleLines()).to.deep.equal(['#request setidle 3', '#request setidlehide false']);
+        // An older glava is stopped in silence, as before
+        const older = fork('1.38.0', { only_while_playing: true });
+        expect(older.idlesInSilence).to.equal(false);
+        expect(older.idleLines()).to.deep.equal([]);
+        expect(requested(older).some(request => request.startsWith('setidle'))).to.equal(false);
+      });
+
       it('reads a module\'s numeric bindings, each in its own form', () => {
         const bindings = settingBindings('#define A PX(@a:5)\n#define B @b:-1.5\n#define C @fg:#fff\n#define D @d:(PI / 2)\n#define E PX(@e:3\n#define F 7\n');
         expect(Object.keys(bindings)).to.deep.equal(['A', 'B']);
