@@ -132,9 +132,24 @@ export class SleevePages {
   // starts with the start options when sleeved appears. One at a
   // time per page, in the order sent: sleeved's hello and the playing song arrive together, and a --hide from the
   // first landing after the --show from the second would leave the lyrics hidden through the song.
+  // Over the watch's open connection to sleeved when it has one (a `display` command, about 0.4 s and 100 MB less
+  // than a `sleeve ctl` process each), else through `sleeve ctl display`.
   display(entry, change) {
-    const { file, args } = entry.adapter.display(entry.monitor, change);
-    entry.displaying = (entry.displaying ?? Promise.resolve()).then(() => this.manager.exec(file, args)).catch(error => {
+    const send = async () => {
+      const sleeved = this.manager.sleeved;
+      if (sleeved?.ready && entry.adapter.displayChange) {
+        try {
+          await sleeved.request({ type: 'display', ...entry.adapter.displayChange(entry.monitor, change) });
+          return;
+        } catch (error) {
+          // Gone meanwhile: the old way, which says whether sleeved runs
+          if (error.code !== 'ENOTCONN') throw error;
+        }
+      }
+      const { file, args } = entry.adapter.display(entry.monitor, change);
+      await this.manager.exec(file, args);
+    };
+    entry.displaying = (entry.displaying ?? Promise.resolve()).then(send).catch(error => {
       const notRunning = versionAtLeast(entry.adapter.version, [0, 87]) ? 3 : 2;
       if (error.code === notRunning) this.manager.logger.debug('sleeved is not running', { instance: entry.instance.name });
       else this.manager.logger.warn('sleeve ctl display failed', { instance: entry.instance.name, error: error.message });

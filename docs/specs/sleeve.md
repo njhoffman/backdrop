@@ -96,7 +96,9 @@ without `--instance` forgets them all. It takes effect on the next frame, with n
 a newer option), 3 sleeved not running. Before sleeve 0.87.0, 2 meant sleeved not running and an unknown option was 1.
 
 The same goes over sleeved's socket as `{"type":"display","instance":"DP-3-lyrics","preset":"full"}`
-(`docs/protocol.md` in sleeve). Changes last until sleeved restarts, which forgets them: backdrop should send what it
+(`docs/protocol.md` in sleeve). backdrop sends it that way (since 3.69.1) over the connection it keeps open to watch sleeved
+(`SleevedWatcher.request`, a reply matched by its `id`; `SleeveVisualizer.displayChange` builds it), and runs
+`sleeve ctl display` only while that connection is down: a `ctl` process took about 0.46 s and 114 MB each. Changes last until sleeved restarts, which forgets them: backdrop should send what it
 wants again when it starts, and treat the start options as what survives.
 
 To notice sleeved restarting on its own, stay connected to its Unix socket (`$XDG_RUNTIME_DIR/sleeve/sleeved.sock`, one JSON message a

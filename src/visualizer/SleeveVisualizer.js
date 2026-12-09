@@ -166,7 +166,7 @@ export class SleeveVisualizer {
         ...(nowArea ? ['--now-area', nowArea] : []),
         ...(background ? ['--background', background] : []),
         ...(this.lyricsLayer && lyricsBackground ? ['--lyrics-background', lyricsBackground] : []),
-        ...(this.styled ? styleArgs(style, this.styleNames()) : []),
+        ...(this.styled ? Object.entries(styleOf(style, this.styleNames())).map(([name, value]) => `--style=${name}=${value}`) : []),
         ...(this.mapsBelow(monitor, { width, height }) ? ['--map-below'] : []),
         ...(noSandbox ? ['--no-sandbox'] : [])
       ]
@@ -178,7 +178,7 @@ export class SleeveVisualizer {
     return colors?.background ? [`${JSON.stringify(colors)}\n`] : [];
   }
 
-  // Which of the later --style names this sleeve takes (styleArgs)
+  // Which of the later --style names this sleeve takes (styleOf)
   styleNames() {
     return {
       now: this.nowStyled, text: this.textStyled, background: this.lyricsLayer, sung: this.sungStyled, word: this.wordLooks,
@@ -189,39 +189,57 @@ export class SleeveVisualizer {
 
   // `sleeve ctl display` for the running page: reset forgets earlier changes for it, back to its start options;
   // visible hides or shows it. look is the instance's sleeve settings to send, for those that changed.
-  display(monitor, { reset = false, visible, look } = {}) {
+  // A display change for the page on monitor as sleeved's `display` command takes it ({ instance, preset, ... }),
+  // with only what this sleeve takes
+  displayChange(monitor, { reset = false, visible, look } = {}) {
     const fitted = this.fitted(look);
+    const style = this.styled ? styleOf(look?.style, this.styleNames()) : {};
+    return {
+      instance: this.pageName(monitor),
+      ...(reset ? { reset: true } : {}),
+      ...(fitted.now ? { preset: fitted.now } : {}),
+      ...(fitted.nowPosition ? { position: fitted.nowPosition } : {}),
+      ...(look?.lyricsAlign ? { align: look.lyricsAlign } : {}),
+      ...(this.words && look?.lyricsWords ? { words: look.lyricsWords } : {}),
+      ...(this.wordEase && look?.lyricsWordEase ? { wordEase: look.lyricsWordEase } : {}),
+      ...(this.wordLooks && look?.lyricsWordEffects ? { wordEffects: look.lyricsWordEffects } : {}),
+      ...(fitted.lyricsArea ? { lyricsArea: fitted.lyricsArea } : {}),
+      ...(look?.nowArea ? { nowArea: look.nowArea } : {}),
+      ...(look?.background ? { background: look.background } : {}),
+      ...(this.lyricsLayer && look?.lyricsBackground ? { lyricsBackground: look.lyricsBackground } : {}),
+      ...(Object.keys(style).length ? { style } : {}),
+      ...(visible === undefined ? {} : { visible })
+    };
+  }
+
+  // The same change as `sleeve ctl display` (to the routed sleeved's socket with the audio relay)
+  display(monitor, options = {}) {
+    const change = this.displayChange(monitor, options);
     const socket = this.route()?.socket;
+    const flags = [['preset', '--preset'], ['position', '--position'], ['align', '--align'], ['words', '--words'], ['wordEase', '--word-ease'],
+      ['wordEffects', '--word-effects'], ['lyricsArea', '--lyrics-area'], ['nowArea', '--now-area'], ['background', '--background'],
+      ['lyricsBackground', '--lyrics-background']];
     return {
       file: this.file,
       args: [
-        'ctl', ...(socket ? ['--socket', socket] : []), 'display', '--instance', this.pageName(monitor),
-        ...(reset ? ['--reset'] : []),
-        ...(fitted.now ? ['--preset', fitted.now] : []),
-        ...(fitted.nowPosition ? ['--position', fitted.nowPosition] : []),
-        ...(look?.lyricsAlign ? ['--align', look.lyricsAlign] : []),
-        ...(this.words && look?.lyricsWords ? ['--words', look.lyricsWords] : []),
-        ...(this.wordEase && look?.lyricsWordEase ? ['--word-ease', look.lyricsWordEase] : []),
-        ...(this.wordLooks && look?.lyricsWordEffects ? ['--word-effects', look.lyricsWordEffects] : []),
-        ...(fitted.lyricsArea ? ['--lyrics-area', fitted.lyricsArea] : []),
-        ...(look?.nowArea ? ['--now-area', look.nowArea] : []),
-        ...(look?.background ? ['--background', look.background] : []),
-        ...(this.lyricsLayer && look?.lyricsBackground ? ['--lyrics-background', look.lyricsBackground] : []),
-        ...(this.styled ? styleArgs(look?.style, this.styleNames()) : []),
-        ...(visible === undefined ? [] : [visible ? '--show' : '--hide'])
+        'ctl', ...(socket ? ['--socket', socket] : []), 'display', '--instance', change.instance,
+        ...(change.reset ? ['--reset'] : []),
+        ...flags.flatMap(([key, flag]) => (change[key] ? [flag, change[key]] : [])),
+        ...Object.entries(change.style ?? {}).map(([name, value]) => `--style=${name}=${value}`),
+        ...(change.visible === undefined ? [] : [change.visible ? '--show' : '--hide'])
       ]
     };
   }
 }
 
-// sleeve's --style NAME=VALUE, once for each name; an empty value drops a name an earlier change set. now: whether this
+// The style names this sleeve takes, by name: --style NAME=VALUE once for each; an empty value drops a name an earlier change set. now: whether this
 // sleeve takes the panel's names (NOW_STYLE_VERSION)
 // names: which of the later names this sleeve takes ({ now, text, background, sung, word }, and since for the names of
 // SLEEVE_STYLE_SINCE); the rest are left out
-function styleArgs(style, { now = true, text = true, background = true, sung = true, word = true, since = () => true } = {}) {
+function styleOf(style, { now = true, text = true, background = true, sung = true, word = true, since = () => true } = {}) {
   const taken = name => (now || !NOW_STYLE_NAME.test(name)) && (text || !SLEEVE_TEXT_STYLE.test(name))
     && (background || !SLEEVE_BACKGROUND_STYLE.test(name)) && (sung || !SLEEVE_SUNG_STYLE.test(name)) && (word || !SLEEVE_WORD_STYLE.test(name))
     && since(name);
   // A lyric color from the wallpaper is not a value sleeve knows: the manager sends the color once it is worked out
-  return Object.entries(style ?? {}).filter(([name, value]) => taken(name) && value !== 'wallpaper').flatMap(([name, value]) => [`--style=${name}=${value}`]);
+  return Object.fromEntries(Object.entries(style ?? {}).filter(([name, value]) => taken(name) && value !== 'wallpaper'));
 }

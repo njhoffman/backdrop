@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.69.1] - 2026-12-08
+
+### Changed
+
+- Changes to the lyrics pages (showing and hiding them, wallpaper colors, the still cover under load, menu changes)
+  go over the daemon's open connection to sleeve's daemon instead of starting a `sleeve ctl` process for each, which
+  took about half a second and 110 MB every time. `sleeve ctl` is still used while that connection is down.
+
 ## [3.69.0] - 2026-12-08
 
 ### Added

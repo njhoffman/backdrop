@@ -995,10 +995,14 @@ describe('VisualizerManager', () => {
         notifications.length = 0;
         const glava = makeManager({ onSoftware: () => { reported++; } });
         config.set('visualizer.enabled', true);
+        config.set('visualizer.engine', 'glava');
         config.set('visualizer.sleeve', undefined);
         await glava.configure();
         await glava.sync();
+        await tick();
+        expect(spawned.at(-1).file).to.equal('glava');
         spawned.at(-1).child.stderr.emit('data', software);
+        await tick();
         expect(glava.lightened).to.equal(false);
         expect(notifications).to.have.length(0);
         await glava.stop();
@@ -1248,6 +1252,29 @@ describe('VisualizerManager', () => {
       expect(spawned[1].args).to.not.include('--lyrics-background');
       await new Promise(setImmediate);
       expect(spawned).to.have.length(2);
+      await manager.stop();
+    });
+
+    it('sends page changes over the watch\'s connection to sleeved, and through sleeve ctl while it has none', async () => {
+      config.set('visualizer.sleeve', { now: 'minimal' });
+      const requests = [];
+      const watcher = { ready: true, start() {}, stop() {}, request: async command => { requests.push(command); return {}; } };
+      const manager = sleeveManager({ sleevedWatcher: () => watcher });
+      await manager.configure();
+      await manager.sync();
+      await tick();
+      expect(ctl).to.deep.equal([]);
+      expect(requests.at(-1)).to.deep.include({ type: 'display', instance: 'DP-3-main', reset: true });
+      requests.length = 0;
+      // Gone between the check and the send: the old way
+      const page = [...manager.entries.values()][0];
+      watcher.request = async () => { throw Object.assign(new Error('sleeved went away'), { code: 'ENOTCONN' }); };
+      await manager.sleeve.display(page, { visible: false });
+      expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--hide']);
+      ctl.length = 0;
+      watcher.ready = false;
+      await manager.sleeve.display(page, { visible: true });
+      expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--show']);
       await manager.stop();
     });
 

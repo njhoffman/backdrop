@@ -2,6 +2,8 @@ import net from 'net';
 import path from 'path';
 
 const RETRY_MS = 5000;
+// How long a command over the socket waits for its reply
+const REQUEST_MS = 3000;
 
 // sleeved's Unix socket, where sleeve itself looks for it
 export function sleevedSocket(env = process.env) {
@@ -29,6 +31,41 @@ export class SleevedWatcher {
     this.stopped = true;
     this.connection = null;
     this.timer = null;
+    // Whether the open connection has had its hello, and the commands sent on it waiting for their replies, by id
+    this.greeted = false;
+    this.pending = new Map();
+    this.nextId = 0;
+  }
+
+  // Whether a command can go over the socket now: connected, and greeted
+  get ready() {
+    return Boolean(this.connection && this.greeted);
+  }
+
+  // Sends one command over the open connection ({ type, ... }) and resolves with its reply's data, or rejects with
+  // its error, a timeout, or the connection gone. Rejects at once while not ready (the caller has another way).
+  request(command, { timeout = REQUEST_MS } = {}) {
+    if (!this.ready) return Promise.reject(Object.assign(new Error('sleeved is not connected'), { code: 'ENOTCONN' }));
+    const id = `backdrop-${++this.nextId}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => this.settle(id, new Error('sleeved did not answer')), timeout);
+      timer.unref?.();
+      this.pending.set(id, { resolve, reject, timer });
+      this.connection.write(`${JSON.stringify({ ...command, id })}\n`);
+    });
+  }
+
+  settle(id, error, data) {
+    const waiting = this.pending.get(id);
+    if (!waiting) return;
+    this.pending.delete(id);
+    clearTimeout(waiting.timer);
+    if (error) waiting.reject(error);
+    else waiting.resolve(data);
+  }
+
+  failPending() {
+    for (const id of [...this.pending.keys()]) this.settle(id, Object.assign(new Error('sleeved went away'), { code: 'ENOTCONN' }));
   }
 
   start() {
@@ -42,6 +79,8 @@ export class SleevedWatcher {
     clearTimeout(this.timer);
     this.connection?.destroy();
     this.connection = null;
+    this.greeted = false;
+    this.failPending();
   }
 
   open() {
@@ -51,19 +90,21 @@ export class SleevedWatcher {
     connection.unref?.();
     let buffered = '';
     let greeted = false;
+    this.greeted = false;
     connection.on('data', chunk => {
-      if (greeted && !this.onMessage) return;
+      if (greeted && !this.onMessage && !this.pending.size) return;
       buffered += chunk;
       for (let end = buffered.indexOf('\n'); end !== -1; end = buffered.indexOf('\n')) {
         const line = buffered.slice(0, end);
         buffered = buffered.slice(end + 1);
         if (!greeted) {
           greeted = true;
+          if (this.connection === connection) this.greeted = true;
           this.hello(line);
         } else {
           this.message(line);
         }
-        if (!this.onMessage) return;
+        if (!this.onMessage && !this.pending.size) return;
       }
     });
     // A close follows an error; only sleeved going away or never being there reaches here
@@ -71,6 +112,8 @@ export class SleevedWatcher {
     connection.on('close', () => {
       if (this.connection !== connection || this.stopped) return;
       this.connection = null;
+      this.greeted = false;
+      this.failPending();
       this.onClose();
       this.timer = setTimeout(() => this.open(), this.retry);
       this.timer.unref?.();
@@ -79,7 +122,13 @@ export class SleevedWatcher {
 
   message(line) {
     try {
-      this.onMessage(JSON.parse(line));
+      const message = JSON.parse(line);
+      // A reply to one of ours goes to its request alone
+      if (message?.type === 'reply' && this.pending.has(message.id)) {
+        this.settle(message.id, message.ok === false ? new Error(message.error ?? 'refused') : null, message.data);
+        return;
+      }
+      this.onMessage?.(message);
     } catch (error) {
       this.logger?.debug('Unreadable message from sleeved', { error: error.message });
     }
