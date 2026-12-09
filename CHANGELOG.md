@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.76.0] - 2026-12-08
+
 ### Added
 
 - `backdrop doctor` warns of sleeve 0.91.0 and 0.92.0, whose shell windows close themselves within 2 s, and of a sleeved
