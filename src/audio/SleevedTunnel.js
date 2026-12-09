@@ -70,6 +70,8 @@ export class SleevedTunnel {
 
   async stop() {
     this.running = false;
+    // An open still on its way finds it changed, and spawns nothing
+    this.generation = (this.generation ?? 0) + 1;
     clearTimeout(this.timer);
     this.timer = null;
     const child = this.child;
@@ -79,12 +81,16 @@ export class SleevedTunnel {
   }
 
   async open() {
+    const generation = this.generation;
+    const current = () => this.running && this.generation === generation;
     const remoteRuntime = String(await this.exec(this.ssh, [...SSH_OPTIONS, this.host, '--', RUNTIME_COMMAND])).trim();
     if (!remoteRuntime) throw new Error('no runtime directory on the server');
-    if (!this.running) return;
+    if (!current()) return;
     this.port ??= await this.findPort();
     const remoteSocket = path.posix.join(remoteRuntime, 'sleeve', 'sleeved.sock');
     await fs.remove(this.socket).catch(() => {});
+    // Stopped while the port or the old socket was seen to: an ssh started now would be nobody's to end
+    if (!current()) return;
     const child = this.spawn(this.ssh, tunnelArgs(this.host, { socket: this.socket, remoteSocket, port: this.port, remotePort: this.remotePort }), { stdio: ['ignore', 'ignore', 'pipe'] });
     this.child = child;
     const startedAt = this.now();

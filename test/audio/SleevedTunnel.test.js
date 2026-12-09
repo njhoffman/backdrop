@@ -99,6 +99,34 @@ describe('SleevedTunnel', () => {
     expect(ready.at(-1).url).to.not.equal('http://127.0.0.1:41000/');
   });
 
+  it('starts no ssh when stopped while it looked for a port, and one only when started again meanwhile', async () => {
+    let answer;
+    make({ findPort: () => new Promise(resolve => { answer = resolve; }) });
+    tunnel.start();
+    await until(() => answer);
+    await tunnel.stop();
+    answer(41000);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(children).to.have.length(0);
+
+    // Stopped and started again while the first open waits: the second open's ssh, not two
+    answer = null;
+    tunnel.port = null;
+    tunnel.start();
+    await until(() => answer);
+    const first = answer;
+    await tunnel.stop();
+    answer = null;
+    tunnel.start();
+    await until(() => answer);
+    first(41001);
+    answer(41002);
+    await until(() => children.length);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(children).to.have.length(1);
+    await tunnel.stop();
+  });
+
   it('retries when the server gives no runtime dir', async () => {
     make({ exec: async () => { execs.push('x'); return ''; } }).start();
     await new Promise(resolve => setTimeout(resolve, 30));

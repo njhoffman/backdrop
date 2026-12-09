@@ -786,11 +786,16 @@ export class VisualizerManager {
     return this.enqueue(() => this.remindSleeved());
   }
 
-  // The followed sleeved's hello, or nothing after ms
+  // The followed sleeved's hello, or nothing after ms; a waiter timed out leaves the list, or each route change with no
+  // sleeved there would add one for good
   helloOrTimeout(ms) {
     return new Promise(resolve => {
-      const timer = setTimeout(resolve, ms);
-      this.helloWaiters.push(() => { clearTimeout(timer); resolve(); });
+      const waiter = () => { clearTimeout(timer); resolve(); };
+      const timer = setTimeout(() => {
+        this.helloWaiters = this.helloWaiters.filter(one => one !== waiter);
+        resolve();
+      }, ms);
+      this.helloWaiters.push(waiter);
     });
   }
 
@@ -943,16 +948,32 @@ export class VisualizerManager {
       if (instance.palette?.source === 'cycle' && !adapter.drawsPalette) this.startCycle();
     }
     for (const stream of [child.stdout, child.stderr]) {
-      stream?.on('data', chunk => {
-        let lines = String(chunk).split('\n').filter(Boolean);
+      if (!stream) continue;
+      // Whole lines: a read can end mid-line (or mid-character), and the window id or sleeve's GPU line cut in two
+      // would be missed. The rest waits for the next read, and goes when the stream ends.
+      stream.setEncoding?.('utf8');
+      let rest = '';
+      const take = text => {
+        let lines = text.split('\n').filter(Boolean);
         if (entry.windowPrinted && stream === child.stdout) {
           const id = lines.find(line => WINDOW_ID.test(line.trim()));
           if (id) entry.windowPrinted(Number(id.trim()));
           lines = lines.filter(line => !WINDOW_ID.test(line.trim()));
         }
+        if (!lines.length) return;
         this.noteOutput(entry, lines);
         entry.output.push(...lines);
         entry.output.splice(0, Math.max(0, entry.output.length - OUTPUT_LINES));
+      };
+      stream.on('data', chunk => {
+        const text = rest + String(chunk);
+        const end = text.lastIndexOf('\n');
+        rest = text.slice(end + 1);
+        if (end !== -1) take(text.slice(0, end));
+      });
+      stream.on('end', () => {
+        if (rest) take(rest);
+        rest = '';
       });
     }
     if (adapter.followsStatus) this.followStatus(entry, child.stdio?.[3]);
@@ -1129,7 +1150,12 @@ export class VisualizerManager {
     // GLava draws the palette itself (GlavaVisualizer.palettePlan): its colors are not written
     if (entry.adapter.drawsPalette) colors = withoutKeys(colors ?? {}, ['fg', 'fg2']);
     // A bound fg2 keeps its last value: one color is sent as both, so going from two colors to one needs no restart
-    if (entry.adapter.bindsColors && colors?.fg) colors = { ...colors, fg2: colors.fg2 ?? colors.fg };
+    if (entry.adapter.bindsColors && colors?.fg) {
+      // Only to a module that reads it (GlavaVisualizer.pipedColorNames): a value for an unbound name is not taken
+      colors = entry.adapter.pipedColorNames?.(instance).includes('fg2') === false
+        ? withoutKeys(colors, ['fg2'])
+        : { ...colors, fg2: colors.fg2 ?? colors.fg };
+    }
     const tint = this.tintFor(instance);
     if (tint) colors = Object.fromEntries(Object.entries(colors).map(([name, value]) => [name, HEX.test(value) ? towards(value, tint.color, tint.amount) : value]));
     return entry.adapter.pipesBackground ? { ...colors, background: this.backgroundFor(entry) } : colors;

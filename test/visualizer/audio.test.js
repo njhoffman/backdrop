@@ -107,6 +107,26 @@ describe('AudioWatcher', () => {
     expect(children).to.have.length(2);
   });
 
+  it('reads the state again once it listens again, since what changed meanwhile went unheard', async () => {
+    const audio = watcher({ grace: 1 });
+    await audio.start();
+    // The music stopped while the sound server restarted: no event says so
+    state = 'IDLE';
+    children[0].child.emit('exit', 1);
+    for (let waited = 0; !changes.length && waited < 1000; waited += 5) await pause(5);
+    expect(changes).to.deep.equal([false]);
+    audio.stop();
+  });
+
+  it('lets a restart waiting to listen again go when stopped', async () => {
+    const audio = watcher({ restartDelay: 20 });
+    await audio.start();
+    children[0].child.emit('exit', 1);
+    audio.stop();
+    await pause(40);
+    expect(children).to.have.length(1);
+  });
+
   it('reports a change of the default output, not the first one it reads', async () => {
     const sinks = [];
     let sink = 'bluez_output.AC_BF.1';

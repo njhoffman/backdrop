@@ -252,6 +252,31 @@ describe('SleevedHub', () => {
     expect(server.received.map(line => JSON.parse(line)).map(({ id, ...command }) => command)).to.deep.equal([{ type: 'subscribe', lines: false, lyrics: 'best' }]);
   });
 
+  it('replays a foreign sleeved\'s hello and snapshot to a late follower, sending it no command', async () => {
+    server = await listen(SNAPSHOT.replace('"protocol":1', '"protocol":99'));
+    const first = recorder();
+    hub.follow(first.options).start();
+    await until(() => first.seen.length === 5);
+    const second = recorder();
+    const late = hub.follow(second.options);
+    late.start();
+    await until(() => second.seen.length === 5);
+    expect(second.seen).to.deep.equal(['hello 0.91.0', 'playback', 'lyrics', 'cover', 'players']);
+    expect(late.ready).to.equal(false);
+    expect(server.received).to.deep.equal([]);
+  });
+
+  it('counts a connection greeted only by a hello', async () => {
+    server = await listen('{"type":"playback","playback":{"state":"playing"}}\n');
+    const first = recorder();
+    const one = hub.follow(first.options);
+    one.start();
+    await until(() => connections > 0);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(one.ready).to.equal(false);
+    expect(first.seen).to.deep.equal([]);
+  });
+
   it('closes the connection with the last follower, and opens another for the next', async () => {
     server = await listen(SNAPSHOT);
     const a = hub.follow(recorder().options);

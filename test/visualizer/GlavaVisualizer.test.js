@@ -225,8 +225,11 @@ describe('GlavaVisualizer', () => {
       expect(bars.defineValues()).to.not.have.property('COLOR');
       expect(bars.bindsColors).to.equal(true);
       // A module that configures no colors binds them too, for a first color sent live
+      // fg2 only for a module that reads it: wave, circle and vu read fg alone, and glava 1.37 warns of an unread binding
       const wave = fork('1.35.0', { module: 'wave' });
-      expect(wave.command(monitor, geometry, env).args).to.include.members(['--pipe=fg:vec4', '--pipe=fg2:vec4', '--pipe=background:vec4']);
+      const waveArgs = wave.command(monitor, geometry, env).args;
+      expect(waveArgs).to.include.members(['--pipe=fg:vec4', '--pipe=background:vec4']);
+      expect(waveArgs).to.not.include('--pipe=fg2:vec4');
       expect(wave.defineValues()).to.not.have.property('BASE_COLOR');
       // Before 1.35, and with a palette GLava draws, as before
       const old = fork('1.34.0', { bars: { colors: ['#112233'] } });

@@ -155,8 +155,7 @@ export class SleevedWatcher {
         buffered = buffered.slice(end + 1);
         if (!greeted) {
           greeted = true;
-          if (this.connection === connection) this.greeted = true;
-          this.hello(line);
+          this.hello(line, connection);
         } else {
           this.message(line);
         }
@@ -196,10 +195,12 @@ export class SleevedWatcher {
     }
   }
 
-  hello(line) {
+  // Greeted only by a hello: another first line leaves the connection unready (no commands sent), as before any line
+  hello(line, connection = this.connection) {
     try {
       const message = JSON.parse(line);
       if (message.type !== 'hello') return;
+      if (this.connection === connection) this.greeted = true;
       this.failures = 0;
       // A sleeved of another protocol is followed for what it says that still reads, but sent no command
       const foreign = Number.isInteger(message.protocol) && message.protocol !== SLEEVED_PROTOCOL;
@@ -239,7 +240,8 @@ export class SleevedHub {
       // As its own connection would: the hello and the snapshot when open, the close when sleeved is not there
       this.later(() => {
         if (follower.link !== known) return;
-        if (known.watcher.ready) {
+        // Greeted, not ready: a sleeved of another protocol takes no commands but is followed all the same
+        if (known.greeted) {
           follower.onHello(known.version);
           for (const type of SNAPSHOT_TYPES) if (known.latest.has(type)) follower.onMessage?.(known.latest.get(type));
         } else if (known.closed) {
@@ -248,12 +250,13 @@ export class SleevedHub {
       });
       return known;
     }
-    const link = { socket, followers: new Set([follower]), version: null, latest: new Map(), closed: false };
+    const link = { socket, followers: new Set([follower]), version: null, latest: new Map(), closed: false, greeted: false };
     const each = fn => { for (const one of [...link.followers]) fn(one); };
     link.watcher = this.watcher({
       socket, connect: this.connect, retry: this.retry, logger: this.logger,
       onHello: version => {
         link.version = version;
+        link.greeted = true;
         link.closed = false;
         link.latest.clear();
         // Only the lyrics that show (sleeve 0.91.0): backdrop reads result.best alone, and the candidates with their lines
@@ -267,6 +270,7 @@ export class SleevedHub {
         each(one => one.onMessage?.(message));
       },
       onClose: () => {
+        link.greeted = false;
         link.closed = true;
         link.latest.clear();
         each(one => one.onClose());

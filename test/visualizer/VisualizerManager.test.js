@@ -182,6 +182,18 @@ describe('VisualizerManager', () => {
     expect(manager.entries.size).to.equal(0);
   });
 
+  it('lets a hello waiter go once it times out, and resolves the waiting ones on a hello', async () => {
+    const manager = Object.create(VisualizerManager.prototype);
+    manager.helloWaiters = [];
+    await manager.helloOrTimeout(5);
+    await manager.helloOrTimeout(5);
+    expect(manager.helloWaiters).to.have.length(0);
+    const waiting = manager.helloOrTimeout(10000);
+    expect(manager.helloWaiters).to.have.length(1);
+    manager.helloWaiters.splice(0).forEach(resolve => resolve());
+    await waiting;
+  });
+
   describe('fading between presets', () => {
     const opacities = () => xcalls.filter(call => call[0] === 'opacity').map(call => call[2]);
     const settle = () => new Promise(resolve => setTimeout(resolve, 80));
@@ -443,7 +455,9 @@ describe('VisualizerManager', () => {
       manager = printing({ windowAttempts: 100, windowDelay: 10 });
       await manager.configure();
       await manager.sync();
-      spawned[0].child.stdout.emit('data', 'some line\n0x4400002\n');
+      // The id cut across two reads is still read whole
+      spawned[0].child.stdout.emit('data', 'some line\n0x44');
+      spawned[0].child.stdout.emit('data', '00002\n');
       expect(await entry().placed).to.be.true;
       expect(entry().window).to.equal(0x4400002);
       expect(xcalls).to.deep.include(['stackAbove', 0x4400002, 0x1200001]);
@@ -2024,7 +2038,9 @@ describe('VisualizerManager', () => {
       const bound = () => {
         const built = pipedManager();
         const base = built.create;
-        built.create = (...args) => ({ ...base(...args), batchesLines: true, bindsColors: true, pipesBackground: true });
+        // fg2 bound for the modules that read it, as GlavaVisualizer.pipedColorNames gives
+        built.create = (...args) => ({ ...base(...args), batchesLines: true, bindsColors: true, pipesBackground: true,
+          pipedColorNames: instance => (['circle', 'wave', 'vu'].includes(instance.module) ? ['fg'] : ['fg', 'fg2']) });
         return built;
       };
 
@@ -2037,14 +2053,14 @@ describe('VisualizerManager', () => {
         await manager.sync();
         await settled();
         expect(spawned[0].options.stdio[0]).to.equal('pipe');
-        // wave's one color is sent as both, and no background as clear
-        expect(own()[0]).to.equal('fg = #b33373ff\nfg2 = #b33373ff\nbackground = #00000000\n');
+        // wave's one color, no fg2 (wave reads none, so it is not bound), and no background as clear
+        expect(own()[0]).to.equal('fg = #b33373ff\nbackground = #00000000\n');
         config.set('visualizer.wave', { color: '#112233' });
         config.set('visualizer.background', '#10203040');
         await manager.refresh();
         await settled();
         expect(spawned).to.have.length(1);
-        expect(own().at(-1)).to.equal('fg = #112233ff\nfg2 = #112233ff\nbackground = #10203040\n');
+        expect(own().at(-1)).to.equal('fg = #112233ff\nbackground = #10203040\n');
       });
 
       it('goes from two colors to one without a restart, fg2 following fg', async () => {

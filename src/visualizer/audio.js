@@ -35,10 +35,13 @@ export class AudioWatcher {
     this.stopped = true;
     clearTimeout(this.silenceTimer);
     clearTimeout(this.recheckTimer);
+    clearTimeout(this.listenTimer);
     this.child?.kill('SIGTERM');
   }
 
-  listen() {
+  // again: after pactl ended (the sound server restarted), when what changed meanwhile was not heard, so the state is
+  // read once more
+  listen({ again = false } = {}) {
     if (this.stopped) return;
     const child = this.spawn('pactl', ['subscribe'], { stdio: ['ignore', 'pipe', 'ignore'] });
     this.child = child;
@@ -50,14 +53,18 @@ export class AudioWatcher {
     }
     // The sound server restarted or pactl failed: watch again shortly
     child.on('exit', () => {
-      if (!this.stopped) setTimeout(() => this.listen(), this.restartDelay);
+      if (!this.stopped) this.listenTimer = setTimeout(() => this.listen({ again: true }), this.restartDelay);
     });
+    if (again) this.recheck();
   }
 
   // Events come in bursts, so the state is read once they settle
   recheck() {
     clearTimeout(this.recheckTimer);
-    this.recheckTimer = setTimeout(async () => this.update(await this.check()), this.recheckDelay);
+    this.recheckTimer = setTimeout(async () => {
+      if (this.stopped) return;
+      this.update(await this.check());
+    }, this.recheckDelay);
   }
 
   update(playing) {

@@ -246,12 +246,18 @@ function glslFloat(value) {
   return Number.isInteger(value) ? `${value}.0` : String(value);
 }
 
-function number(key, value, { min = -Infinity, above = null } = {}) {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < min || (above !== null && value <= above)) {
-    fail(key, above !== null ? `a number above ${above}` : min === -Infinity ? 'a number' : `a number from ${min}`, value);
+function number(key, value, { min = -Infinity, max = Infinity, above = null } = {}) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max || (above !== null && value <= above)) {
+    const range = max !== Infinity ? `a number from ${min} to ${max}` : min === -Infinity ? 'a number' : `a number from ${min}`;
+    fail(key, above !== null ? `a number above ${above}` : range, value);
   }
   return value;
 }
+
+// The fade between presets is awaited in the daemon's queue, so a long one holds every control request; waits in
+// seconds are timers, which Node cannot set past about 24.8 days. One day is longer than either needs.
+const FADE_MAX_MS = 10000;
+const GRACE_MAX_S = 86400;
 
 // Converters from a typed option to a #define value, by kind
 const OPTION_KINDS = {
@@ -795,7 +801,7 @@ function instance(raw, prefix) {
 function autoRules(auto, presets) {
   if (auto === undefined || auto === null) return;
   knownKeys('auto', auto, ['rules', 'song_grace'], 'automatic preset settings');
-  if (auto.song_grace !== undefined) number('auto.song_grace', auto.song_grace, { min: 0 });
+  if (auto.song_grace !== undefined) number('auto.song_grace', auto.song_grace, { min: 0, max: GRACE_MAX_S });
   const rules = auto.rules ?? [];
   if (!Array.isArray(rules)) fail('auto.rules', 'a list of rules', rules);
   rules.forEach((rule, index) => {
@@ -821,9 +827,9 @@ function normalize(raw, prefix) {
     source: text(`${prefix}source`, raw.source ?? 'auto', 'a device, sink or path, or auto'),
     // Run only while the audio source plays, stopping silenceGrace seconds after it goes quiet
     onlyWhilePlaying: boolean(`${prefix}only_while_playing`, raw.only_while_playing ?? false),
-    silenceGrace: number(`${prefix}silence_grace`, raw.silence_grace ?? 10, { min: 0 }),
+    silenceGrace: number(`${prefix}silence_grace`, raw.silence_grace ?? 10, { min: 0, max: GRACE_MAX_S }),
     // A preset switch fades the visualizer windows out and the new ones in, over this many ms in all; 0 cuts
-    fadeMs: number(`${prefix}fade_ms`, raw.fade_ms ?? 400, { min: 0 }),
+    fadeMs: number(`${prefix}fade_ms`, raw.fade_ms ?? 400, { min: 0, max: FADE_MAX_MS }),
     // Dims the wallpaper at least this far (0-100, like `backdrop dim`) while the audio source plays
     wallpaperDim: integer(`${prefix}wallpaper_dim`, raw.wallpaper_dim ?? 0, { max: 100 }),
     // The monitor height sizes in pixels are meant for; null leaves them in pixels on every monitor

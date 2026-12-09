@@ -79,7 +79,11 @@ describe('visualizer settings', () => {
     fails({ source: 'a "quoted" sink' }, 'visualizer.source must be a device');
     fails({ monitors: { 'DP-3': 'yes' } }, 'visualizer.monitors.DP-3 must be true, false or a mapping');
     fails({ visualisation: true }, 'visualizer.visualisation must be one of the visualizer settings');
-    fails({ silence_grace: -1 }, 'visualizer.silence_grace must be a number from 0');
+    fails({ silence_grace: -1 }, 'visualizer.silence_grace must be a number from 0 to 86400');
+    // A fade held in the daemon's queue, and a wait past what a timer can hold, are refused
+    fails({ fade_ms: 40000 }, 'visualizer.fade_ms must be a number from 0 to 10000');
+    fails({ silence_grace: 3e6 }, 'visualizer.silence_grace must be a number from 0 to 86400');
+    fails({ auto: { song_grace: 3e6 } }, 'visualizer.auto.song_grace must be a number from 0 to 86400');
     fails({ only_while_playing: true, audio: 'fifo' }, 'visualizer.only_while_playing must be false with audio: fifo');
     fails({ wallpaper_dim: 101 }, 'visualizer.wallpaper_dim must be an integer from 0 to 100');
     fails({ wallpaper_dim: 20, audio: 'fifo' }, 'visualizer.wallpaper_dim must be 0 with audio: fifo');

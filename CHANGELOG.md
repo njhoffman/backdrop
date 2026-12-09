@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The web interface no longer changes or resets the settings that run commands (`display.mpv_args`,
   `display.xwinwrap_args`, `menu.rofi_args`, `offload.worker_command`, `audio_relay.watch_command`): the Config page
   shows them as file only, so the web token cannot run a command.
+- `visualizer.fade_ms` is at most 10000, and `visualizer.silence_grace` and `visualizer.auto.song_grace` at most 86400
+  seconds: a longer fade held every control request for its length, and a longer grace overflowed its timer.
 
 ### Fixed
 
@@ -43,6 +45,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The web interface no longer opens a second connection to a wallpaper's mpv, doubling its updates, or leaks
   connections to an mpv that stops answering.
 - The Library page no longer shows the results of earlier filters when a slower answer arrives last.
+- `only_while_playing` and `wallpaper_dim` read the sound state again after the sound server restarts, rather than
+  keeping what was true before it.
+- Stopping the audio relay while its lyrics tunnel was opening no longer leaves an `ssh` running.
+- A sleeve page, NowPlaying or the screensaver joining a connection to a sleeved of another protocol gets what it
+  says, as the first did; a first line that is no hello no longer counts as one.
+- A visualizer's output line cut across two reads (GLava's window id, sleeve's GPU line) is read whole.
+- GLava's wave, circle and vu get no `fg2` color, which they do not read, so glava 1.37 has nothing to warn about.
 
 ## [3.77.0] - 2026-12-08
 

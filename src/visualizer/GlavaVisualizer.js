@@ -137,6 +137,10 @@ export function applyDefines(source, values) {
 // background) are piped as colors elsewhere.
 const NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i;
 const COLOR_BINDINGS = ['fg', 'fg2', 'bg', 'background'];
+
+// The modules that read only @fg: glava 1.37 warns at each start and reload of a --pipe binding no shader stage reads, so
+// the fg2 backdrop binds for the others is left out for them. A module not named here (a user's own) keeps it.
+const FG_ONLY_MODULES = new Set(['circle', 'wave', 'vu']);
 export function settingBindings(source) {
   const bindings = {};
   for (const [define, value] of Object.entries(shaderDefines(source))) {
@@ -494,7 +498,7 @@ export class GlavaVisualizer {
 
   // The values bound with --pipe=NAME:vec4: the instance's piped colors and background, without the colors GLava draws
   pipedColorNames(instance = this.instance) {
-    if (this.bindsColorsFor(instance)) return ['fg', 'fg2'];
+    if (this.bindsColorsFor(instance)) return FG_ONLY_MODULES.has(instance.module) ? ['fg'] : ['fg', 'fg2'];
     const plan = this.palettePlan(instance);
     return Object.keys(instance.pipe ?? {}).filter(name => !(plan && (name === 'fg' || name === 'fg2')));
   }

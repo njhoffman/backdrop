@@ -124,9 +124,10 @@ goes in pixels on the root window.
 
 From glava 1.35.0 (`colorBindings`) every module's palette reads `@fg` (bars, graph and radial `@fg2` too), each
 keeping its default until its first value, so the adapter binds `fg`, `fg2` and `background` for every instance
-(`bindsColors`) and leaves backdrop's own color define (`pipeDefine`) out: the module's own `COLOR`
+(`bindsColors`; `fg2` only where a stage reads it, not for circle, wave and vu, since glava 1.37 warns at each start
+and reload of a binding no stage reads, `pipedColorNames`) and leaves backdrop's own color define (`pipeDefine`) out: the module's own `COLOR`
 draws them, a gradient of the two along the bar as backdrop's define did. The manager sends colors to every such instance, the module's own (`defaultPipe`) when none
-are configured, one color as both `fg` and `fg2`, and no background as `#00000000`; `startSettings` leaves their pipe
+are configured, one color as both `fg` and `fg2` (`fg` alone where `fg2` is not bound), and no background as `#00000000`; `startSettings` leaves their pipe
 and background out, so a first color, a second, dropping one, or a background comes and goes without a restart. Not
 while GLava draws the palette (`palettePlan`) or a raw #define sets the color.
 
