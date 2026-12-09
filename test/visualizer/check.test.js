@@ -68,7 +68,8 @@ describe('visualizer check', () => {
   });
 
   it('runs every instance of the section and each preset at 1x1, then stops them', async () => {
-    const results = await checkVisualizer({ enabled: true }, { spawn, create, kill, hasSleeve: async () => false, runMs: 20, stopGrace: 20 });
+    // A glava without vu (1.34) skips the built-in meters
+    const results = await checkVisualizer({ enabled: true }, { spawn, create, kill, hasSleeve: async () => false, runMs: 20, stopGrace: 20, glavaVersion: async () => '1.33.0' });
     expect(results.map(result => [result.preset, result.instance, result.ok])).to.deep.equal([
       [null, 'main', true], ['subtle', 'main', true], ['bars', 'bars', true], ['graph', 'graph', true], ['ring', 'ring', true], ['wave', 'wave', true], ['glow-bars', 'bars', true], ['glow-ring', 'ring', true], ['party', 'base', true], ['party', 'ring', true]
     ]);
@@ -76,6 +77,11 @@ describe('visualizer check', () => {
     // Each target prepares in its own directory, so instances of the same name do not share one
     expect(new Set(prepared.map(([, dir]) => dir)).size).to.equal(9);
     expect(kills.filter(([, signal]) => signal === 'SIGTERM')).to.have.length(10);
+  });
+
+  it('runs the built-in meters with a glava that has vu (1.34)', async () => {
+    const results = await checkVisualizer({ enabled: true }, { spawn, create, kill, hasSleeve: async () => false, runMs: 20, stopGrace: 20, glavaVersion: async () => '1.34.0' });
+    expect(results.map(result => [result.preset, result.instance])).to.deep.include(['meters', 'meters']);
   });
 
   it('reports instances that exit with their output, and presets that do not check out', async () => {

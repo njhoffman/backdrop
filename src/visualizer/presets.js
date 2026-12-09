@@ -117,6 +117,11 @@ const PRESETS = {
       radial: { radius: 150, bars: 180, width: 4, amplify: 250, colors: ['#33aacc', '#a0e0ff'], bloom: 50, bloom_radius: 24, bloom_react: 80 }
     }]
   },
+  // glava 1.34's vu module: LED meters in the bottom right corner
+  meters: {
+    description: 'Left and right VU meters as LED ladders in the bottom right corner (glava 1.34)',
+    instances: [{ name: 'meters', module: 'vu', rect: { x: '80%', y: '76%', width: '18%', height: '22%' }, vu: { style: 'leds', segments: 20 } }]
+  },
   // Bars along the bottom with a ring above them
   party: {
     description: 'Bars along the bottom with a red and gold ring above them',

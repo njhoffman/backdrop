@@ -102,6 +102,13 @@ like the module's others and piped) and `bloom_react` (`BLOOM_REACT`, the percen
 piped). The adapter leaves them out for an older glava. The menu steps `bloom` (g) when `glava --version` has it,
 and the built-in `glow-bars` and `glow-ring` presets use it. It costs one more pass a frame, on the GPU.
 
+glava 1.34.0 also has the `vu` module (`vu` in `GLAVA_FEATURES`, `MODULE_FEATURES` in `settings.js`): left and
+right VU meters, with module options `style` (`needle`, analog dials, or `leds`, ladders colored along the palette,
+so `palette.mode` applies), `reference` (dBFS that reads 0 VU, -18), `peak_lamp`, `color` (the needle's, piped as fg),
+`face`, `gap`, `scale_width`, `needle_width`, `segments`, `segment_gap` (the sizes scaled) and `floor`. It has no
+amplify. The menu offers it only with a glava that has it, and `visualizer check` skips the built-in `meters` preset
+(LED meters in the bottom right corner) before 1.34.
+
 From glava 1.24.0 (`palettes`, 3.66.0) GLava can draw the palette itself (`palettePlan`): with `palette.mode` (`height`,
 `spectrum`, `level`, `cycle`, `hue`, or `drift` from 1.31) and `palette.period` (seconds, 30) on an instance with
 `palette.source: config`, and for `palette.source: cycle` as `HUE` over `palette.cycle`, the adapter leaves out the piped

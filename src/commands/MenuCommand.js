@@ -20,7 +20,7 @@ import { enterWorkspace, workspaceName } from '../utils/workspace.js';
 import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { styleFields } from '../visualizer/styleFields.js';
-import { ANCHORS, MODULES, PALETTE_MODES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
+import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_MODES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { wallpapersOf } from '../display/wallpapers.js';
 import { LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
@@ -214,7 +214,8 @@ const PICK_ABOUT = {
   },
   module: {
     bars: 'bars rising with each band', graph: 'a filled graph of the spectrum', radial: 'bars around a circle',
-    circle: 'a ring that swells with the sound', wave: 'the waveform as a line'
+    circle: 'a ring that swells with the sound', wave: 'the waveform as a line',
+    vu: 'left and right VU meters, dials or LED ladders (glava 1.34)'
   },
   cover: {
     blurred: 'the cover blurred and dimmed', flow: 'the blurred cover warping slowly', swirl: 'two copies turning opposite ways',
@@ -1786,6 +1787,11 @@ export class MenuCommand {
     return glavaAtLeast(this.glavaVersion ?? null, GLAVA_FEATURES[feature]);
   }
 
+  // The modules this glava draws (vu from 1.34)
+  glavaModules() {
+    return MODULES.filter(module => !MODULE_FEATURES[module] || this.glavaHas(MODULE_FEATURES[module]));
+  }
+
   instanceEntries(instance, look) {
     return [
       ...(look.engine === 'sleeve' ? [
@@ -1824,15 +1830,15 @@ export class MenuCommand {
       ] : [
         { icon: VISUALIZER_ICONS.module, label: 'module ▸', caption: look.module, key: 'm',
           about: `now <b>${escapeMarkup(look.module)}</b>  ·  ${escapeMarkup(`${PICK_ABOUT.module[look.module] ?? 'its own module'}. Shift+H and Shift+L step through the modules`)}`,
-          step: delta => this.changeVisualizer(instance, { module: stepChoice(MODULES, look.module, delta) }),
-          run: () => this.pickMenu(instance, 'module', MODULES, look.module, module => ({ module })) }
+          step: delta => this.changeVisualizer(instance, { module: stepChoice(this.glavaModules(), look.module, delta) }),
+          run: () => this.pickMenu(instance, 'module', this.glavaModules(), look.module, module => ({ module })) }
       ]),
       { icon: VISUALIZER_ICONS.opacity, label: 'opacity ▸', caption: `opacity ${look.opacity}`, key: 'o',
         about: `now <b>${look.opacity}</b>  ·  ${escapeMarkup('how much of it shows over the wallpaper, 0.05 to 1. Shift+H and Shift+L step it by 0.1')}`,
         step: delta => this.changeVisualizer(instance, { opacity: stepValue(delta > 0 ? '+0.1' : '-0.1', look.opacity, { min: 0.05, max: 1 }) }),
         run: () => this.visualizerStep(instance, 'opacity', OPACITIES, current => current.opacity,
           (value, current) => ({ opacity: stepValue(value, current, { min: 0.05, max: 1 }) })) },
-      ...(look.engine === 'sleeve' || look.engine === 'projectm' || look.engine === 'lavfi' ? [] : [
+      ...(look.engine === 'sleeve' || look.engine === 'projectm' || look.engine === 'lavfi' || look.amplify === undefined ? [] : [
         { icon: VISUALIZER_ICONS.amplify, label: 'amplify ▸', caption: `amplify ${look.amplify}`, key: 'a',
           about: `now <b>${look.amplify}</b>  ·  ${escapeMarkup('how high the sound drives it. Shift+H and Shift+L step it by 25')}`,
           step: delta => this.changeVisualizer(instance, { [look.module]: { amplify: stepValue(delta > 0 ? '+25' : '-25', look.amplify, { min: 10, digits: 0 }) } }),

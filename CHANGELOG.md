@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the glow follows the music). The visualizer menu steps it, and the presets `glow-bars` and `glow-ring` use it. An
   older glava draws the same looks without the glow.
 
+- glava 1.34's VU meters: `module: vu`, left and right meters as analog dials or LED ladders (`vu.style`), with
+  their reference level, peak lamp, sizes and colors under `vu`. The visualizer menu offers it with a glava that
+  has it, and the preset `meters` puts LED meters in the bottom right corner.
+
 ### Changed
 
 - From glava 1.33 a GLava with no piped settings opens its command pipe with a plain `--pipe`.

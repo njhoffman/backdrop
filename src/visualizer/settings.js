@@ -99,7 +99,9 @@ export const SLEEVE_COVERS = {
 // Whether an instance's look (instanceLook) draws the cover, so that its cover can be picked: a veil or a
 // see-through page shows none
 export const coverShown = look => look.engine === 'sleeve' && /^cover(@|$)/.test(String(look.sleeve?.background ?? ''));
-export const MODULES = ['bars', 'graph', 'radial', 'circle', 'wave'];
+export const MODULES = ['bars', 'graph', 'radial', 'circle', 'wave', 'vu'];
+// Modules that need a newer glava than the rest: module -> its GLAVA_FEATURES name (the menu and check go by it)
+export const MODULE_FEATURES = { vu: 'vu' };
 export const AUDIO_BACKENDS = ['pulseaudio', 'fifo'];
 export const ANCHORS = ['bottom', 'top', 'left', 'right', 'center', 'fill'];
 const DIRECTIONS = { inward: 0, outward: 1 };
@@ -307,6 +309,22 @@ const MODULE_OPTIONS = {
     max_thickness: ['MAX_THICKNESS', 'size'],
     amplify: ['AMPLIFY', 'count'],
     outline_color: ['OUTLINE', 'background']
+  },
+  // glava 1.34's left and right VU meters: analog dials (needle) or LED ladders (leds, colored along the palette)
+  vu: {
+    style: ['STYLE', (key, value) => ({ needle: 'NEEDLE', leds: 'LEDS' })[oneOf(key, value, ['needle', 'leds'])]],
+    // dBFS that reads 0 VU, and where the peak lamp lights
+    reference: ['VU_REFERENCE', 'offset'],
+    peak_lamp: ['PEAK_LAMP', 'offset'],
+    color: ['NEEDLE_COLOR', 'foreground'],
+    face: ['FACE', 'background'],
+    gap: ['METER_GAP', 'size'],
+    scale_width: ['SCALE_WIDTH', 'width'],
+    needle_width: ['NEEDLE_WIDTH', 'width'],
+    segments: ['SEGMENTS', 'count'],
+    segment_gap: ['SEGMENT_GAP', 'size'],
+    // The lowest level the LEDs show, VU
+    floor: ['LED_FLOOR', 'offset']
   }
 };
 
@@ -344,7 +362,8 @@ const PIPED_COLORS = {
   graph: { define: 'COLOR', option: 'colors', fallback: ['#802a2a', '#4f4f92'], position: 'pos' },
   radial: { define: 'COLOR', option: 'colors', fallback: ['#cc3333', '#cca0a0'], position: 'd' },
   circle: { define: 'OUTLINE', option: 'color', fallback: '#333333' },
-  wave: { define: 'BASE_COLOR', option: 'color', fallback: '#b33373' }
+  wave: { define: 'BASE_COLOR', option: 'color', fallback: '#b33373' },
+  vu: { define: 'NEEDLE_COLOR', option: 'color', fallback: '#f2f2f2' }
 };
 
 function paletteSettings(value, prefix) {
@@ -640,7 +659,8 @@ const SCALED_DEFINES = {
   graph: ['VSCALE', 'GRADIENT', 'BLOOM_RADIUS'],
   radial: ['C_RADIUS', 'C_LINE', 'BAR_WIDTH', 'AMPLIFY', 'GRADIENT', 'BLOOM_RADIUS'],
   circle: ['C_RADIUS', 'C_LINE', 'AMPLIFY', 'BLOOM_RADIUS'],
-  wave: ['MIN_THICKNESS', 'MAX_THICKNESS', 'AMPLIFY', 'BLOOM_RADIUS']
+  wave: ['MIN_THICKNESS', 'MAX_THICKNESS', 'AMPLIFY', 'BLOOM_RADIUS'],
+  vu: ['METER_GAP', 'SCALE_WIDTH', 'NEEDLE_WIDTH', 'SEGMENT_GAP', 'BLOOM_RADIUS']
 };
 
 function instance(raw, prefix) {

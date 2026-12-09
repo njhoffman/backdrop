@@ -64,7 +64,7 @@ describe('visualizer settings', () => {
 
   it('names the key of a bad value', () => {
     const fails = (section, message) => expect(() => visualizerSettings(section)).to.throw(message);
-    fails({ module: 'spiral' }, 'visualizer.module must be bars, graph, radial, circle, wave, not "spiral"');
+    fails({ module: 'spiral' }, 'visualizer.module must be bars, graph, radial, circle, wave, vu, not "spiral"');
     fails({ enabled: 'yes' }, 'visualizer.enabled must be true or false');
     fails({ opacity: 1.5 }, 'visualizer.opacity must be a number from 0 to 1');
     fails({ opacity: '80%' }, 'visualizer.opacity must be a number from 0 to 1');
@@ -119,7 +119,7 @@ describe('visualizer settings', () => {
     let settings = visualizerSettings(section);
     expect(settings.preset).to.equal('calm');
     expect(settings.instances[0]).to.include({ module: 'wave', opacity: 0.3 });
-    expect(settings.presets).to.deep.equal(['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'glow-bars', 'glow-ring', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'calm']);
+    expect(settings.presets).to.deep.equal(['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'glow-bars', 'glow-ring', 'meters', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'calm']);
     // Built-in presets bring their own instances; the section's ring replaces the built-in one
     settings = visualizerSettings(section, { preset: 'party' });
     expect(settings.instances.map(item => [item.name, item.module, item.opacity])).to.deep.equal([['base', 'bars', 0.7], ['ring', 'radial', 0.7]]);
@@ -127,7 +127,7 @@ describe('visualizer settings', () => {
     expect(visualizerSettings(section, { preset: null }).preset).to.be.null;
 
     const fails = (value, message, options) => expect(() => visualizerSettings(value, options)).to.throw(message);
-    fails(section, 'visualizer.preset must be one of the presets (subtle, bars, graph, radials, ring, wave, glow-bars, glow-ring, party, lyrics, lyrics-only, lyrics-side, lyrics-veil, lyrics-blend, screensaver, screensaver-instrumental, screensaver-projectm, lyrics-stage, lyrics-cover, lyrics-blurred-swirl, lyrics-blurred-swirl-tinted, lyrics-blurred-slow, lyrics-blurred-sunamu, lyrics-blurred-tinted, lyrics-blurred-soft, lyrics-blurred-soft-tinted, lyrics-blurred-soft-tinted-strip, lyrics-blurred-offset, lyrics-blurred-vivid, lyrics-blurred-vivid-strip, lyrics-sharp-tinted, lyrics-sharp-tinted-strip, lyrics-sharp-bright, lyrics-sharp-bright-tinted, lyrics-sharp-duotone, lyrics-sharp-duotone-strip, cover-radials, lyrics-now, calm), not "loud"', { preset: 'loud' });
+    fails(section, 'visualizer.preset must be one of the presets (subtle, bars, graph, radials, ring, wave, glow-bars, glow-ring, meters, party, lyrics, lyrics-only, lyrics-side, lyrics-veil, lyrics-blend, screensaver, screensaver-instrumental, screensaver-projectm, lyrics-stage, lyrics-cover, lyrics-blurred-swirl, lyrics-blurred-swirl-tinted, lyrics-blurred-slow, lyrics-blurred-sunamu, lyrics-blurred-tinted, lyrics-blurred-soft, lyrics-blurred-soft-tinted, lyrics-blurred-soft-tinted-strip, lyrics-blurred-offset, lyrics-blurred-vivid, lyrics-blurred-vivid-strip, lyrics-sharp-tinted, lyrics-sharp-tinted-strip, lyrics-sharp-bright, lyrics-sharp-bright-tinted, lyrics-sharp-duotone, lyrics-sharp-duotone-strip, cover-radials, lyrics-now, calm), not "loud"', { preset: 'loud' });
     fails({ presets: { bad: { bars: { width: 0 } } } }, 'visualizer.presets.bad.bars.width must be an integer from 1');
     fails({ presets: { bad: { enabled: true } } }, 'visualizer.presets.bad.enabled must be left out of a preset');
   });
@@ -403,6 +403,14 @@ describe('visualizer settings', () => {
     const wave = visualizerSettings({ enabled: true, module: 'wave', wave: { bloom: 0, bloom_react: 100 } }).instances[0];
     expect(wave.defines).to.include({ BLOOM: 0, BLOOM_REACT: 100 });
     expect(() => visualizerSettings({ enabled: true, bars: { bloom: 150 } })).to.throw('bars.bloom must be an integer from 0 to 100');
+  });
+
+  it('takes glava 1.34\'s vu meters: a style, levels in dBFS, sizes scaled and its needle color piped', () => {
+    const vu = visualizerSettings({ enabled: true, module: 'vu', vu: { style: 'needle', reference: -14, peak_lamp: -2, needle_width: 3, segments: 30 } }).instances[0];
+    expect(vu.defines).to.include({ STYLE: 'NEEDLE', VU_REFERENCE: '-14.0', PEAK_LAMP: '-2.0', NEEDLE_WIDTH: '3.0', SEGMENTS: 30 });
+    expect(vu.scaled).to.include.members(['METER_GAP', 'SEGMENT_GAP', 'SCALE_WIDTH', 'NEEDLE_WIDTH']);
+    expect(() => visualizerSettings({ enabled: true, module: 'vu', vu: { style: 'analog' } })).to.throw('visualizer.vu.style must be needle, leds');
+    expect(visualizerSettings({ enabled: true, module: 'vu', palette: { source: 'wallpaper' } }).instances[0].pipeDefine).to.equal('NEEDLE_COLOR');
   });
 
   describe('engine lavfi', () => {

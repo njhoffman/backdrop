@@ -57,7 +57,9 @@ export const GLAVA_FEATURES = {
   // A bare --pipe opens the pipe for commands alone on every driver (1.32's default binding failed to compile on NVIDIA)
   barePipe: [1, 33, 0],
   // BLOOM, BLOOM_RADIUS and BLOOM_REACT in every module: a glow pass at the end
-  bloom: [1, 34, 0]
+  bloom: [1, 34, 0],
+  // the vu module: left and right VU meters (MODULE_FEATURES in settings.js)
+  vu: [1, 34, 0]
 };
 
 // The longest line glava's --pipe reads (its buffer is 128 bytes); a longer one is dropped with a warning

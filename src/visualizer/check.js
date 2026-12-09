@@ -3,9 +3,9 @@ import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import { withX11 } from '../display/x11.js';
-import { readGlavaVersion } from './GlavaVisualizer.js';
+import { GLAVA_FEATURES, glavaAtLeast, readGlavaVersion } from './GlavaVisualizer.js';
 import { createVisualizer } from './index.js';
-import { presetsOf, visualizerSettings } from './settings.js';
+import { MODULE_FEATURES, presetsOf, visualizerSettings } from './settings.js';
 import { sleeveCommand } from './sleeveVersion.js';
 
 // How long an instance must keep running to count as working: GLava fails on a bad shader within a second
@@ -77,6 +77,8 @@ export async function checkVisualizer(section, {
       // A built-in preset the user may never choose says nothing about their setup without sleeve installed
       if (preset !== null && own[preset] === undefined && settings.instances.some(item => item.engine === 'projectm') && !await hasProjectm()) continue;
       if (preset !== null && own[preset] === undefined && settings.instances.some(item => item.engine === 'sleeve') && !await hasSleeve()) continue;
+      // nor one of a module this glava does not have yet (vu before 1.34)
+      if (preset !== null && own[preset] === undefined && settings.instances.some(item => MODULE_FEATURES[item.module] && !glavaAtLeast(version, GLAVA_FEATURES[MODULE_FEATURES[item.module]]))) continue;
       for (const instance of settings.instances) {
         const result = { preset, instance: instance.name, ok: true, code: null, signal: null, output: [] };
         results.push(result);

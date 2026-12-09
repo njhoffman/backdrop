@@ -973,6 +973,21 @@ describe('MenuCommand', () => {
       expect(changed.entries.filter(entry => entry.disabled).map(entry => entry.caption)).to.deep.equal(['save auto']);
     });
 
+    it('offers the vu module only with a glava that has it, and no amplify for it', async () => {
+      picks = ['customize ▸', 'visualizer 1 ▸', 'module ▸', null, null, null, null];
+      await open().open({ page: 'visualizer' });
+      expect(shown.find(item => item.prompt === 'module').entries.map(entry => entry.label)).to.not.include('vu');
+      shown.length = 0;
+      picks = ['customize ▸', 'visualizer 1 ▸', 'module ▸', 'vu', null, null, null];
+      await open({ glavaVersion: async () => '1.34.0' }).open({ page: 'visualizer' });
+      expect(requests).to.deep.equal([{ visualizer_set: { instance: 'main', changes: { module: 'vu' } } }]);
+      shown.length = 0;
+      vis.live = { main: { module: 'vu' } };
+      picks = ['customize ▸', 'visualizer 1 ▸', null, null, null];
+      await open({ glavaVersion: async () => '1.34.0' }).open({ page: 'visualizer' });
+      expect(shown.find(item => item.prompt === 'visualizer 1').entries.map(entry => entry.label)).to.not.include('amplify ▸');
+    });
+
     it('steps bloom for a GLava that has it (1.34), and offers none before', async () => {
       picks = ['customize ▸', 'visualizer 1 ▸', 'bloom ▸', '40', null, null, null, null];
       await open({ glavaVersion: async () => '1.34.0' }).open({ page: 'visualizer' });

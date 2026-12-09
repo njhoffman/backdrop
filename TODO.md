@@ -1179,7 +1179,7 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       uniforms `_IN_0`/`_SET_0`, so it compiles on NVIDIA again; from 1.33.0 the bare `--pipe` can open the pipe for
       commands instead of `--pipe=backdrop:float`. glava now refuses binding names starting with `_` or holding `__`:
       check `settingBindings` never builds one.
-- [~] **Offer glava 1.34's vu module.** (p3) [feature] (added 2026-12-08) `GLAVA_FEATURES` `vu: [1, 34, 0]`. Add `vu` to the
+- [x] **Offer glava 1.34's vu module.** (p3) [feature] (added 2026-12-08) (done 2026-12-08 21:03) `GLAVA_FEATURES` `vu: [1, 34, 0]`. Add `vu` to the
       module list, the menu and presets (meters along a monitor's edge; `STYLE NEEDLE` or `LEDS`; `VU_REFERENCE`
       dBFS for 0 VU, a binding `vu_reference`). Its sizes `METER_GAP`, `SEGMENT_GAP`, `SCALE_WIDTH`, `NEEDLE_WIDTH`
       are `PX` bindings for `SCALED_DEFINES`. LEDS take `PALETTE`/`COLOR_MODE`, so `palettePlan` applies; NEEDLE's
