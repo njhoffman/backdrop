@@ -1162,6 +1162,18 @@ describe('MenuCommand', () => {
         { visualizer_set: { instance: 'main', changes: { halo: { amplify: 11 } } } },
         { visualizer_set: { instance: 'main', changes: { halo: { smoke: 0 } } } }
       ]);
+      // 1.43's are left out there, and offered by 1.43
+      const settings = () => shown.find(item => item.prompt === 'settings').entries.map(entry => entry.label);
+      const added = ['rise ▸', 'particle shape ▸', 'smoke speed ▸', 'smoke scale ▸'];
+      expect(settings()).to.not.include.any.members(added);
+      shown.length = 0;
+      picks = ['customize ▸', 'visualizer 1 ▸', 'settings ▸', 'rise ▸', 'inward', 'smoke scale ▸', '+5', null, null, null, null, null];
+      await open({ glavaVersion: async () => '1.43.0' }).open({ page: 'visualizer' });
+      expect(settings()).to.include.members(added);
+      expect(requests.slice(2)).to.deep.equal([
+        { visualizer_set: { instance: 'main', changes: { halo: { rise: 'inward' } } } },
+        { visualizer_set: { instance: 'main', changes: { halo: { smoke_scale: 51 } } } }
+      ]);
     });
 
     it('offers the module settings each glava has, toggling flags in place and picking colors', async () => {
@@ -1748,7 +1760,7 @@ describe('MenuCommand', () => {
         const command = new MenuCommand(config, db, silentLogger, {
           display, rating, thumbnail, workspace, view, control: sendControl, ask, sleeveVersion: async () => look.sleeve, fork: true,
           // Every GLava button there is, whatever glava this machine has
-          glavaVersion: async () => '1.42.0'
+          glavaVersion: async () => '1.43.0'
         });
         await command.open({ page: 'visualizer' });
         return seen;

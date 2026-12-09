@@ -397,6 +397,12 @@ const MODULE_OPTIONS = {
     // Percent, 0 off (a #define glava tests with #if, so a change reloads)
     smoke: ['SMOKE', 'percent'],
     smoke_color: ['SMOKE_COLOR', 'color'],
+    // glava 1.43: which way the particles go and their shape (#if-tested, so a change reloads), how fast the smoke
+    // drifts (1 the usual pace, 0 still) and the size of its puffs (pixels)
+    rise: ['RISE', choice({ outward: 'OUTWARD', inward: 'INWARD' })],
+    particle_shape: ['PARTICLE_SHAPE', choice({ dot: 'DOT', streak: 'STREAK' })],
+    smoke_speed: ['SMOKE_SPEED', 'size'],
+    smoke_scale: ['SMOKE_SCALE', 'width'],
     rotate: ['ROTATE', 'degrees'],
     flip: ['INVERT', 'flag'],
     offset_x: ['CENTER_OFFSET_X', 'offset'],
@@ -772,7 +778,7 @@ const SCALED_DEFINES = {
   circle: ['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'AMPLIFY', 'BLOOM_RADIUS'],
   wave: ['MIN_THICKNESS', 'MAX_THICKNESS', 'AMPLIFY', 'BLOOM_RADIUS'],
   vu: ['METER_GAP', 'SCALE_WIDTH', 'NEEDLE_WIDTH', 'SEGMENT_GAP', 'BLOOM_RADIUS'],
-  halo: ['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'SPREAD', 'PARTICLE_SIZE', 'BLOOM_RADIUS']
+  halo: ['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'SPREAD', 'PARTICLE_SIZE', 'SMOKE_SCALE', 'BLOOM_RADIUS']
 };
 
 function instance(raw, prefix) {

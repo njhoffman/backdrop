@@ -132,6 +132,21 @@ const PRESETS = {
     description: 'Particles rising off a ring in the middle of the screen, over drifting smoke (glava 1.42)',
     instances: [{ name: 'halo', module: 'halo', opacity: 0.9, placement: { anchor: 'center', width: '50%', height: '80%' }, halo: { radius: 160, spread: 220 } }]
   },
+  // glava's halo-spectrum and halo-drift (the streaks, the inward rise and the slow smoke from glava 1.43)
+  'halo-spectrum': {
+    description: 'The halo with streaks colored by their place on the spectrum (glava 1.43)',
+    instances: [{
+      name: 'halo', module: 'halo', opacity: 0.9, placement: { anchor: 'center', width: '50%', height: '80%' }, palette: { mode: 'spectrum' },
+      halo: { radius: 160, spread: 220, particle_shape: 'streak', colors: ['#3a86ff', '#8338ec', '#ff006e', '#fb5607', '#ffbe0b'] }
+    }]
+  },
+  'halo-drift': {
+    description: 'The halo falling inward in one drifting color, over slow smoke (glava 1.43)',
+    instances: [{
+      name: 'halo', module: 'halo', opacity: 0.9, placement: { anchor: 'center', width: '50%', height: '80%' }, palette: { mode: 'drift', period: 6 },
+      halo: { radius: 260, spread: 220, rise: 'inward', smoke_speed: 0.4 }
+    }]
+  },
   // Bars down the left and right edges, rising inward (MIRROR_YX; bars have had it in every glava)
   'edge-bars': {
     description: 'Bars down the left and right edges of the screen, rising inward',

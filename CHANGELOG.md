@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.84.0] - 2026-12-09
+
+### Added
+
+- halo's settings from glava 1.43, in the config and the menu's settings submenu: `rise` (outward or inward),
+  `particle_shape` (dot or streak), `smoke_speed` and `smoke_scale`.
+- Built-in presets `halo-spectrum` (streaks colored by their place on the spectrum) and `halo-drift` (particles
+  falling inward in one drifting color, over slow smoke).
+
 ## [3.83.0] - 2026-12-09
 
 ### Added

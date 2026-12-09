@@ -276,6 +276,15 @@ describe('GlavaVisualizer', () => {
       expect(fork('1.40.0', { bars: { bloom: 50, bloom_color: 'none' } }).defineValues()).to.include({ BLOOM_COLOR: 'vec4(0.0)' });
     });
 
+    it('writes halo\'s motion and smoke settings from glava 1.43 only', () => {
+      const section = { module: 'halo', halo: { rise: 'inward', particle_shape: 'streak', smoke_speed: 0.4, smoke_scale: 60, smoke: 20 } };
+      const names = ['RISE', 'PARTICLE_SHAPE', 'SMOKE_SPEED', 'SMOKE_SCALE'];
+      expect(fork('1.43.0', section).defineValues()).to.include.all.keys(names);
+      const old = fork('1.42.1', section).defineValues();
+      expect(old).to.include({ SMOKE: 20 });
+      expect(old).to.not.have.any.keys(names);
+    });
+
     it('leaves halo\'s palette to its bindings and binds its glow, which it has on by default', async () => {
       const halo = fork('1.42.0', { module: 'halo', halo: { colors: ['#33aacc', '#a0e0ff'], smoke: 20 } });
       expect(halo.defineValues()).to.include({ SMOKE: 20 }).and.not.have.property('PALETTE');

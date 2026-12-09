@@ -329,7 +329,11 @@ export const MODULE_SETTINGS = {
     ['bass_pulse', 'pixels', null, 'how far the ring grows with the bass', 10], ['beat_swell', 'fraction', null, 'how much the beat swells the particles', 0.6],
     ['spread', 'distance', null, 'how far a particle rises before it is gone', 170], ['particle_size', 'particle', null, 'a particle\'s size at the ring', 5.5],
     ['particle_life', 'seconds', null, 'the seconds a particle takes to rise', 2.4], ['smoke', 'percent', null, 'smoke drifting off the ring (0 off; a change reloads)', 60],
-    ['smoke_color', 'color', null, 'the smoke\'s color'], ['ring_color', 'color', null, 'the ring\'s color'], ['flip', 'flag', null, 'left and right swapped']]
+    ['smoke_color', 'color', null, 'the smoke\'s color'], ['ring_color', 'color', null, 'the ring\'s color'], ['flip', 'flag', null, 'left and right swapped'],
+    ['rise', ['outward', 'inward'], 'haloMotion', 'which way the particles go: off the ring, or toward its center (a change reloads)'],
+    ['particle_shape', ['dot', 'streak'], 'haloMotion', 'round particles, or streaks along the way they go (a change reloads)'],
+    ['smoke_speed', 'speed', 'haloMotion', 'how fast the smoke drifts (0 holds it still)', 1],
+    ['smoke_scale', 'puff', 'haloMotion', 'the size of the smoke\'s puffs', 46]]
 };
 const SETTING_STEPS = {
   fraction: ['0', '0.2', '0.4', '0.6', '0.8', '1', '-0.1', '+0.1'],
@@ -339,11 +343,14 @@ const SETTING_STEPS = {
   distance: ['80', '120', '170', '250', '350', '-10', '+10'],
   particle: ['3', '4', '5.5', '7', '10', '-0.5', '+0.5'],
   seconds: ['1', '1.5', '2.4', '3.5', '5', '-0.5', '+0.5'],
-  percent: ['0', '20', '40', '60', '80', '100', '-10', '+10']
+  percent: ['0', '20', '40', '60', '80', '100', '-10', '+10'],
+  speed: ['0', '0.4', '1', '2', '3', '-0.1', '+0.1'],
+  puff: ['20', '32', '46', '70', '100', '-5', '+5']
 };
 const STEP_LIMITS = {
   fraction: { min: 0, max: 1 }, pixels: { min: 0, digits: 0 }, alias: { min: 0.1 }, brightness: { min: 1, digits: 0 },
-  distance: { min: 0, digits: 0 }, particle: { min: 0.5, digits: 1 }, seconds: { min: 0.2, digits: 1 }, percent: { min: 0, max: 100, digits: 0 }
+  distance: { min: 0, digits: 0 }, particle: { min: 0.5, digits: 1 }, seconds: { min: 0.2, digits: 1 }, percent: { min: 0, max: 100, digits: 0 },
+  speed: { min: 0 }, puff: { min: 5, digits: 0 }
 };
 // The colors a color setting picks from: the swatches' bright ones, white and red
 // A color as a dot in menu markup

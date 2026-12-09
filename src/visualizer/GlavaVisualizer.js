@@ -62,6 +62,8 @@ export const GLAVA_FEATURES = {
   vu: [1, 34, 0],
   // the halo module: particles rising off a ring over drifting smoke
   halo: [1, 42, 0],
+  // halo's RISE, PARTICLE_SHAPE, SMOKE_SPEED and SMOKE_SCALE
+  haloMotion: [1, 43, 0],
   // MIRROR_YX in graph and wave as in bars: drawn along the window's height
   mirrorYX: [1, 34, 0],
   // setmonitor NAME and setgeometry in percent of it: GLava places the window again itself when the monitors change
@@ -88,7 +90,8 @@ export const DEFINE_FEATURES = {
   BLOOM: 'bloom', BLOOM_RADIUS: 'bloom', BLOOM_REACT: 'bloom', MIRROR_YX: 'mirrorYX',
   BEAT_FLASH: 'beatFlash', BASS_PULSE: 'beatFlash', DRIFT_STOPS: 'paletteDrift',
   BLOOM_COLOR: 'moduleExtras', LAYOUT: 'moduleExtras', PEAK_NEEDLE: 'moduleExtras', CHANNEL: 'moduleExtras', DISABLE_MONO: 'moduleExtras',
-  INNER: 'circleInner'
+  INNER: 'circleInner',
+  RISE: 'haloMotion', PARTICLE_SHAPE: 'haloMotion', SMOKE_SPEED: 'haloMotion', SMOKE_SCALE: 'haloMotion'
 };
 const FROM_START = { MIRROR_YX: ['bars'], DISABLE_MONO: ['bars'] };
 

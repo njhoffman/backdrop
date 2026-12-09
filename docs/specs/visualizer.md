@@ -121,7 +121,10 @@ the spectrum makes them, 10 by default: it is in the settings submenu, not the i
 25 suit the others), `beat_swell` (0 to 1), `smoke` (percent, 0 off; a `#if`, so a change reloads), `smoke_color`,
 `ring_color`, `colors` (its `PALETTE`, the first two bound as fg and fg2, which backdrop leaves to the bindings as for
 radial), `rotate`, `flip` and `offset_x`/`offset_y`. Its glow is on by default (`BLOOM 40`), so the menu shows bloom
-40% unless set. The built-in `halo` preset puts it in the middle of the screen. glava 1.42 also stopped `BLOOM`
+40% unless set. The built-in `halo` preset puts it in the middle of the screen. From 1.43.0 (`haloMotion`) it also has
+`rise` (`outward` or `inward`) and `particle_shape` (`dot` or `streak`), both `#if`-tested so a change reloads, and
+`smoke_speed` (1 the usual pace, 0 still) and `smoke_scale` (the puffs' size in pixels, scaled), both live; glava's
+gallery looks with them are the built-in `halo-spectrum` and `halo-drift` (on 1.42, drawn without these settings). glava 1.42 also stopped `BLOOM`
 darkening translucent pixels with `setopacity none` or `xroot`; backdrop never compensated for that, so nothing
 changes here.
 
