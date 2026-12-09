@@ -56,14 +56,25 @@ export class Importer {
       for (const entry of entries) {
         const file = path.join(entry.parentPath, entry.name);
         const hidden = path.relative(dir, file).split(path.sep).some(part => part.startsWith('.'));
-        if (entry.isFile() && !hidden
-          && MEDIA_EXTENSIONS.includes(path.extname(entry.name).toLowerCase())
-          && !isInside(file, media) && !isInside(file, trash)) {
-          files.push(file);
-        }
+        if (hidden || !MEDIA_EXTENSIONS.includes(path.extname(entry.name).toLowerCase())
+          || isInside(file, media) || isInside(file, trash)) continue;
+        if (entry.isFile() || (entry.isSymbolicLink() && await this.linksToFile(file, { media, trash }))) files.push(file);
       }
     }
     return [...new Set(files)].sort();
+  }
+
+  // A link in an import folder (a curated folder of links, say) is imported when it reaches a regular file outside
+  // the library; a broken one is logged and left
+  async linksToFile(file, { media, trash }) {
+    try {
+      const target = await fs.promises.realpath(file);
+      if (isInside(target, media) || isInside(target, trash)) return false;
+      return (await fs.promises.stat(target)).isFile();
+    } catch (error) {
+      this.logger.warn('Skipped a broken link in an import folder', { file, error: error.message });
+      return false;
+    }
   }
 
   // resolution: the monitor the default rating is recorded against (e.g. '2304x1296'), or null.
@@ -219,8 +230,15 @@ export class Importer {
     const partial = `${target}.partial`;
 
     await fs.ensureDir(paths.media);
-    await fs.copy(file, partial, { preserveTimestamps: true });
-    await fs.rename(partial, target);
+    try {
+      // dereference: a linked source is copied as its file, not as the link
+      await fs.copy(file, partial, { preserveTimestamps: true, dereference: true });
+      await fs.rename(partial, target);
+    } catch (error) {
+      // A full disk or a source gone mid-copy would otherwise leave the partial copy in media/ for good
+      await fs.remove(partial).catch(() => {});
+      throw error;
+    }
 
     try {
       return this.database.transaction(() => {

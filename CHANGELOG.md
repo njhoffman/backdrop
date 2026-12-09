@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A dying mpv's connection error no longer crashes the command or daemon talking to it, and titles with non-ASCII
   characters in long playlist replies are no longer garbled.
 - A daemon stopped while it was connecting to X no longer keeps that connection, and with it the process, alive.
+- An import whose copy fails (a full disk, the source gone) no longer leaves a `local-N.ext.partial` file in media/.
+- Links in import folders are imported as the files they point to, rather than skipped without a word; broken links
+  are logged.
+- The daily purge (and `backdrop purge`) removes the menu banners and notification stills of items no longer in the
+  library.
+- Faster `--query` and `--keywords` filters and item removals on a large library (database schema v12 adds two
+  indexes, applied on the first start).
 
 ## [3.77.0] - 2026-12-08
 

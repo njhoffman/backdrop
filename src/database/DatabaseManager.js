@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs-extra';
 import { tagsFor } from '../library/tags.js';
 
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 export const IMPORT_STATUSES = ['imported', 'duplicate', 'too_small', 'unsupported', 'failed'];
 export const MEDIA_KINDS = ['image', 'video', 'gif'];
 export const MEDIA_STATUSES = ['new', 'kept', 'skipped'];
@@ -148,6 +148,10 @@ const MIGRATIONS = [`
 `, `
   -- The FFmpeg version a source file was probed with, so an unsupported one is probed again after an upgrade
   ALTER TABLE imported_files ADD COLUMN ffprobe_version TEXT;
+`, `
+  -- The query and keyword filters look up an item's searches, and removing an item its search and import records
+  CREATE INDEX IF NOT EXISTS idx_search_results_media ON search_results (media_id);
+  CREATE INDEX IF NOT EXISTS idx_imported_files_media ON imported_files (media_id);
 `];
 
 export function orientationOf(resolution) {

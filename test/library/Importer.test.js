@@ -113,6 +113,41 @@ describe('Importer', () => {
     expect(db.getMedia(summary.imported[0]).original_name).to.equal('a.webm');
   });
 
+  it('imports links to regular files as the files they reach, leaving broken links and links into the library', async () => {
+    const elsewhere = path.join(tempDir, 'elsewhere');
+    await fs.outputFile(path.join(elsewhere, 'real.png'), 'image 1920x1080');
+    await fs.symlink(path.join(elsewhere, 'real.png'), path.join(source, 'linked.png'));
+    await fs.symlink(path.join(elsewhere, 'missing.png'), path.join(source, 'broken.png'));
+    const media = path.join(tempDir, 'library', 'media');
+    await fs.outputFile(path.join(media, 'local-7.png'), 'image 1920x1080');
+    await fs.symlink(path.join(media, 'local-7.png'), path.join(source, 'ours.png'));
+
+    const summary = await run();
+
+    expect(summary.scanned).to.equal(1);
+    const item = db.getMedia(summary.imported[0]);
+    expect(item.original_name).to.equal('linked.png');
+    // A copy of the file, not a link to it
+    expect((await fs.lstat(item.path)).isSymbolicLink()).to.equal(false);
+    expect(await fs.readFile(item.path, 'utf8')).to.equal('image 1920x1080');
+  });
+
+  it('removes its partial copy when the copy fails', async () => {
+    await write('a.png', 'image 1920x1080');
+    const copy = fs.copy;
+    fs.copy = async (from, to, options) => {
+      await copy(from, to, options);
+      throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+    };
+    try {
+      const summary = await run();
+      expect(summary.imported).to.deep.equal([]);
+    } finally {
+      fs.copy = copy;
+    }
+    expect(await fs.readdir(path.join(tempDir, 'library', 'media'))).to.deep.equal([]);
+  });
+
   it('rejects anything below the minimum resolution, in either orientation', async () => {
     await write('small.png', 'image 1023x768');
     await write('portrait.png', 'image 768x1024');

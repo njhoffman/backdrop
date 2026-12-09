@@ -49,5 +49,31 @@ export async function purgeTrash({ config, database, logger, dryRun = false, unl
   if (result.purged.length && !dryRun) {
     logger.info('Purged trash', { purged: result.purged.length, failed: result.failed.length, days });
   }
+  if (!dryRun) result.thumbnails = await pruneThumbnails({ config, database, logger });
   return result;
+}
+
+// The menu's banners and the notifications' stills (<id>.jpg, <id>.still.jpg) of items whose file is gone for good
+// (purged, or removed from the library). Returns how many were removed.
+export async function pruneThumbnails({ config, database, logger }) {
+  const dir = config.get().paths.thumbnails;
+  let names;
+  try {
+    names = await fs.readdir(dir);
+  } catch {
+    return 0;
+  }
+  let removed = 0;
+  for (const name of names) {
+    const match = /^(\d+)(\.still)?\.jpg$/.exec(name);
+    if (!match || database.getMedia(Number(match[1]))?.path) continue;
+    try {
+      await fs.remove(path.join(dir, name));
+      removed++;
+    } catch (error) {
+      logger.warn('Failed to remove a thumbnail', { name, error: error.message });
+    }
+  }
+  if (removed) logger.info('Removed thumbnails of items gone', { removed });
+  return removed;
 }

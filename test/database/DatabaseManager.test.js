@@ -38,6 +38,10 @@ describe('DatabaseManager', () => {
         'media', 'ratings', 'searches', 'search_results', 'sequences', 'settings', 'imported_files'
       ]);
       expect(db.db.prepare('PRAGMA user_version').get().user_version).to.equal(SCHEMA_VERSION);
+      // The filters' and removals' lookups by item use an index, not a scan
+      const plan = sql => db.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map(row => row.detail).join(' ');
+      expect(plan('SELECT 1 FROM search_results WHERE media_id = 1')).to.include('idx_search_results_media');
+      expect(plan('SELECT 1 FROM imported_files WHERE media_id = 1')).to.include('idx_imported_files_media');
     });
 
     it('enables foreign keys', () => {

@@ -63,6 +63,21 @@ describe('trash purge', () => {
     expect(await fs.pathExists(copy)).to.be.false;
   });
 
+  it('removes the thumbnails of purged and removed items, keeping the rest', async () => {
+    const thumbnails = path.join(dir, 'thumbnails');
+    config.set('paths.thumbnails', thumbnails);
+    const purged = await skipped('old.jpg');
+    const kept = await skipped('recent.jpg', { age: 5 });
+    const removed = 999;
+    const names = id => [`${id}.jpg`, `${id}.still.jpg`];
+    for (const name of [...names(purged), ...names(kept), ...names(removed), 'notes.txt']) await fs.outputFile(path.join(thumbnails, name), 'x');
+
+    const result = await run();
+
+    expect(result.thumbnails).to.equal(4);
+    expect((await fs.readdir(thumbnails)).sort()).to.deep.equal([...names(kept), 'notes.txt'].sort());
+  });
+
   it('lists without deleting on a dry run', async () => {
     const id = await skipped('old.jpg');
     const result = await run({ dryRun: true });
