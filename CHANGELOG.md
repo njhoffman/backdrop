@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.86.0] - 2026-12-09
+
+### Added
+
+- Rate projectM's presets 1 to 3 stars, or skip one for good, in the visualizer menu, and take it back (needs milkglass
+  0.2.0). `projectm.min_rating` shows only those rated that or higher.
+- `backdrop visualizer projectm next|previous|lock|unlock|skip|1|2|3|unrate|undo`, for key bindings.
+
+### Changed
+
+- The menu's `keep preset` is now `stay on preset`, since keeping is what a rating does.
+
 ## [3.85.0] - 2026-12-09
 
 ### Added

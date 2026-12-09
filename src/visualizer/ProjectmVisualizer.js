@@ -7,6 +7,9 @@ const PRESETS = '.projectM/presets';
 const TEXTURES = '.projectM/textures';
 const STATUS_FD = 3;
 
+// milkglass keeps ratings of its presets and skips them (rate, min-rating)
+const RATING_VERSION = [0, 2, 0];
+
 // What a running milkglass is told, by what the menu asks for
 const COMMANDS = { next: 'next', previous: 'previous', lock: 'lock on', unlock: 'lock off' };
 
@@ -28,6 +31,7 @@ export class ProjectmVisualizer {
     this.exec = exec;
     // milkglass is installed and the settings leave it to it (prepare)
     this.takesCommands = false;
+    this.rates = false;
     // Under load (VisualizerManager.setLightened)
     this.lowered = false;
   }
@@ -63,13 +67,21 @@ export class ProjectmVisualizer {
   // The stdin lines that take a running milkglass from an instance's settings to its new ones; the frame rate goes by
   // applyFramerates
   changeLines(before, after) {
-    const { presetDuration } = after.projectm;
-    return presetDuration === before.projectm.presetDuration ? [] : [`duration ${presetDuration}`];
+    const changed = key => after.projectm[key] !== before.projectm[key];
+    return [
+      ...(changed('presetDuration') ? [`duration ${after.projectm.presetDuration}`] : []),
+      ...(this.rates && changed('minRating') ? [`min-rating ${after.projectm.minRating ?? 0}`] : [])
+    ];
   }
 
   // The stdin line for next, previous, lock or unlock; undefined for anything else
   commandLine(name) {
     return Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
+  }
+
+  // The stdin line that rates a preset's file 0 (skipped) to 3, or takes its rating back (null)
+  rateLine(rating, file) {
+    return `rate ${rating ?? 'none'} ${file}`;
   }
 
   title(monitor) {
@@ -82,10 +94,14 @@ export class ProjectmVisualizer {
 
   async prepare() {
     this.takesCommands = false;
+    this.rates = false;
     const { projectm } = this.instance;
     if (!this.exec || !mayUseMilkglass(projectm)) return;
     try {
-      this.takesCommands = /^milkglass \d/.test(String(await this.exec(projectm.command ?? 'milkglass', ['--version'])));
+      const version = /^milkglass (\d+)\.(\d+)\.(\d+)/.exec(String(await this.exec(projectm.command ?? 'milkglass', ['--version'])))?.slice(1).map(Number);
+      this.takesCommands = version !== undefined;
+      const part = version?.findIndex((number, index) => number !== RATING_VERSION[index]) ?? -1;
+      this.rates = this.takesCommands && (part === -1 || version[part] > RATING_VERSION[part]);
     } catch {
       // Not installed
     }
@@ -98,7 +114,7 @@ export class ProjectmVisualizer {
   }
 
   milkglassCommand(monitor, { x, y, width, height }, env) {
-    const { command, presetDuration, presetPath, args } = this.instance.projectm;
+    const { command, presetDuration, presetPath, minRating, args } = this.instance.projectm;
     const home = env.HOME ?? os.homedir();
     return {
       file: command ?? 'milkglass',
@@ -106,6 +122,7 @@ export class ProjectmVisualizer {
         `--geometry=${width}x${height}+${x}+${y}`, `--fps=${this.framerate()}`, `--duration=${presetDuration}`,
         `--source=${this.recorded}`, ...(this.settings.latencyMs ? [`--latency=${this.settings.latencyMs}`] : []),
         `--title=${this.title(monitor)}`, `--textures=${path.join(home, TEXTURES)}`, '--stdin', `--status-fd=${STATUS_FD}`,
+        ...(this.rates && minRating ? [`--min-rating=${minRating}`] : []),
         ...args, presetPath ? presetPath.replace(/^~(?=\/|$)/, home) : path.join(home, PRESETS)
       ],
       env

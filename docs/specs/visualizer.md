@@ -496,8 +496,15 @@ only `wallpaper`), saved with `save preset` like the rest.
 program or `projectm.args` is set without a command (those are projectMSDL's). milkglass places its own window, reads
 commands on stdin and writes events to fd 3, as GLava does (`followStatus`). So with it:
 
-- The menu's projectM slot steps through the presets (`f`, `b`) and keeps one (`g`), through a `projectm` control
+- The menu's projectM slot steps through the presets (`f`, `b`) and stays on one (`g`), through a `projectm` control
   request (`{ instance, command: next | previous | lock | unlock }`). state.json's `projectm` has the one showing.
+- From milkglass 0.2.0 it also skips the preset for good (`x`), rates it (`1` to `3`, again to take it back) and undoes
+  the last of these (`u`): `command: rate` with `rating` (0 skips, null takes back) and `file`, or `undo`. The file is
+  named because each monitor's milkglass shows another preset and gets the same line. milkglass keeps the ratings;
+  undo is the daemon's memory of them, so it ends with the daemon. `projectm.min_rating` (1 to 3) shows only presets
+  rated that or higher.
+- `backdrop visualizer projectm next|previous|lock|unlock|skip|1|2|3|unrate|undo` does all this from a key binding, for
+  the monitor under the pointer.
 - Each new song brings another preset, unless `projectm.next_on_song: false`. The daemon follows sleeved for it
   (`wantsSongs`).
 - `fps` and `preset_duration` change as it runs, and under load it drops to 15 frames a second rather than stopping.

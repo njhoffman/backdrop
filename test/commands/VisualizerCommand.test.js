@@ -67,7 +67,46 @@ describe('VisualizerCommand', () => {
 
     await state({ enabled: true, error: null, generation: 4 });
     expect(await fails()).to.include('The daemon did not reload the visualizer');
-    expect(await command().run('restart').catch(error => error.message)).to.equal('Unknown action restart; use reload, preset, check, auto, prefer');
+    expect(await command().run('restart').catch(error => error.message)).to.equal('Unknown action restart; use reload, preset, check, auto, prefer, projectm');
+  });
+
+  describe('projectm', () => {
+    const shown = projectm => [{ instance: 'main', running: true, projectm }];
+    const daemon = (monitors, where = 'DP-3') => {
+      const requests = [];
+      const running = { pid: process.pid, control: 0, monitors };
+      const visualizer = new VisualizerCommand(config, null, silentLogger, { control: { state: async () => running, targetMonitor: async () => ({ name: where }) } });
+      visualizer.send = async (from, request) => { requests.push(request.projectm); return running; };
+      return { requests, run: name => visualizer.run('projectm', name), message: name => visualizer.run('projectm', name).catch(error => error.message) };
+    };
+    const swirl = { preset: 'Swirl', file: '/p/Swirl.milk', locked: false, rating: null, undo: true };
+
+    it('steps and rates the preset on the monitor under the pointer', async () => {
+      const { requests, run } = daemon([{ name: 'HDMI-1', visualizers: shown({ ...swirl, preset: 'Other', file: '/p/Other.milk' }) }, { name: 'DP-3', visualizers: shown(swirl) }]);
+      for (const name of ['next', 'lock', '2', 'skip', 'unrate', 'undo']) await run(name);
+      const { file } = swirl;
+      expect(requests).to.deep.equal([
+        { instance: 'main', command: 'next' }, { instance: 'main', command: 'lock' }, { instance: 'main', command: 'rate', rating: 2, file },
+        { instance: 'main', command: 'rate', rating: 0, file }, { instance: 'main', command: 'rate', rating: null, file }, { instance: 'main', command: 'undo' }
+      ]);
+      expect(lines).to.deep.equal(['projectM: next', 'projectM: lock', 'Rated Swirl 2', 'Skipped Swirl', 'Took back the rating of Swirl', 'projectM: undo']);
+    });
+
+    it('takes the one on another monitor when the pointer\'s has none', async () => {
+      const { requests, run } = daemon([{ name: 'DP-3', visualizers: [] }, { name: 'HDMI-1', visualizers: shown(swirl) }]);
+      await run('previous');
+      expect(requests).to.deep.equal([{ instance: 'main', command: 'previous' }]);
+    });
+
+    it('says what is missing', async () => {
+      const at = projectm => daemon([{ name: 'DP-3', visualizers: shown(projectm) }]);
+      expect(await at(swirl).message('dance')).to.include('projectm takes next, previous');
+      expect(await at(swirl).message()).to.include('projectm takes next, previous');
+      expect(await at(undefined).message('next')).to.include('it needs milkglass');
+      expect(await at({ preset: 'a', file: '/p/a.milk', locked: false }).message('skip')).to.include('needs 0.2.0');
+      expect(await at({ ...swirl, file: null }).message('3')).to.include('No projectM preset shows yet');
+      expect(await at({ ...swirl, undo: false }).message('undo')).to.include('No projectM rating to take back');
+    });
   });
 
   describe('auto and prefer', () => {

@@ -83,6 +83,16 @@ describe('ProjectmVisualizer', () => {
       expect(args.slice(-2)).to.deep.equal(['--beat=2', '/h/milk']);
     });
 
+    it('keeps ratings from milkglass 0.2.0', async () => {
+      for (const [version, rates] of [['0.1.9', false], ['0.2.0', true], ['0.10.0', true], ['1.0.0', true]]) {
+        const { visualizer } = await make({ says: `milkglass ${version} (projectM 4.2.0)`, projectm: { minRating: 2 } });
+        expect(visualizer.rates, version).to.equal(rates);
+        expect(at(visualizer).args.includes('--min-rating=2'), version).to.equal(rates);
+        expect(visualizer.changeLines({ projectm: { minRating: 2 } }, { projectm: { minRating: 0 } })).to.deep.equal(rates ? ['min-rating 0'] : []);
+        expect([visualizer.rateLine(0, '/p/a b.milk'), visualizer.rateLine(null, '/p/c.milk')]).to.deep.equal(['rate 0 /p/a b.milk', 'rate none /p/c.milk']);
+      }
+    });
+
     it('slows down under load, and words what changes as it runs', async () => {
       const { visualizer } = await make();
       expect(visualizer.framerateLine()).to.equal('fps 30');

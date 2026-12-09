@@ -733,7 +733,8 @@ describe('visualizer settings', () => {
     it('takes projectm settings, and refuses unknown ones', () => {
       const projectm = visualizerSettings({ instances: [{ name: 'p', engine: 'projectm', projectm: { fps: 20, preset_duration: 60, args: ['--beatSensitivity=1'] } }] }).instances[0];
       expect(projectm).to.include({ engine: 'projectm', module: 'projectm', opacity: 1, pipe: null });
-      expect(projectm.projectm).to.deep.equal({ fps: 20, presetDuration: 60, presetPath: null, args: ['--beatSensitivity=1'], command: null, nextOnSong: true });
+      expect(projectm.projectm).to.deep.equal({ fps: 20, presetDuration: 60, presetPath: null, args: ['--beatSensitivity=1'], command: null, nextOnSong: true, minRating: 0 });
+      expect(() => visualizerSettings({ instances: [{ name: 'p', engine: 'projectm', projectm: { min_rating: 4 } }] })).to.throw('min_rating');
       expect(visualizerSettings({ instances: [{ name: 'p', engine: 'projectm' }] }).instances[0].projectm.fps).to.equal(30);
       expect(() => visualizerSettings({ instances: [{ name: 'p', engine: 'projectm', projectm: { loud: 1 } }] })).to.throw('loud');
     });

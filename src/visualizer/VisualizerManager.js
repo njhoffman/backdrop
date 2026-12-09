@@ -22,6 +22,8 @@ const MAX_RESTARTS = 5;
 // Lines of an instance's output kept for the log when it exits; GLava reports little else
 const OUTPUT_LINES = 20;
 // Polls for an instance's window and the wallpaper's after a start
+// How many projectM ratings can be taken back
+const PROJECTM_UNDOS = 50;
 const WINDOW_ATTEMPTS = 50;
 const WINDOW_DELAY_MS = 100;
 const SLEEVE_WINDOW_FACTOR = 3;
@@ -135,7 +137,7 @@ function startSettings(settings, soft = new Set(), bound = new Set(), told = new
       ...(soft.has(rest.name) ? {} : { defines: Object.fromEntries(Object.entries(defines).filter(([name]) => name !== pipeDefine)) }),
       // vu's style decides what it binds (GlavaVisualizer.pipedBindings), so a new one starts it again
       ...(rest.module === 'vu' ? { vuStyle: defines.STYLE ?? null } : {}),
-      ...(told.has(rest.name) ? { projectm: withoutKeys(rest.projectm, ['fps', 'presetDuration', 'nextOnSong']) } : {}),
+      ...(told.has(rest.name) ? { projectm: withoutKeys(rest.projectm, ['fps', 'presetDuration', 'nextOnSong', 'minRating']) } : {}),
       ...(sleeve ? { sleeve: { command: sleeve.command, noSandbox: sleeve.noSandbox, mapBelow: sleeve.mapBelow } } : {})
     }))
   });
@@ -186,6 +188,8 @@ export class VisualizerManager {
     // Screenshots of the preset in force, for the menu and the web page (visualizer.screenshots)
     this.shots = presetShots({ manager: this, exec, logger, now });
     this.channelsMade = false;
+    // The ratings given to projectM presets, for undo
+    this.projectmRated = [];
     // Sends the turned colors of palette.source: cycle while an instance with it runs, turning from when the first
     // of them started, so a look that cycles starts at its configured colors
     this.cycleTimer = null;
@@ -314,17 +318,38 @@ export class VisualizerManager {
   // A new song plays: another preset on those
   nextOnSong() {
     for (const instance of this.settings?.instances ?? []) {
-      if (this.changesOnSong(instance)) this.projectm(instance.name, 'next');
+      if (this.changesOnSong(instance)) this.projectm({ instance: instance.name, command: 'next' });
     }
   }
 
-  // The menu's next, previous, lock or unlock for an instance's projectM preset, on every monitor it runs on; whether
-  // any took it
-  projectm(name, command) {
-    const told = [...this.entries.values()].filter(entry => entry.instance.name === name && entry.adapter.takesCommands && this.current(entry));
-    const line = told[0]?.adapter.commandLine(command);
+  // The menu's and the command line's requests for an instance's projectM presets, on every monitor it runs on; whether
+  // any took it. command: next, previous, lock, unlock, rate (with rating: 0, skipped, to 3, or null for none, and the
+  // preset's file, since each monitor shows another) or undo, which takes back the last rating
+  projectm({ instance, command, rating = null, file } = {}) {
+    const told = [...this.entries.values()].filter(entry => entry.instance.name === instance && entry.adapter.takesCommands && this.current(entry));
+    if (!told.length) return false;
+    const { adapter } = told[0];
+    const send = line => { for (const entry of told) this.sendCommands(entry, [line]); };
+    if (command === 'rate') {
+      if (!adapter.rates || !(rating === null || [0, 1, 2, 3].includes(rating)) || typeof file !== 'string' || !file || /[\r\n]/.test(file)) return false;
+      const showing = told.filter(entry => entry.projectm?.file === file);
+      this.projectmRated.push({ instance, file, rating, before: showing[0]?.projectm.rating ?? null, shownBy: showing.map(entry => entry.key) });
+      this.projectmRated.splice(0, Math.max(0, this.projectmRated.length - PROJECTM_UNDOS));
+      send(adapter.rateLine(rating, file));
+      return true;
+    }
+    if (command === 'undo') {
+      const last = this.projectmRated.findLast(item => item.instance === instance);
+      if (!last || !adapter.rates) return false;
+      this.projectmRated.splice(this.projectmRated.indexOf(last), 1);
+      send(adapter.rateLine(last.before, last.file));
+      // A skipped one comes back where it was showing
+      if (last.rating === 0) for (const entry of told) if (last.shownBy.includes(entry.key)) this.sendCommands(entry, [`preset ${last.file}`]);
+      return true;
+    }
+    const line = adapter.commandLine(command);
     if (!line) return false;
-    for (const entry of told) this.sendCommands(entry, [line]);
+    send(line);
     return true;
   }
 
@@ -1137,12 +1162,20 @@ export class VisualizerManager {
           });
         } else if (event.event === 'preset' && typeof event.file === 'string') {
           // milkglass shows another projectM preset
-          entry.projectmPreset = path.basename(event.file).replace(/\.(milk|prjm)$/, '');
+          entry.projectm = { ...entry.projectm, file: event.file, rating: event.rating ?? null };
           this.logger.debug('projectM preset', { monitor: entry.monitor.name, instance: entry.instance.name, file: event.file, loadMs: event.load_ms });
           this.onState();
         } else if (event.event === 'lock') {
-          entry.projectmLocked = event.on === true;
+          entry.projectm = { ...entry.projectm, locked: event.on === true };
           this.onState();
+        } else if (event.event === 'rating' && typeof event.file === 'string') {
+          if (entry.projectm?.file === event.file) {
+            entry.projectm.rating = event.rating ?? null;
+            this.onState();
+          }
+        } else if (event.event === 'slow' || event.event === 'dropped') {
+          this.logger.info(event.event === 'slow' ? 'projectM preset too slow, moving on' : 'projectM preset too slow again, not shown any more',
+            { monitor: entry.monitor.name, instance: entry.instance.name, file: event.file, frameMs: event.frame_ms });
         } else if (event.event === 'reload') {
           errors.length = 0;
           entry.adapter.reloadConfirmed?.();
@@ -1758,9 +1791,18 @@ export class VisualizerManager {
         // and with a piped background, which changes with the wallpaper under it
         ...(['wallpaper', 'cover', 'cycle'].includes(instance.palette?.source) || entry.adapter.pipesBackground ? { colors: entry.colors } : {}),
         // The projectM preset milkglass shows, which only it says
-        ...(entry.adapter.takesCommands ? { projectm: { preset: entry.projectmPreset ?? null, locked: entry.projectmLocked ?? false } } : {})
+        ...(entry.adapter.takesCommands ? { projectm: this.describeProjectm(entry) } : {})
       }];
     });
+  }
+
+  // For state.json: the projectM preset showing and what can be done about it
+  describeProjectm({ projectm, adapter, instance }) {
+    const file = projectm?.file ?? null;
+    return {
+      preset: file && path.basename(file).replace(/\.(milk|prjm)$/, ''), file, locked: projectm?.locked ?? false,
+      ...(adapter.rates ? { rating: projectm?.rating ?? null, undo: this.projectmRated.some(item => item.instance === instance.name) } : {})
+    };
   }
 
   // For state.json: whether the section enables it, its error, preset and instances, whether it waits for

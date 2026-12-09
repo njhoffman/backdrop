@@ -1220,13 +1220,14 @@ describe('VisualizerManager', () => {
         let states;
         let status;
         let sent;
+        let version;
         const start = async () => {
           songs = [];
           states = 0;
           sent = [];
           manager = makeManager({
             windowAttempts: 1, windowDelay: 0, settleDelay: 0, onSongs: wanted => songs.push(wanted), onState: () => { states++; },
-            exec: async file => (file === 'milkglass' ? 'milkglass 0.1.0\n' : '')
+            exec: async file => (file === 'milkglass' ? `milkglass ${version}\n` : '')
           });
           // The real adapter (the fakes' create is GLava's)
           manager.create = (settings, instance, options) => new ProjectmVisualizer(settings, instance, options);
@@ -1241,6 +1242,8 @@ describe('VisualizerManager', () => {
           await manager.configure();
           await manager.sync();
         };
+        beforeEach(() => { version = '0.1.0'; });
+
         const say = async event => {
           status.write(`${JSON.stringify(event)}\n`);
           await new Promise(resolve => setImmediate(resolve));
@@ -1271,16 +1274,42 @@ describe('VisualizerManager', () => {
           await start();
           expect(songs).to.deep.equal([true]);
           manager.nextOnSong();
-          expect(manager.projectm('pm', 'lock')).to.equal(true);
-          expect(manager.projectm('pm', 'dance')).to.equal(false);
-          expect(manager.projectm('other', 'next')).to.equal(false);
+          expect(manager.projectm({ instance: 'pm', command: 'lock' })).to.equal(true);
+          expect(manager.projectm({ instance: 'pm', command: 'dance' })).to.equal(false);
+          expect(manager.projectm({ instance: 'pm', command: 'rate', rating: 1, file: '/p/a.milk' })).to.equal(false);
+          expect(manager.projectm({ instance: 'other', command: 'next' })).to.equal(false);
           expect(sent).to.deep.equal(['next', 'lock on']);
           const [name] = manager.monitors.keys();
-          expect(manager.describe(name)[0].projectm).to.deep.equal({ preset: null, locked: false });
+          expect(manager.describe(name)[0].projectm).to.deep.equal({ preset: null, file: null, locked: false });
           await say({ event: 'preset', file: '/p/Geiss - Swirl.milk', load_ms: 12 });
           await say({ event: 'lock', on: true });
-          expect(manager.describe(name)[0].projectm).to.deep.equal({ preset: 'Geiss - Swirl', locked: true });
+          expect(manager.describe(name)[0].projectm).to.deep.equal({ preset: 'Geiss - Swirl', file: '/p/Geiss - Swirl.milk', locked: true });
           expect(states).to.equal(2);
+        });
+
+        it('rates and skips the preset showing, by its file, and takes it back', async () => {
+          version = '0.2.0';
+          await start();
+          const [name] = manager.monitors.keys();
+          const shown = () => manager.describe(name)[0].projectm;
+          const rate = (rating, file = '/p/a.milk') => manager.projectm({ instance: 'pm', command: 'rate', rating, file });
+          const undo = () => manager.projectm({ instance: 'pm', command: 'undo' });
+          expect(shown()).to.deep.equal({ preset: null, file: null, locked: false, rating: null, undo: false });
+          expect(undo()).to.equal(false);
+          await say({ event: 'preset', file: '/p/a.milk', load_ms: 1, rating: 1 });
+          expect(rate(3)).to.equal(true);
+          await say({ event: 'rating', file: '/p/a.milk', rating: 3 });
+          // Another monitor's preset
+          await say({ event: 'rating', file: '/p/z.milk', rating: 2 });
+          expect(shown()).to.include({ rating: 3, undo: true });
+          expect(rate(0)).to.equal(true);
+          await say({ event: 'preset', file: '/p/b.milk', load_ms: 1, rating: null });
+          await say({ event: 'slow', file: '/p/b.milk', frame_ms: 80 });
+          expect([undo(), undo(), undo()]).to.deep.equal([true, true, false]);
+          expect(sent).to.deep.equal(['rate 3 /p/a.milk', 'rate 0 /p/a.milk', 'rate 3 /p/a.milk', 'preset /p/a.milk', 'rate 1 /p/a.milk']);
+          expect(shown()).to.include({ preset: 'b', rating: null, undo: false });
+          // Only a rating, for a file that stays on one line
+          expect([rate(4), rate('2'), rate(1, ''), rate(1, '/p/a\nquit'), rate(1, 7)]).to.deep.equal([false, false, false, false, false]);
         });
 
         it('leaves the presets to their time with next_on_song off', async () => {

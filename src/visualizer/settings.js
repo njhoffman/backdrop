@@ -742,13 +742,15 @@ function sleeveSettings(given, prefix) {
 
 function projectmSettings(raw, prefix) {
   const key = `${prefix}projectm`;
-  knownKeys(key, raw, ['fps', 'preset_duration', 'preset_path', 'next_on_song', 'args', 'command'], 'projectm settings');
+  knownKeys(key, raw, ['fps', 'preset_duration', 'preset_path', 'next_on_song', 'min_rating', 'args', 'command'], 'projectm settings');
   return {
     fps: integer(`${key}.fps`, raw.fps ?? 30, { min: 1 }),
     presetDuration: integer(`${key}.preset_duration`, raw.preset_duration ?? 30, { min: 2 }),
     presetPath: raw.preset_path === undefined ? null : text(`${key}.preset_path`, raw.preset_path, 'a path'),
     // Another preset with each new song (milkglass)
     nextOnSong: boolean(`${key}.next_on_song`, raw.next_on_song ?? true),
+    // Only presets rated this or higher (milkglass 0.2.0); 0 for all but the skipped
+    minRating: integer(`${key}.min_rating`, raw.min_rating ?? 0, { min: 0, max: 3 }),
     args: stringList(`${key}.args`, raw.args ?? []),
     command: raw.command === undefined ? null : text(`${key}.command`, raw.command, 'a path')
   };

@@ -1608,17 +1608,36 @@ describe('MenuCommand', () => {
       const state = menu.control.state.bind(menu.control);
       menu.control.state = async () => ({ ...await state(), monitors: stateMonitors });
       running({ preset: 'Swirl & <Co>', locked: false });
-      picks = ['customize ▸', 'projectM ▸', 'next preset', 'previous preset', 'keep preset', null, null, null];
+      picks = ['customize ▸', 'projectM ▸', 'next preset', 'previous preset', 'stay on preset', null, null, null];
       await menu.open({ page: 'visualizer' });
       const slot = shown.find(item => item.prompt === 'projectM');
       expect(entryOf(slot, 'next preset').about).to.equal('now Swirl &amp; &lt;Co&gt;');
-      expect(entryOf(slot, 'keep preset').active).to.equal(false);
+      expect(entryOf(slot, 'stay on preset').active).to.equal(false);
       expect(requests).to.deep.equal(['next', 'previous', 'lock'].map(command => ({ projectm: { instance: 'main', command } })));
       running({ preset: null, locked: true });
       requests.length = 0;
-      picks = ['customize ▸', 'projectM ▸', 'keep preset', null, null, null];
+      picks = ['customize ▸', 'projectM ▸', 'stay on preset', null, null, null];
       await menu.open({ page: 'visualizer' });
       expect(requests).to.deep.equal([{ projectm: { instance: 'main', command: 'unlock' } }]);
+      // No ratings from a milkglass before 0.2.0
+      expect(slot.entries.map(entry => entry.label)).to.not.include.any.members(['skip preset', 'rate 1', 'undo rating']);
+
+      running({ preset: 'Swirl', file: '/p/Swirl.milk', locked: false, rating: 2, undo: true });
+      requests.length = 0;
+      shown.length = 0;
+      picks = ['customize ▸', 'projectM ▸', 'rate 3', 'rate 2', 'skip preset', 'undo rating', null, null, null];
+      await menu.open({ page: 'visualizer' });
+      const rated = shown.find(item => item.prompt === 'projectM');
+      expect(['rate 1', 'rate 2', 'rate 3'].map(label => entryOf(rated, label).active)).to.deep.equal([false, true, false]);
+      // Every button has a key, and no two the same
+      const keys = rated.entries.map(entry => entry.key);
+      expect(new Set(keys).size).to.equal(keys.length);
+      expect(keys.length).to.be.below(15);
+      const file = '/p/Swirl.milk';
+      expect(requests.map(request => request.projectm)).to.deep.equal([
+        { instance: 'main', command: 'rate', rating: 3, file }, { instance: 'main', command: 'rate', rating: null, file },
+        { instance: 'main', command: 'rate', rating: 0, file }, { instance: 'main', command: 'undo' }
+      ]);
     });
 
     it('gives each of several instances its own menu under customize, which Escape leaves', async () => {

@@ -97,8 +97,8 @@ export class ControlRequests {
         this.daemon.logger.error('Visualizer change refused', { error: error.message });
       }
     }
-    // The visualizer menu's next, previous, lock and unlock for projectM's presets: { instance, command }
-    if (request.projectm && !this.daemon.visualizers.projectm(request.projectm.instance, request.projectm.command)) {
+    // The visualizer menu's and command's requests for projectM's presets (VisualizerManager.projectm)
+    if (request.projectm && !this.daemon.visualizers.projectm(request.projectm)) {
       this.daemon.logger.warn('projectM request refused', { request: request.projectm });
     }
     // The screensaver switches to its own preset directly; a request cannot while it is off

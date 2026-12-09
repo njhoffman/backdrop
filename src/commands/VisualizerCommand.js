@@ -1,12 +1,14 @@
 import { readState } from '../display/Daemon.js';
 import { AUTO_SETTING, DEFAULT_PREFER, PREFER_SETTING } from '../display/daemon/AutoPreset.js';
 import { reservedMessage, reservedPresets } from '../display/daemon/Screensaver.js';
+import { DisplayControl } from '../display/DisplayControl.js';
 import { sendControl } from '../display/control.js';
 import { presetsOf, visualizerSettings } from '../visualizer/settings.js';
 import { checkVisualizer, compositorRuns } from '../visualizer/check.js';
 import { displayPath, out, fmt } from '../utils/output.js';
 
-export const VISUALIZER_ACTIONS = ['reload', 'preset', 'check', 'auto', 'prefer'];
+export const VISUALIZER_ACTIONS = ['reload', 'preset', 'check', 'auto', 'prefer', 'projectm'];
+const PROJECTM_COMMANDS = ['next', 'previous', 'lock', 'unlock', 'skip', '1', '2', '3', 'unrate', 'undo'];
 const AUTO_VALUES = ['on', 'off', 'toggle'];
 const PREFER_VALUES = ['cover', 'wallpaper', 'toggle'];
 const RELOAD_TIMEOUT_MS = 5000;
@@ -15,8 +17,10 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export class VisualizerCommand {
   constructor(config, database, logger, {
-    kill = process.kill, timeout = RELOAD_TIMEOUT_MS, pollInterval = 100, check = checkVisualizer, compositor = compositorRuns
+    kill = process.kill, timeout = RELOAD_TIMEOUT_MS, pollInterval = 100, check = checkVisualizer, compositor = compositorRuns,
+    control = new DisplayControl({ config, database })
   } = {}) {
+    this.control = control;
     this.config = config;
     this.database = database;
     this.checker = check;
@@ -37,6 +41,7 @@ export class VisualizerCommand {
     if (action === 'preset') return this.preset(name, options);
     if (action === 'auto') return this.auto(name);
     if (action === 'prefer') return this.prefer(name);
+    if (action === 'projectm') return this.projectm(name);
     if (options.check && !await this.check()) throw new Error('Not reloaded: fix the visualizers that exited first');
     return this.reload();
   }
@@ -158,6 +163,30 @@ export class VisualizerCommand {
       return;
     }
     this.autoStatus(await this.send(state, { prefer: value }));
+  }
+
+  // `backdrop visualizer projectm <command>`: steps, holds or rates the projectM preset on the monitor under the pointer
+  async projectm(command) {
+    if (!PROJECTM_COMMANDS.includes(command)) throw new Error(`projectm takes ${PROJECTM_COMMANDS.join(', ')}${command ? `, not ${command}` : ''}`);
+    const state = await this.control.state();
+    const { name } = await this.control.targetMonitor();
+    const running = item => item.running && item.projectm;
+    const here = state.monitors.find(item => item.name === name);
+    const item = [here, ...state.monitors].flatMap(monitor => monitor?.visualizers ?? []).find(running);
+    if (!item) throw new Error('No projectM visualizer that takes commands runs (it needs milkglass)');
+    const { preset, file, rating } = item.projectm;
+    const rates = ['skip', '1', '2', '3', 'unrate', 'undo'].includes(command);
+    if (rates && rating === undefined) throw new Error('This milkglass keeps no ratings; it needs 0.2.0 or later');
+    if (rates && command !== 'undo' && !file) throw new Error('No projectM preset shows yet');
+    if (command === 'undo' && !item.projectm.undo) throw new Error('No projectM rating to take back');
+    const change = !rates || command === 'undo' ? { command }
+      : { command: 'rate', rating: command === 'skip' ? 0 : command === 'unrate' ? null : Number(command), file };
+    const current = await this.send(state, { projectm: { instance: item.instance, ...change } });
+    if (!current) this.stopped();
+    if (command === 'skip') out.success(`Skipped ${preset}`);
+    else if (command === 'unrate') out.success(`Took back the rating of ${preset}`);
+    else if (rates && command !== 'undo') out.success(`Rated ${preset} ${command}`);
+    else out.success(`projectM: ${command}`);
   }
 
   send(state, request) {
