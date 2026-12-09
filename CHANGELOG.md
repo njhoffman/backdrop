@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `/` filters the menu's lists on the rofi fork: the presets to load, the playlist tags and the visualizer's choices
+  (module, position and the like) show an entry, and typing narrows them, the ones starting with the typed text
+  first. Return picks, Escape goes back to the whole list.
+
+### Fixed
+
+- The prefix sort of the fork's menus (since 3.62.0) took effect nowhere: typed text had no entry to go to.
+
 ## [3.73.0] - 2026-12-08
 
 ### Changed

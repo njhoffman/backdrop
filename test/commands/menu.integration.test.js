@@ -433,6 +433,35 @@ async function startXvfb(attempts = 3) {
       cleanStderr();
     });
 
+    it('filters a list with an entry once asked (typing), matches first by prefix (nh.49), letters typing', async () => {
+      const socketPath = path.join(dir, 'filter.sock');
+      const view = forkView([], spawnRofi, FORK_THEME, { persist: true, relayout: true, prefixSort: true, socketPath });
+      expect(view.filters).to.equal(true);
+      try {
+        const names = ['calm', 'lyrics', 'lyrics-side', 'glow-ring', 'ring', 'wave'];
+        const list = typing => view({ prompt: 'load', entries: names.map(label => ({ label, icon: null })), keys: typing ? [] : ['q'], typing });
+        const first = list(false);
+        await waitForRofi();
+        await sleep(300);
+        xdotool(['key', 'Escape']);
+        expect(await first).to.equal(null);
+        const filtered = list(true);
+        await sleep(500);
+        // r and i are typed, not keys; ring starts with them so it is first, glow-ring after
+        xdotool(['type', '--delay', '40', 'ri']);
+        await sleep(500);
+        const shot = path.join(dir, `filter-${screenshots.length}.png`);
+        execFileSync('import', ['-window', 'root', shot], { env });
+        screenshots.push(shot);
+        xdotool(['key', 'Return']);
+        expect(await Promise.race([filtered, sleep(5000).then(() => 'no answer')])).to.equal(names.indexOf('ring'));
+      } finally {
+        view.close();
+      }
+      for (let waited = 0; rofiWindow() && waited < 5000; waited += 50) await sleep(50);
+      cleanStderr();
+    });
+
     it('runs the visualizer menus in a kept rofi: into customize and back out with Escape, closed at the end', async () => {
       const runtime = path.join(dir, 'run-kept');
       await fs.ensureDir(runtime);

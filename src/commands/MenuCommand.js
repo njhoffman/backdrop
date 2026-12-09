@@ -64,6 +64,8 @@ export const CLOSED_HOOK_SINCE = 50;
 // From nh.47 the kept rofi writes what is typed (-persist-events input), so a menu can answer it with rows of its own
 // in the open window: a preset's name is typed there rather than in a text prompt of its own
 export const INPUT_SINCE = 47;
+// rofi's name for /, which starts filtering a list menu (menu.filter)
+const FILTER_KEY = 'slash';
 
 // A word as GLib's shell parser (rofi's for hook commands) takes it: single quotes, a ' inside as '\''
 const shellWord = text => `'${String(text).replace(/'/g, "'\\''")}'`;
@@ -544,6 +546,9 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
     const message = menu.message?.trim() ? menu.message : null;
     // The details take the lines of the longest, up to DETAILS_MAX: one longer is cut short rather than the window growing
     const detailLines = Math.min(DETAILS_MAX, Math.max(DETAILS_LINES, ...menu.entries.map(entry => detailsMarkup(entry, message).split('\n').length)));
+    // Typed text reaches rofi only through an entry, which a kept rofi adds by its layout (nh.42): for a menu that
+    // answers it (menu.input, nh.47's input events) or one rofi filters (menu.typing)
+    const typing = Boolean(kept && ((inputEvents && menu.input) || (relayout && menu.typing)));
     const rowsOf = () => menu.entries.map(entry => forkRow(entry, {
       details: detailsMarkup(entry, message, detailLines),
       preview: pictures ? entry.preview ?? menu.preview ?? null : null
@@ -561,8 +566,9 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
         `element-icon { size: ${IMAGE_SIZE}; }`,
         `mainbox { children: [ ${[...(BANNER_WIDGET[bannerKind] ? [BANNER_WIDGET[bannerKind]] : []), 'inputbar', 'info', 'listview'].map(name => `"${name}"`).join(', ')} ]; }`,
         `box-banner { padding: ${bannerKind === 'tall' ? TALL_BANNER : BANNER_PADDING} 0px; }`,
-        // The theme has no entry: a menu that takes typed text (menu.input) shows one under the breadcrumb
-        inputEvents && kept && menu.input
+        // The theme has no entry: a menu that takes typed text (menu.input, or filtering: menu.typing) shows one under the
+        // breadcrumb
+        typing
           ? `inputbar { children: [ "breadcrumb", "entry", "textbox-status" ]; } entry { placeholder: ${rasiString(menu.placeholder ?? 'type')}; }`
           : 'inputbar { children: [ "breadcrumb", "textbox-status" ]; }'
       ]
@@ -579,11 +585,12 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
     if (!kept) return runRofi([...fixed, ...live], rows.join('|'), spawnProcess, keys, { fork: true });
     // A menu that answers typing (menu.input) changes its entries in place for the typed text, and is drawn again
     const onInput = inputEvents && menu.input ? text => ({ selected: menu.input(text), rows: rowsOf() }) : null;
-    return kept.draw({ fixed, live, rows, keys, base: relayout ? base : null, layout, onInput,
+    return kept.draw({ fixed, live, rows, keys, base: relayout ? base : null, layout, onInput, typing,
       update: { prompt: menuTitle(menu), path, status, picture, selected: menu.selected } });
   };
-  // Whether menus can take typed text in the open window (menu.input)
+  // Whether menus can take typed text in the open window (menu.input), and be filtered by it (menu.typing)
   view.typing = Boolean(kept && inputEvents);
+  view.filters = Boolean(kept && relayout);
   // Closes a kept rofi: before another window takes the keyboard (a text prompt), and when the menu ends
   view.close = () => kept?.close();
   return view;
@@ -642,8 +649,7 @@ export class KeptRofi {
 
   // base: with the fork's layout and keys commands (LAYOUT_SINCE), what only a new rofi can change (the theme and the
   // config's arguments), so a menu of another layout or keys is drawn in the open one too; null without them
-  draw({ fixed, live, rows, keys, update, base = null, layout = null, onInput = null }) {
-    const typing = Boolean(onInput);
+  draw({ fixed, live, rows, keys, update, base = null, layout = null, onInput = null, typing = Boolean(onInput) }) {
     const shape = JSON.stringify(base ? [base] : [fixed, keys, typing]);
     const reuse = this.run && this.run.shape === shape;
     keyArgsFor(keys, { fork: true, most: BACK_KEY - 1 });
@@ -1040,7 +1046,25 @@ export class MenuCommand {
     this.stack.push({ id, crumb: String(menu.crumb ?? menu.prompt) });
     const remembered = this.selection.get(id);
     const selected = Number.isInteger(menu.selected) || !Number.isInteger(remembered) || remembered >= menu.entries.length ? menu.selected : remembered;
-    const picked = await this.current.show({ ...menu, selected, path: this.stack.map(level => level.crumb) });
+    const path = this.stack.map(level => level.crumb);
+    // A list menu (menu.filter) on a kept rofi that rebuilds its layout: / shows an entry and rofi filters by what is
+    // typed (buttons starting with it first), letters typing rather than acting; Escape leaves the filter
+    const filters = Boolean(menu.filter && this.current?.show?.filters);
+    let picked;
+    for (let filtering = false; ;) {
+      picked = await this.current.show(filtering
+        ? { ...menu, selected, path, typing: true, keys: [], placeholder: 'filter', entries: menu.entries.map(({ key, step, ...entry }) => entry) }
+        : { ...menu, selected, path, ...(filters ? { keys: [...(menu.keys ?? []), FILTER_KEY], message: `${menu.message ?? ''}${menu.message ? '  ·  ' : ''}/ filters` } : {}) });
+      if (filters && !filtering && picked?.key === FILTER_KEY) {
+        filtering = true;
+        continue;
+      }
+      if (filtering && picked === null) {
+        filtering = false;
+        continue;
+      }
+      break;
+    }
     const index = Number.isInteger(picked) ? picked : picked?.index;
     if (Number.isInteger(index)) this.selection.set(id, index);
     if (picked?.crumb !== undefined) {
@@ -1192,7 +1216,7 @@ export class MenuCommand {
     ];
     const message = escapeMarkup(`playlist: ${describePlaylistFilter(filter) ?? 'everything'}  (a tag plays only items with it; backdrop playlist combines them)`);
     const picked = await this.show({ prompt: 'playlist', title: 'playlist  ·  play only one tag', message,
-      columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY] });
+      columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY], filter: true });
     if (picked === null || picked.again) return {};
     if (picked.key === QUIT_KEY) return { quit: true };
     const tag = picked === 0 ? null : tags[picked - 1].tag;
@@ -1944,7 +1968,7 @@ export class MenuCommand {
     const picked = await this.show({ prompt: name, title: crumbs('customize', name), message: escapeMarkup(`${name}: ${current}`),
       columns: Math.min(values.length, 6), entries: values.map(value => ({ icon: look.icon?.(value) ?? VISUALIZER_ICONS[PICK_ICONS[name] ?? 'position'], label: value, active: value === current,
         about: `${look.about?.(value) ? `${look.about(value)}  ` : ''}${escapeMarkup(`${value === current ? 'in force' : `sets ${name} to ${value}`}${PICK_ABOUT[name]?.[value] ? `: ${PICK_ABOUT[name][value]}` : ''}`)}` })),
-      keys: [QUIT_KEY] });
+      keys: [QUIT_KEY], filter: true });
     if (picked === null || picked.again) return {};
     if (picked.key === QUIT_KEY) return { quit: true };
     // Only one of the values: anything else changes nothing
@@ -2063,7 +2087,7 @@ export class MenuCommand {
       const hint = tried ? `trying ${current ?? 'none'}: pick it again or keep to keep it, Escape for ${active ?? 'none'}` : `preset: ${active ?? 'none'}`;
       const keys = [...(this.fork ? [] : [`${INSPECT_KEY} describes the one under the cursor`]), ...(deletable.length ? [`${DELETE_KEY} deletes a saved one`] : [])].join(', ');
       const menu = { prompt: 'load', crumb: 'presets', title: crumbs('presets'), message: escapeMarkup(keys ? `${hint}  (${keys})` : hint),
-        columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY, ...(this.fork ? [] : [INSPECT_KEY]), ...(deletable.length ? [DELETE_KEY] : [])] };
+        columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY, ...(this.fork ? [] : [INSPECT_KEY]), ...(deletable.length ? [DELETE_KEY] : [])], filter: true };
       if (inspected !== null) Object.assign(menu, this.inspection(values[inspected], about(values[inspected]), hint), { selected: inspected + offset });
       const picked = await this.show(menu);
       if (picked === null) {

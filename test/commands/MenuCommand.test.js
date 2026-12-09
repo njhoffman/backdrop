@@ -1004,6 +1004,28 @@ describe('MenuCommand', () => {
       expect(changed.entries.filter(entry => entry.disabled).map(entry => entry.caption)).to.deep.equal(['save auto']);
     });
 
+    it('filters a list menu after / on a view that can, with no keys while typing, Escape leaving the filter', async () => {
+      const filtering = Object.assign(menu => command.view(menu), { filters: true });
+      const drawn = [];
+      picks = ['customize ▸', 'visualizer 1 ▸', 'module ▸', { key: 'slash' },
+        menu => { drawn.push(menu); return null; },
+        menu => { drawn.push(menu); return { key: 'slash' }; },
+        menu => { drawn.push(menu); return menu.entries.findIndex(entry => entry.label === 'wave'); }, null, null, null];
+      await open({ view: filtering }).open({ page: 'visualizer' });
+      expect(drawn[0]).to.include({ typing: true, placeholder: 'filter' });
+      expect(drawn[0].keys).to.deep.equal([]);
+      // Escape left the filter: the list again, / bound
+      expect(drawn[1].typing).to.equal(undefined);
+      expect(drawn[1].keys).to.include('slash');
+      expect(drawn[1].message).to.match(/\/ filters$/);
+      expect(requests).to.deep.equal([{ visualizer_set: { instance: 'main', changes: { module: 'wave' } } }]);
+      // A view that cannot filter binds no /
+      shown.length = 0;
+      picks = ['customize ▸', 'visualizer 1 ▸', 'module ▸', null, null, null];
+      await open().open({ page: 'visualizer' });
+      expect(shown.find(item => item.prompt === 'module').keys).to.not.include('slash');
+    });
+
     it('turns bars vertical, and a graph only with glava 1.34', async () => {
       picks = ['customize ▸', 'visualizer 1 ▸', 'vertical', null, null, null, null];
       await open().open({ page: 'visualizer' });

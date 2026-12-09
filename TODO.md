@@ -881,10 +881,12 @@ Reviewed: 2026-12-05
       SIGKILLed reader. Left: nh.51 (multi-select), questions below.
       3.73.0: nh.47's input events: save preset's name typed in the open menu (`typePresetName`, `INPUT_SINCE`), the
       layout adding an entry to the input bar and the keys freeing h j k l and H L while it shows.
-- [ ] **Typing does nothing in the fork's menus.** (p3) [bug] (added 2026-12-08) `backdrop-fork.rasi`'s input bar has no
+- [x] **Typing does nothing in the fork's menus.** (p3) [bug] (added 2026-12-08) (done 2026-12-08 21:40) `backdrop-fork.rasi`'s input bar has no
       `entry`, so typed text goes nowhere: 3.62.0's prefix sort (nh.49) never applies, as an Xvfb run showed while
       adding nh.47 (typing hello left every row shown). Letters are mostly menu keys and h j k l move, so an entry
       would type only the unbound ones; decide whether menus should filter at all, else drop `-sort -sorting-method prefix`.
+      Done (decided 2026-12-08: / to filter): list menus marked `filter` bind `/`, which redraws them with an entry and no
+      letter keys (`typing`), rofi filtering with the prefix sort; Escape leaves the filter.
 
 ## 9. Music visualizer
 
