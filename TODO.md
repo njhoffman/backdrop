@@ -5,7 +5,7 @@ manager that displays everything through mpv IPC sockets. Section 1 covers bugs 
 surveying the current code; the remaining sections are the planned redesign, roughly in
 dependency order.
 
-Reviewed: 2026-12-05
+Reviewed: 2026-12-08
 
 ## 3. Display engine on mpv sockets
 
@@ -451,6 +451,17 @@ Reviewed: 2026-12-05
       (`EncodesService.force`, `Smooth.setForced`), or force only the urgent items (playing and next).
       Done in 3.19.0: `encodes force KIND --count N` ends the force after N jobs (`countJob`; one stopped and queued
       again does not count); without it a force still lasts until the queue is empty.
+- [ ] **Unguarded async callbacks can bring the whole daemon down.** (p2) [bug] (added 2026-12-08) Any unhandled rejection reaches `crash()`, which stops every wallpaper and visualizer. Daemon.js's `property-change` handler calls `onFileLoaded` with no catch (`getMediaByPath`, `setSetting`, `notify`, `bounce.onLoaded`'s swap run outside any try), and `pollMonitors`/`checkMonitors` end with `visualizers.sync()` + `writeState()` unguarded. A rescan holding the write lock past busy_timeout, or a full /run/user, then tears everything down. The crash handlers are registered only after `start()` (which can take a minute) and with `once`. Catch and log in the handlers; register them before start, with a reentry guard.
+- [ ] **A failed start leaves wallpapers running in a process that never exits.** (p2) [bug] (added 2026-12-08) In `startUp`, `visualizers.sync()` and the last `writeState()` run after the screens started and outside the try that calls `stop()`; `start()` only releases the lock and rethrows. mpv pipes and the offload timer keep node alive with wallpapers up and no state.json, and the next `backdrop start` starts a second set on top (`reapOrphans` skips children.json while its pid lives). Run `stop()` on any failure after the reap.
+- [ ] **next/prev with `display.fade_ms` leave a stream wallpaper black.** (p2) [bug] (added 2026-12-08) `DisplayControl.next/prev` fade mpv's brightness to -100; `onFileLoaded` restores it through `wallpaperFade.loaded(screen)`, but `onStreamLoaded` (Daemon.js:999) never does and mpv keeps brightness across files. Call `wallpaperFade.loaded` there too.
+- [ ] **CLI playlist reloads replace a stream preset with library items.** (p2) [bug] (added 2026-12-08) `DisplayControl.mode`, `playlist`, `appendMedia` and `refreshMedia` load or append straight into mpv; only the daemon checks `playingStreams`. With a stream preset in force, `backdrop mode image` or an import's append puts library items over the streams. Skip when a stream preset holds the monitor, or send these to the daemon as control requests.
+- [ ] **state.json names the daemon by pid alone.** (p2) [risk] (added 2026-12-08) After a SIGKILL, OOM kill or `crash()`'s `exit(1)` the state file stays; once the pid is reused, `readState` says running, `stop`/`restart` SIGTERM that process, `sendControl` SIGUSR1s it (default action: terminate) and `start` refuses. Write the `/proc` start time beside the pid (as FileLock and children.json do) and compare it.
+- [ ] **MpvClient emits 'error' with no listener.** (p3) [bug] (added 2026-12-08) MpvClient.js:42 re-emits socket errors after connect; `DisplayControl.withClient` and `LavfiVisualizer.windowOf` attach no listener, so ECONNRESET from a dying mpv throws ERR_UNHANDLED_ERROR (a crash in the daemon). Emit only with listeners; `handleClose` already rejects what is pending.
+- [ ] **MpvClient decodes each chunk on its own.** (p3) [bug] (added 2026-12-08) MpvClient.js:53 `chunk.toString('utf8')` splits multi-byte characters across reads: long `playlist` replies with non-ASCII stream titles come back with U+FFFD. `setEncoding('utf8')`, as for sleeved.
+- [ ] **X11Watcher can reconnect after it was stopped.** (p3) [bug] (added 2026-12-08) `start()` checks `stopped` only right after `connect()`; a stop during the InternAtom/QueryTree awaits leaves an open X connection, keeping the stopped daemon's process alive. Check again after the awaits and close the client.
+- [ ] **Playlist edits by a stale index can remove the wrong entry.** (p3) [risk] (added 2026-12-08) `refreshEntries`, `removeFailedEntry`, `dropEntries` and `syncPlaylist` read `playlist` once and remove by position, while `onLoadFailed` (end-file, outside the queue) and other processes change it. Re-read and resolve the index by entry id before each remove.
+- [ ] **A given-up monitor cannot come back without a full restart.** (p3) [feature] (added 2026-12-08) After MAX_RESTARTS the dead screen stays in `screens`, so state.json keeps its socket (CLI gets ECONNREFUSED) and `start --wallpaper` / `startWallpapers` skip it. Drop it from `screens` so a hotplug check, `start --wallpaper` or a cooldown retry can start it.
+- [ ] **Misplaced comment in runtimeFiles.js.** (p3) [cleanup] (added 2026-12-08) runtimeFiles.js:15-24: `controlPath`'s comment sits above `screensaverPath`, run into the screensaver's.
 
 ## 4. Media sources
       Since 2.24.0 `Daemon.applyLimits(screen, media, { elapsed })` recomputes limits mid-play for duration changes;
@@ -549,6 +560,13 @@ Reviewed: 2026-12-05
       `stripPixels` already does regions); and how to drive the terminal: rewriting `picom.conf` opacity rules means a
       picom reload per change, while `alacritty msg config window.opacity=N` or setting `_NET_WM_WINDOW_OPACITY` (which picom
       honors) changes it live without touching the file.
+- [ ] **A failed import copy leaves `local-N.ext.partial` in media/ forever.** (p3) [bug] (added 2026-12-08) Importer.js:216: nothing removes the partial when the copy or rename throws (ENOSPC, EIO, the source gone), and N is never reused. Remove it on failure.
+- [ ] **Symlinked media in import folders is ignored.** (p3) [bug] (added 2026-12-08) Importer.js:56: a symlink's Dirent is not `isFile()`, so a curated folder of links imports nothing and says nothing. Stat links and accept regular media files.
+- [ ] **Missing indexes on `search_results(media_id)` and `imported_files(media_id)`.** (p3) [perf] (added 2026-12-08) `--query`/`--keywords` filters run a correlated subquery scanning `search_results` per media row; deletes scan both tables. Schema v12 with both indexes.
+- [ ] **The thumbnail cache is never pruned.** (p3) [cleanup] (added 2026-12-08) `<id>.jpg` and `<id>.still.jpg` in `paths.thumbnails` stay for purged and removed items. Remove them in `purgeTrash`/remove, or sweep ids without media in the daily purge.
+- [ ] **Removing an anchored key leaves a dangling alias.** (p2) [bug] (added 2026-12-08) ConfigManager `removeYaml` (204) checks only parse errors and `hasIn`; an unresolved alias throws only on `toJS()`. Deleting a preset that another merges (`<<: *calm`) or resetting such a field writes a config the next load and daemon start reject. Validate with `toJS()` as `spliceYaml` does, or refuse.
+- [ ] **setInFile/removeInFile drop the config's mode and replace a symlink.** (p2) [risk] (added 2026-12-08) `writeFile` (557) writes `config.yaml.<pid>.tmp` with the umask's mode and renames it over the config: a 0600 config holding `sources.pexels.api_key` becomes 0644, a stow symlink becomes a plain file, and two web edits at once share the temp name (one is lost). realpath the target, keep its mode, serialize writes.
+- [ ] **A failed COMMIT leaves the transaction open for good.** (p2) [bug] (added 2026-12-08) DatabaseManager.transaction (227) lowers the depth before COMMIT; a COMMIT that throws (disk full, I/O, BUSY) lowers it again to -1, `ROLLBACK TO sp0` fails and hides the error, the write lock stays held and every later transaction fails on `SAVEPOINT sp-1`. Lower the depth only after COMMIT/RELEASE; in the catch roll back only while `isTransaction`.
 
 ## 7. Screensaver
 
@@ -887,6 +905,16 @@ Reviewed: 2026-12-05
       would type only the unbound ones; decide whether menus should filter at all, else drop `-sort -sorting-method prefix`.
       Done (decided 2026-12-08: / to filter): list menus marked `filter` bind `/`, which redraws them with an entry and no
       letter keys (`typing`), rofi filtering with the prefix sort; Escape leaves the filter.
+- [ ] **Menu keep, skip, speed and dim act on whatever plays now, not the item shown.** (p2) [bug] (added 2026-12-08) The kept rofi stays open while the daemon moves on; `keep`/`skip` read `current()` again, so after 90 s on #412 pressing `s` trashes #413. Pass the shown media id and refuse (redraw) when the current one differs.
+- [ ] **`backdrop restart` moves a systemd-managed daemon out of its unit.** (p2) [bug] (added 2026-12-08) DisplayService.restartDaemon SIGTERMs it (a clean exit, so `Restart=on-failure` does nothing) and spawns a detached daemon in the caller's cgroup: `systemctl --user stop backdrop` no longer stops it and a later start fails on daemon.lock. Also `just install`'s `restart --if-stale`. Restart through systemctl when backdrop.service is active, as restartWeb does.
+- [ ] **Log rotation moves the live log to `backdrop1.log`, while every hint names `backdrop.log`.** (p2) [bug] (added 2026-12-08) winston's File transport with maxsize 5 MB, written by several processes, goes on in numbered files: here backdrop.log stopped on 2026-12-05 at 5 MB and backdrop1.log is live. start, sendControl, the exit error and `visualizer reload` all point at the stale file.
+- [ ] **`skip`, `next`, `prev`, `go-next` and `mode` with `--json --line` act, then fail.** (p3) [bug] (added 2026-12-08) `wantsJson` throws only in `printPlaying`, after the service acted (skip has trashed the item), exiting 1 so a script retries and skips another. Check it first, in the preAction hook.
+- [ ] **`--monitor` completion offers overlay window names.** (p3) [bug] (added 2026-12-08) CompletionCommand greps every `"name"` in state.json, which now includes monitors' `overlays`. Take `monitors[].name` only (a `monitors` kind for `complete-values`).
+- [ ] **`visualizer preset` crashes when the daemon exits during the request.** (p3) [bug] (added 2026-12-08) `sendControl` returns null when state.json goes; VisualizerCommand's `report` reads `state.visualizer` (TypeError). Say the daemon stopped, as ScreensaverCommand does.
+- [ ] **Handler return codes are ignored.** (p3) [bug] (added 2026-12-08) `audio status --follow` resolves 1 when `fs.watch` fails (inotify limit), but `action()` drops it: exit 0 with nothing on the terminal, breaking polybar/i3 loops. Apply a numeric return as the exit code, and print the reason.
+- [ ] **`.allowUnknownOption()` on speed/dim is no longer needed.** (p3) [cleanup] (added 2026-12-08) Commander 15 parses negative numbers in leaf commands; the option hides typos (`--monitr`). Remove it (index.js:229, :237).
+- [ ] **A menu without a kept rofi leaves the workspace switched when killed.** (p3) [risk] (added 2026-12-08) Only KeptRofi handles SIGTERM/SIGINT/SIGHUP; with panelView/minimalView a signal skips `open()`'s finally, leaving the empty workspace focused and rofi holding the keyboard. Install the handlers for the menu's lifetime.
+- [ ] **Stale "Not used yet" comment in GLAVA_FEATURES.** (p3) [cleanup] (added 2026-12-08) GlavaVisualizer.js:39 names a TODO item that no longer exists, above features now used (statusFd, strictCheck, pipedDefaults); only listDefines and pipedSettings are unused.
 
 ## 9. Music visualizer
 
@@ -1501,6 +1529,15 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       still decodes the cover for `imageStats` (colorful, muted, black and white), so the saving is only without it,
       unless sleeve also serves those figures. Contract first in docs/specs/sleeve.md.
       Done (3.32.0), as planned: the `cover` message only (no polling of /art/colors), `darkVibrant` unused.
+- [ ] **`visualizer check` and `doctor --visualizer` hang when an instance's program is missing.** (p1) [bug] (added 2026-12-08) check.js:98 waits for `exit`, which a failed spawn never emits (only `error` and `close -2`); after runMs it sees `exitCode` set and awaits forever. A user preset with `engine: sleeve` and no sleeve, or a lavfi instance without xwinwrap. Resolve on `close` too.
+- [ ] **A visualizer whose spawn fails stays in entries, reported running.** (p2) [bug] (added 2026-12-08) Same cause in VisualizerManager (949): `handleExit` never runs, so the entry is neither failed nor restarted, `describe()` says running and `hidesWallpaper` stays true: a bare desktop with `wallpaper: false` and sleeve not installed. Give up on the entry when `error` comes with no pid.
+- [ ] **onAudio/onSink sync outside the daemon queue, racing reloads and preset switches.** (p2) [bug] (added 2026-12-08) `reload()` stops all and awaits `configure()`'s version reads and prepares before swapping settings; music starting meanwhile runs `sync()` with the old adapters, and the reload's sync keeps entries of the same name and geometry (bars, ring, lyrics), so the old look stays. Enqueue them, as sleeved's hello is.
+- [ ] **AudioWatcher does not re-read the state after `pactl subscribe` restarts.** (p3) [bug] (added 2026-12-08) audio.js:52: after pipewire-pulse restarts, events in the gap are lost and `playing` stays stale (dim and only_while_playing wrong). Recheck after listening again, and clear that timer on stop.
+- [ ] **SleevedTunnel can leave an ssh tunnel running when stopped mid-open.** (p3) [bug] (added 2026-12-08) SleevedTunnel.js:84: a stop during `findPort`/`fs.remove` is followed by the spawn, and nobody kills that ssh. Check `running` again just before spawning.
+- [ ] **SleevedHub sends nothing to a follower joining a foreign or ungreeted link.** (p3) [risk] (added 2026-12-08) `join` replays only when `watcher.ready`, false for a sleeved of another protocol, so a late follower gets no hello, snapshot or close; and any first line counts as greeted, even one that is no hello. Keep a `link.greeted` set by `hello()`, and replay on it.
+- [ ] **Visualizer output split into lines per chunk.** (p3) [bug] (added 2026-12-08) VisualizerManager.js:936 `String(chunk).split('\n')` breaks lines across reads, so sleeve's GPU/software line or GLava's `--print-window` id can be missed. Keep a remainder per stream, as `followStatus` does, with setEncoding.
+- [ ] **`helloOrTimeout` waiters pile up.** (p3) [cleanup] (added 2026-12-08) A timed-out waiter stays in `helloWaiters` until the next hello; each route change with no sleeved adds one. Remove it on timeout.
+- [ ] **`fade_ms` has no upper bound, and its fade blocks the daemon queue.** (p3) [risk] (added 2026-12-08) `setPreset` awaits the fade inside the queue, so `fade_ms: 40000` stalls every control request 40 s per switch; `silence_grace` and `auto.song_grace` past ~24.8 days overflow setTimeout. Cap them in the schema.
 
 ## 11. Two machines
 
@@ -1575,6 +1612,10 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       PulseAudio default, so neither `visualizer.source` nor the audio relay reaches it. Pass the source through
       `PULSE_SOURCE` in its environment.
       Fixed in 3.13.3: `PULSE_SOURCE` follows the section's source and the relay.
+- [ ] **A dropped SSH link marks an encode failed until restart.** (p2) [bug] (added 2026-12-08) RemoteEncoder.work: ssh exit 255 after `started` (Wi-Fi drop, host reboot), or a failed download of a finished copy, returns null, and Bounce.js:187 / Smooth.js:353 add the item to `failed`: never reversed or smoothed again, even here, until the daemon restarts. Treat them as unavailable (lost(), OffloadUnavailable) so the job is requeued.
+- [ ] **Local fallback inside a smoothing job skips the load gates.** (p3) [risk] (added 2026-12-08) Smooth.js:316: a job begun offloaded has `remote = true`; its reversal calls `reverseAnywhere` with `local: true`, and if the host goes the reversal runs here with neither `pause()` nor the gate able to stop it. Pass `local: !this.remote` and requeue on UNAVAILABLE, as Bounce does.
+- [ ] **Stopped smoothing jobs keep their PNG frame folders.** (p3) [perf] (added 2026-12-08) smooth.js:253: a job stopped by load or pause keeps `work/in` and `work/out` (lossless PNGs, GBs at 4K) while it waits, uncounted by `smooth_cache_gb`. Only the `p*.mp4` parts are needed to resume; remove the folders.
+- [ ] **Any failed upload drops the offload host.** (p3) [risk] (added 2026-12-08) RemoteEncoder.js:212: every rsync failure calls `lost()`, including exit 23/24 when a rating moves the file mid-upload, so every queued encode runs here for up to 5 min. Re-stat the source and requeue it; keep `lost()` for connection exits (255, 12, 30, 35).
 
 ## Completed
 
