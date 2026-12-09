@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.74.0] - 2026-12-08
+
 ### Added
 
 - `/` filters the menu's lists on the rofi fork: the presets to load, the playlist tags and the visualizer's choices
