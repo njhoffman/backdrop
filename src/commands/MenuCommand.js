@@ -282,6 +282,7 @@ export function autoLines(auto) {
 const OPACITIES = ['0.2', '0.4', '0.6', '0.8', '1', '-0.1', '+0.1'];
 const AMPLIFIES = ['100', '150', '200', '300', '400', '500', '-50', '+50'];
 const FPS_STEPS = ['15', '24', '30', '45', '60', '-5', '+5'];
+const LAVFI_BARS = ['24', '32', '48', '64', '96', '128', '-8', '+8'];
 const PRESET_DURATIONS = ['10', '20', '30', '60', '120', '-10', '+10'];
 
 // The colors the daemon last sent an instance, as #rrggbb: GLava's values, or sleeve's background and the picture's
@@ -1771,6 +1772,18 @@ export class MenuCommand {
         // How the cover is drawn, only where the background is the cover: a veil or a see-through page shows none
         ...(coverShown(look) ? [{ icon: VISUALIZER_ICONS.module, label: 'cover ▸', caption: look.sleeve.cover ?? 'own', key: 'b',
           run: () => this.pickMenu(instance, 'cover', Object.keys(SLEEVE_COVERS), look.sleeve.cover, cover => ({ sleeve: { cover } })) }] : [])
+      ] : look.engine === 'lavfi' ? [
+        // lavfi's bars: how many (FFmpeg draws a column each) and the frame rate; its one color is fixed in the config
+        { icon: VISUALIZER_ICONS.module, label: 'bars ▸', caption: `${look.lavfi.bars} bars`, key: 'm',
+          about: `now <b>${look.lavfi.bars}</b>  ·  ${escapeMarkup('how many bars across. Shift+H and Shift+L step it by 8')}`,
+          step: delta => this.changeVisualizer(instance, { lavfi: { bars: stepValue(delta > 0 ? '+8' : '-8', look.lavfi.bars, { min: 8, max: 512, digits: 0 }) } }),
+          run: () => this.visualizerStep(instance, 'bars', LAVFI_BARS, current => current.lavfi.bars,
+            (value, current) => ({ lavfi: { bars: stepValue(value, current, { min: 8, max: 512, digits: 0 }) } })) },
+        { icon: VISUALIZER_ICONS.fps, label: 'fps ▸', caption: `fps ${look.lavfi.fps}`, key: 'n',
+          about: `now <b>${look.lavfi.fps}</b>  ·  ${escapeMarkup('frames a second. Shift+H and Shift+L step it by 10')}`,
+          step: delta => this.changeVisualizer(instance, { lavfi: { fps: stepValue(delta > 0 ? '+10' : '-10', look.lavfi.fps, { min: 10, max: 240, digits: 0 }) } }),
+          run: () => this.visualizerStep(instance, 'fps', FPS_STEPS, current => current.lavfi.fps,
+            (value, current) => ({ lavfi: { fps: stepValue(value, current, { min: 10, max: 240, digits: 0 }) } })) }
       ] : look.engine === 'projectm' ? [
         // projectM draws its own presets: its frame rate (its main cost) and how long each preset shows
         { icon: VISUALIZER_ICONS.fps, label: 'fps ▸', caption: `fps ${look.projectm.fps}`, key: 'm',
@@ -1794,7 +1807,7 @@ export class MenuCommand {
         step: delta => this.changeVisualizer(instance, { opacity: stepValue(delta > 0 ? '+0.1' : '-0.1', look.opacity, { min: 0.05, max: 1 }) }),
         run: () => this.visualizerStep(instance, 'opacity', OPACITIES, current => current.opacity,
           (value, current) => ({ opacity: stepValue(value, current, { min: 0.05, max: 1 }) })) },
-      ...(look.engine === 'sleeve' || look.engine === 'projectm' ? [] : [
+      ...(look.engine === 'sleeve' || look.engine === 'projectm' || look.engine === 'lavfi' ? [] : [
         { icon: VISUALIZER_ICONS.amplify, label: 'amplify ▸', caption: `amplify ${look.amplify}`, key: 'a',
           about: `now <b>${look.amplify}</b>  ·  ${escapeMarkup('how high the sound drives it. Shift+H and Shift+L step it by 25')}`,
           step: delta => this.changeVisualizer(instance, { [look.module]: { amplify: stepValue(delta > 0 ? '+25' : '-25', look.amplify, { min: 10, digits: 0 }) } }),
@@ -1803,7 +1816,7 @@ export class MenuCommand {
       ]),
       { icon: VISUALIZER_ICONS.position, label: 'position ▸', caption: look.anchor, key: 'r',
         run: () => this.pickMenu(instance, 'position', ANCHORS, look.anchor, anchor => ({ placement: { anchor } })) },
-      ...(look.engine === 'projectm' ? [] : [
+      ...(look.engine === 'projectm' || look.engine === 'lavfi' ? [] : [
         { icon: VISUALIZER_ICONS.colors, label: 'colors ▸', caption: look.palette.source === 'wallpaper' ? `wall ${look.palette.pick}` : look.palette.source === 'cover' ? `cover ${look.palette.pick}` : look.palette.source === 'cycle' ? 'cycling' : 'fixed colors',
           key: 'c', active: look.palette.source === 'wallpaper' || look.palette.source === 'cover', run: () => this.colorsMenu(instance) }
       ])

@@ -7,7 +7,7 @@ import { VEIL_KINDS, veilStrength } from './palette.js';
 // The visualizer config section, checked and normalized. Errors name the key, since the daemon only logs
 // them and `backdrop visualizer reload` prints them.
 
-export const ENGINES = ['glava', 'sleeve', 'projectm'];
+export const ENGINES = ['glava', 'sleeve', 'projectm', 'lavfi'];
 export const SLEEVE_NOW = ['lyrics', 'minimal', 'full', 'card', 'strip'];
 export const SLEEVE_POSITIONS = ['top-left', 'top-center', 'top-right', 'center-left', 'center', 'center-right', 'bottom-left', 'bottom-center', 'bottom-right'];
 export const SLEEVE_ALIGNS = ['left', 'center', 'right'];
@@ -126,7 +126,7 @@ const isObject = value => value !== null && typeof value === 'object' && !Array.
 // Settings shared by every instance, which an instance cannot set for itself
 const SHARED_KEYS = ['enabled', 'wallpaper', 'reference_height', 'audio', 'source', 'glava', 'preset', 'presets', 'instances', 'only_while_playing', 'silence_grace', 'fade_ms', 'wallpaper_dim', 'latency_ms', 'screenshots', 'auto'];
 // Settings of one visualizer; at the top of the section they are the defaults every instance inherits
-const INSTANCE_KEYS = ['name', 'engine', 'visible', 'sleeve', 'projectm', 'module', 'monitors', 'placement', 'rect', 'opacity', 'background', 'palette', 'channel', 'defines', 'requests', ...MODULES];
+const INSTANCE_KEYS = ['name', 'engine', 'visible', 'sleeve', 'projectm', 'lavfi', 'module', 'monitors', 'placement', 'rect', 'opacity', 'background', 'palette', 'channel', 'defines', 'requests', ...MODULES];
 // What a preset cannot change
 const PRESET_EXCLUDED = ['enabled', 'preset', 'presets', 'screenshots', 'auto'];
 
@@ -606,6 +606,23 @@ function projectmSettings(raw, prefix) {
   };
 }
 
+// engine: lavfi (LavfiVisualizer): FFmpeg's showfreqs bars played by mpv, drawn at render_scale of the window's height
+function lavfiSettings(raw, prefix) {
+  const key = `${prefix}lavfi`;
+  knownKeys(key, raw, ['bars', 'fps', 'render_scale', 'color', 'command', 'xwinwrap', 'args'], 'lavfi settings');
+  const renderScale = raw.render_scale ?? 0.5;
+  if (typeof renderScale !== 'number' || !(renderScale > 0 && renderScale <= 1)) fail(`${key}.render_scale`, 'a number above 0, up to 1', renderScale);
+  return {
+    bars: integer(`${key}.bars`, raw.bars ?? 48, { min: 4, max: 512 }),
+    fps: integer(`${key}.fps`, raw.fps ?? 60, { min: 1, max: 240 }),
+    renderScale,
+    color: color(`${key}.color`, raw.color ?? '#33aacc').slice(0, 7),
+    command: raw.command === undefined ? 'mpv' : text(`${key}.command`, raw.command, 'a path'),
+    xwinwrap: raw.xwinwrap === undefined ? 'xwinwrap' : text(`${key}.xwinwrap`, raw.xwinwrap, 'a path'),
+    args: stringList(`${key}.args`, raw.args ?? [])
+  };
+}
+
 // The options in pixels of each module, as #defines, which scale with the window (GlavaVisualizer); one the config
 // leaves unset scales from the shader's own default. AMPLIFY and graph's VSCALE turn the audio into pixels.
 const SCALED_DEFINES = {
@@ -636,6 +653,27 @@ function instance(raw, prefix) {
       defines: {},
       requests: [],
       sleeve: sleeveSettings(raw.sleeve ?? {}, prefix)
+    };
+  }
+  if (engine === 'lavfi') {
+    // FFmpeg takes its colors at the start: only the configured one (decided 2026-12-08)
+    if (palette.source !== 'config') fail(`${prefix}palette.source`, 'config for engine lavfi, whose colors are fixed at its start (set lavfi.color)', palette.source);
+    if (palette.tint.length || palette.songPulse > 0) fail(`${prefix}palette`, 'without tint or song_pulse for engine lavfi, whose colors are fixed at its start', raw.palette);
+    const lavfi = lavfiSettings(raw.lavfi ?? {}, prefix);
+    return {
+      name: raw.name,
+      engine,
+      visible: boolean(`${prefix}visible`, raw.visible ?? true),
+      module: 'lavfi',
+      opacity: fraction(`${prefix}opacity`, raw.opacity ?? 0.8),
+      layout,
+      monitors: monitors(raw.monitors ?? 'all', layout, prefix),
+      palette,
+      pipe: null,
+      defines: {},
+      requests: [],
+      paletteColors: [lavfi.color],
+      lavfi
     };
   }
   if (engine === 'projectm') {
@@ -809,6 +847,7 @@ function partName(item, raw) {
   const engine = item.engine ?? raw.engine ?? 'glava';
   if (engine === 'sleeve') return 'lyrics';
   if (engine === 'projectm') return 'projectM';
+  if (engine === 'lavfi') return 'bars (lavfi)';
   return item.module ?? raw.module ?? 'bars';
 }
 
@@ -985,6 +1024,19 @@ export function instanceRaw(section = {}, options = {}, name = 'main') {
 export function instanceLook(section = {}, options = {}, name = 'main') {
   const item = instanceRaw(section, options, name);
   const engine = item.engine ?? 'glava';
+  // lavfi's bars: how many, the frame rate and one fixed color
+  if (engine === 'lavfi') {
+    return {
+      engine, module: 'lavfi', visible: item.visible ?? true,
+      lavfi: { bars: item.lavfi?.bars ?? 48, fps: item.lavfi?.fps ?? 60, color: item.lavfi?.color ?? '#33aacc' },
+      opacity: item.opacity ?? 0.8,
+      anchor: item.placement?.anchor ?? 'bottom',
+      rect: item.rect ?? null,
+      palette: { source: 'config', pick: 'vivid', min_contrast: 3, ...item.palette },
+      colors: [],
+      colorOption: null
+    };
+  }
   // projectM draws its own presets: no module, amplify or colors, but a frame rate and how long each preset shows
   if (engine === 'projectm') {
     return {

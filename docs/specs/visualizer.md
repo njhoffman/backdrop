@@ -20,6 +20,27 @@ or click-through without wrapping), XAVA (a cava fork whose desktop-layer mode i
 mpv's own lavfi visualizers in an `xwinwrap -argb` window (reuses the daemon's machinery, few styles, alpha only
 through a colorkey). The last is the fallback if GLava stops working.
 
+That fallback is now an engine of its own, `engine: lavfi` (`LavfiVisualizer.js`, since backdrop 3.68.0), for a
+machine where GLava cannot run. It draws FFmpeg's `showfreqs` bars and nothing else:
+
+- The bars come from mpv playing `av://pulse:<source>` (the section's `source`, `@DEFAULT_MONITOR@` for `auto`, a
+  one-speaker remap source or the audio relay's) in an `xwinwrap -ov -argb -ni` window, with
+  `--vo=gpu --gpu-context=x11egl --background=none` for a 32-bit visual.
+- The filter graph is not an argument: xwinwrap mangles quotes, so it is written to `<monitor>.conf` under the
+  instance's runtime directory and loaded with `--include`.
+- FFmpeg draws on the CPU. So `showfreqs` draws one column for each bar, a second column cleared by
+  `drawgrid ... replace=1` for the gap, and `render_scale` of the window's height (default 0.5). mpv scales that
+  up with `--scale=nearest --keepaspect=no`. At 48 bars and 135 rows the filter costs about 5% of a core; a
+  per-pixel `geq` for the gaps cost 24%.
+- Latency: `--profile=low-latency --cache=no --untimed --demuxer-lavf-o=fragment_size=1024`, measured at 25 to
+  40 ms from capture to screen. The profile's `demuxer-lavf-probe-info=nostreams` finds no format while
+  everything is silent, which is how a visualizer starts, so it is set back to `auto`.
+- Neither window has a title or a pid to find. The adapter's `windowOf` asks mpv's IPC socket for `window-id`, and
+  the manager stacks that window's top-level window, xwinwrap's.
+- Settings under `lavfi`: `bars` (default 48), `fps` (60), `render_scale`, `color` (one, default `#33aacc`),
+  `command` (mpv), `xwinwrap` and `args`. FFmpeg takes its colors at the start, so `palette.source` must be
+  `config`, with no tint or song pulse. The menu steps its bars and fps; it offers no module, amplify or colors.
+
 GLava is frozen: its last release is 1.6.3 (2019) and its last commit 2021-06. The forks found on 2026-10-30
 (glava-ridged, a few personal GitHub forks) are single-maintainer or abandoned. Hence the adapter: the rest of
 backdrop knows only `prepare()` and `command(monitor, geometry)`.

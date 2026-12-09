@@ -1099,7 +1099,7 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       now).
       Done (3.34.1): `pipeWrite` waits for `drain` (or `close`/`error`) after a write that returns false; sends meanwhile
       only set the newest colors, which go out once, without a fade.
-- [~] **A second engine for when GLava breaks.** (p3) [feature] (added 2026-10-31) Deferred 2026-12-05: the fork is kept up, so a GLava break can be fixed there; build it if that stops, or for its looks (showcqt, avectorscope). Upstream GLava has had no commits since 2021 (the
+- [x] **A second engine for when GLava breaks.** (p3) [feature] (added 2026-10-31) (done 2026-12-08 20:21) Deferred 2026-12-05: the fork is kept up, so a GLava break can be fixed there; build it if that stops, or for its looks (showcqt, avectorscope). Upstream GLava has had no commits since 2021 (the
       fork, njhoffman/glava, is kept up since 2026-12, which makes this less pressing); a Mesa or distro change could
       stop it for good. The adapter seam allows another engine: mpv's lavfi visualizers (`showcqt`,
       `showfreqs`, `avectorscope`) reading the PulseAudio monitor, in an `xwinwrap -argb` window with a colorkey for

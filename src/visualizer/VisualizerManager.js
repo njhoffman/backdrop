@@ -44,7 +44,7 @@ const FADE_STEP_MS = 40;
 // What glava's --print-window prints
 const WINDOW_ID = /^0x[0-9a-f]+$/i;
 // The engines that record the visualizer's audio source
-const SOURCE_ENGINES = ['glava', 'projectm'];
+const SOURCE_ENGINES = ['glava', 'projectm', 'lavfi'];
 
 // How often palette.source: cycle sends the turned colors: a 90-second turn moves 1 degree a step, too little to
 // see, and GLava's two lines (PIPE_GAP_MS apart) are written well within it
@@ -83,7 +83,7 @@ export function mixHex(a, b, t) {
 
 // Whether an instance pulses on a new song: palette.song_pulse, and colors that do not cycle
 function pulses(instance) {
-  return instance.palette?.songPulse > 0 && instance.palette.source !== 'cycle' && instance.engine !== 'sleeve' && instance.engine !== 'projectm';
+  return instance.palette?.songPulse > 0 && instance.palette.source !== 'cycle' && instance.engine !== 'sleeve' && instance.engine !== 'lavfi' && instance.engine !== 'projectm';
 }
 
 export function formatGeometry({ x, y, width, height }) {
@@ -1373,6 +1373,16 @@ export class VisualizerManager {
   }
 
   async findWindow(title, entry) {
+    // An adapter that knows its window another way (lavfi: mpv's window-id, inside xwinwrap's top-level window)
+    if (entry.adapter.windowOf) {
+      for (let attempt = 0; attempt < this.windowAttempts && this.current(entry); attempt++) {
+        const id = await entry.adapter.windowOf(entry.monitor);
+        const top = id ? await this.x11(x => x.topLevel(id)).catch(() => null) : null;
+        if (top) return top;
+        await sleep(this.windowDelay);
+      }
+      return null;
+    }
     // What GLava printed, waited for as long as the search would take; without it (an exit, or nothing in that time)
     // the search below, which also serves a later look
     if (entry.printed) {

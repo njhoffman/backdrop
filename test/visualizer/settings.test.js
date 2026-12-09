@@ -397,6 +397,25 @@ describe('visualizer settings', () => {
     });
   });
 
+  describe('engine lavfi', () => {
+    it('takes its bars, frame rate, render scale and one color, with mpv and xwinwrap by default', () => {
+      const [bars] = visualizerSettings({ instances: [{ name: 'bars', engine: 'lavfi', palette: { source: 'config' } }] }).instances;
+      expect(bars).to.include({ engine: 'lavfi', module: 'lavfi', pipe: null });
+      expect(bars.lavfi).to.deep.equal({ bars: 48, fps: 60, renderScale: 0.5, color: '#33aacc', command: 'mpv', xwinwrap: 'xwinwrap', args: [] });
+      expect(bars.paletteColors).to.deep.equal(['#33aacc']);
+      const [own] = visualizerSettings({ instances: [{ name: 'b', engine: 'lavfi', lavfi: { bars: 64, render_scale: 0.25, color: '#FF8800' } }] }).instances;
+      expect(own.lavfi).to.include({ bars: 64, renderScale: 0.25, color: '#ff8800' });
+    });
+
+    it('refuses colors that change, which FFmpeg takes only at its start, and settings it does not have', () => {
+      const lavfi = extra => () => visualizerSettings({ instances: [{ name: 'b', engine: 'lavfi', ...extra }] });
+      expect(lavfi({ palette: { source: 'wallpaper' } })).to.throw('palette.source must be config for engine lavfi');
+      expect(lavfi({ palette: { song_pulse: 0.3 } })).to.throw('without tint or song_pulse for engine lavfi');
+      expect(lavfi({ lavfi: { render_scale: 0 } })).to.throw('lavfi.render_scale');
+      expect(lavfi({ lavfi: { mode: 'dots' } })).to.throw('lavfi');
+    });
+  });
+
   describe('engines', () => {
     it('chooses the engine per instance, inheriting the section\'s', () => {
       const { instances } = visualizerSettings({ engine: 'sleeve', instances: [{ name: 'lyrics' }, { name: 'bars', engine: 'glava', module: 'wave' }] });

@@ -401,6 +401,20 @@ describe('VisualizerManager', () => {
       return built;
     };
 
+    it('finds a lavfi window through mpv\'s window-id, taking its top-level window (xwinwrap\'s)', async () => {
+      let asked = 0;
+      manager = makeManager({ windowAttempts: 5, windowDelay: 5 });
+      const base = manager.create;
+      manager.create = (...args) => Object.assign(base(...args), { windowOf: async () => (++asked < 3 ? null : 0x5a00003) });
+      await manager.configure();
+      await manager.sync();
+      await entry().placed;
+      expect(asked).to.equal(3);
+      expect(xcalls).to.deep.include(['topLevel', 0x5a00003]);
+      expect(entry().window).to.equal(0x1200001);
+      await manager.stop();
+    });
+
     it('places the window glava names, without searching for its title, and keeps the id out of its output', async () => {
       windows.clear();
       manager = printing({ windowAttempts: 100, windowDelay: 10 });

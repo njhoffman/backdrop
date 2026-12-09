@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.68.0] - 2026-12-08
+
+### Added
+
+- A second visualizer engine, `engine: lavfi`, for a machine where GLava cannot run. mpv draws FFmpeg's frequency
+  bars from the sound playing, in a see-through window above the wallpaper like GLava's. It has one fixed color
+  (`lavfi.color`), and its `bars`, `fps` and `render_scale` (how much of the window's height FFmpeg draws, 0.5 by
+  default, scaled up sharply) are set under `lavfi`. The visualizer menu steps its bars and frame rate.
+
 ## [3.67.0] - 2026-12-08
 
 ### Added
