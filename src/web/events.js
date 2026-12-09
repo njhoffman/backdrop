@@ -45,7 +45,9 @@ export class EventHub {
       this.logger.warn('Not watching the runtime folder', { dir: this.runtimeDir, error: error.message });
     }
     if (this.heartbeatMs) this.beat = setInterval(() => this.write(': keep-alive\n\n'), this.heartbeatMs);
-    await this.syncSockets();
+    // Through the same chain as later changes: a change seen meanwhile would otherwise connect a socket twice
+    this.syncing = this.syncing.then(() => this.syncSockets());
+    await this.syncing;
   }
 
   async stop() {
@@ -86,8 +88,9 @@ export class EventHub {
     }
     for (const socketPath of wanted) {
       if (this.sockets.has(socketPath)) continue;
+      let client;
       try {
-        const client = await this.connect(socketPath);
+        client = await this.connect(socketPath);
         client.on('property-change', () => this.changed());
         client.on('error', () => {});
         client.on('close', () => {
@@ -96,6 +99,8 @@ export class EventHub {
         for (const [index, name] of OBSERVED.entries()) await client.observeProperty(index + 1, name);
         this.sockets.set(socketPath, client);
       } catch (error) {
+        // Connected but not observing: closed, or each state change would open another
+        client?.close();
         // mpv restarting: the daemon rewrites state.json when it is back, which tries again
         this.logger.warn('Not watching a wallpaper', { socket: socketPath, error: error.message });
       }

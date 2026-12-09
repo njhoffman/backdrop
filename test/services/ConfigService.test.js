@@ -87,7 +87,7 @@ describe('ConfigService', () => {
   });
 
   it('writes changes as given, keeping the file\'s comments, and refreshes its own copy', async () => {
-    const view = await service.update({ 'display.image_duration': '90s', 'library.trash_days': 7, 'display.mpv_args': ['--hwdec=no'] });
+    const view = await service.update({ 'display.image_duration': '90s', 'library.trash_days': 7, 'display.order': 'random' });
     const text = await fs.readFile(file, 'utf8');
     expect(text).to.include('# my config');
     expect(text).to.include('image_duration: 90s');
@@ -95,6 +95,18 @@ describe('ConfigService', () => {
     expect(field(view, 'display.image_duration').value).to.equal('90s');
     expect(config.get().display.image_duration).to.equal(90);
     expect(config.get().library.trash_days).to.equal(7);
+  });
+
+  it('refuses to change or reset a key that runs commands, marking it read-only', async () => {
+    const before = await fs.readFile(file, 'utf8');
+    for (const key of ['display.mpv_args', 'display.xwinwrap_args', 'menu.rofi_args', 'offload.worker_command', 'audio_relay.watch_command']) {
+      expect(field(await service.describe(), key).readOnly).to.equal(true);
+      const changed = await service.update({ [key]: key.endsWith('command') ? 'touch /tmp/owned' : ['--script=/tmp/x.lua'] }).then(() => null, error => error);
+      expect(changed.status).to.equal(403);
+      expect(changed.message).to.include('change it in the config file');
+      expect((await service.reset(key).then(() => null, error => error)).status).to.equal(403);
+    }
+    expect(await fs.readFile(file, 'utf8')).to.equal(before);
   });
 
   it('writes nothing when a change fails its check or a rule between settings', async () => {

@@ -72,8 +72,8 @@ The page shows what plays and changes when anything else changes it (a timer adv
 
 - **Server-sent events** (recommended): `GET /api/events` keeps one stream per page. The web process watches
   `state.json` (`fs.watch` on the runtime dir, as the daemon watches the config) and observes `path`, `speed` and
-  `contrast` on each monitor's mpv socket, sending `{ type: 'playing', monitor, item }` and `{ type: 'state', ... }`.
-  The browser reconnects by itself.
+  `contrast` on each monitor's mpv socket, sending an `event: state` with the whole snapshot (`/api/state`) on each
+  change; there is no separate per-monitor event. The browser reconnects by itself.
 - Polling every few seconds: simplest, but it lags and keeps the mpv sockets busy.
 - WebSockets: two-way, which nothing here needs; the page's changes go through ordinary requests.
 
@@ -92,6 +92,13 @@ site could post to `http://127.0.0.1:<port>/api/...` from the browser (CSRF), or
 
 The token is kept in `$XDG_RUNTIME_DIR/backdrop/web.json` (mode 0600) with the port, so `backdrop web --open` and
 `backdrop status` can find a running server.
+
+"Full control" stops short of running commands. The Config page shows the keys that run commands or pass arguments to
+them (`display.mpv_args`, whose `--script=` loads code into mpv, `display.xwinwrap_args`, `menu.rofi_args`,
+`offload.worker_command`, `audio_relay.watch_command`; `readOnly` in `src/config/schema.js`) but never changes or resets
+them (403), so a leaked token cannot become a shell. Cookies are scoped by host, not port: the session cookie is sent to
+every `127.0.0.1` port, so any other local server sees it. The cookie alone changes nothing, since changes also need the
+token header, but a local process can already read `web.json` anyway.
 
 ### D6. Moving command logic into services
 
@@ -128,23 +135,25 @@ sketch for the later steps. Every built changing route sends a snapshot to the p
 | `POST /api/playlist` *built* | `{ tag?, query?, keywords? }` (lists of strings) or `{ clear: true }`, as `backdrop playlist`: `{ filter, monitors: { name: { count, fallback } } }`; the Library page's "Play these as the playlist" sends its tag, search and words, and the Now page's Playlist line has Clear |
 | `POST /api/daemon` *built* | `{ running: true \| false }`: starts or stops the daemon |
 | `POST /api/parts` *built* | `{ wallpaper?, visualizer? }`, each true or false, as `start`/`stop --wallpaper`/`--visualizer`; a part turned on starts a stopped daemon |
-| `POST /api/durations` *built* | `{ image?, video? }` as times (`90`, `5m`), or `{ clear: true }`, which also drops next's filters (as `next --clear`) |
+| `POST /api/durations` *built* | `{ image?, video? }` as times (`90`, `5m`); `{ reset: true }` drops the durations only, `{ clear: true }` next's filters too (as `next --clear`) |
 | `GET /api/media` *built* | A page of downloaded items (`LibraryService.list`): `kind` (all, video, image), `status` (shown: new and kept, new, kept, skipped, all), `min_rating`, `query` and `tag` (each repeated), `keywords` (space-separated), `sort` (newest, oldest, largest), `page`, `per_page` (48, at most 100); answers `{ total, page, pages, per_page, items }` with `mediaJson` items |
 | `GET /api/media/facets` *built* | The 60 most common tags with their counts and the saved searches' queries, for the filters |
 | `GET /api/media/:id` *built* | `mediaJson`; 404 for an unknown id |
 | `POST /api/media/:id/rating` *built* | `{ rating: 0-3 }` (0 skips) on any item, playing or not: `{ item, warnings }` |
 | `PATCH /api/media/:id` *built* | `{ speed?, dim?, bounce? }` as the commands take them; applied at once on a monitor playing the item, stored either way: `{ item }` |
 | `POST /api/media/:id/play` *built* | `{ monitor }`: plays the item there now when that monitor's playlist has it (its mode and size decide), as `next` with it as the only match |
-| `GET /thumbs/:id.jpg` *built* | The cached thumbnail, made on demand (`thumbnailFor`, one at a time, at the lowest priority) |
+| `GET /thumbs/:id.jpg` *built* | The cached thumbnail, made on demand (`thumbnailFor`, two at a time, at the lowest priority) |
 | `GET /api/visualizer` *built* | `VisualizerService.describe`: `{ running, enabled, error, wallpaper, preset, presets: [{ name, source, description, summary, screenshot }], none: { summary }, changed, instances: [{ name, look, changed, sent, fields }], choices, sleeveVersion }`; a sleeve instance's `fields` (`src/visualizer/styleFields.js`, null for others) are its lyrics, words, backing, opacity and now panel settings, `[{ group, id, label, current, choices: [{ name, changes }], needs, disabled }]`, each choice carrying the live changes it sends (null for a value no choice names), `disabled` saying why (the sleeve version it needs, read with `sleeve --version` at most once a minute, or a setting it waits on), the config's preset while the daemon is stopped; `screenshot` is when the preset's picture was taken (ms) or null |
 | `GET /visualizer-shots/:name.jpg` *built* | A preset's screenshot (`PresetShots.js`), 404 until one is taken; the page adds `?v=<screenshot>` so a new one is fetched |
 | `POST /api/visualizer/enabled` *built* | `{ on }`: turns the visualizer on or off |
-| `POST /api/visualizer/live` *built* | `{ instance, changes }`: one instance's change as visualizer settings (`{ opacity: 0.6 }`, `{ placement: { anchor: 'top' } }`), checked against the section, kept until the daemon restarts (a `visualizer_set` control request); `DELETE` drops every change |
+| `POST /api/visualizer/live` *built* | `{ instance, changes }`: one instance's change as visualizer settings (`{ opacity: 0.6 }`, `{ placement: { anchor: 'top' } }`), checked against the section, kept until the daemon restarts (a `visualizer_set` control request); `DELETE` drops every change; or `{ instance, yaml }`, the Advanced box's YAML text for the instance |
+| `DELETE /api/visualizer/live` *built* | Drops the live changes, back to the preset's look |
 | `POST /api/visualizer/preset` *built* | `{ name }`, null for none |
 | `POST /api/visualizer/presets/:name` *built* | Saves the look with its changes as `visualizer.presets.<name>` (`setInFile`, which keeps comments) and switches to it; an existing name is a 409 unless `{ replace: true }` |
-| `GET /api/config` *built* | `ConfigService.describe`: `{ path, errors, warnings, fields: [{ key, kind, choices, min, max, nullable, help, value, default, inFile, applies }] }` for every setting but the visualizer section, from the checks' info (`configFields` in `src/config/schema.js`); `applies` is live, command, daemon or web; a secret gives only `set` and `fromEnvironment` |
+| `DELETE /api/visualizer/presets/:name` *built* | Removes a preset of the config file (`removeInFile`); a built-in one cannot be removed |
+| `GET /api/config` *built* | `ConfigService.describe`: `{ path, host, errors, warnings, fields: [{ key, kind, choices, min, max, nullable, help, readOnly, value, default, inFile, host, applies }] }` (host: this machine's name where its `hosts` section sets the value) for every setting but the visualizer section, from the checks' info (`configFields` in `src/config/schema.js`); `applies` is live, command, daemon or web; a secret gives only `set` and `fromEnvironment` |
 | `PATCH /api/config` *built* | `{ changes: { 'display.order': 'shuffle' } }`: checked with the whole config (rules between settings included), then written in place with `setInFile`, the values as given (`5m` stays `5m`); all or nothing |
-| `DELETE /api/config/:key` *built* | Removes the key from the file (`removeInFile`), so its default applies |
+| `DELETE /api/config/:key` *built* | Removes the key from the file (`removeInFile`), so its default applies; a `readOnly` key (one that runs commands, D5) is refused with 403, as it is by `PATCH` |
 | `GET /api/stats` *built* | `StatsService.collect` without its raw rows: what `stats --json` prints (format in `json.md`) |
 | `GET /api/doctor` *built* | `DoctorCommand.check`: `{ ok, failed, warned, checks }` as `doctor --json`; the page asks on request, since every library file is looked for |
 

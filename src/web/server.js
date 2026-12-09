@@ -1,5 +1,6 @@
 import fs from 'fs-extra';
 import http from 'http';
+import { pipeline } from 'stream/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { thumbnailFor } from '../library/thumbnail.js';
@@ -357,8 +358,18 @@ export class WebServer {
   async presetShotFile(response, name) {
     const shot = await presetShot(this.config.get().paths.thumbnails, name);
     if (!shot) throw new HttpError(404, 'No screenshot of this preset yet');
-    response.writeHead(200, { ...SECURITY_HEADERS, 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=86400' });
-    fs.createReadStream(shot.path).pipe(response);
+    return this.sendFile(response, shot.path, 'private, max-age=86400', 'No screenshot of this preset yet');
+  }
+
+  // A JPEG streamed from the disk. Opened before the headers, so one removed since it was found (a purge, a new
+  // screenshot) is a 404; a read failing later ends this response only, where an unhandled stream error ended the server.
+  async sendFile(response, file, cache, missing) {
+    const handle = await fs.promises.open(file, 'r').catch(() => null);
+    if (!handle) throw new HttpError(404, missing);
+    response.writeHead(200, { ...SECURITY_HEADERS, 'content-type': 'image/jpeg', 'cache-control': cache });
+    pipeline(handle.createReadStream(), response).catch(error => {
+      if (error.code !== 'ERR_STREAM_PREMATURE_CLOSE') this.logger.warn('Failed to send a file', { file, error: error.message });
+    });
     return { streamed: true };
   }
 
@@ -368,9 +379,7 @@ export class WebServer {
     if (!media?.path) throw new HttpError(404, 'No such item');
     const file = await this.thumbnail(media);
     if (!file) throw new HttpError(404, 'No thumbnail for this item');
-    response.writeHead(200, { ...SECURITY_HEADERS, 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=300' });
-    fs.createReadStream(file).pipe(response);
-    return { streamed: true };
+    return this.sendFile(response, file, 'private, max-age=300', 'No thumbnail for this item');
   }
 }
 

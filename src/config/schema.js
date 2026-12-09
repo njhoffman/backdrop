@@ -69,6 +69,8 @@ const waitTime = value => (value === 0 || value === '0' ? 0 : seconds(value));
 // A check with what a form needs to know about its setting (src/services/ConfigService.js, the web Config page):
 // kind (boolean, choice, integer, number, duration, strings, text, monitors, workspace, colors, list, secret),
 // choices, min and max, nullable (null allowed, an empty field), allowZero (for durations) and help text
+// info.readOnly: a key that runs commands or passes arguments to them (mpv's --script=, a login shell's command), which
+// the web interface shows but does not change, so its token is not a shell (docs/specs/web.md D5)
 const field = (check, info) => Object.assign(value => check(value), { info });
 
 // Key -> check, per section; a check returns the value to keep (converted) or throws Invalid
@@ -135,8 +137,8 @@ const SECTIONS = {
     allow_upscale: field(boolean, { kind: 'boolean', help: 'Show media smaller than the monitor' }),
     order: field(oneOf(ORDERS), { kind: 'choice', choices: ORDERS, help: 'How next with filters picks a match: random (any still ahead) or shuffle (the next in order)' }),
     notify: field(oneOf(NOTIFY_MODES), { kind: 'choice', choices: NOTIFY_MODES, help: 'Desktop notifications: on commands, on every load, or off' }),
-    xwinwrap_args: field(strings, { kind: 'strings', help: 'xwinwrap arguments, one per line; -g geometry is added per monitor' }),
-    mpv_args: field(strings, { kind: 'strings', help: 'Extra mpv options, one per line; mpv runs with --no-config' })
+    xwinwrap_args: field(strings, { readOnly: true, kind: 'strings', help: 'xwinwrap arguments, one per line; -g geometry is added per monitor' }),
+    mpv_args: field(strings, { readOnly: true, kind: 'strings', help: 'Extra mpv options, one per line; mpv runs with --no-config' })
   },
   library: {
     import_dirs: field(strings, { kind: 'strings', help: 'Folders imported into the library, one per line' }),
@@ -151,14 +153,14 @@ const SECTIONS = {
   },
   menu: {
     style: field(oneOf(MENU_STYLES), { kind: 'choice', choices: MENU_STYLES, help: 'panel (preview, details, buttons) or minimal' }),
-    rofi_args: field(strings, { kind: 'strings', help: 'Extra rofi arguments, one per line' }),
+    rofi_args: field(strings, { readOnly: true, kind: 'strings', help: 'Extra rofi arguments, one per line' }),
     workspace: field(value => (typeof value === 'boolean' || (typeof value === 'string' && value.trim())
       ? value
       : fail('true, false or a workspace name')), { kind: 'workspace', help: 'i3: an empty workspace while the menu is open (true: "backdrop", or a name); false to stay' })
   },
   offload: {
     hosts: field(sshHosts, { kind: 'strings', help: 'SSH destinations that make reversed and smoothed copies for this machine, tried in order; empty to encode here' }),
-    worker_command: field(nonEmpty, { kind: 'text', help: 'The command a host runs for a job, in a login shell there' }),
+    worker_command: field(nonEmpty, { readOnly: true, kind: 'text', help: 'The command a host runs for a job, in a login shell there' }),
     memory_max: field(memoryLimit, { kind: 'text', nullable: true, help: 'Memory a job may use on the host (systemd-run MemoryMax, e.g. 4G); empty for no limit' }),
     accept: field(boolean, { kind: 'boolean', help: 'This machine takes jobs from other machines\' daemons, unless switched with backdrop offload accept' }),
     send: field(boolean, { kind: 'boolean', help: 'The daemon here sends its encodes to offload.hosts, unless switched with backdrop offload send' })
@@ -172,7 +174,7 @@ const SECTIONS = {
     grace: field(value => (typeof value === 'number' && value >= 0 ? value : fail('a number of seconds from 0')), {
       kind: 'number', min: 0, step: 1, help: 'Seconds of silence before a machine stops counting as playing'
     }),
-    watch_command: field(nonEmpty, { kind: 'text', help: 'The command the peer runs to report what it plays, in a login shell there' }),
+    watch_command: field(nonEmpty, { readOnly: true, kind: 'text', help: 'The command the peer runs to report what it plays, in a login shell there' }),
     lyrics: field(boolean, { kind: 'boolean', help: 'As the client, sleeve shows the song the peer plays, from its sleeved over SSH' })
   },
   web: {

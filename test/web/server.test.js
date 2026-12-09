@@ -209,6 +209,12 @@ describe('WebServer', () => {
     expect((await get('/api/undo')).status).to.equal(405);
   });
 
+  it('answers 404 for a thumbnail removed after it was made, and goes on serving', async () => {
+    await fs.remove(path.join(dir, 'thumb.jpg'));
+    expect((await get(`/thumbs/${id}.jpg`)).status).to.equal(404);
+    expect((await get('/static/app.js')).status).to.equal(200);
+  });
+
   describe('library', () => {
     it('serves the library page and lists items, passing the filters as the service takes them', async () => {
       expect(await (await get('/library')).text()).to.equal(`<p>library ${token}</p>`);

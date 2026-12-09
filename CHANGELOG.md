@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The web interface no longer changes or resets the settings that run commands (`display.mpv_args`,
+  `display.xwinwrap_args`, `menu.rofi_args`, `offload.worker_command`, `audio_relay.watch_command`): the Config page
+  shows them as file only, so the web token cannot run a command.
+
 ### Fixed
 
 - A wallpaper given up on after repeated crashes is tried again ten minutes later, or with `backdrop start --wallpaper`,
@@ -33,6 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A mistyped option to `speed` or `dim` is refused (with a suggestion), rather than ignored.
 - The menu killed while open (a keybinding pressed again) gives back the workspace it switched from and ends its
   rofi, with every view, not only the rofi fork's kept one.
+- A thumbnail or preset screenshot removed while the web interface sends it no longer ends `backdrop web`.
+- The web interface no longer opens a second connection to a wallpaper's mpv, doubling its updates, or leaks
+  connections to an mpv that stops answering.
+- The Library page no longer shows the results of earlier filters when a slower answer arrives last.
 
 ## [3.77.0] - 2026-12-08
 

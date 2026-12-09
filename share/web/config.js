@@ -132,11 +132,18 @@ function row(field) {
   } else if (field.inFile) {
     badges.append(Object.assign(document.createElement('span'), { className: 'badge', textContent: 'set in the file' }));
   }
+  // A key that runs commands is changed in the file only (the server refuses it from here)
+  if (field.readOnly) {
+    control.disabled = true;
+    badges.append(Object.assign(document.createElement('span'), {
+      className: 'badge', textContent: 'file only', title: 'It runs commands, so it is changed in the config file, not from here'
+    }));
+  }
   const reset = document.createElement('button');
   reset.type = 'button';
   reset.textContent = 'Reset';
   reset.title = 'Remove it from the file, so the default applies';
-  reset.hidden = !field.inFile;
+  reset.hidden = !field.inFile || Boolean(field.readOnly);
   reset.addEventListener('click', () => act(async () => {
     const result = await request('DELETE', `/api/config/${encodeURIComponent(field.key)}`);
     render(result.config);
@@ -163,7 +170,7 @@ function changes() {
   const result = {};
   for (const field of view?.fields ?? []) {
     const control = document.querySelector(`[data-key="${field.key}"]`);
-    if (!control || field.kind === 'list') continue;
+    if (!control || field.kind === 'list' || field.readOnly) continue;
     const value = parse(field, control);
     if (value === undefined) continue;
     if (field.kind !== 'secret' && JSON.stringify(value) === JSON.stringify(field.value)) continue;

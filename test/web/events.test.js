@@ -7,6 +7,10 @@ import { EventHub } from '../../src/web/events.js';
 import { FakeMpvClient, silentLogger, writeDaemonState } from '../helpers/fakes.js';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+// Waits for a condition, up to a limit: a file read finishes on the thread pool, later under load
+const until = async (check, limit = 2000) => {
+  for (let waited = 0; !check() && waited < limit; waited += 5) await wait(5);
+};
 
 // A response that records what is written to it
 class FakeResponse extends EventEmitter {
@@ -66,6 +70,27 @@ describe('EventHub', () => {
 
   const writeState = sockets => writeDaemonState(dir, { pid: process.pid, monitors: sockets.map((socket, index) => ({ name: `M${index}`, socket })) });
 
+  it('closes a connection whose observing fails, and connects each socket once when a change comes during start', async () => {
+    const opened = [];
+    hub.connect = async socketPath => {
+      const client = new FakeMpvClient();
+      opened.push(client);
+      if (socketPath.endsWith('mute.sock')) client.observeProperty = async () => { throw new Error('mpv went away'); };
+      clients.set(socketPath, client);
+      return client;
+    };
+    await writeState(['/run/mute.sock', '/run/a.sock']);
+    const starting = hub.start();
+    watched('change', 'state.json');
+    await starting;
+    await until(() => opened.length >= 3);
+    await wait(20);
+    // The mute one, closed, tried again for the change; a.sock connected once, not once per sync
+    expect(opened.filter(client => !client.closed)).to.have.length(1);
+    expect([...hub.sockets.keys()]).to.deep.equal(['/run/a.sock']);
+    expect(opened.length).to.equal(3);
+  });
+
   it('sends the snapshot when a page connects, then once per burst of changes', async () => {
     await hub.start();
     const page = new FakeResponse();
@@ -94,7 +119,7 @@ describe('EventHub', () => {
     // The daemon replaced the wallpaper: the old socket is let go, the new one observed
     await writeState(['/run/b.sock']);
     watched('rename', 'state.json');
-    await wait(20);
+    await until(() => hub.sockets.has('/run/b.sock') && !hub.sockets.has('/run/a.sock'));
     expect([...hub.sockets.keys()]).to.deep.equal(['/run/b.sock']);
     expect(clients.get('/run/a.sock').closed).to.equal(true);
     watched('change', 'control-1.json');

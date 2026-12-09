@@ -478,7 +478,7 @@ menus offer it beside `auto`). `palette.lyricColors` takes the hue of the most c
 lightness (`LYRIC_ROLES`: the text pale, the lines to come paler, the current line, the sung words and the word being
 sung deeper), light over a dark background and dark over a light one, each kept at 4.5:1 against it; a gray wallpaper
 gives none, and sleeve's own colors stay. The word never reaches sleeve: the start options leave those names out
-(`styleArgs`), `SleevePages.relyric` works the colors out after the veil on each sample and sends them with
+(`styleOf` in `SleeveVisualizer.js`, given the names this sleeve takes by `styleNames()`), `SleevePages.relyric` works the colors out after the veil on each sample and sends them with
 `sleeve ctl display`, and `shownLook` (what a page sleeved forgot is reminded of) carries them.
 
 With `palette.source: wallpaper`, a visualizer takes its foreground colors from the wallpaper under it and

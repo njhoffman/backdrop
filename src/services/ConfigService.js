@@ -56,6 +56,13 @@ export class ConfigService {
     return field;
   }
 
+  // A key that runs commands (schema readOnly) is changed in the file only, never through this service: the web token
+  // would otherwise be a shell
+  writable(field) {
+    if (field.readOnly) throw Object.assign(new Error(`${field.key} runs commands; change it in the config file`), { status: 403 });
+    return field;
+  }
+
   // { path, host, errors, warnings, fields: [{ key, kind, choices, min, max, help, value, default, inFile, host, applies }] }:
   // host is this machine's name in the file's hosts section where that sets the value, and changes go there too; a
   // secret's value is never given, only whether it is set and whether it comes from the environment
@@ -97,7 +104,7 @@ export class ConfigService {
     if (typeof changes !== 'object' || Array.isArray(changes) || !Object.keys(changes).length) {
       throw new Error('Give the changes as { "section.key": value }');
     }
-    const fields = Object.keys(changes).map(key => this.field(key));
+    const fields = Object.keys(changes).map(key => this.writable(this.field(key)));
     const fresh = await this.load();
     const candidate = structuredClone(fresh.get());
     for (const field of fields) setIn(candidate, field.keys, structuredClone(changes[field.key]));
@@ -113,7 +120,7 @@ export class ConfigService {
 
   // Removes a key from the file, so its default applies again. Returns describe().
   async reset(key) {
-    const field = this.field(key);
+    const field = this.writable(this.field(key));
     await this.config.removeInFile(field.keys);
     await this.refresh([field]);
     this.logger.info(`Config setting reset from ${this.via}`, { setting: key });

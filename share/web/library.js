@@ -47,11 +47,16 @@ function remember(filters) {
   if (search !== location.search) history.pushState(null, '', `${location.pathname}${search}`);
 }
 
+// Counts the loads, so only the latest one's answer is drawn: an earlier, slower one (other filters) arriving last
+// would otherwise show its items under the filters chosen since
+let loads = 0;
+
 async function load({ push = true } = {}) {
   const filters = filtersFromForm();
   if (push) remember(filters);
+  const ticket = ++loads;
   const result = await act(() => get(`/api/media?${apiQuery(filters)}`), $('#grid'));
-  if (!result) return;
+  if (!result || ticket !== loads) return;
   page = result.page;
   pages = result.pages;
   const first = result.total ? (result.page - 1) * result.per_page + 1 : 0;
