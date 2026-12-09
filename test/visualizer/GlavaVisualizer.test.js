@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
-import { scaledDefines, shaderDefines, GlavaVisualizer, applyDefines, glavaVersion, glavaAtLeast, readGlavaVersion, referenceDefines } from '../../src/visualizer/GlavaVisualizer.js';
+import { scaledDefines, settingBindings, shaderDefines, GlavaVisualizer, applyDefines, glavaVersion, glavaAtLeast, readGlavaVersion, referenceDefines } from '../../src/visualizer/GlavaVisualizer.js';
 import { createVisualizer } from '../../src/visualizer/index.js';
 import { visualizerSettings } from '../../src/visualizer/settings.js';
 
@@ -239,7 +239,39 @@ describe('GlavaVisualizer', () => {
         await fs.outputFile(path.join(shaders, 'bars.glsl'), '#define BAR_WIDTH PX(@bar_width:5)\n#define SPIN 4\n');
         const visualizer = fork('1.26.0', { bars: { width: 9 }, defines: { SPIN: 7 } });
         expect(await visualizer.reloadLines(instanceOf({ bars: { width: 9 }, defines: { SPIN: 7 } }))).to.deep.equal([]);
-        expect(await visualizer.reloadLines(instanceOf({ bars: { width: 12 } }))).to.deep.equal(['#define SPIN 4', '#define BAR_WIDTH PX(12)', '#reload']);
+        // Not started, so nothing is bound: the size goes as a define, in its binding (settingBindings)
+        expect(await visualizer.reloadLines(instanceOf({ bars: { width: 12 } }))).to.deep.equal(['#define SPIN 4', '#define BAR_WIDTH PX(@bar_width:12)', '#reload']);
+      });
+
+      it('starts glava 1.21 with each numeric setting bound, and changes a bound one by a pipe line with no reload', async () => {
+        await fs.outputFile(path.join(shaders, 'bars.glsl'), [
+          '#define BAR_WIDTH PX(@bar_width:5)', '#define AMPLIFY PX(@amplify:300)', '#define GAIN @gain:2', '#define SPIN 4',
+          '#define COLOR @fg:#ffffff', '#define ROTATE @rotate:(PI / 2)', ''].join('\n'));
+        const visualizer = fork('1.26.0', { bars: { width: 9 }, defines: { SPIN: 7, AMPLIFY: 400 } });
+        expect(visualizer.pipesSettings).to.be.true;
+        await visualizer.prepare();
+        const { args } = visualizer.command(monitor, geometry, env);
+        // A size scaled as PX(n) goes in its binding; a bare amplify for a PX binding would start scaling, so it stays
+        expect(defines(args)).to.include({ BAR_WIDTH: 'PX(@bar_width:9)', AMPLIFY: '400', SPIN: '7' });
+        const bound = args.filter(arg => arg.endsWith(':float'));
+        expect(bound).to.have.members(['--pipe=bar_width:float', '--pipe=gain:float']);
+        visualizer.defineArgs({ hold: true });
+        expect(await visualizer.reloadLines(instanceOf({ bars: { width: 12 }, defines: { SPIN: 7, AMPLIFY: 400 } }))).to.deep.equal(['bar_width = 12']);
+        expect(await visualizer.reloadLines(instanceOf({ bars: { width: 14 }, defines: { SPIN: 3, AMPLIFY: 400, GAIN: 5 } })))
+          .to.deep.equal(['bar_width = 14', 'gain = 5', '#define SPIN 3', '#reload']);
+        // Before 1.21 a binding drew 0 until its value came: nothing bound
+        const older = fork('1.20.0', { bars: { width: 9 } });
+        expect(older.pipesSettings).to.be.false;
+      });
+
+      it('reads a module\'s numeric bindings, each in its own form', () => {
+        const bindings = settingBindings('#define A PX(@a:5)\n#define B @b:-1.5\n#define C @fg:#fff\n#define D @d:(PI / 2)\n#define E PX(@e:3\n#define F 7\n');
+        expect(Object.keys(bindings)).to.deep.equal(['A', 'B']);
+        expect(bindings.A.number('PX(12)')).to.equal('12');
+        expect(bindings.A.number('12')).to.equal(null);
+        expect(bindings.B.number('2.5')).to.equal('2.5');
+        expect(bindings.B.number('PX(2)')).to.equal(null);
+        expect(bindings.A.wrap('7')).to.equal('PX(@a:7)');
       });
 
       it('restarts for a dropped define the module\'s file lacks, set in another file', async () => {

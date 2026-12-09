@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.65.0] - 2026-12-08
+
+### Changed
+
+- With glava 1.21 or later, changing a visualizer's size, gap, amplify or gradient (in the menu or the config) takes
+  effect at once over its pipe, without GLava compiling its shaders again.
+
 ## [3.64.0] - 2026-12-08
 
 ### Changed

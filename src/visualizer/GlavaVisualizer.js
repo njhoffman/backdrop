@@ -112,6 +112,29 @@ export function applyDefines(source, values) {
 }
 
 // The #define values of a module's settings file, by name, as written
+// A module's numeric settings piped by name (glava 1.19 bindings, `PX(@bar_width:5)`): for each #define whose default is
+// one binding with a number, its binding name and the default with another number in its place. Colors (fg, fg2, bg,
+// background) are piped as colors elsewhere.
+const NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i;
+const COLOR_BINDINGS = ['fg', 'fg2', 'bg', 'background'];
+export function settingBindings(source) {
+  const bindings = {};
+  for (const [define, value] of Object.entries(shaderDefines(source))) {
+    const match = String(value).trim().match(/^(PX\(\s*)?@([a-z_][a-z0-9_]*):\s*([^\s()]+)\s*(\))?$/i);
+    if (!match || COLOR_BINDINGS.includes(match[2]) || !NUMBER.test(match[3]) || Boolean(match[1]) !== Boolean(match[4])) continue;
+    const [, px, name] = match;
+    // A value goes in only in the binding's own form: PX(n) for a scaled one, a bare number for the rest, since a bare
+    // number in PX() would start scaling with the window (backdrop writes the sizes it scales PX(n), referenceDefines)
+    const number = value => {
+      const text = String(value).trim();
+      const inner = text.match(/^PX\(\s*([^\s()]+)\s*\)$/)?.[1];
+      return px ? (inner && NUMBER.test(inner) ? inner : null) : (NUMBER.test(text) ? text : null);
+    };
+    bindings[define] = { name, number, wrap: value => (px ? `PX(@${name}:${value})` : `@${name}:${value}`) };
+  }
+  return bindings;
+}
+
 export function shaderDefines(source) {
   const found = {};
   for (const line of String(source).split('\n')) {
@@ -224,6 +247,33 @@ export class GlavaVisualizer {
     return this.has('reloadRequests') && this.usesConfigDir;
   }
 
+  // A numeric setting goes to GLava inside its module's binding (settingBindings), bound with --pipe=NAME:float, so a
+  // later change is one `name = value` line, with no reload (glava 1.21: a binding keeps its default until a value comes)
+  get pipesSettings() {
+    return Boolean(this.softReloads && this.has('pipedDefaults'));
+  }
+
+  // The module's bindings, read from its settings file once per module (prepare, reloadLines); {} when not piped
+  async loadBindings(module) {
+    if (!this.pipesSettings) return {};
+    this.bindings ??= new Map();
+    if (!this.bindings.has(module)) {
+      let source = '';
+      try {
+        source = await this.fs.readFile(path.join(await this.shaderDir(module), `${module}.glsl`), 'utf8');
+      } catch {
+        // A module without a settings file has nothing to bind
+      }
+      this.bindings.set(module, settingBindings(source));
+    }
+    return this.bindings.get(module);
+  }
+
+  // The bindings of a module already read, for the synchronous define and argument work
+  bindingsOf(module) {
+    return (this.pipesSettings && this.bindings?.get(module)) || {};
+  }
+
   // Sizes scaled by glava itself (setreference), when the config scales them at all. Only over the installed shaders,
   // whose defaults are written PX(...) in a glava that has it; a shader_dir of the user's own may hold older ones in
   // pixels, which backdrop scales itself (scaledDefines) from their values
@@ -260,6 +310,7 @@ export class GlavaVisualizer {
 
   async prepare() {
     const dir = path.join(this.root, 'glava');
+    await this.loadBindings(this.instance.module);
     if (this.usesConfigDir) {
       await this.fs.remove(this.root);
       await this.fs.ensureDir(dir);
@@ -306,6 +357,7 @@ export class GlavaVisualizer {
         // Colors from the wallpaper arrive on stdin (VisualizerManager writes them)
         ...Object.keys(this.instance.pipe ?? {}).map(name => `--pipe=${name}:vec4`),
         ...(this.pipesBackground ? ['--pipe=background:vec4'] : []),
+        ...(this.started = this.pipedBindings()).map(name => `--pipe=${name}:float`),
         // Pipe commands only (reloadLines): the default binding, which nothing sends values to
         ...(this.softReloads && !this.instance.pipe && !this.pipesBackground ? ['--pipe'] : []),
         // The window, errors and whether each reload took (VisualizerManager.followStatus reads fd 3)
@@ -341,7 +393,18 @@ export class GlavaVisualizer {
 
   defineValues(instance = this.instance) {
     const skip = NOT_IN_FORK[instance.module] ?? [];
-    return Object.fromEntries(Object.entries(this.defines('', instance)).filter(([name]) => !skip.includes(name)));
+    const bindings = this.bindingsOf(instance.module);
+    // A number for a bound setting stays in its binding, as its default (settingBindings)
+    return Object.fromEntries(Object.entries(this.defines('', instance)).filter(([name]) => !skip.includes(name))
+      .map(([name, value]) => [name, bindings[name]?.number(value) ? bindings[name].wrap(bindings[name].number(value)) : value]));
+  }
+
+  // The bindings GLava is started with: the module's, except one whose define backdrop replaces with a value of its own
+  // (an expression), which leaves the binding out of the shader
+  pipedBindings(values = this.defineValues()) {
+    return Object.entries(this.bindingsOf(this.instance.module))
+      .filter(([define, { name }]) => !(define in values) || String(values[define]).includes(`@${name}:`))
+      .map(([, { name }]) => name);
   }
 
   // The pipe commands that take the running GLava from this.instance to next without a restart (softReloads): the
@@ -356,6 +419,10 @@ export class GlavaVisualizer {
   async reloadLines(next) {
     const before = this.instance;
     const lines = [];
+    await this.loadBindings(next.module);
+    // A bound setting of the module GLava was started with changes by its binding: `name = value`, with no reload
+    const bound = next.module === before.module ? this.bindingsOf(next.module) : {};
+    const live = [];
     if (next.module !== before.module) lines.push(`#request mod ${next.module}`);
     const { referenceHeight } = this.settings;
     if (this.scalesItself && referenceWindowHeight(next, referenceHeight) !== referenceWindowHeight(before, referenceHeight)) {
@@ -382,12 +449,21 @@ export class GlavaVisualizer {
       held[name] = defaults[name];
     }
     for (const [name, value] of Object.entries(now)) {
-      if (old[name] !== value) lines.push(`#define ${name} ${value}`);
+      if (old[name] === value) continue;
+      const binding = bound[name];
+      const number = binding && String(value).match(new RegExp(`@${binding.name}:([^\\s()]+)`))?.[1];
+      // GLava holds the define as it was (never sent: the module's default, the binding itself), its binding taking the
+      // value; a reload keeps piped values (1.16.5)
+      if (number && (old[name] === undefined || String(old[name]).includes(`@${binding.name}:`)) && this.started?.includes(binding.name)) {
+        live.push(`${binding.name} = ${number}`);
+        continue;
+      }
+      lines.push(`#define ${name} ${value}`);
     }
-    if (lines.some(line => Buffer.byteLength(line) > GLAVA_PIPE_LINE_MAX)) return null;
+    if ([...lines, ...live].some(line => Buffer.byteLength(line) > GLAVA_PIPE_LINE_MAX)) return null;
     this.held = held;
     if (lines.length && this.followsReloads) this.pendingReloads?.push({ held, instance: next });
-    return lines.length ? [...lines, '#reload'] : [];
+    return lines.length ? [...live, ...lines, '#reload'] : live;
   }
 
   // A GLava that says whether each reload took (--status-fd, glava 1.29): only with pipe commands to reload by
@@ -417,9 +493,9 @@ export class GlavaVisualizer {
   checkCommand(monitor, geometry, env = process.env) {
     if (!this.has('check')) return null;
     // A check starts no GLava of its own instance, so what the running one holds stays as it was
-    const { held, confirmed, pendingReloads } = this;
+    const { held, confirmed, pendingReloads, started } = this;
     const command = this.command(monitor, geometry, env);
-    Object.assign(this, { held, confirmed, pendingReloads });
+    Object.assign(this, { held, confirmed, pendingReloads, started });
     // --strict (1.22): a -D that matches no #define of the module fails the check, as a mistyped setting
     return { ...command, args: ['--check', ...(this.has('strictCheck') ? ['--strict'] : []),
       ...command.args.filter(arg => arg !== '--print-window' && !arg.startsWith('--status-fd='))] };

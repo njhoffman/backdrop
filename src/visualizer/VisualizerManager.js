@@ -490,7 +490,8 @@ export class VisualizerManager {
         this.entries.delete(entry.key);
         await this.stopEntry(entry);
       } else if (lines?.length) {
-        this.logger.info('Visualizer reloads in its window', { monitor: entry.monitor.name, instance: instance.name, module: instance.module });
+        this.logger.info(lines.includes('#reload') ? 'Visualizer reloads in its window' : 'Visualizer settings change live',
+          { monitor: entry.monitor.name, instance: instance.name, module: instance.module });
         this.sendCommands(entry, lines);
       }
       if (instance.opacity !== entry.instance.opacity) changed.add(entry);

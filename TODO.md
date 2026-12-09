@@ -1155,13 +1155,21 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       3.60.0: gated on glava 1.26.0 (`reloadRequests`, which also keeps `#request mod` for the reload), so the module
       switches in place too; layout via `sync`'s `move()`; a bare `--pipe` for instances that pipe nothing. The
       numeric bindings of the next item would make amplify and sizes live without even a reload.
-- [~] **Pipe every instance from the start.** (p2) [refactor] (added 2026-12-08) every instance reads stdin since 3.60.0; the bindings remain
+- [x] **Pipe every instance from the start.** (p2) [refactor] (added 2026-12-08) (done 2026-12-08 19:51) every instance reads stdin since 3.60.0; the bindings remain
       glava 1.21.0 (`pipedDefaults`): a piped binding keeps its default until its first value, so `--pipe` no longer
       means drawing nothing (0) until backdrop writes. Turn `--pipe` on for every GLava instance (colors, background,
       and the numeric settings of 1.19.0, `pipedSettings`: `--pipe=amplify:float` and the rest, named after the
       setting in lower case), so fixed colors and the menu's amplify, size and gradient steps change live with no
       reload at all. `glava --list=defines -m MODULE` (1.18.0) lists which settings a module pipes (`@name:` in their
       values).
+      Done (3.65.0) for the numeric settings: `settingBindings` reads them from the module's settings file (no
+      `--list=defines` needed), `pipesSettings` from 1.21 binds them with the value as the binding's default, and
+      `reloadLines` sends `name = value` for a change of only those. Not done: fixed colors and the background still
+      bind only when set, so setting a first fixed color or a background restarts GLava (next item).
+- [ ] **Bind the colors from the start too.** (p3) [refactor] (added 2026-12-08) From glava 1.21 `--pipe=fg:vec4` keeps
+      the module's own color expression until a value comes, so `fg`/`fg2` and `background` could be bound for every
+      GLava instance and a first fixed color or background sent live, instead of the restart `pipesFixedColors` and the
+      manager's piped-count check cause now (`settings.js`, `VisualizerManager`'s "number of piped colors").
 - [x] **Follow GLava through --status-fd.** (p2) [refactor] (added 2026-12-08) (done 2026-12-08 19:43) in place of --print-window and reading its output
       glava 1.22.0 (`statusFd`): `--status-fd=3` with a pipe on fd 3 gives JSON lines: `ready` with the window id and
       geometry once mapped (again after each reload), `error` with kind, file, line and message for each shader or
