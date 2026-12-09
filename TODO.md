@@ -863,7 +863,7 @@ Reviewed: 2026-12-05
       a new one.
       rofi nh.43 (2026-12-05) ends a -persist rofi once its stdout's reader is gone, so a SIGKILLed backdrop no longer
       leaves a window holding the keyboard (charon gets it with the next fork push).
-- [~] **Menu: rofi fork nh.44 to nh.53.** (p3) [feature] (added 2026-12-08) Newer fork features the menu could use, each
+- [ ] **Menu: rofi fork nh.44 to nh.53.** (p3) [feature] (added 2026-12-08) Newer fork features the menu could use, each
       gated on `+nh.N` beside `FORK_SINCE` / `LAYOUT_SINCE` (both machines have nh.53 from 2026-12-08). nh.45: the
       socket's `select N` on a row the filter hides is kept and applied once the row shows, so `rows` + `select` after
       typing no longer lands on row 0. nh.47: `-persist-events input` (`input<TAB>text` lines, 50 ms debounce) with
@@ -1492,7 +1492,7 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       last writer wins. Items match on (source, source_id), or sha256 for local imports; verdicts for media a machine
       does not have become rows with no file, so a remote skip stops a download, and a remote skip of a file it has
       trashes it. Status must come from the latest rating by `created_at`, not row id.
-- [~] **charon's glava is behind.** (p3) [chore] (added 2026-12-05) charon runs glava 1.16.3 from `/usr/local`, this
+- [ ] **charon's glava is behind.** (p3) [chore] (added 2026-12-05) charon runs glava 1.16.3 from `/usr/local`, this
       machine 1.16.5. 1.16.5 reads the pipe while hidden, keeps piped values over a reload and waits for a missing
       PulseAudio source instead of exiting. Pull and build `~/git/glava` there; the install needs sudo.
       2026-12-08: pulled and built there (1.32.0, `make PREFIX=/usr/local`, in `build-make`); left to install:
