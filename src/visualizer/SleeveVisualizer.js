@@ -1,6 +1,7 @@
 import { run } from '../display/Monitors.js';
 import { DEFAULT_VEIL, scaleVeil, veilStrength } from './palette.js';
 import { SLEEVE_BACKGROUND_STYLE, SLEEVE_NO_LYRICS, SLEEVE_SUNG_STYLE, SLEEVE_TEXT_STYLE, SLEEVE_WORD_STYLE } from './settings.js';
+import { SLEEVE_STYLE_SINCE } from './slots.js';
 
 // The first sleeve with --lyrics-area, --now-area, --background and --map-below
 const LAYER_VERSION = [0, 36];
@@ -179,7 +180,11 @@ export class SleeveVisualizer {
 
   // Which of the later --style names this sleeve takes (styleArgs)
   styleNames() {
-    return { now: this.nowStyled, text: this.textStyled, background: this.lyricsLayer, sung: this.sungStyled, word: this.wordLooks };
+    return {
+      now: this.nowStyled, text: this.textStyled, background: this.lyricsLayer, sung: this.sungStyled, word: this.wordLooks,
+      // The names of SLEEVE_STYLE_SINCE this sleeve is known to take
+      since: name => SLEEVE_STYLE_SINCE.every(([pattern, version]) => !pattern.test(name) || this.known(version))
+    };
   }
 
   // `sleeve ctl display` for the running page: reset forgets earlier changes for it, back to its start options;
@@ -211,10 +216,12 @@ export class SleeveVisualizer {
 
 // sleeve's --style NAME=VALUE, once for each name; an empty value drops a name an earlier change set. now: whether this
 // sleeve takes the panel's names (NOW_STYLE_VERSION)
-// names: which of the later names this sleeve takes ({ now, text, background, sung, word }); the rest are left out
-function styleArgs(style, { now = true, text = true, background = true, sung = true, word = true } = {}) {
+// names: which of the later names this sleeve takes ({ now, text, background, sung, word }, and since for the names of
+// SLEEVE_STYLE_SINCE); the rest are left out
+function styleArgs(style, { now = true, text = true, background = true, sung = true, word = true, since = () => true } = {}) {
   const taken = name => (now || !NOW_STYLE_NAME.test(name)) && (text || !SLEEVE_TEXT_STYLE.test(name))
-    && (background || !SLEEVE_BACKGROUND_STYLE.test(name)) && (sung || !SLEEVE_SUNG_STYLE.test(name)) && (word || !SLEEVE_WORD_STYLE.test(name));
+    && (background || !SLEEVE_BACKGROUND_STYLE.test(name)) && (sung || !SLEEVE_SUNG_STYLE.test(name)) && (word || !SLEEVE_WORD_STYLE.test(name))
+    && since(name);
   // A lyric color from the wallpaper is not a value sleeve knows: the manager sends the color once it is worked out
   return Object.entries(style ?? {}).filter(([name, value]) => taken(name) && value !== 'wallpaper').flatMap(([name, value]) => [`--style=${name}=${value}`]);
 }

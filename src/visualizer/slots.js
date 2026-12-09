@@ -229,6 +229,17 @@ export const SONG_FADE_SINCE = [0, 81];
 export const SONG_FADES = { off: '0', quick: '400ms', normal: '800ms', slow: '1.5s', 'very slow': '2.5s' };
 export const songFadeChanges = value => ({ sleeve: { style: { '--song-fade': value, '--art-fade': value === '0' ? '0ms' : value } } });
 
+// The --style names a sleeve takes only from a version, [name, version] (an older one refuses the whole --style, at
+// start and in ctl display alike): the opacities (0.78), the panel's look (0.80), the song fade (0.81) and the panel's
+// halo (0.82). The soft backings (0.79) are not here: older sleeves take their names and ignore them. The menu offers
+// the same by their fields' since.
+export const SLEEVE_STYLE_SINCE = [
+  [/^--(?:lyrics|lyrics-current|lyrics-coming|lyrics-past|lyrics-glow|background|now|now-cover|now-text)-opacity$/, PART_OPACITIES_SINCE],
+  [/^--now-(?:text-scale|cover-scale|color|color-dim|glow|weight|title-weight|background|background-[a-z-]+)$/, NOW_STYLE_SINCE],
+  [/^--song-fade$/, SONG_FADE_SINCE],
+  [/^--now-halo(?:-size)?$/, NOW_HALO_SINCE]
+];
+
 // A part's opacity from its style value (a number, or a percentage), 1 when unset or not a number, as sleeve reads it
 export function partOpacity(value) {
   if (value === undefined || value === null || value === '') return 1;

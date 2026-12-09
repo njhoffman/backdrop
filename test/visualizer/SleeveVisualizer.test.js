@@ -196,6 +196,27 @@ describe('SleeveVisualizer', () => {
       expect(older.display(monitor, { look }).args).to.not.include('--word-effects');
     });
 
+    it('passes the opacities from sleeve 0.78.0, the panel\'s look from 0.80.0, the song fade from 0.81.0 and the panel\'s halo from 0.82.0', async () => {
+      const style = {
+        '--lyrics-color': '#ffffff', '--now-opacity': '0.8', '--background-opacity': '0.5', '--now-scale': '1.2', '--now-color': '#ffd166',
+        '--now-background-radius': '8px', '--song-fade': '800ms', '--art-fade': '800ms', '--now-halo': '0.45', '--now-halo-size': '0.35em'
+      };
+      const styles = args => args.filter(arg => arg.startsWith('--style')).map(arg => arg.split('=')[1]);
+      const sent = async at => {
+        const adapter = adapterFor({ style }, version(at));
+        await adapter.prepare();
+        const started = styles(adapter.command(monitor, geometry).args);
+        expect(styles(adapter.display(monitor, { look: { style } }).args), at).to.deep.equal(started);
+        return started;
+      };
+      const always = ['--lyrics-color', '--now-scale', '--art-fade'];
+      expect(await sent('0.77.0')).to.have.members(always);
+      expect(await sent('0.78.0')).to.have.members([...always, '--now-opacity', '--background-opacity']);
+      expect(await sent('0.80.0')).to.have.members([...always, '--now-opacity', '--background-opacity', '--now-color', '--now-background-radius']);
+      expect(await sent('0.81.0')).to.have.members([...always, '--now-opacity', '--background-opacity', '--now-color', '--now-background-radius', '--song-fade']);
+      expect(await sent('0.82.0')).to.have.members(Object.keys(style));
+    });
+
     it('gates on the older of the shell here and the sleeved the page loads from', async () => {
       let remote = null;
       const adapter = new SleeveVisualizer(visualizerSettings({ engine: 'sleeve', sleeve: { lyrics_background: 'cover' } }), visualizerSettings({ engine: 'sleeve', sleeve: { lyrics_background: 'cover' } }).instances[0],
