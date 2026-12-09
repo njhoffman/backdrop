@@ -1600,6 +1600,27 @@ describe('MenuCommand', () => {
       expect(requests[0]).to.deep.equal({ visualizer_set: { instance: 'main', changes: { projectm: { fps: 24 } } } });
     });
 
+    it('steps through a running milkglass\'s presets and keeps one', async () => {
+      config.set('visualizer', { enabled: true, instances: [{ name: 'main', engine: 'projectm' }] });
+      const running = projectm => { stateMonitors = [{ name: 'DP-1', visualizers: [{ instance: 'main', running: true, projectm }] }]; };
+      let stateMonitors;
+      const menu = open();
+      const state = menu.control.state.bind(menu.control);
+      menu.control.state = async () => ({ ...await state(), monitors: stateMonitors });
+      running({ preset: 'Swirl & <Co>', locked: false });
+      picks = ['customize ▸', 'projectM ▸', 'next preset', 'previous preset', 'keep preset', null, null, null];
+      await menu.open({ page: 'visualizer' });
+      const slot = shown.find(item => item.prompt === 'projectM');
+      expect(entryOf(slot, 'next preset').about).to.equal('now Swirl &amp; &lt;Co&gt;');
+      expect(entryOf(slot, 'keep preset').active).to.equal(false);
+      expect(requests).to.deep.equal(['next', 'previous', 'lock'].map(command => ({ projectm: { instance: 'main', command } })));
+      running({ preset: null, locked: true });
+      requests.length = 0;
+      picks = ['customize ▸', 'projectM ▸', 'keep preset', null, null, null];
+      await menu.open({ page: 'visualizer' });
+      expect(requests).to.deep.equal([{ projectm: { instance: 'main', command: 'unlock' } }]);
+    });
+
     it('gives each of several instances its own menu under customize, which Escape leaves', async () => {
       vis.instances = ['low', 'ring'];
       config.set('visualizer.instances', [{ name: 'low' }, { name: 'ring', module: 'radial' }]);

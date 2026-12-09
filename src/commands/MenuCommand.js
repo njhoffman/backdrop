@@ -138,7 +138,8 @@ const VISUALIZER_ICONS = {
   power: '\uf011', wallpaper: '\uf03e', preset: '\uf07c', module: '\uf1b2', opacity: '\uf042', amplify: '\uf028',
   position: '\uf047', colors: '\uf1fc', reset: '\uf0e2', save: '\uf0c7', instance: '\uf001', fps: '\uf0e4', duration: '\uf017',
   auto: '\uf0d0', prefer: '\uf0ec', customize: '\uf1de', look: '\uf03a', rule: '\uf0e7', view: '\uf2d2', lyrics: '\uf130',
-  music: '\uf001', image: '\uf1c5', veil: '\uf0c2', projectm: '\uf0eb', glava: '\uf080'
+  music: '\uf001', image: '\uf1c5', veil: '\uf0c2', projectm: '\uf0eb', glava: '\uf080',
+  next: '\uf051', previous: '\uf048', lock: '\uf023'
 };
 
 // The look's wallpaper in words: disabled, the user's own playlist, or a wallpaper preset's name
@@ -1498,7 +1499,7 @@ export class MenuCommand {
         { icon: VISUALIZER_ICONS.power, label: on ? 'disable' : 'enable', caption: on ? 'enabled' : 'disabled', key: 'e', active: on,
           about: escapeMarkup(on ? `hides the ${slot.label} for this look` : slot.instance ? `shows the ${slot.label} again` : `adds the ${slot.label} to this look`),
           run: () => (on ? this.disableSlot(context) : this.enableSlot(context)) },
-        ...(on ? this.slotEntries(slot, look) : [])
+        ...(on ? this.slotEntries(slot, look, state) : [])
       ];
       const item = await this.describe(monitor);
       const status = look ? this.visualizerStatus(state, slot.instance, look, options) : this.presetStatus(options);
@@ -1563,8 +1564,8 @@ export class MenuCommand {
 
   // A slot's settings: instanceEntries for its engine, with a region for position (GLava and projectM) and without
   // position and colors for the lyrics, which fill the page
-  slotEntries(slot, look) {
-    const entries = this.instanceEntries(slot.instance, look);
+  slotEntries(slot, look, state) {
+    const entries = this.instanceEntries(slot.instance, look, state);
     if (slot.slot === 'lyrics') return [...entries.filter(entry => entry.key !== 'r' && entry.key !== 'c'), ...this.lyricsEntries(slot.instance, look)];
     const anchors = ANCHORS.map(anchor => `anchored ${anchor}`);
     const current = regionOf(look.rect) ?? (look.rect ? 'own area' : `anchored ${look.anchor}`);
@@ -1989,7 +1990,7 @@ export class MenuCommand {
         { icon: VISUALIZER_ICONS.power, label: look.visible ? 'hide' : 'show', caption: look.visible ? 'shown' : 'hidden', key: 'e', active: look.visible,
           about: escapeMarkup(look.visible ? `hides ${instance} for this look` : `shows ${instance} again`),
           run: () => this.changeVisualizer(instance, { visible: !look.visible }) },
-        ...this.instanceEntries(instance, look)
+        ...this.instanceEntries(instance, look, state)
       ];
       const picked = await this.show({ prompt: instance, title: crumbs('customize', instance), message: item.message, preview: item.preview,
         status: this.visualizerStatus(state, instance, look, options), entries, keys: [QUIT_KEY], columns: 5 });
@@ -2015,7 +2016,7 @@ export class MenuCommand {
     return MODULES.filter(module => !MODULE_FEATURES[module] || this.glavaHas(MODULE_FEATURES[module]));
   }
 
-  instanceEntries(instance, look) {
+  instanceEntries(instance, look, state = {}) {
     const isGlava = !['sleeve', 'projectm', 'lavfi'].includes(look.engine);
     return [
       ...(look.engine === 'sleeve' ? [
@@ -2050,7 +2051,8 @@ export class MenuCommand {
           about: `now <b>${look.projectm.preset_duration}s</b>  ·  ${escapeMarkup('how long each projectM preset shows. Shift+H and Shift+L step it by 10 s')}`,
           step: delta => this.changeVisualizer(instance, { projectm: { preset_duration: stepValue(delta > 0 ? '+10' : '-10', look.projectm.preset_duration, { min: 2, digits: 0 }) } }),
           run: () => this.visualizerStep(instance, 'duration', PRESET_DURATIONS, current => current.projectm.preset_duration,
-            (value, current) => ({ projectm: { preset_duration: stepValue(value, current, { min: 2, digits: 0 }) } })) }
+            (value, current) => ({ projectm: { preset_duration: stepValue(value, current, { min: 2, digits: 0 }) } })) },
+        ...this.projectmEntries(state, instance)
       ] : [
         { icon: VISUALIZER_ICONS.module, label: 'module ▸', caption: look.module, key: 'm',
           about: `now <b>${escapeMarkup(look.module)}</b>  ·  ${escapeMarkup(`${PICK_ABOUT.module[look.module] ?? 'its own module'}. Shift+H and Shift+L step through the modules`)}`,
@@ -2095,6 +2097,20 @@ export class MenuCommand {
         { icon: VISUALIZER_ICONS.colors, label: 'colors ▸', caption: look.palette.source === 'wallpaper' ? `wall ${look.palette.pick}` : look.palette.source === 'cover' ? `cover ${look.palette.pick}` : look.palette.source === 'cycle' ? 'cycling' : 'fixed colors',
           key: 'c', active: look.palette.source === 'wallpaper' || look.palette.source === 'cover', run: () => this.colorsMenu(instance) }
       ])
+    ];
+  }
+
+  // Stepping through and locking a running projectM's presets, which milkglass takes (state.json's projectm)
+  projectmEntries(state, instance) {
+    const shown = (state.monitors ?? []).flatMap(monitor => monitor.visualizers ?? []).find(item => item.instance === instance && item.running)?.projectm;
+    if (!shown) return [];
+    const now = escapeMarkup(shown.preset ? `now ${shown.preset}` : 'no preset yet');
+    const tell = command => this.sendVisualizer(state, { projectm: { instance, command } });
+    return [
+      { icon: VISUALIZER_ICONS.next, label: 'next preset', caption: 'another', key: 'f', about: now, run: () => tell('next') },
+      { icon: VISUALIZER_ICONS.previous, label: 'previous preset', caption: 'the one before', key: 'b', about: now, run: () => tell('previous') },
+      { icon: VISUALIZER_ICONS.lock, label: 'keep preset', caption: shown.locked ? 'kept' : 'changing', key: 'g', active: shown.locked,
+        about: `${now}  ·  ${shown.locked ? 'lets it change again' : 'stays on it'}`, run: () => tell(shown.locked ? 'unlock' : 'lock') }
     ];
   }
 

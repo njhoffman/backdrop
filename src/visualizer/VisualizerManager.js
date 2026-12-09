@@ -1,3 +1,4 @@
+import path from 'path';
 import { withX11 } from '../display/x11.js';
 import { X11Watcher } from '../display/X11Watcher.js';
 import { readGlavaVersion } from './GlavaVisualizer.js';
@@ -108,7 +109,9 @@ const entryKey = (monitorName, instanceName) => `${monitorName}\t${instanceName}
 // (takeLive, and sync for the size).
 // The instances in bound (glava 1.35, GlavaVisualizer.bindsColors) bind their colors and background whatever the
 // settings, so neither what is piped nor whether there is a background is fixed at their start.
-function startSettings(settings, soft = new Set(), bound = new Set()) {
+// So with the projectM instances in told (ProjectmVisualizer.takesCommands): milkglass takes its frame rate and preset
+// time on stdin, and the next song reads next_on_song.
+function startSettings(settings, soft = new Set(), bound = new Set(), told = new Set()) {
   // only_while_playing and an instance's visible start and stop instances (sync), restarting none; silence_grace is the
   // audio watcher's, started again for it (watchAudio), and a GLava pausing itself takes it live (takeLive)
   const { preset, presets, instances, wallpaperDim, wallpaper, onlyWhilePlaying, silenceGrace, screenshots, glava, ...shared } = settings;
@@ -132,6 +135,7 @@ function startSettings(settings, soft = new Set(), bound = new Set()) {
       ...(soft.has(rest.name) ? {} : { defines: Object.fromEntries(Object.entries(defines).filter(([name]) => name !== pipeDefine)) }),
       // vu's style decides what it binds (GlavaVisualizer.pipedBindings), so a new one starts it again
       ...(rest.module === 'vu' ? { vuStyle: defines.STYLE ?? null } : {}),
+      ...(told.has(rest.name) ? { projectm: withoutKeys(rest.projectm, ['fps', 'presetDuration', 'nextOnSong']) } : {}),
       ...(sleeve ? { sleeve: { command: sleeve.command, noSandbox: sleeve.noSandbox, mapBelow: sleeve.mapBelow } } : {})
     }))
   });
@@ -160,7 +164,7 @@ export class VisualizerManager {
     restartDelay = 1000, stopGrace = 2000, windowAttempts = WINDOW_ATTEMPTS, windowDelay = WINDOW_DELAY_MS,
     settleDelay = SETTLE_MS, now = Date.now, create = createVisualizer,
     colorsFor = () => null, veilFor = () => null, lyricColorsFor = () => null, pipeGap = PIPE_GAP_MS, onMusicDim = () => {}, onOverlays = () => {},
-    sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onWallpaperPreset = () => {}, onCoverColors = () => {}, onSongs = () => {}, onSoftware = () => {}, cycleStep = CYCLE_STEP_MS, pulseSeconds = PULSE_SECONDS,
+    sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onState = () => {}, onWallpaperPreset = () => {}, onCoverColors = () => {}, onSongs = () => {}, onSoftware = () => {}, cycleStep = CYCLE_STEP_MS, pulseSeconds = PULSE_SECONDS,
     channelSources = options => new ChannelSources(options), presetShots = options => new PresetShots(options),
     windowWatcher = options => new X11Watcher(options), watchDebounce = WATCH_DEBOUNCE_MS, fadeStep = FADE_STEP_MS,
     glavaVersion = readGlavaVersion,
@@ -173,7 +177,7 @@ export class VisualizerManager {
     Object.assign(this, {
       config, logger, monitors, screens, spawn, kill, exec, x11, audioWatcher,
       restartDelay, stopGrace, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, lyricColorsFor, pipeGap, onMusicDim, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset, onCoverColors,
-      onSongs, onSoftware, cycleStep, pulseSeconds
+      onSongs, onSoftware, cycleStep, pulseSeconds, onState
     });
     // The one-speaker remap sources for instances with channel: left or right, and whether any were made
     this.channelSources = channelSources({ exec, logger });
@@ -299,7 +303,29 @@ export class VisualizerManager {
   get wantsSongs() {
     if (!this.active) return false;
     const monitors = [...this.monitors.values()];
-    return (this.settings?.instances ?? []).some(instance => pulses(instance) && monitors.some(monitor => this.wanted(instance, monitor)));
+    return (this.settings?.instances ?? []).some(instance => (pulses(instance) || this.changesOnSong(instance)) && monitors.some(monitor => this.wanted(instance, monitor)));
+  }
+
+  // Whether an instance shows another projectM preset with each new song (projectm.next_on_song), which milkglass can
+  changesOnSong(instance) {
+    return Boolean(instance.projectm?.nextOnSong && this.adapters.get(instance.name)?.takesCommands);
+  }
+
+  // A new song plays: another preset on those
+  nextOnSong() {
+    for (const instance of this.settings?.instances ?? []) {
+      if (this.changesOnSong(instance)) this.projectm(instance.name, 'next');
+    }
+  }
+
+  // The menu's next, previous, lock or unlock for an instance's projectM preset, on every monitor it runs on; whether
+  // any took it
+  projectm(name, command) {
+    const told = [...this.entries.values()].filter(entry => entry.instance.name === name && entry.adapter.takesCommands && this.current(entry));
+    const line = told[0]?.adapter.commandLine(command);
+    if (!line) return false;
+    for (const entry of told) this.sendCommands(entry, [line]);
+    return true;
   }
 
   // Tells the daemon when hidesWallpaper, wallpaperPreset, wantsCoverColors or wantsSongs changed
@@ -371,8 +397,8 @@ export class VisualizerManager {
   wanted(instance, monitor) {
     // sleeve hides for silence rather than stopping, since a start takes about 2 s
     if (!this.active || this.suspended || !instance.visible || (this.silenced && instance.engine !== 'sleeve' && !this.idlesItself(instance))) return null;
-    // The costliest by far, and the first to go under load
-    if (instance.engine === 'projectm' && this.lightened) return null;
+    // The costliest by far, and the first to go under load; milkglass slows down instead (ProjectmVisualizer.framerate)
+    if (instance.engine === 'projectm' && this.lightened && !this.adapters.get(instance.name)?.takesCommands) return null;
     const layout = layoutFor(instance, monitor.name);
     return layout ? resolveGeometry(monitor, layout) : null;
   }
@@ -422,14 +448,14 @@ export class VisualizerManager {
   // glava.framerate (runsWith)
   applyFramerates() {
     for (const adapter of this.adapters.values()) {
-      if (adapter.framerate) adapter.lowered = this.loadLightened;
+      if (adapter.liveFramerate || adapter.framerate) adapter.lowered = this.loadLightened;
     }
     for (const entry of this.entries.values()) {
       if (!entry.adapter?.liveFramerate || !this.current(entry)) continue;
       const rate = entry.adapter.framerate();
       if (rate === entry.framerate) continue;
       entry.framerate = rate;
-      this.logger.info('Visualizer frame rate changes', { monitor: entry.monitor.name, instance: entry.instance.name, framerate: rate || 'glava\'s own' });
+      this.logger.info('Visualizer frame rate changes', { monitor: entry.monitor.name, instance: entry.instance.name, framerate: rate || 'its own' });
       this.sendCommands(entry, [entry.adapter.framerateLine()]);
     }
   }
@@ -502,11 +528,12 @@ export class VisualizerManager {
   runsWith(next) {
     const soft = this.softInstances();
     const bound = new Set([...this.adapters].filter(([, adapter]) => adapter.bindsColors).map(([name]) => name));
-    if (!(this.prepared && this.enabled && this.settings) || startSettings(this.settings, soft, bound) !== startSettings(next, soft, bound)) return false;
+    const told = new Set([...this.adapters].filter(([, adapter]) => adapter.takesCommands).map(([name]) => name));
+    if (!(this.prepared && this.enabled && this.settings) || startSettings(this.settings, soft, bound, told) !== startSettings(next, soft, bound, told)) return false;
     // A new frame rate goes to a GLava that takes it live (applyFramerates); an older one starts again with it
     const rates = settings => settings.glava && [settings.glava.framerate, settings.glava.loadFramerate];
     if (JSON.stringify(rates(this.settings)) !== JSON.stringify(rates(next))
-      && [...this.adapters.values()].some(adapter => adapter.framerate && !adapter.liveFramerate)) return false;
+      && [...this.adapters.values()].some(adapter => adapter.framerate && !(adapter.instance?.engine === 'projectm') && !adapter.liveFramerate)) return false;
     return [...this.entries.values()].every(entry => !lostStartOption(entry.startedLook, next.instances.find(item => item.name === entry.instance.name)?.sleeve));
   }
 
@@ -572,9 +599,13 @@ export class VisualizerManager {
         if (reset) this.display(entry, { reset: true, look: this.shownLook(instance.sleeve, entry), ...(entry.shown === false ? { visible: false } : {}) });
         else this.display(entry, { look: { ...this.shownLook(instance.sleeve, entry), style: style && this.sleeve.lyricStyle(style, entry) } });
       }
+      const told = entry.adapter.takesCommands && this.current(entry) ? entry.adapter.changeLines(entry.instance, instance) : [];
+      if (told.length) this.sendCommands(entry, told);
       entry.instance = instance;
       entry.adapter.instance = instance;
     }
+    // A projectM's own frame rate, which its instance carries
+    this.applyFramerates();
     const withWindow = [...changed].filter(entry => entry.window);
     if (withWindow.length) {
       try {
@@ -976,13 +1007,13 @@ export class VisualizerManager {
     const veilKindNow = veilKind(instance.sleeve?.background);
     const veil = veilKindNow ? this.veilFor(monitor, geometry, instance.sleeve.lyricsArea, veilKindNow) : null;
     // GLava starts at the frame rate for the load now (glava.load_framerate)
-    if (instance.engine === 'glava') adapter.lowered = this.loadLightened;
+    if (instance.engine === 'glava' || adapter.takesCommands) adapter.lowered = this.loadLightened;
     // Only sleeve takes a veil; GLava's third argument is its environment
     const { file, args, env } = veil ? adapter.command(monitor, geometry, veil) : adapter.command(monitor, geometry);
     // GLava reads stdin for piped colors, and for pipe commands (softReloads). sleeve gets one always, written to only
     // with piped colors: from sleeve 0.85.1 its window stops when that pipe ends, so it goes with a daemon that is
     // SIGKILLed or crashes, which leaves no one to stop it by its process group (docs/specs/sleeve.md, Lifetime)
-    const piped = Boolean(instance.pipe || adapter.bindsColors || adapter.softReloads || instance.engine === 'sleeve');
+    const piped = Boolean(instance.pipe || adapter.bindsColors || adapter.softReloads || adapter.takesCommands || instance.engine === 'sleeve');
     // GLava 1.22 writes its events to one more pipe (GlavaVisualizer STATUS_FD)
     const stdio = [piped ? 'pipe' : 'ignore', 'pipe', 'pipe', ...(adapter.followsStatus ? ['pipe'] : [])];
     const child = this.spawn(file, args, { detached: true, stdio, env });
@@ -1104,6 +1135,14 @@ export class VisualizerManager {
           this.logger.warn('GLava cannot find its monitor; it covers the whole screen until the daemon moves it', {
             monitor: event.name ?? entry.monitor.name, instance: entry.instance.name, state: event.state
           });
+        } else if (event.event === 'preset' && typeof event.file === 'string') {
+          // milkglass shows another projectM preset
+          entry.projectmPreset = path.basename(event.file).replace(/\.(milk|prjm)$/, '');
+          this.logger.debug('projectM preset', { monitor: entry.monitor.name, instance: entry.instance.name, file: event.file, loadMs: event.load_ms });
+          this.onState();
+        } else if (event.event === 'lock') {
+          entry.projectmLocked = event.on === true;
+          this.onState();
         } else if (event.event === 'reload') {
           errors.length = 0;
           entry.adapter.reloadConfirmed?.();
@@ -1717,7 +1756,9 @@ export class VisualizerManager {
         running: !entry.failed, ...(entry.failed ? { error: entry.error } : {}), geometry: formatGeometry(entry.geometry),
         // The colors last sent from the wallpaper or the config, with palette.source: wallpaper, or the turned ones with cycle
         // and with a piped background, which changes with the wallpaper under it
-        ...(['wallpaper', 'cover', 'cycle'].includes(instance.palette?.source) || entry.adapter.pipesBackground ? { colors: entry.colors } : {})
+        ...(['wallpaper', 'cover', 'cycle'].includes(instance.palette?.source) || entry.adapter.pipesBackground ? { colors: entry.colors } : {}),
+        // The projectM preset milkglass shows, which only it says
+        ...(entry.adapter.takesCommands ? { projectm: { preset: entry.projectmPreset ?? null, locked: entry.projectmLocked ?? false } } : {})
       }];
     });
   }

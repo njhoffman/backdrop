@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.85.0] - 2026-12-09
+
+### Added
+
+- projectM runs in [milkglass](https://github.com/njhoffman/milkglass) when it is installed: the visualizer menu steps
+  through its presets and keeps one, each new song brings another (`projectm.next_on_song: false` turns that off), and
+  its frame rate and preset time change without a restart.
+
+### Changed
+
+- With milkglass, projectM slows to 15 frames a second under load instead of stopping.
+
 ## [3.84.0] - 2026-12-09
 
 ### Added

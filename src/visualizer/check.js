@@ -38,7 +38,7 @@ async function onPath(name) {
 // counts as running.
 export async function checkVisualizer(section, {
   spawn = spawnProcess, create = createVisualizer, kill = process.kill, runMs = RUN_MS, stopGrace = STOP_GRACE_MS,
-  tmpRoot = os.tmpdir(), hasSleeve = () => onPath(sleeveCommand(section)), hasProjectm = () => onPath('projectMSDL'),
+  tmpRoot = os.tmpdir(), hasSleeve = () => onPath(sleeveCommand(section)), hasProjectm = async () => await onPath('milkglass') || onPath('projectMSDL'),
   signals = process, die = signal => process.kill(process.pid, signal),
   glavaVersion = () => readGlavaVersion(execText), checkMs = CHECK_MS
 } = {}) {
@@ -84,7 +84,7 @@ export async function checkVisualizer(section, {
         results.push(result);
         // Its only window is a real one on the desktop, and it is costly: enough to know it is installed
         if (instance.engine === 'projectm') {
-          if (!await hasProjectm()) Object.assign(result, { ok: false, error: 'projectMSDL is not installed' });
+          if (!await hasProjectm()) Object.assign(result, { ok: false, error: 'neither milkglass nor projectMSDL is installed' });
           continue;
         }
         try {

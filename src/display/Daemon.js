@@ -323,6 +323,7 @@ export class Daemon {
         this.pulsedSong = undefined;
         return wanted ? this.nowPlaying.use('pulse') : this.nowPlaying.release('pulse');
       },
+      onState: () => { this.writeState().catch(error => this.logger.warn('Failed to write the state', { error: error.message })); },
       onSoftware: () => { this.writeState().catch(error => this.logger.warn('Failed to write the state', { error: error.message })); },
       ...(createVisualizer ? { create: createVisualizer } : {})
     });
@@ -951,6 +952,7 @@ export class Daemon {
     const before = this.pulsedSong;
     this.pulsedSong = key;
     if (!key || before === undefined || before === key || !this.visualizers.wantsSongs) return;
+    this.visualizers.nextOnSong?.();
     await this.visualizers.pulse?.().catch(error => this.logger.warn('Visualizer song pulse failed', { error: error.message }));
   }
 

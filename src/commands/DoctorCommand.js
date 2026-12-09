@@ -377,9 +377,10 @@ export class DoctorCommand {
       add('screensaver', 'xprintidle', 'warn', `not installed; ${idleUses.join(' and ')} need${idleUses.length > 1 ? '' : 's'} it to see input`, 'install xprintidle');
     }
     const looks = [saver.preset, saver.preset_without_lyrics].filter(Boolean);
-    const projectm = settings.visualizer?.projectm?.command ?? 'projectMSDL';
-    if (looks.some(name => enginesOf({ ...settings.visualizer, preset: name }).has('projectm')) && !await this.which(projectm)) {
-      add('screensaver', projectm, 'warn', 'not installed; a screensaver look uses projectM', `install ${projectm}`);
+    const command = settings.visualizer?.projectm?.command;
+    const programs = command ? [command] : ['milkglass', 'projectMSDL'];
+    if (looks.some(name => enginesOf({ ...settings.visualizer, preset: name }).has('projectm')) && !(await Promise.all(programs.map(name => this.which(name)))).some(Boolean)) {
+      add('screensaver', programs.at(-1), 'warn', 'not installed; a screensaver look uses projectM', `install ${programs.join(' or ')}`);
     }
   }
 

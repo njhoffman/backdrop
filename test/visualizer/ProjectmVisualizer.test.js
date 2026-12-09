@@ -39,4 +39,60 @@ describe('ProjectmVisualizer', () => {
     expect(adapter().search({ pid: 42 })).to.deep.equal(['search', '--pid', '42']);
     expect(adapter().moves).to.equal(true);
   });
+
+  describe('with milkglass', () => {
+    const make = async ({ projectm = {}, settings = {}, says = 'milkglass 0.1.0 (projectM 4.2.0)\n' } = {}) => {
+      const asked = [];
+      const visualizer = new ProjectmVisualizer(settings, { name: 'pm', projectm: { fps: 30, presetDuration: 40, presetPath: null, args: [], command: null, ...projectm } }, {
+        exec: async (file, args) => {
+          asked.push([file, ...args]);
+          if (says instanceof Error) throw says;
+          return says;
+        }
+      });
+      await visualizer.prepare();
+      return { visualizer, asked };
+    };
+    const at = (visualizer, env = { HOME: '/h' }) => visualizer.command({ name: 'DP-3' }, { x: -10, y: 20, width: 640, height: 360 }, env);
+
+    it('runs it when installed, with a pipe each way, placing its own window', async () => {
+      const { visualizer, asked } = await make({ settings: { source: 'relay.monitor', latencyMs: 20 } });
+      expect(asked).to.deep.equal([['milkglass', '--version']]);
+      expect(visualizer).to.include({ takesCommands: true, followsStatus: true, printsWindow: true, moves: false, liveFramerate: true });
+      expect(at(visualizer)).to.deep.equal({
+        file: 'milkglass',
+        args: ['--geometry=640x360+-10+20', '--fps=30', '--duration=40', '--source=relay.monitor', '--latency=20', '--title=projectM DP-3',
+          '--textures=/h/.projectM/textures', '--stdin', '--status-fd=3', '/h/.projectM/presets'],
+        env: { HOME: '/h' }
+      });
+    });
+
+    it('leaves it to projectMSDL when it is missing, or projectMSDL\'s own command or arguments are set', async () => {
+      for (const options of [{ says: new Error('ENOENT') }, { says: '' }, { projectm: { command: '/opt/projectMSDL' } }, { projectm: { args: ['--beatSensitivity=1'] } }]) {
+        const { visualizer } = await make(options);
+        expect(visualizer).to.include({ takesCommands: false, followsStatus: false, printsWindow: false, moves: true });
+        expect(visualizer.framerate()).to.equal(null);
+        expect(at(visualizer).file).to.match(/projectMSDL$/);
+      }
+    });
+
+    it('takes a milkglass named as the command, its arguments and a preset folder', async () => {
+      const { visualizer } = await make({ projectm: { command: '/opt/milkglass', args: ['--beat=2'], presetPath: '~/milk' } });
+      const { file, args } = at(visualizer);
+      expect(file).to.equal('/opt/milkglass');
+      expect(args.slice(-2)).to.deep.equal(['--beat=2', '/h/milk']);
+    });
+
+    it('slows down under load, and words what changes as it runs', async () => {
+      const { visualizer } = await make();
+      expect(visualizer.framerateLine()).to.equal('fps 30');
+      visualizer.lowered = true;
+      expect(visualizer.framerateLine()).to.equal('fps 15');
+      visualizer.instance.projectm.fps = 10;
+      expect(visualizer.framerateLine()).to.equal('fps 10');
+      expect(visualizer.changeLines({ projectm: { presetDuration: 40 } }, { projectm: { presetDuration: 60 } })).to.deep.equal(['duration 60']);
+      expect(visualizer.changeLines({ projectm: { presetDuration: 40 } }, { projectm: { presetDuration: 40 } })).to.deep.equal([]);
+      expect(['next', 'previous', 'lock', 'unlock', 'toString'].map(name => visualizer.commandLine(name))).to.deep.equal(['next', 'previous', 'lock on', 'lock off', undefined]);
+    });
+  });
 });

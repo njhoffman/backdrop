@@ -489,6 +489,22 @@ replaced them. A saved change to `display.wallpapers` resolves the name
 again. The menu's wallpaper pick is a live change of the whole look (`@look`, which instance names cannot be, taking
 only `wallpaper`), saved with `save preset` like the rest.
 
+## projectM
+
+`engine: projectm` draws MilkDrop presets. `ProjectmVisualizer.prepare` asks `milkglass --version`: with
+[milkglass](https://github.com/njhoffman/milkglass) installed it runs that, unless `projectm.command` names another
+program or `projectm.args` is set without a command (those are projectMSDL's). milkglass places its own window, reads
+commands on stdin and writes events to fd 3, as GLava does (`followStatus`). So with it:
+
+- The menu's projectM slot steps through the presets (`f`, `b`) and keeps one (`g`), through a `projectm` control
+  request (`{ instance, command: next | previous | lock | unlock }`). state.json's `projectm` has the one showing.
+- Each new song brings another preset, unless `projectm.next_on_song: false`. The daemon follows sleeved for it
+  (`wantsSongs`).
+- `fps` and `preset_duration` change as it runs, and under load it drops to 15 frames a second rather than stopping.
+
+Presets come from `preset_path`, else `~/.projectM/presets`, with textures from `~/.projectM/textures`. projectMSDL
+takes only start options: each change restarts it, and under load it stops.
+
 ## Audio-only display
 
 Every built-in preset with a sleeve instance sets `only_while_playing` (`presets.js`; none with `audio: fifo`, which

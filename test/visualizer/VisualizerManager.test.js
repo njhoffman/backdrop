@@ -1,3 +1,5 @@
+import { ProjectmVisualizer } from '../../src/visualizer/ProjectmVisualizer.js';
+import { PassThrough } from 'stream';
 import { expect } from 'chai';
 import { EventEmitter } from 'events';
 import { createVisualizer } from '../../src/visualizer/index.js';
@@ -1210,6 +1212,84 @@ describe('VisualizerManager', () => {
         await manager.setLightened(false);
         expect(manager.entries.size).to.equal(1);
         await manager.stop();
+      });
+
+      describe('with milkglass', () => {
+        let manager;
+        let songs;
+        let states;
+        let status;
+        let sent;
+        const start = async () => {
+          songs = [];
+          states = 0;
+          sent = [];
+          manager = makeManager({
+            windowAttempts: 1, windowDelay: 0, settleDelay: 0, onSongs: wanted => songs.push(wanted), onState: () => { states++; },
+            exec: async file => (file === 'milkglass' ? 'milkglass 0.1.0\n' : '')
+          });
+          // The real adapter (the fakes' create is GLava's)
+          manager.create = (settings, instance, options) => new ProjectmVisualizer(settings, instance, options);
+          manager.sendCommands = (entry, lines) => { sent.push(...lines); };
+          const spawn = manager.spawn;
+          manager.spawn = (...args) => {
+            const child = spawn(...args);
+            status = new PassThrough();
+            child.stdio = [null, null, null, status];
+            return child;
+          };
+          await manager.configure();
+          await manager.sync();
+        };
+        const say = async event => {
+          status.write(`${JSON.stringify(event)}\n`);
+          await new Promise(resolve => setImmediate(resolve));
+        };
+
+        afterEach(() => manager.stop());
+
+        it('slows down under load instead of stopping', async () => {
+          await start();
+          await manager.setLightened(true);
+          expect(manager.entries.size).to.equal(1);
+          await manager.setLightened(false);
+          expect(sent).to.deep.equal(['fps 15', 'fps 30']);
+          expect(spawned).to.have.length(1);
+        });
+
+        it('takes a new frame rate and preset time as it runs', async () => {
+          await start();
+          await manager.setLive({ instance: 'pm', changes: { projectm: { fps: 20, preset_duration: 90 } } });
+          expect(sent).to.deep.equal(['duration 90', 'fps 20']);
+          expect(spawned).to.have.length(1);
+          // What it is started with starts it again
+          await manager.setLive({ instance: 'pm', changes: { projectm: { preset_path: '/elsewhere' } } });
+          expect(spawned).to.have.length(2);
+        });
+
+        it('steps through its presets on request and with each song, and says which it shows', async () => {
+          await start();
+          expect(songs).to.deep.equal([true]);
+          manager.nextOnSong();
+          expect(manager.projectm('pm', 'lock')).to.equal(true);
+          expect(manager.projectm('pm', 'dance')).to.equal(false);
+          expect(manager.projectm('other', 'next')).to.equal(false);
+          expect(sent).to.deep.equal(['next', 'lock on']);
+          const [name] = manager.monitors.keys();
+          expect(manager.describe(name)[0].projectm).to.deep.equal({ preset: null, locked: false });
+          await say({ event: 'preset', file: '/p/Geiss - Swirl.milk', load_ms: 12 });
+          await say({ event: 'lock', on: true });
+          expect(manager.describe(name)[0].projectm).to.deep.equal({ preset: 'Geiss - Swirl', locked: true });
+          expect(states).to.equal(2);
+        });
+
+        it('leaves the presets to their time with next_on_song off', async () => {
+          config.set('visualizer.instances', [{ name: 'pm', engine: 'projectm', placement: { anchor: 'fill' }, projectm: { next_on_song: false } }]);
+          await start();
+          expect(songs).to.deep.equal([]);
+          manager.nextOnSong();
+          expect(sent).to.deep.equal([]);
+        });
       });
     });
 
