@@ -713,6 +713,20 @@ describe('VisualizerManager', () => {
       await manager.stop();
     });
 
+    it('resets the page and sends the whole look when a live change it set is undone', async () => {
+      config.set('visualizer.sleeve', {});
+      const manager = sleeveManager();
+      await manager.configure();
+      await manager.sync();
+      await manager.setLive({ instance: 'main', changes: { sleeve: { now: 'card', lyrics_align: 'right' } } });
+      expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--preset', 'card', '--align', 'right']);
+      // The menu's reset: the card and the alignment were never start options, so leaving them out would keep them
+      await manager.setLive(null);
+      expect(spawned).to.have.length(1);
+      expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--reset']);
+      await manager.stop();
+    });
+
     it('switches the cover look over sleeve ctl without restarting, every variable of the new look sent', async () => {
       config.set('visualizer.sleeve', { background: 'cover', cover: 'swirl' });
       const manager = sleeveManager();

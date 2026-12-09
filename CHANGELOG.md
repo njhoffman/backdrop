@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - sleeve's opacities (sleeve 0.78), the now panel's look (0.80), the song fade (0.81) and the panel's halo (0.82) go
   only to a sleeve that takes them, at start and in each live change: an older sleeve (a relay server's, say)
   refused the whole change, a hide sent with it included, or failed to start the page.
+- Undoing a live sleeve change that set something the page did not start with (the menu's reset after choosing a now
+  panel or a cover, say) takes the page back to its start look: sleeve is told to reset and given the whole look.
+  The change was refused and the page kept the old look until restarted.
 
 ## [3.66.0] - 2026-12-08
 

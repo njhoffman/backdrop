@@ -12,6 +12,9 @@ const SLEEVE_LOOK = ['now', 'nowPosition', 'lyricsAlign', 'lyricsWords', 'lyrics
 // style is a map that sleeve merges name by name: compared by its content, and each name a start option of its own
 const sameStyle = (from, to) => JSON.stringify(Object.entries(from ?? {}).sort()) === JSON.stringify(Object.entries(to ?? {}).sort());
 export const changedLook = (from, to) => SLEEVE_LOOK.some(key => from?.[key] !== to?.[key]) || !sameStyle(from?.style, to?.style);
+// A setting the last change set and the next one leaves unset: a change that leaves it out keeps it on the page, so
+// the page is reset to its start options and given the whole look
+export const droppedLook = (from, to) => SLEEVE_LOOK.some(key => from?.[key] && !to?.[key]);
 export const lostStartOption = (started, next) => SLEEVE_LOOK.some(key => started?.[key] && !next?.[key])
   || Object.keys(started?.style ?? {}).some(name => !next?.style?.[name]);
 // The style to send for a change from one look to the next: the next one's, and an empty value for each name it drops,

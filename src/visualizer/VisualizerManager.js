@@ -8,7 +8,7 @@ import { ChannelSources, channelSource } from './channels.js';
 import { createVisualizer } from './index.js';
 import { DEFAULT_VEIL, scaleVeil, turnHue, veilKind, veilStrength, wallpaperLyrics } from './palette.js';
 import { SleevedWatcher } from './sleeved.js';
-import { SleevePages, changedLook, lostStartOption, styleChange } from './SleevePages.js';
+import { SleevePages, changedLook, droppedLook, lostStartOption, styleChange } from './SleevePages.js';
 import { deepMerge, fileLook, layoutFor, resolveGeometry, visualizerSettings } from './settings.js';
 import { notifyLoad, notifyMode } from '../utils/notify.js';
 
@@ -506,10 +506,14 @@ export class VisualizerManager {
           entry.veil = this.veilFor(entry.monitor, entry.geometry, instance.sleeve.lyricsArea, kind);
           entry.veilKind = kind;
         }
+        const reset = droppedLook(entry.instance.sleeve, instance.sleeve);
         const style = styleChange(entry.instance.sleeve.style, instance.sleeve.style);
         entry.instance = instance;
         this.sleeve.relyric(entry, { send: false });
-        this.display(entry, { look: { ...this.shownLook(instance.sleeve, entry), style: style && this.sleeve.lyricStyle(style, entry) } });
+        // A setting undone (the menu's reset, say) is not in the look sent, so sleeved would keep it: back to the
+        // start options, then the whole look and the page hidden again if it was
+        if (reset) this.display(entry, { reset: true, look: this.shownLook(instance.sleeve, entry), ...(entry.shown === false ? { visible: false } : {}) });
+        else this.display(entry, { look: { ...this.shownLook(instance.sleeve, entry), style: style && this.sleeve.lyricStyle(style, entry) } });
       }
       entry.instance = instance;
       entry.adapter.instance = instance;
