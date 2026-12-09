@@ -1464,6 +1464,47 @@ describe('VisualizerManager', () => {
       return manager;
     };
 
+    it('names the file and line of the first error GLava 1.22 sent on its status pipe', async () => {
+      notifications.length = 0;
+      const manager = makeManager();
+      const base = manager.create;
+      manager.create = (...args) => ({ ...base(...args), exitIsConfigError: code => code === 2, followsStatus: true });
+      const status = new EventEmitter();
+      const spawn = manager.spawn;
+      manager.spawn = (...args) => { const child = spawn(...args); child.stdio = [null, null, null, status]; return child; };
+      await manager.configure();
+      await manager.sync();
+      expect(spawned[0].options.stdio).to.have.length(4);
+      spawned.at(-1).child.stderr.emit('data', 'shader compile failed\n');
+      status.emit('data', [
+        '{"event":"error","kind":"shader","file":"bars/1.frag","line":12,"message":"\'BAR_WDTH\' : undeclared identifier"}',
+        '{"event":"error","kind":"config","message":"no line known"}',
+        '{"event":"exit","status":2}', ''].join('\n'));
+      spawned.at(-1).child.exit(2);
+      await pause(5);
+      expect(manager.describe('DP-3')[0]).to.include({ running: false, error: 'bars/1.frag:12: \'BAR_WDTH\' : undeclared identifier' });
+      expect(logs.filter(log => log[0] === 'error').at(-1)[2].errors).to.deep.equal([
+        'bars/1.frag:12: \'BAR_WDTH\' : undeclared identifier', 'no line known']);
+      expect(notifications[0].at(-1)).to.include('bars/1.frag:12');
+      await manager.stop();
+    });
+
+    it('takes the window id from GLava 1.22\'s ready event, with no search', async () => {
+      const manager = makeManager();
+      const base = manager.create;
+      manager.create = (...args) => ({ ...base(...args), followsStatus: true, printsWindow: true });
+      const status = new EventEmitter();
+      const spawn = manager.spawn;
+      manager.spawn = (...args) => { const child = spawn(...args); child.stdio = [null, null, null, status]; return child; };
+      await manager.configure();
+      await manager.sync();
+      status.emit('data', '{"event":"audio","state":"opened"}\n{"event":"ready","window":"0x3e00007","x":0,"y":0,"width":2560,"height":1440}\n');
+      const entry = manager.entries.values().next().value;
+      await entry.placed;
+      expect(entry.window).to.equal(0x3e00007);
+      await manager.stop();
+    });
+
     it('gives up at once on a configuration error, says why in its state, and notifies once until reload', async () => {
       notifications.length = 0;
       const manager = strict();
@@ -2244,7 +2285,7 @@ describe('VisualizerManager', () => {
       let failed = 0, confirmed = 0;
       const base = manager.create;
       manager.create = (...args) => ({
-        ...base(...args), followsReloads: true,
+        ...base(...args), followsReloads: true, followsStatus: true,
         reloadConfirmed() { confirmed++; },
         reloadFailed() { failed++; return { module: 'bars' }; }
       });

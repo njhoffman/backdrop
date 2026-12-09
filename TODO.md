@@ -1162,12 +1162,20 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       setting in lower case), so fixed colors and the menu's amplify, size and gradient steps change live with no
       reload at all. `glava --list=defines -m MODULE` (1.18.0) lists which settings a module pipes (`@name:` in their
       values).
-- [~] **Follow GLava through --status-fd.** (p2) [refactor] (added 2026-12-08) in place of --print-window and reading its output
+- [x] **Follow GLava through --status-fd.** (p2) [refactor] (added 2026-12-08) (done 2026-12-08 19:43) in place of --print-window and reading its output
       glava 1.22.0 (`statusFd`): `--status-fd=3` with a pipe on fd 3 gives JSON lines: `ready` with the window id and
       geometry once mapped (again after each reload), `error` with kind, file, line and message for each shader or
       config error, `audio` (opened, waiting), `reload` and `exit` with the status. Replaces `--print-window` and the
       xdotool fallback, `exitIsConfigError`'s guessing, and lets a failing preset's notification name the file and
       line. `visualizer check` can add `--strict` (`strictCheck`) so a `-D` that matches no `#define` fails.
+      Done (3.64.0): `followsStatus` from 1.22 for every instance; `ready` gives the window (no `--print-window`; the
+      title search stays the fallback), `error` events name the file and line on a config error exit (`statusError`,
+      `giveUp`), `check` runs `--strict`. `exitIsConfigError` still reads the exit status, which is what the `exit`
+      event carries too.
+- [ ] **graph fails to compile with the fork's 1.32 shaders.** (p2) [bug] (added 2026-12-08) `backdrop visualizer check`
+      on 2026-12-08: `graph` fails with `error C7528: OpenGL reserves names containing '__'` in `gravity_pass.frag`,
+      `average_pass.frag` and `pass.frag` under `~/.local/etc/xdg/glava/util` (installed 19:32 that day); the same with
+      and without 3.64.0. A glava fork bug (NVIDIA's compiler refuses `__` names): fix it there.
 - [~] **GLava's palettes for colors that change.** (p2) [feature] (added 2026-12-08) "many more colors including ones changing over time" (phase 3)
       glava 1.24.0 (`palettes`): every module takes `COLOR_MODE` (`HEIGHT` gradient, `SPECTRUM` by frequency, `LEVEL`
       by bar height, `CYCLE` through the palette, `HUE` turning the gradient's hue), `PALETTE` (one to eight colors)

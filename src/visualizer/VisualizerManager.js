@@ -65,6 +65,12 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // its window)
 const FADE_IN_WINDOW_MS = 5000;
 
+// A --status-fd error event as one line: where (file:line, either when GLava knows it) and the message
+export function statusError({ file, line, message }) {
+  const where = [file, Number.isInteger(line) ? line : null].filter(value => value !== null && value !== undefined && value !== '').join(':');
+  return where ? `${where}: ${message}` : String(message ?? '');
+}
+
 // A piped color, #rrggbbaa (pipedColors and the palette give every value this way)
 const HEX = /^#[0-9a-f]{8}$/i;
 
@@ -852,8 +858,8 @@ export class VisualizerManager {
     // with piped colors: from sleeve 0.85.1 its window stops when that pipe ends, so it goes with a daemon that is
     // SIGKILLed or crashes, which leaves no one to stop it by its process group (docs/specs/sleeve.md, Lifetime)
     const piped = Boolean(instance.pipe || adapter.softReloads || instance.engine === 'sleeve');
-    // A GLava that says whether each reload took writes its events to one more pipe (GlavaVisualizer STATUS_FD)
-    const stdio = [piped ? 'pipe' : 'ignore', 'pipe', 'pipe', ...(adapter.followsReloads ? ['pipe'] : [])];
+    // GLava 1.22 writes its events to one more pipe (GlavaVisualizer STATUS_FD)
+    const stdio = [piped ? 'pipe' : 'ignore', 'pipe', 'pipe', ...(adapter.followsStatus ? ['pipe'] : [])];
     const child = this.spawn(file, args, { detached: true, stdio, env });
     const entry = {
       key: entryKey(monitor.name, instance.name), monitor, instance, adapter, geometry, child, restarts, output: [], failed: false, window: null,
@@ -882,7 +888,7 @@ export class VisualizerManager {
         entry.output.splice(0, Math.max(0, entry.output.length - OUTPUT_LINES));
       });
     }
-    if (adapter.followsReloads) this.followStatus(entry, child.stdio?.[3]);
+    if (adapter.followsStatus) this.followStatus(entry, child.stdio?.[3]);
     child.on('error', error => this.logger.error('Failed to launch visualizer', { monitor: monitor.name, instance: instance.name, file, error: error.message }));
     child.on('exit', (code, signal) => {
       entry.windowPrinted?.(null);
@@ -894,12 +900,14 @@ export class VisualizerManager {
     return entry;
   }
 
-  // GLava's --status-fd events (JSON lines): a reload that took, or one that failed to compile and was undone, which
-  // GLava survives, so it is reported here with the compiler's errors (the error events before it)
+  // GLava's --status-fd events (JSON lines): the window once mapped (ready), each error with its file and line (kept for
+  // an exit that gives up, statusError), a reload that took, or one that failed to compile and was undone, which GLava
+  // survives, so it is reported here with the compiler's errors (the error events before it)
   followStatus(entry, stream) {
     if (!stream) return;
     let rest = '';
     const errors = [];
+    entry.statusErrors = [];
     stream.on('error', () => {});
     stream.on('data', chunk => {
       const lines = (rest + String(chunk)).split('\n');
@@ -907,9 +915,14 @@ export class VisualizerManager {
       for (const line of lines) {
         let event;
         try { event = JSON.parse(line); } catch { continue; }
-        if (event.event === 'error') {
-          errors.push(event.message);
+        if (event.event === 'ready') {
+          const id = Number.parseInt(event.window, 16);
+          if (id) entry.windowPrinted?.(id);
+        } else if (event.event === 'error') {
+          errors.push(statusError(event));
           errors.splice(0, Math.max(0, errors.length - OUTPUT_LINES));
+          entry.statusErrors.push(statusError(event));
+          entry.statusErrors.splice(0, Math.max(0, entry.statusErrors.length - OUTPUT_LINES));
         } else if (event.event === 'reload') {
           errors.length = 0;
           entry.adapter.reloadConfirmed?.();
@@ -1396,7 +1409,9 @@ export class VisualizerManager {
       return;
     }
     if (entry.adapter.exitIsConfigError?.(code)) {
-      this.giveUp(entry, 'GLava rejects its settings, giving up on it until reload', { monitor: name, instance, code, output });
+      // The first error GLava named (--status-fd), with its file and line, over its last line of output
+      this.giveUp(entry, 'GLava rejects its settings, giving up on it until reload', { monitor: name, instance, code, output,
+        errors: entry.statusErrors?.length ? entry.statusErrors : undefined }, entry.statusErrors?.[0]);
       return;
     }
     if (entry.restarts.length >= MAX_RESTARTS) {
@@ -1418,9 +1433,9 @@ export class VisualizerManager {
   // An instance that will not run until the settings or the system change: logged, its last output line kept for
   // state.json as its error, and a desktop notification (display.notify) once per instance and error until reload,
   // since a stopped visualizer otherwise only shows in the daemon's log
-  giveUp(entry, message, meta) {
+  giveUp(entry, message, meta, error = null) {
     entry.failed = true;
-    entry.error = entry.output.at(-1)?.trim() || message;
+    entry.error = error || entry.output.at(-1)?.trim() || message;
     this.logger.error(message, meta);
     this.noteWallpaper();
     const key = `${entry.instance.name}\n${entry.error}`;

@@ -287,9 +287,19 @@ describe('GlavaVisualizer', () => {
         expect(visualizer.held).to.equal(held);
       });
 
+      it('follows glava 1.22 through its status pipe in place of --print-window, and checks strictly', async () => {
+        const args = version => fork(version).command(monitor, geometry, env).args;
+        expect(args('1.22.0')).to.include('--status-fd=3').and.not.include('--print-window');
+        expect(args('1.21.0')).to.include('--print-window').and.not.include('--status-fd=3');
+        expect(fork('1.22.0').checkCommand(monitor, geometry, env).args.slice(0, 2)).to.deep.equal(['--check', '--strict']);
+        expect(fork('1.21.0').checkCommand(monitor, geometry, env).args).to.not.include('--strict');
+      });
+
       it('asks glava 1.29 for its reload events, and goes back to what GLava runs when one fails', async () => {
         await fs.outputFile(path.join(shaders, 'radial.glsl'), '#define C_RADIUS 128\n');
-        expect(fork('1.28.0').command(monitor, geometry, env).args).to.not.include('--status-fd=3');
+        // Its events from 1.22 (followsStatus), reload undo from 1.29
+        expect(fork('1.21.0').command(monitor, geometry, env).args).to.not.include('--status-fd=3');
+        expect(fork('1.28.0').followsReloads).to.be.false;
         const visualizer = fork('1.29.0', { defines: { SPIN: 1 } });
         expect(visualizer.followsReloads).to.be.true;
         const args = visualizer.command(monitor, geometry, env).args;

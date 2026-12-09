@@ -57,6 +57,12 @@ diffs against what it holds (`held`: its `-D` values and every define sent since
 define an earlier module left set is reset on coming back. A line longer than GLava's pipe reads (127 bytes) means a
 restart instead. A move never waits on the pipe: an instance whose pipe is full (not reading) restarts.
 
+From glava 1.22.0 (`statusFd`, 3.64.0) every GLava instance runs with `--status-fd=3` (`followsStatus`): the `ready`
+event gives the window id in place of `--print-window` (the xdotool search by title stays the fallback when none comes
+in time), and the `error` events, kept as `file:line: message` (`statusError`), name what failed when GLava exits for a
+configuration error, in `state.json`, the log and the notification. `visualizer check` runs `--check --strict`, so a
+`-D` that matches no `#define` of the module fails the check.
+
 The fork's later features are in `GLAVA_FEATURES` too but not used yet; each has a TODO.md item (section 9, "The
 glava fork's 1.18 to 1.24 features") saying what it would replace:
 
@@ -65,8 +71,6 @@ glava fork's 1.18 to 1.24 features") saying what it would replace:
 | 1.18.0 | `--list=defines -m MODULE`: each setting of a module with its value and comment | the module options backdrop lists itself |
 | 1.19.0 | the modules' numeric settings as `--pipe` bindings (`--pipe=amplify:float`) | a restart for an amplify, size or gradient change |
 | 1.21.0 | a piped binding keeps its default until its first value | the reason fixed colors are not piped: GLava drew nothing (0) until they arrived |
-| 1.22.0 | `--status-fd=N`: `ready` (window and geometry), `error` (file, line, message), `audio`, `reload`, `exit` as JSON lines | `--print-window` with the xdotool fallback, and reading errors from GLava's output |
-| 1.22.0 | `--check --strict`: a `-D` matching no `#define` is an error | `-D` names that silently do nothing in `visualizer check` |
 | 1.24.0 | `COLOR_MODE` `HEIGHT`, `SPECTRUM`, `LEVEL`, `CYCLE`, `HUE` over a `PALETTE` of 1-8 colors, `PALETTE_PERIOD` | `palette.source: cycle` writing new colors every 250 ms; two-color gradients only |
 
 ### Background

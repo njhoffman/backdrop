@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.64.0] - 2026-12-08
+
+### Changed
+
+- With glava 1.22 or later the daemon follows each GLava through its status pipe: it learns the window as soon as it
+  is mapped, and a visualizer that stops on a mistake in its settings says which shader file and line, in the
+  notification and `backdrop status`.
+- `backdrop visualizer check` fails a setting that matches nothing in the module (`--strict`), where it used to pass
+  silently.
+
 ## [3.63.0] - 2026-12-08
 
 ### Fixed

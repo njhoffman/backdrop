@@ -43,8 +43,8 @@ export const GLAVA_FEATURES = {
   pipedSettings: [1, 19, 0],
   // a piped binding keeps its default until its first value, instead of 0 (nothing drawn)
   pipedDefaults: [1, 21, 0],
-  // --status-fd=N: ready (window, geometry), error (file, line, message), audio, reload and exit as JSON lines;
-  // --check --strict fails on a -D that matches no #define
+  // --status-fd=N: ready (window, geometry), error (file, line, message), audio, reload and exit as JSON lines
+  // (VisualizerManager.followStatus); --check --strict fails on a -D that matches no #define
   statusFd: [1, 22, 0],
   strictCheck: [1, 22, 0],
   // COLOR_MODE (HEIGHT, SPECTRUM, LEVEL, CYCLE, HUE), PALETTE of 1-8 colors and PALETTE_PERIOD in every module
@@ -197,9 +197,15 @@ export class GlavaVisualizer {
     return this.has('batchedPipe');
   }
 
-  // The window id comes on stdout once mapped (--print-window), so no title search (VisualizerManager.findWindow)
+  // The window id comes once mapped, so no title search (VisualizerManager.findWindow): in the ready event of
+  // --status-fd (1.22), else on stdout (--print-window, 1.14)
   get printsWindow() {
     return this.has('printWindow');
+  }
+
+  // GLava writes its events to STATUS_FD (1.22): the window once mapped, each error with its file and line, reloads
+  get followsStatus() {
+    return this.has('statusFd');
   }
 
   // A one-speaker instance shows its channel itself (setchannel), with no remap source (channels.js)
@@ -296,14 +302,14 @@ export class GlavaVisualizer {
         `--audio=${audio}`, `--force-mod=${module}`, ...all.flatMap(request => ['-r', request]),
         ...(configDir ? ['--config-dir', path.join(this.root, 'glava'), ...this.defineArgs({ hold: true })] : []),
         // The window id on stdout once it is mapped and stacked (VisualizerManager.findWindow)
-        ...(this.printsWindow ? ['--print-window'] : []),
+        ...(this.printsWindow && !this.followsStatus ? ['--print-window'] : []),
         // Colors from the wallpaper arrive on stdin (VisualizerManager writes them)
         ...Object.keys(this.instance.pipe ?? {}).map(name => `--pipe=${name}:vec4`),
         ...(this.pipesBackground ? ['--pipe=background:vec4'] : []),
         // Pipe commands only (reloadLines): the default binding, which nothing sends values to
         ...(this.softReloads && !this.instance.pipe && !this.pipesBackground ? ['--pipe'] : []),
-        // Whether each reload took (VisualizerManager reads fd 3: reloadConfirmed, reloadFailed)
-        ...(this.followsReloads ? [`--status-fd=${STATUS_FD}`] : []),
+        // The window, errors and whether each reload took (VisualizerManager.followStatus reads fd 3)
+        ...(this.followsStatus ? [`--status-fd=${STATUS_FD}`] : []),
         ...glava.args
       ],
       env: {
@@ -414,6 +420,8 @@ export class GlavaVisualizer {
     const { held, confirmed, pendingReloads } = this;
     const command = this.command(monitor, geometry, env);
     Object.assign(this, { held, confirmed, pendingReloads });
-    return { ...command, args: ['--check', ...command.args.filter(arg => arg !== '--print-window' && !arg.startsWith('--status-fd='))] };
+    // --strict (1.22): a -D that matches no #define of the module fails the check, as a mistyped setting
+    return { ...command, args: ['--check', ...(this.has('strictCheck') ? ['--strict'] : []),
+      ...command.args.filter(arg => arg !== '--print-window' && !arg.startsWith('--status-fd='))] };
   }
 }
