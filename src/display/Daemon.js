@@ -407,6 +407,7 @@ export class Daemon {
     }
     await this.writeState();
     this.logger.info('Daemon started', { version, pid: process.pid, monitors: monitors.map(m => m.name) });
+    this.notifyLifecycle('started');
     // The automatic preset, when on, once the visualizers and wallpapers are up
     this.autoPreset.begin();
     this.enqueue(() => this.autoPreset.decide());
@@ -1279,7 +1280,15 @@ export class Daemon {
     this.instanceLock?.release();
 
     this.logger.info('Daemon stopped');
+    await this.notifyLifecycle('stopped');
     this.resolveStopped?.();
+  }
+
+  // A notification that the daemon started or stopped, with its version, so a restart after an install shows which one
+  // runs; not with display.notify: off
+  notifyLifecycle(what) {
+    if (notifyMode(this.config.get().display ?? {}) === 'off') return Promise.resolve();
+    return notifyLoad(`backdrop ${version} ${what}`, { logger: this.logger });
   }
 
   async stopScreen(screen) {

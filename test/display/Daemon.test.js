@@ -9,7 +9,7 @@ import { childrenPath, processStart } from '../../src/display/children.js';
 import { Daemon, MOTION_SCRIPT, buildCommand, defaultHwdec, readState, statePath, nextFiltersPath, controlPath, controlRequestPath, isProcessRunning } from '../../src/display/Daemon.js';
 import { lastMediaKey, setMode } from '../../src/display/Playlist.js';
 import { FakeMpvClient, FakeChild, makeConfig, silentLogger, LISTMONITORS_TWO, writeDaemonState } from '../helpers/fakes.js';
-import { notifications } from '../helpers/setup.js';
+import { lifecycleNotifications, notifications } from '../helpers/setup.js';
 
 // Above Linux's maximum pid_max, so it can never be a live process
 const DEAD_PID = 4194305;
@@ -748,6 +748,21 @@ describe('Daemon', () => {
       await new Promise(resolve => setTimeout(resolve, 50));
       expect(spawned).to.have.length(2 + 5);
       await daemon.stop();
+    });
+
+    it('notifies its start and stop with its version, unless display.notify is off', async () => {
+      const { version } = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+      lifecycleNotifications.length = 0;
+      let daemon = makeDaemon();
+      await daemon.start();
+      await daemon.stop();
+      expect(lifecycleNotifications).to.deep.equal([`backdrop ${version} started`, `backdrop ${version} stopped`]);
+      lifecycleNotifications.length = 0;
+      config.set('display.notify', 'off');
+      daemon = makeDaemon();
+      await daemon.start();
+      await daemon.stop();
+      expect(lifecycleNotifications).to.deep.equal([]);
     });
 
     it('notifies when it gives up on a monitor', async () => {

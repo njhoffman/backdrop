@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The daemon shows a notification with its version when it starts and when it stops, so a restart after an
+  install says which version now runs (not with `display.notify: off`).
+
 ### Fixed
 
 - sleeve's opacities (sleeve 0.78), the now panel's look (0.80), the song fade (0.81) and the panel's halo (0.82) go

@@ -31,6 +31,8 @@ configurePointer({ hide: async () => { pointer.hidden++; return { release: async
 
 // notify-send never runs in tests; notifications sent are recorded here
 export const notifications = [];
+// the daemon's start and stop notifications here (their text)
+export const lifecycleNotifications = [];
 // and notifications closed (gdbus) here
 export const closedNotifications = [];
 configureNotify({
@@ -40,6 +42,11 @@ configureNotify({
     if (file === 'gdbus') {
       closedNotifications.push(args.at(-1));
       return '()\n';
+    }
+    // The daemon's own start and stop (Daemon.notifyLifecycle) apart, so tests counting the others are not thrown
+    if (/^backdrop \S+ (started|stopped)$/.test(String(args.at(-1)))) {
+      lifecycleNotifications.push(args.at(-1));
+      return '0\n';
     }
     notifications.push(args);
     return `${notifications.length}\n`;
