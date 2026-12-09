@@ -108,8 +108,36 @@ glava 1.34.0 also has the `vu` module (`vu` in `GLAVA_FEATURES`, `MODULE_FEATURE
 right VU meters, with module options `style` (`needle`, analog dials, or `leds`, ladders colored along the palette,
 so `palette.mode` applies), `reference` (dBFS that reads 0 VU, -18), `peak_lamp`, `color` (the needle's, piped as fg),
 `face`, `gap`, `scale_width`, `needle_width`, `segments`, `segment_gap` (the sizes scaled) and `floor`. It has no
-amplify. The menu offers it only with a glava that has it, and `visualizer check` skips the built-in `meters` preset
-(LED meters in the bottom right corner) before 1.34.
+amplify. The menu offers it only with a glava that has it, and `visualizer check` skips the built-in vu presets
+before 1.34: `meters` (LED ladders side by side in the bottom right corner), `meters-stacked` (the same corner, the
+ladders stacked) and `dials-stacked` (glava's vu-stacked: two dials at the right edge with peak needles). `meters`
+pins `layout: side`, since glava 1.40's `LAYOUT AUTO` stacks LED ladders in a window wider than tall.
+
+#### Later module settings
+
+Each is a module option, written as its #define only for a glava that has it (`DEFINE_FEATURES` in
+`GlavaVisualizer.js`; an older glava's `--check --strict` would fail on a define no module reads), and offered in the
+instance menu's `settings` (x) submenu (`MODULE_SETTINGS` in `MenuCommand.js`), filtered the same way:
+
+| glava | Option | Define | Modules |
+|---|---|---|---|
+| any | `outline_color` (a color), `keep_stereo` (two halves with setmirror's mono) | `BAR_OUTLINE`, `DISABLE_MONO` | bars |
+| any | `bar_alias`, `ring_alias` (higher is sharper) | `BAR_ALIAS_FACTOR`, `C_ALIAS_FACTOR` | radial |
+| 1.27.0 | `beat_flash` (0 to 1, how far colors flash toward white on a beat) | `BEAT_FLASH` | every module |
+| 1.27.0 | `bass_pulse` (pixels at full bass, scaled) | `BASS_PULSE` | radial, circle |
+| 1.31.0 | `drift` (`random` or `palette`: what `palette.mode: drift` drifts between) | `DRIFT_STOPS` | every module |
+| 1.34.0 | `red_zone`, `peak_color`, `scale_color` (colors), `led_off` (0 to 1), `flip` | `RED_ZONE`, `PEAK_COLOR`, `SCALE_COLOR`, `LED_OFF`, `FLIP` | vu |
+| 1.36.0 | `bloom_color` (a color tinting the glow by its alpha, or `none`) | `BLOOM_COLOR` | every module |
+| 1.36.0 | `keep_stereo` | `DISABLE_MONO` | graph, vu |
+| 1.36.0 | `layout` (`auto`, `side`, `stack`), `peak_needle` | `LAYOUT`, `PEAK_NEEDLE` | vu |
+| 1.36.0 | `draws` (`left`, `right`, `mix`: the channel the line follows) | `CHANNEL` | wave |
+| 1.39.0 | `inner` (the ring's inside, a color; piped as bg) | `INNER` | circle |
+
+radial's `BAR_OUTLINE` and `BAR_OUTLINE_WIDTH` are left out: glava 1.40 marks them deprecated. vu binds only the
+settings of the style it draws (`VU_STYLE_DEFINES`): its shader compiles the other style out, and glava 1.37 warns of
+a binding no stage reads; with `style: leds` it pipes no colors, since the ladders take theirs from the palette. A
+change of `style` therefore restarts the instance. The built-in `glow-tinted` (glava's bars-bloom-tinted) and
+`wave-mix` presets use `bloom_color` and `draws`.
 
 `vertical` (`MIRROR_YX`) draws bars, graph and wave down the window's height, for a placement along a monitor's
 left or right edge: bars and graph on the window's left side, or its right with `flip` (bars' `FLIP`, graph's

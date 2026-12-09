@@ -71,8 +71,24 @@ export const GLAVA_FEATURES = {
   // #request setframerate on the pipe applies at once (before, it waited for a reload); the status events idle (on,
   // off: drawing paused for silent input, setidle) and monitor present (the monitor setmonitor follows is back)
   liveFramerate: [1, 39, 0],
-  idleEvents: [1, 39, 0]
+  idleEvents: [1, 39, 0],
+  // BEAT_FLASH in every module, BASS_PULSE in radial and circle
+  beatFlash: [1, 27, 0],
+  // BLOOM_COLOR in every module, vu's LAYOUT and PEAK_NEEDLE, wave's CHANNEL, DISABLE_MONO beyond bars
+  moduleExtras: [1, 36, 0],
+  // circle's INNER (the --pipe binding bg), and COLOR_MODE SPECTRUM and LEVEL coloring its line
+  circleInner: [1, 39, 0]
 };
+
+// The defines a glava has only from a feature (DEFINE_FEATURES): left out for an older one, where they would match
+// nothing (and fail --check --strict). DISABLE_MONO is bars' own from the start
+export const DEFINE_FEATURES = {
+  BLOOM: 'bloom', BLOOM_RADIUS: 'bloom', BLOOM_REACT: 'bloom', MIRROR_YX: 'mirrorYX',
+  BEAT_FLASH: 'beatFlash', BASS_PULSE: 'beatFlash', DRIFT_STOPS: 'paletteDrift',
+  BLOOM_COLOR: 'moduleExtras', LAYOUT: 'moduleExtras', PEAK_NEEDLE: 'moduleExtras', CHANNEL: 'moduleExtras', DISABLE_MONO: 'moduleExtras',
+  INNER: 'circleInner'
+};
+const FROM_START = { MIRROR_YX: ['bars'], DISABLE_MONO: ['bars'] };
 
 // The longest line glava's --pipe reads (its buffer is 128 bytes); a longer one is dropped with a warning
 export const GLAVA_PIPE_LINE_MAX = 127;
@@ -145,6 +161,8 @@ const COLOR_BINDINGS = ['fg', 'fg2', 'bg', 'background'];
 // The modules that read only @fg: glava 1.37 warns at each start and reload of a --pipe binding no shader stage reads, so
 // the fg2 backdrop binds for the others is left out for them. A module not named here (a user's own) keeps it.
 const FG_ONLY_MODULES = new Set(['circle', 'wave', 'vu']);
+// vu's settings only one style reads: the dials' and the LED ladders'
+export const VU_STYLE_DEFINES = { NEEDLE: ['PEAK_LAMP', 'SCALE_WIDTH', 'NEEDLE_WIDTH'], LEDS: ['SEGMENT_GAP', 'LED_FLOOR', 'LED_OFF'] };
 export function settingBindings(source) {
   const bindings = {};
   for (const [define, value] of Object.entries(shaderDefines(source))) {
@@ -351,7 +369,9 @@ export class GlavaVisualizer {
         // A module without a settings file has nothing to bind
       }
       this.bindings.set(module, settingBindings(source));
-      (this.bloomDefaults ??= new Map()).set(module, shaderDefines(source).BLOOM);
+      const own = shaderDefines(source);
+      (this.bloomDefaults ??= new Map()).set(module, own.BLOOM);
+      (this.styleDefaults ??= new Map()).set(module, own.STYLE);
     }
     return this.bindings.get(module);
   }
@@ -390,8 +410,9 @@ export class GlavaVisualizer {
 
   // The defines as written for this glava: PX(v) sizes for setreference, else GLSL over screen.y (scaledDefines)
   defines(source = '', instance = this.instance) {
-    // An older glava has no bloom, nor a vertical graph or wave: their defines would match nothing (and fail --check --strict)
-    const missing = [...(this.has('bloom') ? [] : BLOOM_DEFINES), ...(this.has('mirrorYX') || instance.module === 'bars' ? [] : ['MIRROR_YX'])];
+    // An older glava lacks the defines a later one brought (DEFINE_FEATURES): they would match nothing (and fail --check --strict)
+    const missing = Object.entries(DEFINE_FEATURES)
+      .filter(([name, feature]) => !this.has(feature) && !FROM_START[name]?.includes(instance.module)).map(([name]) => name);
     if (missing.length) {
       const defines = Object.fromEntries(Object.entries(instance.defines).filter(([name]) => !missing.includes(name)));
       instance = { ...instance, defines, scaled: (instance.scaled ?? []).filter(name => !missing.includes(name)) };
@@ -544,7 +565,11 @@ export class GlavaVisualizer {
 
   // The values bound with --pipe=NAME:vec4: the instance's piped colors and background, without the colors GLava draws
   pipedColorNames(instance = this.instance) {
-    if (this.bindsColorsFor(instance)) return FG_ONLY_MODULES.has(instance.module) ? ['fg'] : ['fg', 'fg2'];
+    if (this.bindsColorsFor(instance)) {
+      // vu's LED ladders take their colors from the palette: only its needle reads @fg
+      if (instance.module === 'vu' && this.vuStyle(instance.defines) === 'LEDS') return [];
+      return FG_ONLY_MODULES.has(instance.module) ? ['fg'] : ['fg', 'fg2'];
+    }
     const plan = this.palettePlan(instance);
     return Object.keys(instance.pipe ?? {}).filter(name => !(plan && (name === 'fg' || name === 'fg2')));
   }
@@ -554,13 +579,22 @@ export class GlavaVisualizer {
   // Not the glow's while it is off (BLOOM 0, the modules' default): glava compiles its stage out, so nothing reads them
   // and glava 1.37 warns of the binding at each start. A glow turned on later is a #define BLOOM and a reload, which
   // sends the radius and react in their defines with it (reloadLines), only their later changes then not live.
+  // Nor vu's of the style not drawn (VU_STYLE_DEFINES), which its shader compiles out the same way; the style is fixed
+  // at the start (startSettings), so its bindings are too.
   pipedBindings(values = this.defineValues()) {
     const module = this.instance.module;
     const glows = Number(values.BLOOM ?? this.bloomDefaults?.get(module) ?? 0) !== 0;
+    const unread = module === 'vu' ? Object.entries(VU_STYLE_DEFINES).filter(([style]) => style !== this.vuStyle(values)).flatMap(([, names]) => names) : [];
     return Object.entries(this.bindingsOf(module))
       .filter(([define, { name }]) => !(define in values) || String(values[define]).includes(`@${name}:`))
       .filter(([define]) => glows || !BLOOM_DEFINES.includes(define))
+      .filter(([define]) => !unread.includes(define))
       .map(([, { name }]) => name);
+  }
+
+  // vu's style (NEEDLE or LEDS): the instance's, else the shader's own
+  vuStyle(values = this.instance.defines) {
+    return String(values?.STYLE ?? this.styleDefaults?.get('vu') ?? 'NEEDLE').trim();
   }
 
   // The pipe commands that take the running GLava from this.instance to next without a restart (softReloads): the

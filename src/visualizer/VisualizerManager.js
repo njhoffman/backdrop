@@ -130,6 +130,8 @@ function startSettings(settings, soft = new Set(), bound = new Set()) {
         ...(background && background !== 'transparent' ? { background: true } : {})
       }),
       ...(soft.has(rest.name) ? {} : { defines: Object.fromEntries(Object.entries(defines).filter(([name]) => name !== pipeDefine)) }),
+      // vu's style decides what it binds (GlavaVisualizer.pipedBindings), so a new one starts it again
+      ...(rest.module === 'vu' ? { vuStyle: defines.STYLE ?? null } : {}),
       ...(sleeve ? { sleeve: { command: sleeve.command, noSandbox: sleeve.noSandbox, mapBelow: sleeve.mapBelow } } : {})
     }))
   });
@@ -1224,9 +1226,9 @@ export class VisualizerManager {
     // A bound fg2 keeps its last value: one color is sent as both, so going from two colors to one needs no restart
     if (entry.adapter.bindsColors && colors?.fg) {
       // Only to a module that reads it (GlavaVisualizer.pipedColorNames): a value for an unbound name is not taken
-      colors = entry.adapter.pipedColorNames?.(instance).includes('fg2') === false
-        ? withoutKeys(colors, ['fg2'])
-        : { ...colors, fg2: colors.fg2 ?? colors.fg };
+      const names = entry.adapter.pipedColorNames?.(instance);
+      colors = { ...colors, fg2: colors.fg2 ?? colors.fg };
+      if (names) colors = withoutKeys(colors, ['fg', 'fg2'].filter(name => !names.includes(name)));
     }
     const tint = this.tintFor(instance);
     if (tint) colors = Object.fromEntries(Object.entries(colors).map(([name, value]) => [name, HEX.test(value) ? towards(value, tint.color, tint.amount) : value]));

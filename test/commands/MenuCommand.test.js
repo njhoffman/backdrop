@@ -1146,6 +1146,35 @@ describe('MenuCommand', () => {
       expect(shown.find(item => item.prompt === 'visualizer 1').entries.map(entry => entry.label)).to.not.include('bloom ▸');
     });
 
+    it('offers the module settings each glava has, toggling flags in place and picking colors', async () => {
+      const labels = () => shown.find(item => item.prompt === 'settings').entries.map(entry => entry.label);
+      vis.live = { main: { module: 'vu' } };
+      picks = ['customize ▸', 'visualizer 1 ▸', 'settings ▸', null, null, null, null];
+      await open({ glavaVersion: async () => '1.34.0' }).open({ page: 'visualizer' });
+      // 1.34: vu's own colors, LED brightness and flip, beat flash (1.27) and drift (1.31); not 1.36's
+      expect(labels()).to.deep.equal(['beat flash ▸', 'drift ▸', 'red zone ▸', 'peak color ▸', 'scale color ▸', 'led off ▸', 'flip']);
+      shown.length = 0;
+      picks = ['customize ▸', 'visualizer 1 ▸', 'settings ▸', 'peak needle', 'layout ▸', 'stack', 'red zone ▸', 'gold', null, null, null, null];
+      await open({ glavaVersion: async () => '1.40.0' }).open({ page: 'visualizer' });
+      // The glow's tint only while the glow is on
+      expect(labels()).to.include.members(['layout ▸', 'peak needle', 'keep stereo']).and.not.include('bloom color ▸');
+      expect(requests).to.deep.equal([
+        { visualizer_set: { instance: 'main', changes: { vu: { peak_needle: true } } } },
+        { visualizer_set: { instance: 'main', changes: { vu: { layout: 'stack' } } } },
+        { visualizer_set: { instance: 'main', changes: { vu: { red_zone: '#ffd166' } } } }
+      ]);
+      shown.length = 0;
+      vis.live = { main: { module: 'circle', circle: { bloom: 30 } } };
+      picks = ['customize ▸', 'visualizer 1 ▸', 'settings ▸', null, null, null, null];
+      await open({ glavaVersion: async () => '1.38.0' }).open({ page: 'visualizer' });
+      // circle's inner fill is 1.39's
+      expect(labels()).to.deep.equal(['beat flash ▸', 'drift ▸', 'bloom color ▸', 'bass pulse ▸']);
+      shown.length = 0;
+      picks = ['customize ▸', 'visualizer 1 ▸', null, null, null];
+      await open({ glavaVersion: async () => '1.33.0' }).open({ page: 'visualizer' });
+      expect(shown.find(item => item.prompt === 'visualizer 1').entries.map(entry => entry.label)).to.not.include('settings ▸');
+    });
+
     it('picks GLava\'s palette mode under colors, and steps the period of one that turns', async () => {
       picks = ['customize ▸', 'visualizer 1 ▸', 'colors ▸', 'mode ▸', 'cycle', null, null, null, null];
       await open().open({ page: 'visualizer' });
@@ -1606,15 +1635,25 @@ describe('MenuCommand', () => {
       };
 
       // Walks one slot: every button of its menu in turn, and under each every choice it opens, re-entering a pick
-      // menu (which goes back after one pick) until each of its choices was sent. Resolves to what was seen.
+      // menu (which goes back after one pick) until each of its choices was sent, and so on down nested menus (the
+      // module settings menu's pick and step menus). Resolves to what was seen.
       async function walkSlot(look, slotLabel) {
         setLook(look);
         const seen = { buttons: [], leaves: {} };
         let buttons = null;
         let button = null;
-        let remaining = null;
+        // The menus open under the button, outermost first: { key, remaining labels, via: the ▸ label being walked }
+        const stack = [];
+        // Shown menu key (or the slot menu, null): the frames above it whose walk ended are closed
+        const settle = key => {
+          while (stack.length && stack.at(-1).key !== key && stack.at(-1).remaining.length === 0 && !stack.at(-1).via) {
+            stack.pop();
+            if (stack.length) stack.at(-1).via = null;
+          }
+        };
         const view = menu => {
           shown.push(menu);
+          if (shown.length > 5000) throw new Error(`walked too long: ${shown.slice(-6).map(item => item.id ?? item.prompt).join(' / ')}`);
           if (menu.prompt === 'visualizer') return seen.done ? { key: 'q' } : menu.entries.findIndex(entry => entry.label === 'customize ▸');
           if (menu.prompt === 'customize') {
             if (seen.done) return null;
@@ -1633,7 +1672,8 @@ describe('MenuCommand', () => {
               const labels = menu.entries.filter(entry => !entry.disabled && entry.run !== undefined).map(entry => entry.label);
               buttons = [...labels.filter(label => label !== 'disable'), ...labels.filter(label => label === 'disable')];
             }
-            if (button && remaining === null) button = null;
+            settle(null);
+            if (button && stack.length === 0) button = null;
             if (!button) {
               button = buttons.shift();
               if (!button) {
@@ -1652,26 +1692,45 @@ describe('MenuCommand', () => {
               button = null;
               return index;
             }
-            if (remaining?.length === 0) {
-              button = null;
-              remaining = null;
-              return view(menu);
-            }
             return index;
           }
           // A choice menu under the button: each choice once, then back
           // The choice in force last, so the look ends as it began and later buttons see it (word ease needs words)
-          remaining ??= [...menu.entries.filter(entry => !entry.active), ...menu.entries.filter(entry => entry.active)].map(entry => entry.label);
-          seen.leaves[button] ??= menu.entries.map(entry => entry.label);
-          const next = remaining.shift();
+          const key = menu.id ?? menu.prompt;
+          settle(key);
+          let frame = stack.find(candidate => candidate.key === key);
+          if (!frame) {
+            frame = { key, via: null, remaining: [...menu.entries.filter(entry => !entry.active), ...menu.entries.filter(entry => entry.active)].map(entry => entry.label) };
+            if (stack.length === 0) seen.leaves[button] ??= menu.entries.map(entry => entry.label);
+            stack.push(frame);
+          }
+          // Its parent's choice opened it (this time)
+          if (stack.indexOf(frame) > 0) stack[stack.indexOf(frame) - 1].child = true;
+          // A menu of its own under one of this menu's choices is still being walked: that choice again
+          // (unless it opened no menu of its own, or the menu drawn again no longer has it: then it is done)
+          const via = menu.entries.findIndex(entry => entry.label === frame.via);
+          if (frame.via && frame.child && via !== -1) {
+            frame.child = false;
+            return via;
+          }
+          // Its menu is not walked further: a choice that opened nothing this time
+          if (frame.via) stack.splice(stack.indexOf(frame) + 1);
+          frame.via = null;
+          let next = frame.remaining.shift();
+          // A label the menu drawn again no longer has (one that names its state) is passed over
+          while (next !== undefined && !menu.entries.some(entry => entry.label === next)) next = frame.remaining.shift();
           if (next === undefined) {
-            remaining = [];
+            stack.splice(stack.indexOf(frame));
+            if (stack.length) stack.at(-1).via = null;
             return null;
           }
+          if (next.endsWith(' ▸')) Object.assign(frame, { via: next, child: false });
           return menu.entries.findIndex(entry => entry.label === next);
         };
         const command = new MenuCommand(config, db, silentLogger, {
-          display, rating, thumbnail, workspace, view, control: sendControl, ask, sleeveVersion: async () => look.sleeve, fork: true
+          display, rating, thumbnail, workspace, view, control: sendControl, ask, sleeveVersion: async () => look.sleeve, fork: true,
+          // Every GLava button there is, whatever glava this machine has
+          glavaVersion: async () => '1.40.0'
         });
         await command.open({ page: 'visualizer' });
         return seen;
@@ -1687,6 +1746,14 @@ describe('MenuCommand', () => {
             // Every choice of every button that opens some was sent
             for (const [button, labels] of Object.entries(seen.leaves)) expect(labels, button).to.not.be.empty;
             expect(Object.keys(seen.leaves)).to.have.members(seen.buttons.filter(button => button.endsWith(' ▸')));
+            // and the menus under a button's menu too: each of the module settings' pick and step menus
+            const settings = shown.find(menu => menu.prompt === 'settings');
+            if (seen.buttons.includes('settings ▸')) {
+              expect(settings, slot).to.exist;
+              for (const label of settings.entries.map(entry => entry.label).filter(label => label.endsWith(' ▸'))) {
+                expect(shown.some(menu => menu.prompt.startsWith(label.slice(0, -2))), label).to.equal(true);
+              }
+            }
             // An empty slot turned on shows its own settings, not another slot's
             if (seen.buttons[0] === 'enable' && slot !== 'veil') expect(seen.buttons.length, slot).to.be.above(2);
             expect(requests.length, slot).to.be.at.least(slot === 'veil' ? 9 : 30);

@@ -258,6 +258,24 @@ describe('GlavaVisualizer', () => {
       expect(fork('1.33.0', { bars: { vertical: true } }).defineValues()).to.include({ MIRROR_YX: 1 });
     });
 
+    it('writes each later module setting only for the glava that brought it', () => {
+      const shared = { beat_flash: 0.5, drift: 'palette', bloom_color: '#00ffff' };
+      const vu = { module: 'vu', vu: { ...shared, layout: 'stack', peak_needle: true, red_zone: '#ff0000', led_off: 0.25, keep_stereo: true } };
+      expect(fork('1.40.0', vu).defineValues()).to.include({ BEAT_FLASH: '0.5', DRIFT_STOPS: 1, BLOOM_COLOR: '#00ffff', LAYOUT: 'STACK', PEAK_NEEDLE: 1, RED_ZONE: '#ff0000', LED_OFF: '0.25', DISABLE_MONO: 1 });
+      // 1.34: vu's own colors and LED brightness stay, 1.36's layout, peak needle, tint and stereo go
+      const old = fork('1.34.0', vu).defineValues();
+      expect(old).to.include({ BEAT_FLASH: '0.5', DRIFT_STOPS: 1, RED_ZONE: '#ff0000', LED_OFF: '0.25' });
+      expect(old).to.not.have.any.keys('LAYOUT', 'PEAK_NEEDLE', 'BLOOM_COLOR', 'DISABLE_MONO');
+      expect(fork('1.26.0', { module: 'radial', radial: { beat_flash: 0.5, bass_pulse: 10 } }).defineValues()).to.not.have.any.keys('BEAT_FLASH', 'BASS_PULSE');
+      expect(fork('1.38.0', { module: 'circle', circle: { inner: '#10203080' } }).defineValues()).to.not.have.property('INNER');
+      expect(fork('1.39.0', { module: 'circle', circle: { inner: '#10203080' } }).defineValues()).to.include({ INNER: '@bg:#10203080' });
+      expect(fork('1.35.0', { module: 'wave', wave: { draws: 'mix' } }).defineValues()).to.not.have.property('CHANNEL');
+      expect(fork('1.36.0', { module: 'wave', wave: { draws: 'mix' } }).defineValues()).to.include({ CHANNEL: 'MIX' });
+      // bars have had their outline color and stereo halves from the start
+      expect(fork('1.26.0', { bars: { keep_stereo: true, outline_color: '#ff0000' } }).defineValues()).to.include({ DISABLE_MONO: 1, BAR_OUTLINE: '@bg:#ff0000' });
+      expect(fork('1.40.0', { bars: { bloom: 50, bloom_color: 'none' } }).defineValues()).to.include({ BLOOM_COLOR: 'vec4(0.0)' });
+    });
+
     it('glows with bloom from glava 1.34, leaving it out for an older one, its radius scaled as a size', () => {
       const section = { module: 'radial', radial: { bloom: 40, bloom_radius: 20, bloom_react: 70 } };
       const old = defines(fork('1.33.0', section).command(monitor, geometry, env).args);

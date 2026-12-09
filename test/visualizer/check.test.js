@@ -71,17 +71,18 @@ describe('visualizer check', () => {
     // A glava without vu (1.34) skips the built-in meters
     const results = await checkVisualizer({ enabled: true }, { spawn, create, kill, hasSleeve: async () => false, runMs: 20, stopGrace: 20, glavaVersion: async () => '1.33.0' });
     expect(results.map(result => [result.preset, result.instance, result.ok])).to.deep.equal([
-      [null, 'main', true], ['subtle', 'main', true], ['bars', 'bars', true], ['graph', 'graph', true], ['ring', 'ring', true], ['wave', 'wave', true], ['glow-bars', 'bars', true], ['glow-ring', 'ring', true], ['edge-bars', 'left', true], ['edge-bars', 'right', true], ['party', 'base', true], ['party', 'ring', true]
+      [null, 'main', true], ['subtle', 'main', true], ['bars', 'bars', true], ['graph', 'graph', true], ['ring', 'ring', true], ['wave', 'wave', true], ['wave-mix', 'wave', true], ['glow-bars', 'bars', true], ['glow-tinted', 'bars', true], ['glow-ring', 'ring', true], ['edge-bars', 'left', true], ['edge-bars', 'right', true], ['party', 'base', true], ['party', 'ring', true]
     ]);
     expect(spawned.every(item => item.args[2] === '1x1' && item.options.detached)).to.equal(true);
     // Each target prepares in its own directory, so instances of the same name do not share one
-    expect(new Set(prepared.map(([, dir]) => dir)).size).to.equal(10);
-    expect(kills.filter(([, signal]) => signal === 'SIGTERM')).to.have.length(12);
+    expect(new Set(prepared.map(([, dir]) => dir)).size).to.equal(12);
+    expect(kills.filter(([, signal]) => signal === 'SIGTERM')).to.have.length(14);
   });
 
   it('runs the built-in meters with a glava that has vu (1.34)', async () => {
     const results = await checkVisualizer({ enabled: true }, { spawn, create, kill, hasSleeve: async () => false, runMs: 20, stopGrace: 20, glavaVersion: async () => '1.34.0' });
-    expect(results.map(result => [result.preset, result.instance])).to.deep.include(['meters', 'meters']);
+    const ran = results.map(result => [result.preset, result.instance]);
+    expect(ran).to.deep.include.members([['meters', 'meters'], ['meters-stacked', 'meters'], ['dials-stacked', 'dials']]);
   });
 
   it('reports instances that exit with their output, and presets that do not check out', async () => {
@@ -94,7 +95,7 @@ describe('visualizer check', () => {
     expect(broken.output).to.deep.equal(['Shader compilation failed', '"1.frag":84(31): error: syntax error']);
     expect(results.find(result => result.preset === 'bad')).to.deep.include({ instance: null, ok: false });
     expect(results.find(result => result.preset === 'bad').error).to.include('visualizer.presets.bad.module must be');
-    expect(results.filter(result => result.ok)).to.have.length(12);
+    expect(results.filter(result => result.ok)).to.have.length(14);
   });
 
   it('with glava --check (1.13), takes its exit status at once, with no window and no wait, and the version it read', async () => {

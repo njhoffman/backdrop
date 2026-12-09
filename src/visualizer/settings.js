@@ -268,9 +268,16 @@ const OPTION_KINDS = {
   flag: (key, value) => (boolean(key, value) ? 1 : 0),
   degrees: (key, value) => `(${glslFloat(number(key, value))} * PI / 180.0)`,
   percent: (key, value) => integer(key, value, { min: 0, max: 100 }),
+  fraction: (key, value) => glslFloat(number(key, value, { min: 0, max: 1 })),
   foreground: (key, value) => `@fg:${color(key, value)}`,
-  background: (key, value) => `@bg:${color(key, value)}`
+  background: (key, value) => `@bg:${color(key, value)}`,
+  color: (key, value) => color(key, value),
+  // A color, or none: vec4(0.0), which glava's glow takes as no tint
+  tint: (key, value) => (value === 'none' ? 'vec4(0.0)' : color(key, value))
 };
+
+// A choice of words as a #define's value: option value -> the define's; the words are its choices (the menu's)
+const choice = values => Object.assign((key, value) => values[oneOf(key, value, Object.keys(values))], { choices: Object.keys(values) });
 
 // Typed options of the modules other than bars: option name -> [#define, kind or converter]. Only the
 // options given are written; the rest keep GLava's defaults.
@@ -279,7 +286,7 @@ const MODULE_OPTIONS = {
     amplify: ['VSCALE', 'count'],
     colors: ['COLOR', (key, value) => gradientColor(key, value, 'pos')],
     gradient: ['GRADIENT', 'count'],
-    direction: ['DIRECTION', (key, value) => ({ inward: 1, outward: -1 })[oneOf(key, value, ['inward', 'outward'])]],
+    direction: ['DIRECTION', choice({ inward: 1, outward: -1 })],
     outline: ['DRAW_OUTLINE', 'flag'],
     outline_color: ['OUTLINE', 'background'],
     highlight: ['DRAW_HIGHLIGHT', 'flag'],
@@ -291,6 +298,8 @@ const MODULE_OPTIONS = {
   },
   radial: {
     radius: ['C_RADIUS', 'size'],
+    // How far the center grows with the bass, in pixels (glava 1.27)
+    bass_pulse: ['BASS_PULSE', 'size'],
     line: ['C_LINE', 'size'],
     bars: ['NBARS', 'count'],
     width: ['BAR_WIDTH', 'width'],
@@ -300,10 +309,16 @@ const MODULE_OPTIONS = {
     rotate: ['ROTATE', 'degrees'],
     outline_color: ['OUTLINE', 'background'],
     offset_x: ['CENTER_OFFSET_X', 'offset'],
-    offset_y: ['CENTER_OFFSET_Y', 'offset']
+    offset_y: ['CENTER_OFFSET_Y', 'offset'],
+    // Higher draws sharper, more jagged edges: the bars' and the ring's
+    bar_alias: ['BAR_ALIAS_FACTOR', 'width'],
+    ring_alias: ['C_ALIAS_FACTOR', 'width']
   },
   circle: {
     radius: ['C_RADIUS', 'size'],
+    bass_pulse: ['BASS_PULSE', 'size'],
+    // The inside of the ring (glava 1.39), transparent by default
+    inner: ['INNER', 'background'],
     line: ['C_LINE', 'size'],
     color: ['OUTLINE', 'foreground'],
     amplify: ['AMPLIFY', 'count'],
@@ -317,12 +332,15 @@ const MODULE_OPTIONS = {
     max_thickness: ['MAX_THICKNESS', 'size'],
     amplify: ['AMPLIFY', 'count'],
     outline_color: ['OUTLINE', 'background'],
+    // The channel the line follows (glava 1.36): left, right, or both averaged; apart from the instance's channel, the
+    // speaker it listens to
+    draws: ['CHANNEL', choice({ left: 'LEFT', right: 'RIGHT', mix: 'MIX' })],
     // Along the window's height (glava 1.34), centered in it
     vertical: ['MIRROR_YX', 'flag']
   },
   // glava 1.34's left and right VU meters: analog dials (needle) or LED ladders (leds, colored along the palette)
   vu: {
-    style: ['STYLE', (key, value) => ({ needle: 'NEEDLE', leds: 'LEDS' })[oneOf(key, value, ['needle', 'leds'])]],
+    style: ['STYLE', choice({ needle: 'NEEDLE', leds: 'LEDS' })],
     // dBFS that reads 0 VU, and where the peak lamp lights
     reference: ['VU_REFERENCE', 'offset'],
     peak_lamp: ['PEAK_LAMP', 'offset'],
@@ -334,9 +352,22 @@ const MODULE_OPTIONS = {
     segments: ['SEGMENTS', 'count'],
     segment_gap: ['SEGMENT_GAP', 'size'],
     // The lowest level the LEDs show, VU
-    floor: ['LED_FLOOR', 'offset']
+    floor: ['LED_FLOOR', 'offset'],
+    // auto (glava 1.40: dials side by side in a wide window, LED ladders stacked there), side or stack (glava 1.36)
+    layout: ['LAYOUT', choice({ auto: 'AUTO', side: 'SIDE', stack: 'STACK' })],
+    // A thin needle at the held peak (glava 1.36), and the dial's colors
+    peak_needle: ['PEAK_NEEDLE', 'flag'],
+    red_zone: ['RED_ZONE', 'color'],
+    peak_color: ['PEAK_COLOR', 'color'],
+    scale_color: ['SCALE_COLOR', 'color'],
+    // How bright an unlit LED is, 0 to 1
+    led_off: ['LED_OFF', 'fraction'],
+    // The ladders run from the top (or the right)
+    flip: ['FLIP', 'flag'],
+    keep_stereo: ['DISABLE_MONO', 'flag']
   }
 };
+MODULE_OPTIONS.graph.keep_stereo = ['DISABLE_MONO', 'flag'];
 
 // glava 1.34's glow in every module (GlavaVisualizer leaves these out for an older glava): BLOOM, how strong in
 // percent (0 off; a #define glava tests with #if, so a change reloads), its radius in pixels and the share that
@@ -353,9 +384,19 @@ export function glavaFramerate({ framerate, loadFramerate }, lowered = false) {
   return framerate ? Math.min(framerate, loadFramerate) : loadFramerate;
 }
 const BLOOM_OPTIONS = { bloom: ['BLOOM', 'percent'], bloom_radius: ['BLOOM_RADIUS', 'size'], bloom_react: ['BLOOM_REACT', 'percent'] };
-for (const options of Object.values(MODULE_OPTIONS)) Object.assign(options, BLOOM_OPTIONS);
+// Every module's (GlavaVisualizer leaves each out for a glava without it, DEFINE_FEATURES): the glow's tint (1.36), a
+// flash toward white on beats (1.27), and with palette mode drift the colors it drifts between (1.31)
+const SHARED_OPTIONS = {
+  ...BLOOM_OPTIONS,
+  bloom_color: ['BLOOM_COLOR', 'tint'],
+  beat_flash: ['BEAT_FLASH', 'fraction'],
+  drift: ['DRIFT_STOPS', choice({ random: 0, palette: 1 })]
+};
+for (const options of Object.values(MODULE_OPTIONS)) Object.assign(options, SHARED_OPTIONS);
 
-const BARS_OPTIONS = ['width', 'gap', 'outline', 'amplify', 'colors', 'gradient', 'direction', 'flip', 'vertical', ...Object.keys(BLOOM_OPTIONS)];
+// The bars' options beyond barsDefines' own: its outline's color and keeping two halves with setmirror's mono
+const BARS_EXTRA_OPTIONS = { ...SHARED_OPTIONS, outline_color: ['BAR_OUTLINE', 'background'], keep_stereo: ['DISABLE_MONO', 'flag'] };
+const BARS_OPTIONS = ['width', 'gap', 'outline', 'amplify', 'colors', 'gradient', 'direction', 'flip', 'vertical', ...Object.keys(BARS_EXTRA_OPTIONS)];
 
 // Rejects keys of a mapping that are not in known, naming what is (key is the mapping's full key)
 function knownKeys(key, value, known, what) {
@@ -506,8 +547,8 @@ function barsDefines(value, prefix = '') {
     ...(value.vertical === undefined ? {} : { MIRROR_YX: boolean(key('vertical'), value.vertical) ? 1 : 0 }),
     // Needed for "native" transparency to fade the bars
     USE_ALPHA: 1,
-    ...Object.fromEntries(Object.entries(BLOOM_OPTIONS).filter(([name]) => value[name] !== undefined)
-      .map(([name, [define, kind]]) => [define, OPTION_KINDS[kind](key(name), value[name])]))
+    ...Object.fromEntries(Object.entries(BARS_EXTRA_OPTIONS).filter(([name]) => value[name] !== undefined)
+      .map(([name, [define, kind]]) => [define, typeof kind === 'function' ? kind(key(name), value[name]) : OPTION_KINDS[kind](key(name), value[name])]))
   };
 }
 
@@ -688,8 +729,8 @@ function lavfiSettings(raw, prefix) {
 const SCALED_DEFINES = {
   bars: ['BAR_WIDTH', 'BAR_GAP', 'AMPLIFY', 'GRADIENT', 'BLOOM_RADIUS'],
   graph: ['VSCALE', 'GRADIENT', 'BLOOM_RADIUS'],
-  radial: ['C_RADIUS', 'C_LINE', 'BAR_WIDTH', 'AMPLIFY', 'GRADIENT', 'BLOOM_RADIUS'],
-  circle: ['C_RADIUS', 'C_LINE', 'AMPLIFY', 'BLOOM_RADIUS'],
+  radial: ['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'BAR_WIDTH', 'AMPLIFY', 'GRADIENT', 'BLOOM_RADIUS'],
+  circle: ['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'AMPLIFY', 'BLOOM_RADIUS'],
   wave: ['MIN_THICKNESS', 'MAX_THICKNESS', 'AMPLIFY', 'BLOOM_RADIUS'],
   vu: ['METER_GAP', 'SCALE_WIDTH', 'NEEDLE_WIDTH', 'SEGMENT_GAP', 'BLOOM_RADIUS']
 };
@@ -1131,6 +1172,8 @@ export function instanceLook(section = {}, options = {}, name = 'main') {
     // glava 1.34's glow, in percent; 0 (off) unless set
     bloom: item[module]?.bloom ?? 0,
     vertical: item[module]?.vertical ?? false,
+    // The module's options as set, for the menu's module settings
+    settings: { ...item[module] },
     colors: Array.isArray(colors) ? colors : [colors],
     colorOption: option
   };

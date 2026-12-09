@@ -105,10 +105,20 @@ const PRESETS = {
     description: 'A thin wave across the whole screen',
     instances: [{ name: 'wave', module: 'wave', opacity: 0.6, placement: { anchor: 'fill' }, wave: { color: '#33aacc', max_thickness: 4 } }]
   },
+  // glava's wave-mix: one line of both channels averaged (glava 1.36; an older glava draws the left)
+  'wave-mix': {
+    description: 'A wave of both channels mixed across the whole screen (glava 1.36)',
+    instances: [{ name: 'wave', module: 'wave', opacity: 0.6, placement: { anchor: 'fill' }, wave: { color: '#a0e0ff', max_thickness: 4, draws: 'mix' } }]
+  },
   // glava 1.34's bloom (an older glava draws them without the glow): bars and a ring that glow with the music
   'glow-bars': {
     description: 'Bars along the bottom glowing with the music (bloom, glava 1.34)',
     instances: [{ name: 'bars', module: 'bars', placement: { anchor: 'bottom', width: '100%', height: '20%' }, bars: { width: 12, gap: 4, bloom: 60, bloom_radius: 18, bloom_react: 70 } }]
+  },
+  // glava's bars-bloom-tinted: the glow tinted cyan whatever the bars' own color (BLOOM_COLOR, glava 1.36)
+  'glow-tinted': {
+    description: 'Bars along the bottom with a cyan glow over their own colors (glava 1.36)',
+    instances: [{ name: 'bars', module: 'bars', placement: { anchor: 'bottom', width: '100%', height: '20%' }, bars: { width: 12, gap: 4, colors: ['#3d0c02', '#ff7a33'], bloom: 80, bloom_radius: 18, bloom_react: 70, bloom_color: '#00ffff' } }]
   },
   'glow-ring': {
     description: 'A radial ring in the middle of the screen with a glow that follows the music (bloom, glava 1.34)',
@@ -125,10 +135,20 @@ const PRESETS = {
       { name: 'right', module: 'bars', placement: { anchor: 'right', width: '8%', height: '100%' }, bars: { vertical: true, flip: true, width: 10, gap: 3 } }
     ]
   },
-  // glava 1.34's vu module: LED meters in the bottom right corner
+  // glava 1.34's vu module: LED meters in the bottom right corner, side by side (the layout pinned from glava 1.36:
+  // glava 1.40 stacks LED ladders in a wide window by itself), or stacked, each ladder the corner's whole width
   meters: {
-    description: 'Left and right VU meters as LED ladders in the bottom right corner (glava 1.34)',
-    instances: [{ name: 'meters', module: 'vu', rect: { x: '80%', y: '76%', width: '18%', height: '22%' }, vu: { style: 'leds', segments: 20 } }]
+    description: 'Left and right VU meters as LED ladders side by side in the bottom right corner (glava 1.34)',
+    instances: [{ name: 'meters', module: 'vu', rect: { x: '80%', y: '76%', width: '18%', height: '22%' }, vu: { style: 'leds', segments: 20, layout: 'side' } }]
+  },
+  'meters-stacked': {
+    description: 'Left and right VU meters as LED ladders stacked in the bottom right corner, left on top (glava 1.36)',
+    instances: [{ name: 'meters', module: 'vu', rect: { x: '80%', y: '76%', width: '18%', height: '22%' }, vu: { style: 'leds', segments: 30, layout: 'stack' } }]
+  },
+  // glava's vu-stacked: analog dials, left above right, with a thin needle at each held peak (glava 1.36)
+  'dials-stacked': {
+    description: 'Two analog VU dials stacked at the right edge, each with a peak needle (glava 1.36)',
+    instances: [{ name: 'dials', module: 'vu', rect: { x: '86%', y: '50%', width: '12%', height: '45%' }, vu: { style: 'needle', layout: 'stack', peak_needle: true } }]
   },
   // Bars along the bottom with a ring above them
   party: {

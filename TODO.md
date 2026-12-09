@@ -1558,6 +1558,8 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       events; a monitor present event places the windows again (glava moves its own window back, so no restart).
 - [x] **Change GLava's frame rate live.** (p3) [feature] (added 2026-12-09) (done 2026-12-09 07:23) glava master (after 1.38.0) takes `#request setframerate` on the pipe. Once released, send it for a frame rate change instead of restarting, and to lower the rate under load (`LoadShedding`) before stopping the visualizer.
       3.80.0: glava.framerate (0 glava's own) and glava.load_framerate (default 20, 0 off), sent live from 1.39.
+- [x] **Catch up with glava 1.40's module settings and gallery presets.** (p3) [feature] (added 2026-12-09) (done 2026-12-09 09:31) About 20 settings glava gained from 1.27 to 1.40 (beat flash, bass pulse, drift stops, the glow's tint, vu's layout, peak needle and dial colors, wave's channel, circle's inner fill, the outline and alias factors) as typed module options, each gated on its glava version, with a `settings` submenu in the instance menu; glava's gallery looks as built-in presets; `meters` kept side by side (1.40's AUTO stacks LED ladders in a wide window) beside a new `meters-stacked`.
+      3.81.0: as above, presets meters-stacked, dials-stacked, glow-tinted and wave-mix.
 
 ## 11. Two machines
 

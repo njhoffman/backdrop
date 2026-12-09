@@ -302,6 +302,38 @@ const OPACITIES = ['0.2', '0.4', '0.6', '0.8', '1', '-0.1', '+0.1'];
 const AMPLIFIES = ['100', '150', '200', '300', '400', '500', '-50', '+50'];
 const FPS_STEPS = ['15', '24', '30', '45', '60', '-5', '+5'];
 const BLOOM_STEPS = ['0', '20', '40', '60', '80', '-10', '+10'];
+
+// The module settings menu (moduleSettingsMenu): GLava settings beyond the instance menu's, each [option, kind, the
+// GLAVA_FEATURES entry that brought it (null: any glava with the module), what it does]. Kinds: flag (toggled in
+// place), a list of choices, steps (fraction, pixels, alias), color or tint (a color, or none for tint)
+const SHARED_SETTINGS = [
+  ['beat_flash', 'fraction', 'beatFlash', 'how far the colors flash toward white on a beat (0 off)'],
+  ['drift', ['random', 'palette'], 'paletteDrift', 'with palette mode drift: vivid random colors, or the palette\'s own'],
+  ['bloom_color', 'tint', 'moduleExtras', 'a color to tint the glow with (none keeps the colors drawn)']
+];
+export const MODULE_SETTINGS = {
+  bars: [['outline_color', 'color', null, 'the outline\'s color, with an outline width set'], ['keep_stereo', 'flag', null, 'two halves with a mono mirror']],
+  graph: [['keep_stereo', 'flag', 'moduleExtras', 'two halves with a mono mirror']],
+  radial: [['bass_pulse', 'pixels', 'beatFlash', 'how far the center grows with the bass'],
+    ['bar_alias', 'alias', null, 'the bars\' edges: higher is sharper and more jagged'], ['ring_alias', 'alias', null, 'the ring\'s edges: higher is sharper']],
+  circle: [['bass_pulse', 'pixels', 'beatFlash', 'how far the ring grows with the bass'], ['inner', 'color', 'circleInner', 'the inside of the ring']],
+  wave: [['draws', ['left', 'right', 'mix'], 'moduleExtras', 'the channel the line follows: mix averages both']],
+  vu: [['layout', ['auto', 'side', 'stack'], 'moduleExtras', 'the two meters side by side or stacked; auto by the window and style'],
+    ['peak_needle', 'flag', 'moduleExtras', 'dials: a thin needle at the held peak'], ['red_zone', 'color', null, 'dials: the red zone'],
+    ['peak_color', 'color', null, 'dials: the peak needle and lamp'], ['scale_color', 'color', null, 'dials: the scale'],
+    ['led_off', 'fraction', null, 'LEDs: how bright an unlit segment is'], ['flip', 'flag', null, 'LEDs: the ladders run from the top (or the right)'],
+    ['keep_stereo', 'flag', 'moduleExtras', 'two meters with a mono mirror']]
+};
+const SETTING_STEPS = {
+  fraction: ['0', '0.2', '0.4', '0.6', '0.8', '1', '-0.1', '+0.1'],
+  pixels: ['0', '5', '10', '20', '40', '-5', '+5'],
+  alias: ['1', '1.2', '1.5', '1.8', '2.5', '-0.1', '+0.1']
+};
+const STEP_LIMITS = { fraction: { min: 0, max: 1 }, pixels: { min: 0, digits: 0 }, alias: { min: 0.1 } };
+// The colors a color setting picks from: the swatches' bright ones, white and red
+// A color as a dot in menu markup
+const dot = color => `<span foreground="${color}">\u25cf</span>`;
+export const SETTING_COLORS = { ...Object.fromEntries(Object.entries(SWATCHES).map(([name, pair]) => [name, pair[1]])), white: '#ffffff', red: '#e03030' };
 const LAVFI_BARS = ['24', '32', '48', '64', '96', '128', '-8', '+8'];
 const PRESET_DURATIONS = ['10', '20', '30', '60', '120', '-10', '+10'];
 // palette.period's steps, seconds
@@ -1980,6 +2012,12 @@ export class MenuCommand {
           run: () => this.visualizerStep(instance, 'bloom', BLOOM_STEPS, current => current.bloom,
             (value, current, now) => ({ [now.module]: { bloom: stepValue(value, current, { min: 0, max: 100, digits: 0 }) } })) }
       ] : []),
+      // The module's other settings this glava has (MODULE_SETTINGS)
+      ...(isGlava && this.moduleSettings(look.module).length ? [
+        { icon: VISUALIZER_ICONS.customize, label: 'settings ▸', caption: `${this.moduleSettings(look.module).length} more`, key: 'x',
+          about: escapeMarkup(`${look.module}'s other settings: ${this.moduleSettings(look.module).map(([name]) => name.replace(/_/g, ' ')).join(', ')}`),
+          run: () => this.moduleSettingsMenu(instance) }
+      ] : []),
       { icon: VISUALIZER_ICONS.position, label: 'position ▸', caption: look.anchor, key: 'r',
         run: () => this.pickMenu(instance, 'position', ANCHORS, look.anchor, anchor => ({ placement: { anchor } })) },
       ...(look.engine === 'projectm' || look.engine === 'lavfi' ? [] : [
@@ -1987,6 +2025,54 @@ export class MenuCommand {
           key: 'c', active: look.palette.source === 'wallpaper' || look.palette.source === 'cover', run: () => this.colorsMenu(instance) }
       ])
     ];
+  }
+
+  // A module's settings in the settings menu that this glava has; the glow's tint only while the glow is on
+  moduleSettings(module, look = {}) {
+    if (!MODULES.includes(module) || !this.glavaHas('bloom')) return [];
+    return [...SHARED_SETTINGS, ...(MODULE_SETTINGS[module] ?? [])]
+      .filter(([name, , feature]) => (!feature || this.glavaHas(feature)) && (name !== 'bloom_color' || look.bloom === undefined || look.bloom > 0));
+  }
+
+  // The module settings menu: flags toggle in place, the rest open a pick or step menu
+  async moduleSettingsMenu(instance) {
+    for (;;) {
+      const state = await this.control.state();
+      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const section = this.config.get().visualizer;
+      const look = instanceLook(section, options, instance);
+      const values = look.settings;
+      const settings = this.moduleSettings(look.module, look);
+      if (!settings.length) return {};
+      const set = (name, value) => this.changeVisualizer(instance, { [look.module]: { [name]: value } });
+      const entries = settings.map(([name, kind, , about]) => {
+        const label = name.replace(/_/g, ' ');
+        const value = values[name];
+        const shown = value === undefined ? 'glava\'s' : Object.entries(SETTING_COLORS).find(([, hex]) => hex === value)?.[0] ?? String(value);
+        if (kind === 'flag') {
+          return { icon: VISUALIZER_ICONS.customize, label, caption: value ? 'on' : 'off', active: Boolean(value),
+            about: escapeMarkup(`${value ? 'turns it off' : 'turns it on'}: ${about}`), run: () => set(name, !value) };
+        }
+        const run = Array.isArray(kind)
+          ? () => this.pickMenu(instance, label, kind, value ?? 'glava\'s', choice => ({ [look.module]: { [name]: choice } }))
+          : kind === 'color' || kind === 'tint'
+            ? () => this.pickMenu(instance, label, [...(kind === 'tint' ? ['none'] : []), ...Object.keys(SETTING_COLORS)], shown,
+              picked => ({ [look.module]: { [name]: picked === 'none' ? 'none' : SETTING_COLORS[picked] } }),
+              { icon: picked => (picked === 'none' ? VISUALIZER_ICONS.colors : dot(SETTING_COLORS[picked])) })
+            : () => this.visualizerStep(instance, label, SETTING_STEPS[kind], current => current.settings?.[name] ?? 0,
+              (step, current, now) => ({ [now.module]: { [name]: stepValue(step, current, STEP_LIMITS[kind]) } }));
+        return { icon: VISUALIZER_ICONS.customize, label: `${label} ▸`, caption: shown, about: escapeMarkup(`now ${shown}  ·  ${about}`), run };
+      });
+      const picked = await this.show({ prompt: 'settings', title: crumbs('customize', instance, 'settings'), message: escapeMarkup(`${instance}: ${look.module}'s settings`),
+        entries, keys: [QUIT_KEY], columns: 4 });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
+      const entry = entries[picked];
+      if (!entry) continue;
+      const result = await this.attempt(entry.run);
+      if (result.quit) return result;
+    }
   }
 
   // The preset, and whether menu changes are in effect
@@ -2053,6 +2139,8 @@ export class MenuCommand {
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
       if (picked.again) continue;
+      // Only one of the values: anything else changes nothing
+      if (!Number.isInteger(picked) || values[picked] === undefined) continue;
       const changes = toChanges(values[picked], current, look);
       await this.changeVisualizer(instance, changes);
     }
@@ -2066,7 +2154,6 @@ export class MenuCommand {
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const wallpaper = look.palette.source === 'wallpaper';
       const cover = look.palette.source === 'cover';
-      const dot = color => `<span foreground="${color}">\u25cf</span>`;
       const entries = [
         { icon: VISUALIZER_ICONS.colors, label: 'fixed', caption: 'fixed', active: !wallpaper && !cover, changes: { palette: { source: 'config' } },
           about: escapeMarkup(`the colors the look sets: ${look.colors.join(' to ') || 'the module\'s own'}`) },

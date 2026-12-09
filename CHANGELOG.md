@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.81.0] - 2026-12-09
+
+### Added
+
+- GLava settings from glava 1.27 to 1.40 as module options, each written only for a glava that has it: `beat_flash`
+  and `drift` in every module, `bloom_color` (the glow's tint), radial and circle's `bass_pulse`, radial's
+  `bar_alias`/`ring_alias`, circle's `inner`, wave's `draws` (left, right or mix), bars' `outline_color`,
+  `keep_stereo` (bars, graph, vu), and vu's `layout`, `peak_needle`, `red_zone`, `peak_color`, `scale_color`,
+  `led_off` and `flip`.
+- The visualizer menu's instance page has a `settings` submenu (x) with those this glava has: flags toggle in place,
+  the rest pick or step.
+- Built-in presets `meters-stacked` (the LED meters stacked in the bottom right corner), `dials-stacked` (two VU
+  dials with peak needles at the right edge), `glow-tinted` (bars with a cyan glow) and `wave-mix` (both channels).
+
+### Changed
+
+- The `meters` preset keeps its LED ladders side by side: glava 1.40 would stack them in its wide corner.
+- A vu instance binds only the settings of the style it draws, and with LED ladders pipes no colors, so glava no
+  longer warns at its start; changing its `style` restarts it.
+
 ## [3.80.0] - 2026-12-09
 
 ### Added
