@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.66.0] - 2026-12-08
+
+### Added
+
+- `visualizer.palette.mode` and `palette.period`, with glava 1.24 or later: GLava draws the configured colors itself as
+  a gradient along each bar (`height`), by frequency (`spectrum`), by bar height (`level`), all bars moving through
+  them (`cycle`), the gradient's hue turning (`hue`) or, from glava 1.31, easing between random colors (`drift`).
+  A module's `colors` take up to eight colors for it. Works with `palette.source: config`.
+
+### Changed
+
+- `palette.source: cycle` turns the colors inside GLava with glava 1.24 or later (smoother, and nothing written every
+  250 ms), unless a tint or song pulse is set.
+
+### Fixed
+
+- A visualizer with nothing else piped no longer fails to start on glava 1.32 (`graph` showed it in `visualizer check`
+  as "OpenGL reserves names containing '__'").
+
 ## [3.65.0] - 2026-12-08
 
 ### Changed

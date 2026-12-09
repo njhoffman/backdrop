@@ -70,7 +70,18 @@ with `--pipe=bar_width:float`, and a later change of only such settings is `bar_
 `#reload`. A value goes in only in its binding's form: `PX(n)` (the sizes backdrop scales) for a `PX` binding, a bare
 number otherwise, since a bare number in `PX()` would start scaling with the window; any other value is a define as
 before, which leaves the binding out. Only bindings GLava was started with are piped; after a module change, its new
-settings go by reload until the next start.
+settings go by reload until the next start. With nothing bound at all, the pipe is opened for commands with
+`--pipe=backdrop:float` (`COMMANDS_BINDING`), a binding no module has: a bare `--pipe` makes glava 1.32 fail to compile
+(`names containing '__'`, its default binding's name).
+
+From glava 1.24.0 (`palettes`, 3.66.0) GLava can draw the palette itself (`palettePlan`): with `palette.mode` (`height`,
+`spectrum`, `level`, `cycle`, `hue`, or `drift` from 1.31) and `palette.period` (seconds, 30) on an instance with
+`palette.source: config`, and for `palette.source: cycle` as `HUE` over `palette.cycle`, the adapter leaves out the piped
+colors' define, so the module's own `@fg:palette_color(...)` stays, binds no `fg`/`fg2`, and sets `COLOR_MODE`,
+`PALETTE_PERIOD` and `PALETTE` (the module's configured colors, up to eight, `paletteColors`, when it has any); the
+manager writes no colors to it (`drawsPalette`) and runs no cycle timer. A tint or a song pulse needs the colors piped,
+so with either the colors are piped as before, and a mode beside the wallpaper or cover source does nothing, since
+presets lay their own sources over the section's palette. An older glava pipes the first two colors as before.
 
 The fork's later features are in `GLAVA_FEATURES` too but not used yet; each has a TODO.md item (section 9, "The
 glava fork's 1.18 to 1.24 features") saying what it would replace:
@@ -79,7 +90,6 @@ glava fork's 1.18 to 1.24 features") saying what it would replace:
 |---|---|---|
 | 1.18.0 | `--list=defines -m MODULE`: each setting of a module with its value and comment | the module options backdrop lists itself |
 | 1.21.0 | a piped binding keeps its default until its first value | the reason fixed colors are not piped: GLava drew nothing (0) until they arrived |
-| 1.24.0 | `COLOR_MODE` `HEIGHT`, `SPECTRUM`, `LEVEL`, `CYCLE`, `HUE` over a `PALETTE` of 1-8 colors, `PALETTE_PERIOD` | `palette.source: cycle` writing new colors every 250 ms; two-color gradients only |
 
 ### Background
 

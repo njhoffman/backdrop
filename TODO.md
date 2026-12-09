@@ -1180,17 +1180,23 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       title search stays the fallback), `error` events name the file and line on a config error exit (`statusError`,
       `giveUp`), `check` runs `--strict`. `exitIsConfigError` still reads the exit status, which is what the `exit`
       event carries too.
-- [ ] **graph fails to compile with the fork's 1.32 shaders.** (p2) [bug] (added 2026-12-08) `backdrop visualizer check`
+- [x] **graph fails to compile with the fork's 1.32 shaders.** (p2) [bug] (added 2026-12-08) (done 2026-12-08 19:59) `backdrop visualizer check`
       on 2026-12-08: `graph` fails with `error C7528: OpenGL reserves names containing '__'` in `gravity_pass.frag`,
       `average_pass.frag` and `pass.frag` under `~/.local/etc/xdg/glava/util` (installed 19:32 that day); the same with
       and without 3.64.0. A glava fork bug (NVIDIA's compiler refuses `__` names): fix it there.
-- [~] **GLava's palettes for colors that change.** (p2) [feature] (added 2026-12-08) "many more colors including ones changing over time" (phase 3)
+      Cause found: a bare `--pipe` (graph had nothing else bound), whose default binding's name has `__`. Fixed here in
+      3.66.0 by binding `--pipe=backdrop:float` instead (`COMMANDS_BINDING`); reported to the glava session.
+- [x] **GLava's palettes for colors that change.** (p2) [feature] (added 2026-12-08) (done 2026-12-08 19:59) "many more colors including ones changing over time" (phase 3)
       glava 1.24.0 (`palettes`): every module takes `COLOR_MODE` (`HEIGHT` gradient, `SPECTRUM` by frequency, `LEVEL`
       by bar height, `CYCLE` through the palette, `HUE` turning the gradient's hue), `PALETTE` (one to eight colors)
       and `PALETTE_PERIOD` (seconds) as `-D` values. `palette.source: cycle` could hand its turning to `HUE` instead of
       writing colors every 250 ms (no writes while hidden or idle, and smoother); the menu's color submenu could offer
       the modes, a palette from the wallpaper's main colors (more than two stops), and the period. A piped `fg` still
       overrides the palette, so the wallpaper source keeps working as it is. GLava's presets/ (1.25.0) show each mode.
+      Done (3.66.0): `palette.mode`/`period` with source config, cycle as `HUE` (`palettePlan`); wallpaper and cover
+      keep their piped, fading colors (decided 2026-12-08). The menu's color submenu does not offer the modes yet (next item).
+- [ ] **Palette modes in the menu.** (p3) [feature] (added 2026-12-08) The color submenu could step `palette.mode` and
+      `palette.period` for an instance with source config (3.66.0), as the web Config page already can as keys.
 - [x] **Retire the old GLava setup.** (p3) [chore] (done 2026-10-30 18:40) The i3 `exec glava` is gone, the `glava.*` aliases were removed in
       `~/.shell` 0.23.1 and `~/.config/glava` was deleted (2026-10-30; still in the dotbare history).
 

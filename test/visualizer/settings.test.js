@@ -70,7 +70,7 @@ describe('visualizer settings', () => {
     fails({ opacity: '80%' }, 'visualizer.opacity must be a number from 0 to 1');
     fails({ bars: { width: 0 } }, 'visualizer.bars.width must be an integer from 1');
     fails({ bars: { colors: ['#000', '#fff'] } }, 'visualizer.bars.colors[0] must be a color');
-    fails({ bars: { colors: [] } }, 'visualizer.bars.colors must be one color, or two');
+    fails({ bars: { colors: [] } }, 'visualizer.bars.colors must be one color, two for a gradient, up to 8 for palette.mode');
     fails({ placement: { height: '120%' } }, 'visualizer.placement.height must be pixels or a percentage');
     fails({ placement: { anchor: 'middle' } }, 'visualizer.placement.anchor must be bottom, top');
     fails({ rect: { x: 0, y: 0, width: 10 } }, 'visualizer.rect.height must be set when rect is used');
@@ -161,6 +161,18 @@ describe('visualizer settings', () => {
   });
 
   describe('palette', () => {
+    it('reads a palette mode and period for the configured colors, up to eight of them', () => {
+      const moded = main({ module: 'bars', bars: { colors: ['#ff0000', '#00FF00', '#0000ff'] }, palette: { mode: 'spectrum', period: '90s' } });
+      expect(moded.palette).to.include({ mode: 'spectrum', period: 90 });
+      expect(moded.paletteColors).to.deep.equal(['#ff0000', '#00ff00', '#0000ff']);
+      expect(main({ module: 'bars' }).paletteColors).to.equal(null);
+      expect(() => main({ palette: { mode: 'plaid' } })).to.throw('palette.mode');
+      // Kept beside other sources, where it does nothing (presets lay their own sources over the section's palette)
+      expect(main({ palette: { mode: 'hue', source: 'wallpaper' } }).palette.mode).to.equal('hue');
+      expect(() => main({ palette: { period: 0 } })).to.throw('palette.period');
+      expect(() => main({ bars: { colors: Array(9).fill('#ffffff') } })).to.throw('up to 8 for palette.mode');
+    });
+
     it('reads tints by the hour (warm, cool or a color, 0.25 unless set) and a song pulse, piping colors for them', () => {
       const tinted = main({ module: 'radial', palette: { tint: [{ time: '19:00-22:00', tint: 'warm' }, { time: '22:00-06:00', tint: '#0000FF', amount: 0.5 }], song_pulse: 0.3 } });
       expect(tinted.palette.tint).to.deep.equal([{ time: '19:00-22:00', color: '#ff8c3aff', amount: 0.25 }, { time: '22:00-06:00', color: '#0000ffff', amount: 0.5 }]);
@@ -203,7 +215,7 @@ describe('visualizer settings', () => {
 
     it('pipes colors that are set, so they change with no restart', () => {
       const instance = main({});
-      expect(instance.palette).to.deep.equal({ source: 'config', pick: 'vivid', minContrast: 3, cycle: 300, transition: 1.5, tint: [], songPulse: 0 });
+      expect(instance.palette).to.deep.equal({ source: 'config', pick: 'vivid', minContrast: 3, cycle: 300, transition: 1.5, tint: [], songPulse: 0, mode: null, period: 30 });
       expect(instance).to.deep.include({ pipe: { fg: '#33aaccff' }, pipeDefine: 'COLOR' });
       expect(instance.defines.COLOR).to.equal('@fg:#33aacc');
       expect(main({ module: 'wave', wave: { color: '#123456' } })).to.deep.include({ pipe: { fg: '#123456ff' }, pipeDefine: 'BASE_COLOR' });
@@ -223,7 +235,7 @@ describe('visualizer settings', () => {
 
     it('pipes the foreground color with source: wallpaper, sending the configured colors first', () => {
       const gradient = main({ palette: { source: 'wallpaper', pick: 'complement', min_contrast: 4.5 }, bars: { colors: ['#000000', '#33aacc80'] } });
-      expect(gradient.palette).to.deep.equal({ source: 'wallpaper', pick: 'complement', minContrast: 4.5, cycle: 300, transition: 1.5, tint: [], songPulse: 0 });
+      expect(gradient.palette).to.deep.equal({ source: 'wallpaper', pick: 'complement', minContrast: 4.5, cycle: 300, transition: 1.5, tint: [], songPulse: 0, mode: null, period: 30 });
       // A space before each comma: GLava reads a default up to whitespace
       expect(gradient.defines.COLOR).to.equal('mix(@fg:#000000 , @fg2:#33aacc80 , clamp(d / GRADIENT, 0, 1))');
       expect(gradient.pipe).to.deep.equal({ fg: '#000000ff', fg2: '#33aacc80' });
@@ -616,7 +628,7 @@ describe('visualizer settings', () => {
       });
 
       it('give the screensaver the veil look with only its colors turning', () => {
-        const uncolored = name => lyrics(name).instances.map(({ palette, pipe, pipeDefine, defines, ...rest }) => rest);
+        const uncolored = name => lyrics(name).instances.map(({ palette, pipe, pipeDefine, defines, paletteColors, ...rest }) => rest);
         expect(uncolored('screensaver')).to.deep.equal(uncolored('lyrics-veil'));
         const ring = name => lyrics(name).instances.find(item => item.name === 'ring');
         expect(ring('screensaver').palette.source).to.equal('cycle');

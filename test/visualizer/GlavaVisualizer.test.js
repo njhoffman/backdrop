@@ -225,7 +225,7 @@ describe('GlavaVisualizer', () => {
         // radial with its own colors pipes nothing else
         const unpiped = { module: 'radial' };
         expect(fork('1.26.0', unpiped).softReloads).to.be.true;
-        expect(fork('1.26.0', unpiped).command(monitor, geometry, env).args).to.include('--pipe');
+        expect(fork('1.26.0', unpiped).command(monitor, geometry, env).args).to.include('--pipe=backdrop:float').and.not.include('--pipe');
         expect(fork('1.25.0', unpiped).softReloads).to.be.false;
         expect(fork('1.25.0', unpiped).command(monitor, geometry, env).args).to.not.include('--pipe');
         const piped = fork('1.26.0').command(monitor, geometry, env).args.filter(arg => arg.startsWith('--pipe'));
@@ -325,6 +325,32 @@ describe('GlavaVisualizer', () => {
         expect(args('1.21.0')).to.include('--print-window').and.not.include('--status-fd=3');
         expect(fork('1.22.0').checkCommand(monitor, geometry, env).args.slice(0, 2)).to.deep.equal(['--check', '--strict']);
         expect(fork('1.21.0').checkCommand(monitor, geometry, env).args).to.not.include('--strict');
+      });
+
+      it('lets glava 1.24 draw the palette: palette.mode over the configured colors, and cycle as HUE', async () => {
+        await fs.outputFile(path.join(shaders, 'bars.glsl'), '#define COLOR @fg:palette_color(d / GRADIENT, p, v / GRADIENT)\n');
+        const moded = { bars: { colors: ['#ff0000', '#00ff00', '#0000ff'] }, palette: { mode: 'spectrum', period: 45 } };
+        const visualizer = fork('1.24.0', moded);
+        const { args } = visualizer.command(monitor, geometry, env);
+        expect(defines(args)).to.include({ COLOR_MODE: 'SPECTRUM', PALETTE_PERIOD: '45.0', PALETTE: '#ff0000, #00ff00, #0000ff' });
+        // The module's own COLOR reads the palette: neither defined nor piped
+        expect(defines(args)).to.not.have.property('COLOR');
+        expect(args.filter(arg => arg.startsWith('--pipe=fg'))).to.deep.equal([]);
+        expect(visualizer.drawsPalette).to.be.true;
+        // Older: the colors piped as before, two of them
+        const older = fork('1.23.0', moded);
+        expect(older.drawsPalette).to.be.false;
+        expect(defines(older.command(monitor, geometry, env).args).COLOR).to.match(/^mix\(@fg:#ff0000 , @fg2:#00ff00 /);
+        // cycle: GLava turns the hue over palette.cycle, unless a tint or a pulse needs the colors piped
+        const cycling = fork('1.24.0', { palette: { source: 'cycle', cycle: '2m' } });
+        expect(defines(cycling.command(monitor, geometry, env).args)).to.include({ COLOR_MODE: 'HUE', PALETTE_PERIOD: '120.0' });
+        expect(fork('1.24.0', { palette: { source: 'cycle', song_pulse: 0.3 } }).drawsPalette).to.be.false;
+        // A mode yields to another source, a tint or a pulse
+        expect(fork('1.24.0', { palette: { mode: 'level', source: 'wallpaper' } }).drawsPalette).to.be.false;
+        expect(fork('1.24.0', { palette: { mode: 'level', song_pulse: 0.2 } }).drawsPalette).to.be.false;
+        // drift from 1.31
+        expect(fork('1.30.0', { palette: { mode: 'drift' } }).drawsPalette).to.be.false;
+        expect(fork('1.31.0', { palette: { mode: 'drift' } }).drawsPalette).to.be.true;
       });
 
       it('asks glava 1.29 for its reload events, and goes back to what GLava runs when one fails', async () => {

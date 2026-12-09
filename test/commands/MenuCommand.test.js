@@ -1011,11 +1011,11 @@ describe('MenuCommand', () => {
     });
 
     it('checks a change before sending it, and reports one the daemon refused', async () => {
-      config.set('visualizer.bars', { amplify: 300, colors: ['#000000', '#33aacc', '#ffffff'] });
+      config.set('visualizer.bars', { amplify: 300, colors: Array(9).fill('#33aacc') });
       picks = ['customize ▸', 'visualizer 1 ▸', 'opacity ▸', '0.4', null, null, null, null];
       await open().open({ page: 'visualizer' }).catch(() => {});
       expect(requests).to.deep.equal([]);
-      expect(notifications.at(-1).at(-1)).to.include('visualizer.bars.colors must be one color, or two for a gradient');
+      expect(notifications.at(-1).at(-1)).to.include('visualizer.bars.colors must be one color, two for a gradient, up to 8 for palette.mode');
 
       config.set('visualizer.bars', { amplify: 300 });
       notifications.length = 0;

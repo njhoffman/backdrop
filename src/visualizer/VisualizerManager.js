@@ -112,9 +112,13 @@ function startSettings(settings, soft = new Set()) {
     // sleeve takes its look over `sleeve ctl display` (changedLook)
     // Piped colors go over stdin: only how many there are is fixed at the start
     // A background's value goes over the pipe too; only whether there is one is fixed (--pipe=background)
-    instances: instances.map(({ opacity, visible, palette, sleeve, pipe, pipeDefine, defines, background, ...rest }) => ({
+    // The configured colors as a palette are a define (GLava 1.24, palettePlan), the piped ones go over stdin
+    instances: instances.map(({ opacity, visible, palette, sleeve, pipe, pipeDefine, defines, background, paletteColors, ...rest }) => ({
       ...(soft.has(rest.name) ? withoutKeys(rest, ['module', 'scaled', 'layout']) : rest),
-      palette: { source: palette.source }, pipe: pipe && Object.keys(pipe),
+      // A palette mode, or a tint or pulse beside cycle, decides whether GLava draws the colors (palettePlan) and so
+      // what is bound; the palette's colors and period are defines
+      palette: { source: palette.source, mode: palette.mode ?? null, shifts: Boolean(palette.tint?.length || palette.songPulse > 0) },
+      pipe: pipe && Object.keys(pipe),
       ...(background && background !== 'transparent' ? { background: true } : {}),
       ...(soft.has(rest.name) ? {} : { defines: Object.fromEntries(Object.entries(defines).filter(([name]) => name !== pipeDefine)) }),
       ...(sleeve ? { sleeve: { command: sleeve.command, noSandbox: sleeve.noSandbox, mapBelow: sleeve.mapBelow } } : {})
@@ -874,7 +878,7 @@ export class VisualizerManager {
     if (instance.pipe) {
       // A piped value that never arrives stays unset: the wallpaper's colors when known, else the configured ones
       this.sendColors(entry, this.pipedColors(entry));
-      if (instance.palette?.source === 'cycle') this.startCycle();
+      if (instance.palette?.source === 'cycle' && !adapter.drawsPalette) this.startCycle();
     }
     for (const stream of [child.stdout, child.stderr]) {
       stream?.on('data', chunk => {
@@ -1041,6 +1045,8 @@ export class VisualizerManager {
       const period = instance.palette.cycle * 1000;
       colors = turnHue(instance.pipe, (((this.now() - this.cycleStart) % period) / period) * 360);
     }
+    // GLava draws the palette itself (GlavaVisualizer.palettePlan): its colors are not written
+    if (entry.adapter.drawsPalette) colors = withoutKeys(colors ?? {}, ['fg', 'fg2']);
     const tint = this.tintFor(instance);
     if (tint) colors = Object.fromEntries(Object.entries(colors).map(([name, value]) => [name, HEX.test(value) ? towards(value, tint.color, tint.amount) : value]));
     return entry.adapter.pipesBackground ? { ...colors, background: this.backgroundFor(entry) } : colors;
@@ -1110,7 +1116,7 @@ export class VisualizerManager {
 
   // One step of palette.source: cycle for every instance with it; stops once none runs
   cycleColors() {
-    const cycling = [...this.entries.values()].filter(entry => entry.instance.pipe && entry.instance.palette?.source === 'cycle');
+    const cycling = [...this.entries.values()].filter(entry => entry.instance.pipe && entry.instance.palette?.source === 'cycle' && !entry.adapter.drawsPalette);
     if (!cycling.length) {
       this.stopCycle();
       return Promise.resolve();

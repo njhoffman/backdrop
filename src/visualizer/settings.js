@@ -108,6 +108,12 @@ export const PALETTE_SOURCES = ['config', 'wallpaper', 'cover', 'cycle'];
 // palette.cycle when unset: one full turn of the hue with palette.source: cycle
 export const DEFAULT_CYCLE_SECONDS = 300;
 export const PALETTE_PICKS = ['vivid', 'dominant', 'complement'];
+// palette.mode: how GLava 1.24's modules take their colors from the palette (COLOR_MODE); drift from glava 1.31
+export const PALETTE_MODES = ['height', 'spectrum', 'level', 'cycle', 'hue', 'drift'];
+// palette.period when unset: GLava's own PALETTE_PERIOD default, the seconds cycle and hue take to come round
+const DEFAULT_PALETTE_PERIOD = 30;
+// The most colors a palette holds (GLava's PALETTE)
+export const PALETTE_MAX_COLORS = 8;
 // palette.transition when unset: how long piped colors fade to the next wallpaper's or cover's; 0 jumps
 export const DEFAULT_TRANSITION_SECONDS = 1.5;
 const MAX_TRANSITION_SECONDS = 30;
@@ -226,8 +232,10 @@ function monitors(value, layout, prefix = '') {
 // later --pipe binding replace the color live.
 function gradientColor(key, value, position) {
   const colors = Array.isArray(value) ? value : [value];
-  if (!colors.length || colors.length > 2) fail(key, 'one color, or two for a gradient', value);
-  const [from, to] = colors.map((item, index) => color(`${key}[${index}]`, item));
+  // More than two make a palette for palette.mode; without one, the first two are the gradient
+  if (!colors.length || colors.length > PALETTE_MAX_COLORS) fail(key, `one color, two for a gradient, up to ${PALETTE_MAX_COLORS} for palette.mode`, value);
+  colors.forEach((item, index) => color(`${key}[${index}]`, item));
+  const [from, to] = colors.slice(0, 2).map((item, index) => color(`${key}[${index}]`, item));
   return to ? `@fg:mix(${from}, ${to}, clamp(${position} / GRADIENT, 0, 1))` : `@fg:${from}`;
 }
 
@@ -333,7 +341,7 @@ const PIPED_COLORS = {
 
 function paletteSettings(value, prefix) {
   const key = name => `${prefix}palette.${name}`;
-  knownKeys(`${prefix}palette`, value, ['source', 'pick', 'min_contrast', 'cycle', 'transition', 'tint', 'song_pulse'], 'palette settings');
+  knownKeys(`${prefix}palette`, value, ['source', 'pick', 'min_contrast', 'cycle', 'transition', 'tint', 'song_pulse', 'mode', 'period'], 'palette settings');
   const minContrast = value.min_contrast ?? 3;
   if (typeof minContrast !== 'number' || !(minContrast >= 1 && minContrast <= 21)) fail(key('min_contrast'), 'a contrast ratio from 1 to 21', minContrast);
   let cycle;
@@ -349,14 +357,30 @@ function paletteSettings(value, prefix) {
     transition = NaN;
   }
   if (!(transition >= 0 && transition <= MAX_TRANSITION_SECONDS)) fail(key('transition'), `a time from 0 to ${MAX_TRANSITION_SECONDS}s such as 1.5 or 2s`, value.transition);
+  const source = oneOf(key('source'), value.source ?? 'config', PALETTE_SOURCES);
+  const tint = tintList(key('tint'), value.tint ?? []);
+  const songPulse = fraction(key('song_pulse'), value.song_pulse ?? 0);
+  // GLava draws the palette itself (glava 1.24) from the configured colors, which are then not piped: it applies to an
+  // instance with source config and no tint or pulse (GlavaVisualizer.palettePlan). Elsewhere it yields rather than
+  // fails, since presets lay their own sources over the section's palette.
+  const mode = value.mode === undefined || value.mode === null ? null : oneOf(key('mode'), value.mode, PALETTE_MODES);
+  let period = value.period ?? DEFAULT_PALETTE_PERIOD;
+  try {
+    if (typeof period !== 'number') period = seconds(period);
+  } catch {
+    period = NaN;
+  }
+  if (!(period > 0)) fail(key('period'), 'a time such as 30, 90s or 5m', value.period);
   return {
-    source: oneOf(key('source'), value.source ?? 'config', PALETTE_SOURCES),
+    source,
     pick: oneOf(key('pick'), value.pick ?? 'vivid', PALETTE_PICKS),
     minContrast,
     cycle,
     transition,
-    tint: tintList(key('tint'), value.tint ?? []),
-    songPulse: fraction(key('song_pulse'), value.song_pulse ?? 0)
+    tint,
+    songPulse,
+    mode,
+    period
   };
 }
 
@@ -382,6 +406,13 @@ function tintList(key, value) {
 // A piped value that never arrives stays unset, so a gradient fades to nothing (the manager sends them again once the window is up).
 // Fixed colors are piped as well, so a change needs no restart, when they are set: the rest keep the shader's own
 // default, which may be more than one color can say. A raw #define for it stays in the shader.
+function configuredColors(module, raw, prefix) {
+  const { option } = PIPED_COLORS[module] ?? {};
+  const value = option && raw[module]?.[option];
+  if (value === undefined || value === null) return null;
+  return (Array.isArray(value) ? value : [value]).map((item, index) => color(`${prefix}${module}.${option}[${index}]`, item).slice(0, 7));
+}
+
 function pipesFixedColors(module, raw) {
   const { define, option } = PIPED_COLORS[module];
   return raw.defines?.[define] === undefined && (module === 'bars' || raw[module]?.[option] !== undefined);
@@ -662,6 +693,8 @@ function instance(raw, prefix) {
     pipe,
     // The #define the piped colors replace; its text holds only their defaults, so changing them needs no restart
     pipeDefine,
+    // The colors the config gives the module (#rrggbb, one to eight), for GLava's PALETTE (palette.mode), or null
+    paletteColors: configuredColors(module, raw, prefix),
     // The window behind the module: transparent, #rrggbbaa, or auto/muted[@strength] from the wallpaper under it;
     // piped as `background` (not one of pipe's colors, which the wallpaper's palette fills), so it changes live
     background,

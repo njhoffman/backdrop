@@ -49,6 +49,8 @@ export const GLAVA_FEATURES = {
   strictCheck: [1, 22, 0],
   // COLOR_MODE (HEIGHT, SPECTRUM, LEVEL, CYCLE, HUE), PALETTE of 1-8 colors and PALETTE_PERIOD in every module
   palettes: [1, 24, 0],
+  // COLOR_MODE DRIFT
+  paletteDrift: [1, 31, 0],
   // A soft reload that fails to compile is undone (the running shaders stay, the commands since the last reload are
   // dropped) and --status-fd says so with reload_failed, after the compiler's errors; each good one sends reload
   reloadUndo: [1, 29, 0]
@@ -56,6 +58,9 @@ export const GLAVA_FEATURES = {
 
 // The longest line glava's --pipe reads (its buffer is 128 bytes); a longer one is dropped with a warning
 export const GLAVA_PIPE_LINE_MAX = 127;
+
+// The binding that opens GLava's pipe for commands alone (see command)
+export const COMMANDS_BINDING = 'backdrop';
 
 // The descriptor GLava writes its --status-fd events to, a pipe the manager opens after stdin, stdout and stderr
 export const STATUS_FD = 3;
@@ -133,6 +138,16 @@ export function settingBindings(source) {
     bindings[define] = { name, number, wrap: value => (px ? `PX(@${name}:${value})` : `@${name}:${value}`) };
   }
   return bindings;
+}
+
+// A GLSL number for a define: an integer keeps its float point, so it reads as a float either way
+function glslNumber(value) {
+  return Number.isInteger(value) ? `${value}.0` : String(value);
+}
+
+// Whether the user's own #define sets the piped colors' define (palette.source cycle leaves it alone)
+function rawColorDefine(instance) {
+  return Boolean(instance.pipeDefine === null && instance.palette?.source === 'cycle');
 }
 
 export function shaderDefines(source) {
@@ -355,11 +370,12 @@ export class GlavaVisualizer {
         // The window id on stdout once it is mapped and stacked (VisualizerManager.findWindow)
         ...(this.printsWindow && !this.followsStatus ? ['--print-window'] : []),
         // Colors from the wallpaper arrive on stdin (VisualizerManager writes them)
-        ...Object.keys(this.instance.pipe ?? {}).map(name => `--pipe=${name}:vec4`),
+        ...this.pipedColorNames().map(name => `--pipe=${name}:vec4`),
         ...(this.pipesBackground ? ['--pipe=background:vec4'] : []),
         ...(this.started = this.pipedBindings()).map(name => `--pipe=${name}:float`),
-        // Pipe commands only (reloadLines): the default binding, which nothing sends values to
-        ...(this.softReloads && !this.instance.pipe && !this.pipesBackground ? ['--pipe'] : []),
+        // Pipe commands only (reloadLines) when nothing else is bound: a binding no module has, which nothing sends values
+        // to. Not a bare --pipe, whose default binding glava 1.32 fails to compile ("names containing '__'")
+        ...(this.softReloads && !this.pipedColorNames().length && !this.pipesBackground && !this.started.length ? [`--pipe=${COMMANDS_BINDING}:float`] : []),
         // The window, errors and whether each reload took (VisualizerManager.followStatus reads fd 3)
         ...(this.followsStatus ? [`--status-fd=${STATUS_FD}`] : []),
         ...glava.args
@@ -394,9 +410,46 @@ export class GlavaVisualizer {
   defineValues(instance = this.instance) {
     const skip = NOT_IN_FORK[instance.module] ?? [];
     const bindings = this.bindingsOf(instance.module);
-    // A number for a bound setting stays in its binding, as its default (settingBindings)
-    return Object.fromEntries(Object.entries(this.defines('', instance)).filter(([name]) => !skip.includes(name))
-      .map(([name, value]) => [name, bindings[name]?.number(value) ? bindings[name].wrap(bindings[name].number(value)) : value]));
+    const plan = this.palettePlan(instance);
+    // A number for a bound setting stays in its binding, as its default (settingBindings); with a palette GLava draws,
+    // the piped colors' define is left out (the module's own COLOR reads the palette) and the palette's are added
+    return Object.fromEntries([...Object.entries(this.defines('', instance))
+      .filter(([name]) => !skip.includes(name) && !(plan && name === instance.pipeDefine))
+      .map(([name, value]) => [name, bindings[name]?.number(value) ? bindings[name].wrap(bindings[name].number(value)) : value]),
+    ...Object.entries(plan ?? {})]);
+  }
+
+  // GLava drawing the palette itself (glava 1.24, COLOR_MODE): palette.mode with the configured colors, or the turning of
+  // palette.source cycle as HUE when nothing (a tint, a song's pulse) needs the colors piped. The module's own COLOR
+  // (@fg:palette_color(...)) stays, so fg is neither defined nor piped. null to pipe the colors as before.
+  palettePlan(instance = this.instance) {
+    const palette = instance.palette ?? {};
+    if (!this.has('palettes') || instance.engine && instance.engine !== 'glava') return null;
+    let mode = null;
+    let period = palette.period;
+    const shifted = Boolean(palette.tint?.length || palette.songPulse > 0);
+    if (palette.mode && palette.source === 'config' && !shifted) mode = palette.mode;
+    else if (palette.source === 'cycle' && !shifted && !rawColorDefine(instance)) {
+      mode = 'hue';
+      period = palette.cycle;
+    }
+    if (!mode || (mode === 'drift' && !this.has('paletteDrift'))) return null;
+    return {
+      COLOR_MODE: mode.toUpperCase(),
+      PALETTE_PERIOD: glslNumber(period),
+      ...(instance.paletteColors?.length ? { PALETTE: instance.paletteColors.join(', ') } : {})
+    };
+  }
+
+  // The manager writes no fg/fg2 to an instance whose palette GLava draws
+  get drawsPalette() {
+    return Boolean(this.palettePlan());
+  }
+
+  // The values bound with --pipe=NAME:vec4: the instance's piped colors and background, without the colors GLava draws
+  pipedColorNames(instance = this.instance) {
+    const plan = this.palettePlan(instance);
+    return Object.keys(instance.pipe ?? {}).filter(name => !(plan && (name === 'fg' || name === 'fg2')));
   }
 
   // The bindings GLava is started with: the module's, except one whose define backdrop replaces with a value of its own

@@ -1722,6 +1722,21 @@ describe('VisualizerManager', () => {
       expect(writes.map(([, line]) => line)).to.deep.equal(['fg = #800000ff\n', 'fg2 = #800000ff\n', 'fg = #400080ff\n', 'fg2 = #400080ff\n', 'fg = #0000ffff\n', 'fg2 = #0000ffff\n']);
     });
 
+    it('writes no colors and runs no cycle for an instance whose palette GLava draws, only its background', async () => {
+      config.set('visualizer.palette', { source: 'cycle' });
+      config.set('visualizer.background', '#102030');
+      manager = pipedManager();
+      const base = manager.create;
+      manager.create = (...args) => Object.assign(base(...args), { drawsPalette: true, pipesBackground: true });
+      await manager.configure();
+      await manager.sync();
+      await settled();
+      const mine = writes.filter(([, , child]) => child === entry().child).map(([, line]) => line);
+      expect(mine.some(line => /^fg2? = /.test(line))).to.be.false;
+      expect(mine.some(line => line.startsWith('background = '))).to.be.true;
+      expect(manager.cycleTimer ?? null).to.equal(null);
+    });
+
     describe('palette.tint and palette.song_pulse', () => {
       let clock;
       // A local time of day
