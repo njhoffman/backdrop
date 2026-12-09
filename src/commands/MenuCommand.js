@@ -61,6 +61,10 @@ export const LAYOUT_SINCE = 42;
 export const PREFIX_SORT_SINCE = 49;
 // From nh.50 rofi runs -on-menu-closed once its window is gone (on any close, the deliberate ones too)
 export const CLOSED_HOOK_SINCE = 50;
+// From nh.51 a list can take several rows (-multi-select: Shift+Return checks one, Enter takes the checked ones). It
+// is a flag rofi takes when it starts and would mark the rows of every menu a kept rofi draws, so a menu marked multi
+// opens a rofi of its own, the kept one closed first and opened again for the next menu
+export const MULTI_SELECT_SINCE = 51;
 // From nh.47 the kept rofi writes what is typed (-persist-events input), so a menu can answer it with rows of its own
 // in the open window: a preset's name is typed there rather than in a text prompt of its own
 export const INPUT_SINCE = 47;
@@ -381,7 +385,8 @@ function keyArgsFor(keys, { fork = false, most = MAX_KEYS, typing = false } = {}
 // The rofi processes runRofi has open, ended with the menu when it is killed (MenuCommand.onSignal)
 export const openRofis = new Set();
 
-function runRofi(args, input, spawnProcess, keys = [], { fork = false } = {}) {
+// With multi, Enter resolves to { checked } with the indexes of the rows checked (the highlighted one when none is)
+function runRofi(args, input, spawnProcess, keys = [], { fork = false, multi = false } = {}) {
   const keyArgs = keyArgsFor(keys, { fork });
   return new Promise((resolve, reject) => {
     const child = spawnProcess('rofi', ['-dmenu', '-i', '-no-custom', '-format', fork ? 'i v' : 'i', ...keyArgs, ...args],
@@ -400,6 +405,7 @@ function runRofi(args, input, spawnProcess, keys = [], { fork = false } = {}) {
       else if (fork && (code === STEP_DOWN_EXIT || code === STEP_UP_EXIT) && index !== null) resolve({ step: code === STEP_UP_EXIT ? 1 : -1, index });
       // rofi prints the entry under the cursor with a key too, for a key acting on it (the preset menu's inspect)
       else if (code >= 10 && code < 10 + keys.length) resolve(index !== null ? { key: keys[code - 10], index } : { key: keys[code - 10] });
+      else if (code === 0 && multi) resolve({ checked: output.split('\n').map(line => line.split(' ')[0]).filter(first => /^\d+$/.test(first)).map(Number) });
       else if (code === 0 && index !== null) resolve(index);
       else reject(new Error(`rofi exited with code ${code}`));
     });
@@ -523,9 +529,10 @@ function defaultAbout(entry) {
 
 // A button as the fork's row: its markup, then its details, the picture to show while it is highlighted, and whether
 // it is disabled. No \0step: rofi gives a row with one Left, Right and the wheel, which stay for moving through the grid
-function forkRow(entry, { details, preview }) {
+// (with multi, entry.checked starts it checked)
+function forkRow(entry, { details, preview, multi = false }) {
   const options = [['details', details], ...(preview ? [['preview', preview]] : []), ...(entry.image ? [['icon', entry.image]] : []),
-    ...(entry.disabled ? [['disabled', 'true']] : []), ...(entry.active ? [['active', 'true']] : [])];
+    ...(entry.disabled ? [['disabled', 'true']] : []), ...(entry.active ? [['active', 'true']] : []), ...(multi && entry.checked ? [['selected', 'true']] : [])];
   return `${buttonMarkup(entry, { faded: false })}\0${options.map(([name, value]) => `${name}\x1f${rowText(value)}`).join('\x1f')}`;
 }
 
@@ -538,9 +545,13 @@ const DETAILS_MAX = 8;
 // ({ crumb }), the status is a line under it, disabled buttons are rofi's, and buttons with a step change with Left
 // and Right ({ step, index }). A menu whose buttons have pictures of their own (entry.preview, a preset's screenshot)
 // shows the highlighted one's as its banner, the item's for those without; else the banner is the item's picture.
-export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, relayout = false, prefixSort = false, inputEvents = false, closedHook = () => [], connect, socketPath, resignal } = {}) {
-  const kept = persist ? new KeptRofi({ spawnProcess, connect, socketPath, resignal }) : null;
+export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, relayout = false, prefixSort = false, inputEvents = false, multiSelect = false, closedHook = () => [], connect, socketPath, resignal } = {}) {
+  const keptRofi = persist ? new KeptRofi({ spawnProcess, connect, socketPath, resignal }) : null;
   const view = menu => {
+    // A menu taking several rows opens a rofi of its own (MULTI_SELECT_SINCE), drawn as one not kept
+    const multi = Boolean(multiSelect && menu.multi);
+    if (multi) keptRofi?.close();
+    const kept = multi ? null : keptRofi;
     const lines = Math.ceil(menu.entries.length / (menu.columns ?? PANEL_COLUMNS));
     const columns = Math.ceil(menu.entries.length / lines);
     const images = menu.entries.some(entry => entry.image);
@@ -555,6 +566,7 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
     // answers it (menu.input, nh.47's input events) or one rofi filters (menu.typing)
     const typing = Boolean(kept && ((inputEvents && menu.input) || (relayout && menu.typing)));
     const rowsOf = () => menu.entries.map(entry => forkRow(entry, {
+      multi,
       details: detailsMarkup(entry, message, detailLines),
       preview: pictures ? entry.preview ?? menu.preview ?? null : null
     }));
@@ -587,17 +599,19 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
     const live = ['-theme-str', status, ...(picture ? ['-theme-str', picture] : []), '-breadcrumb', path, '-p', menuTitle(menu),
       ...(Number.isInteger(menu.selected) ? ['-selected-row', String(menu.selected)] : [])];
     const keys = menuKeys(menu);
-    if (!kept) return runRofi([...fixed, ...live], rows.join('|'), spawnProcess, keys, { fork: true });
+    if (!kept) return runRofi([...fixed, ...live, ...(multi ? ['-multi-select'] : [])], rows.join('|'), spawnProcess, keys, { fork: true, multi });
     // A menu that answers typing (menu.input) changes its entries in place for the typed text, and is drawn again
     const onInput = inputEvents && menu.input ? text => ({ selected: menu.input(text), rows: rowsOf() }) : null;
     return kept.draw({ fixed, live, rows, keys, base: relayout ? base : null, layout, onInput, typing,
       update: { prompt: menuTitle(menu), path, status, picture, selected: menu.selected } });
   };
   // Whether menus can take typed text in the open window (menu.input), and be filtered by it (menu.typing)
-  view.typing = Boolean(kept && inputEvents);
-  view.filters = Boolean(kept && relayout);
+  view.typing = Boolean(keptRofi && inputEvents);
+  view.filters = Boolean(keptRofi && relayout);
+  // Whether a menu can take several rows (menu.multi)
+  view.multi = Boolean(multiSelect);
   // Closes a kept rofi: before another window takes the keyboard (a text prompt), and when the menu ends
-  view.close = () => kept?.close();
+  view.close = () => keptRofi?.close();
   return view;
 }
 
@@ -890,6 +904,7 @@ export class MenuCommand {
     return this.fork
       ? forkView(args, spawn, FORK_THEME, {
         persist: true, relayout: this.forkBuild >= LAYOUT_SINCE, prefixSort: this.forkBuild >= PREFIX_SORT_SINCE, inputEvents: this.forkBuild >= INPUT_SINCE,
+        multiSelect: this.forkBuild >= MULTI_SELECT_SINCE,
         // The workspace the menu left, read on each new rofi: a monitor change closes it and enters another
         closedHook: () => (this.forkBuild >= CLOSED_HOOK_SINCE ? closedHookArgs(this.leaving?.command) : [])
       })
@@ -1232,29 +1247,42 @@ export class MenuCommand {
     return Math.round(current * 100) + 10 > MAX_STEP_SPEED * 100 ? String(MAX_STEP_SPEED) : value;
   }
 
-  // The playlist (`backdrop playlist`): everything, or one of the most used tags of the items that can play, each
-  // with its count; a pick sets it and goes back to the main menu. A filter set elsewhere with more than one tag, a
-  // query or words shows in the message, and picking a tag replaces it. A monitor the tag leaves empty plays
-  // everything, which a notification says.
+  // The playlist (`backdrop playlist`): everything, or the most used tags of the items that can play, each with its
+  // count; a pick sets it and goes back to the main menu. On the rofi fork from nh.51 (view.multi) several tags can be
+  // checked (Shift+Return), the ones in force checked from the start, and Enter plays the items with all of them;
+  // elsewhere a pick is one tag. A filter set elsewhere with a query or words shows in the message, and picking tags
+  // replaces it. A monitor the tags leave empty plays everything, which a notification says.
   async playlistMenu() {
     const filter = getPlaylistFilter(this.database);
-    const single = filter && !filter.query && !filter.keywords && filter.tag?.length === 1 ? filter.tag[0] : null;
+    const multi = Boolean(this.current?.show?.multi);
+    // The tags in force, when tags are all the filter holds: what a pick that changes nothing would be
+    const inForce = filter && !filter.query && !filter.keywords && filter.tag?.length ? filter.tag : [];
     const tags = this.database.getTagCounts(PLAYLIST_TAGS, { statuses: DISPLAY_STATUSES });
+    const plays = tag => inForce.includes(tag) && (multi || inForce.length === 1);
     const entries = [
       { icon: ICONS.everything, label: 'everything', active: !filter, about: escapeMarkup(!filter ? 'playing now: every item that fits the monitors' : 'plays every item again, dropping the filter') },
-      ...tags.map(({ tag, count }) => ({ icon: ICONS.tag, label: tag, caption: `${tag}  ${count}`, active: tag === single,
-        about: escapeMarkup(`${tag === single ? 'playing now: ' : 'plays only '}the ${count} item${count === 1 ? '' : 's'} tagged ${tag}`) }))
+      ...tags.map(({ tag, count }) => ({ icon: ICONS.tag, label: tag, caption: `${tag}  ${count}`, active: plays(tag), checked: inForce.includes(tag),
+        about: escapeMarkup(`${plays(tag) ? 'playing now: ' : 'plays only '}the ${count} item${count === 1 ? '' : 's'} tagged ${tag}${multi ? '; Shift+Return checks it with others' : ''}`) }))
     ];
-    const message = escapeMarkup(`playlist: ${describePlaylistFilter(filter) ?? 'everything'}  (a tag plays only items with it; backdrop playlist combines them)`);
-    const picked = await this.show({ prompt: 'playlist', title: 'playlist  ·  play only one tag', message,
-      columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY], filter: true });
+    const how = multi ? 'Shift+Return checks several tags, Enter plays the items with all of them' : 'a tag plays only items with it; backdrop playlist combines them';
+    const message = escapeMarkup(`playlist: ${describePlaylistFilter(filter) ?? 'everything'}  (${how})`);
+    const picked = await this.show({ prompt: 'playlist', title: `playlist  ·  play only ${multi ? 'some tags' : 'one tag'}`, message,
+      columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY], ...(multi ? { multi: true } : { filter: true }) });
     if (picked === null || picked.again) return {};
     if (picked.key === QUIT_KEY) return { quit: true };
-    const tag = picked === 0 ? null : tags[picked - 1].tag;
-    if (tag === null ? !filter : tag === single) return {};
-    const { monitors } = await this.display.playlist(tag === null ? { clear: true } : { tag: [tag] });
+    const indexes = picked.checked ?? (Number.isInteger(picked) ? [picked] : []);
+    if (!indexes.length) return {};
+    // everything among the checked ones drops the filter
+    const chosen = indexes.includes(0) ? [] : [...new Set(indexes.map(index => tags[index - 1]?.tag).filter(Boolean))];
+    if (!chosen.length) {
+      if (!filter) return {};
+      await this.display.playlist({ clear: true });
+      return {};
+    }
+    if (chosen.length === inForce.length && chosen.every(tag => inForce.includes(tag))) return {};
+    const { monitors } = await this.display.playlist({ tag: chosen });
     const empty = Object.entries(monitors).filter(([, monitor]) => monitor.fallback).map(([name]) => name);
-    return empty.length ? { warnings: [`Nothing tagged ${tag} fits ${empty.join(', ')}, which play everything`] } : {};
+    return empty.length ? { warnings: [`Nothing tagged ${chosen.join(' and ')} fits ${empty.join(', ')}, which play everything`] } : {};
   }
 
   async monitorMenu(current) {

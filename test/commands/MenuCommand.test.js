@@ -161,6 +161,34 @@ describe('MenuCommand', () => {
     expect(shown.at(-1).status[1]).to.equal('playlist  <b>everything</b>  (t)');
   });
 
+  it('sets the playlist to several checked tags on the fork from nh.51, the ones in force checked, everything dropping them', async () => {
+    for (const [id, name] of [[2, 'ocean night.mp4'], [3, 'ocean.mp4'], [4, 'forest night.mp4']]) {
+      db.addMedia({ kind: 'video', source: 'local', source_id: id, path: `/m/${id}.mp4`, original_name: name, width: 3840, height: 2160 });
+    }
+    command.view.multi = true;
+    display.playlist = sinon.stub().callsFake(async options => {
+      db.setSetting('playlist_filter', options.clear ? null : options);
+      return { monitors: { 'DP-1': { count: 1, fallback: options.tag?.includes('forest') ?? false } } };
+    });
+    // Rows checked with Shift+Return, as forkView's multi window answers Enter
+    const check = (...labels) => menu => ({ checked: labels.map(label => menu.entries.findIndex(entry => entry.label === label)) });
+    picks = [{ key: 't' }, check('ocean', 'night'), { key: 't' }, check('night', 'ocean'), { key: 't' }, check('forest', 'night'),
+      { key: 't' }, check('night', 'everything'), { key: 'q' }];
+    await command.open();
+    const menus = shown.filter(menu => menu.prompt === 'playlist');
+    expect(menus[0]).to.include({ multi: true });
+    expect(menus[0].filter).to.equal(undefined);
+    expect(menus[0].message).to.include('Shift+Return checks several tags');
+    // The tags in force come checked and marked as playing
+    const checked = menu => menu.entries.filter(entry => entry.checked).map(entry => entry.label);
+    expect(checked(menus[0])).to.deep.equal([]);
+    expect(checked(menus[1]).sort()).to.deep.equal(['night', 'ocean']);
+    expect(menus[1].entries.filter(entry => entry.active).map(entry => entry.label).sort()).to.deep.equal(['night', 'ocean']);
+    // The same tags in another order change nothing
+    expect(display.playlist.args.map(([options]) => options)).to.deep.equal([{ tag: ['ocean', 'night'] }, { tag: ['forest', 'night'] }, { clear: true }]);
+    expect(notifications.at(-1).at(-1)).to.include('Nothing tagged forest and night fits DP-1, which play everything');
+  });
+
   it('shows the playlist filter in the status, apart from next\'s filters', async () => {
     db.setSetting('playlist_filter', { tag: ['ocean'], query: ['sea'] });
     picks = [{ key: 'q' }];
@@ -523,7 +551,7 @@ describe('MenuCommand', () => {
 
     describe('a kept rofi (forkView persist)', () => {
       // rofi left open: what it was started with, its stdin, and lines it writes as events; the socket's writes
-      function keptRofi({ relayout = false, closedHook, inputEvents = false } = {}) {
+      function keptRofi({ relayout = false, closedHook, inputEvents = false, multiSelect = false } = {}) {
         const runs = [];
         const written = [];
         const spawn = (file, args) => {
@@ -547,8 +575,44 @@ describe('MenuCommand', () => {
         };
         const event = (line, run = runs.at(-1)) => run.child.stdout.emit('data', `${line}\n`);
         const raised = [];
-        return { runs, written, event, raised, view: forkView([], spawn, FORK_THEME, { persist: true, relayout, closedHook, inputEvents, connect, socketPath: '/run/menu.sock', resignal: signal => raised.push(signal) }) };
+        return { runs, written, event, raised, view: forkView([], spawn, FORK_THEME, { persist: true, relayout, closedHook, inputEvents, multiSelect, connect, socketPath: '/run/menu.sock', resignal: signal => raised.push(signal) }) };
       }
+
+      it('opens a rofi of its own for a menu taking several rows (nh.51), the checked ones its answer, then keeps one again', async () => {
+        const { runs, event, view } = keptRofi({ multiSelect: true });
+        expect(view.multi).to.equal(true);
+        const first = view(menu);
+        event('accept\t1 ');
+        expect(await first).to.equal(1);
+        const several = view({ ...menu, multi: true, entries: menu.entries.map((entry, index) => ({ ...entry, checked: index === 2 })) });
+        // The kept rofi is closed, and one not kept takes the rows with -multi-select, the checked one marked
+        expect(runs[0].killed).to.equal('SIGTERM');
+        expect(runs).to.have.length(2);
+        expect(runs[1].args).to.include('-multi-select');
+        expect(runs[1].args).to.not.include('-persist');
+        const rows = runs[1].input.split('|');
+        expect(rows[2]).to.include('selected\x1ftrue');
+        expect(rows[0]).to.not.include('selected');
+        runs[1].child.stdout.emit('data', '0 \n2 \n');
+        runs[1].child.emit('close', 0);
+        expect(await several).to.deep.equal({ checked: [0, 2] });
+        // The next menu keeps a rofi open again
+        const after = view(menu);
+        expect(runs).to.have.length(3);
+        expect(runs[2].args).to.include('-persist');
+        expect(runs[2].args).to.not.include('-multi-select');
+        event('accept\t0 ');
+        expect(await after).to.equal(0);
+        // Without the build a menu marked multi is drawn as any other
+        const plain = keptRofi();
+        expect(plain.view.multi).to.equal(false);
+        const single = plain.view({ ...menu, multi: true });
+        expect(plain.runs[0].args).to.include('-persist');
+        plain.event('accept\t1 ');
+        expect(await single).to.equal(1);
+        view.close();
+        plain.view.close();
+      });
       const stepping = { ...menu, entries: [...menu.entries.slice(0, 3), { label: 'size', caption: 'size 1', step: () => {} }] };
 
       it('answers typing in the open window (nh.47): rows again for the text, letters free of moves and steps', async () => {

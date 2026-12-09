@@ -881,7 +881,7 @@ Reviewed: 2026-12-08
       a new one.
       rofi nh.43 (2026-12-05) ends a -persist rofi once its stdout's reader is gone, so a SIGKILLed backdrop no longer
       leaves a window holding the keyboard (charon gets it with the next fork push).
-- [ ] **Menu: rofi fork nh.44 to nh.53.** (p3) [feature] (added 2026-12-08) Newer fork features the menu could use, each
+- [x] **Menu: rofi fork nh.44 to nh.53.** (p3) [feature] (added 2026-12-08) (done 2026-12-08 23:43) Newer fork features the menu could use, each
       gated on `+nh.N` beside `FORK_SINCE` / `LAYOUT_SINCE` (both machines have nh.53 from 2026-12-08). nh.45: the
       socket's `select N` on a row the filter hides is kept and applied once the row shows, so `rows` + `select` after
       typing no longer lands on row 0. nh.47: `-persist-events input` (`input<TAB>text` lines, 50 ms debounce) with
@@ -899,6 +899,9 @@ Reviewed: 2026-12-08
       SIGKILLed reader. Left: nh.51 (multi-select), questions below.
       3.73.0: nh.47's input events: save preset's name typed in the open menu (`typePresetName`, `INPUT_SINCE`), the
       layout adding an entry to the input bar and the keys freeing h j k l and H L while it shows.
+      3.79.0: nh.51's multi-select in the playlist menu (`MULTI_SELECT_SINCE`), several tags at once, in a rofi of its own
+      since the flag is set at start. nh.44 and nh.45 need nothing: the only hook backdrop passes uses no patterns, and
+      nh.45 fixes rofi's side of the `select` backdrop already sends.
 - [x] **Typing does nothing in the fork's menus.** (p3) [bug] (added 2026-12-08) (done 2026-12-08 21:40) `backdrop-fork.rasi`'s input bar has no
       `entry`, so typed text goes nowhere: 3.62.0's prefix sort (nh.49) never applies, as an Xvfb run showed while
       adding nh.47 (typing hello left every row shown). Letters are mostly menu keys and h j k l move, so an entry

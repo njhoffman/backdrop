@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.79.0] - 2026-12-08
+
+### Added
+
+- The menu's playlist (`t`) takes several tags on the rofi fork from nh.51: Shift+Return checks a tag, Enter plays the
+  items that have all the checked ones, and the tags in force come checked. Checking everything drops the filter.
+
 ## [3.78.0] - 2026-12-08
 
 ### Changed
