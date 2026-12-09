@@ -93,8 +93,14 @@ number otherwise, since a bare number in `PX()` would start scaling with the win
 before, which leaves the binding out. Only bindings GLava was started with are piped; after a module change, its new
 settings go by reload until the next start. With nothing bound at all, the pipe is opened for commands with
 `--pipe=backdrop:float` (`COMMANDS_BINDING`), a binding no module has: a bare `--pipe` makes glava 1.32 fail to compile on NVIDIA
-(`names containing '__'`, its default binding's name). glava 1.33.0 fixes that, so from 1.33.0 the bare `--pipe` would
-do (see the table below).
+(`names containing '__'`, its default binding's name). glava 1.33.0 fixes that, so from 1.33.0 (`barePipe`) the
+bare `--pipe` opens it.
+
+From glava 1.34.0 (`bloom`) every module takes a glow: the module options `bloom` (percent, 0 off; the `BLOOM`
+#define, which glava tests with `#if`, so a change reloads), `bloom_radius` (`BLOOM_RADIUS`, a size in pixels scaled
+like the module's others and piped) and `bloom_react` (`BLOOM_REACT`, the percent that follows the music's level,
+piped). The adapter leaves them out for an older glava. The menu steps `bloom` (g) when `glava --version` has it,
+and the built-in `glow-bars` and `glow-ring` presets use it. It costs one more pass a frame, on the GPU.
 
 From glava 1.24.0 (`palettes`, 3.66.0) GLava can draw the palette itself (`palettePlan`): with `palette.mode` (`height`,
 `spectrum`, `level`, `cycle`, `hue`, or `drift` from 1.31) and `palette.period` (seconds, 30) on an instance with

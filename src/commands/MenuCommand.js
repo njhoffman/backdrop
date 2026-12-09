@@ -24,6 +24,7 @@ import { ANCHORS, MODULES, PALETTE_MODES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_C
 import { wallpapersOf } from '../display/wallpapers.js';
 import { LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
+import { GLAVA_FEATURES, glavaAtLeast, readGlavaVersion } from '../visualizer/GlavaVisualizer.js';
 import { pageSleeveVersion } from '../visualizer/sleeveVersion.js';
 import { versionAtLeast } from '../visualizer/SleeveVisualizer.js';
 import { readWebInfo, webAddress } from '../web/info.js';
@@ -290,6 +291,7 @@ export function autoLines(auto) {
 const OPACITIES = ['0.2', '0.4', '0.6', '0.8', '1', '-0.1', '+0.1'];
 const AMPLIFIES = ['100', '150', '200', '300', '400', '500', '-50', '+50'];
 const FPS_STEPS = ['15', '24', '30', '45', '60', '-5', '+5'];
+const BLOOM_STEPS = ['0', '20', '40', '60', '80', '-10', '+10'];
 const LAVFI_BARS = ['24', '32', '48', '64', '96', '128', '-8', '+8'];
 const PRESET_DURATIONS = ['10', '20', '30', '60', '120', '-10', '+10'];
 // palette.period's steps, seconds
@@ -774,8 +776,11 @@ export class MenuCommand {
   constructor(config, database, logger, {
     display, rating, view, thumbnail = thumbnailFor, workspace = enterWorkspace, ask, control = sendControl,
     openUrl = openInBrowser, startWeb = startWebServer, webInfo = runtimeDir => readWebInfo(runtimeDir), rofiVersion = readRofiFork, fork,
-    sleeveVersion = null
+    sleeveVersion = null,
+    // The installed glava's version, read once when a GLava instance's menu opens: bloom needs 1.34
+    glavaVersion = () => readGlavaVersion((file, args) => new Promise((resolve, reject) => execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout)))))
   } = {}) {
+    this.readGlavaVersion = glavaVersion;
     // The sleeve version the pages take options by (the configured sleeve's, or the older of it and a relay server's
     // sleeved), read once when the lyrics slot opens: its word options need 0.67.0 to 0.69.0
     this.readSleeveVersion = sleeveVersion ?? (() => pageSleeveVersion(this.config.get().visualizer ?? {}, this.config.get().paths?.runtime));
@@ -1313,6 +1318,7 @@ export class MenuCommand {
       const on = slotOn(slot, look);
       const context = { slot, look, on, instances, section, options };
       if (slot.slot === 'lyrics' && this.sleeveVersion === undefined) this.sleeveVersion = await this.readSleeveVersion();
+      if (slot.engine === 'glava' && this.glavaVersion === undefined) this.glavaVersion = await this.readGlavaVersion();
       const entries = slot.slot === 'veil' ? this.veilEntries(context) : [
         { icon: VISUALIZER_ICONS.power, label: on ? 'disable' : 'enable', caption: on ? 'enabled' : 'disabled', key: 'e', active: on,
           about: escapeMarkup(on ? `hides the ${slot.label} for this look` : slot.instance ? `shows the ${slot.label} again` : `adds the ${slot.label} to this look`),
@@ -1754,6 +1760,7 @@ export class MenuCommand {
       const options = { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const item = await this.describe(monitor);
+      if (this.glavaVersion === undefined) this.glavaVersion = await this.readGlavaVersion();
       const entries = [
         { icon: VISUALIZER_ICONS.power, label: look.visible ? 'hide' : 'show', caption: look.visible ? 'shown' : 'hidden', key: 'e', active: look.visible,
           about: escapeMarkup(look.visible ? `hides ${instance} for this look` : `shows ${instance} again`),
@@ -1774,6 +1781,11 @@ export class MenuCommand {
 
   // An instance's settings for its engine: sleeve's now-playing panel and alignment, projectM's frame rate and
   // preset time, or GLava's module and amplify; then opacity, position and colors
+  // Whether the installed glava has a feature (GLAVA_FEATURES), as read for this menu
+  glavaHas(feature) {
+    return glavaAtLeast(this.glavaVersion ?? null, GLAVA_FEATURES[feature]);
+  }
+
   instanceEntries(instance, look) {
     return [
       ...(look.engine === 'sleeve' ? [
@@ -1827,6 +1839,14 @@ export class MenuCommand {
           run: () => this.visualizerStep(instance, 'amplify', AMPLIFIES, current => current.amplify,
             (value, current, now) => ({ [now.module]: { amplify: stepValue(value, current, { min: 10, digits: 0 }) } })) }
       ]),
+      // glava 1.34's glow around what it draws: one more pass a frame
+      ...(MODULES.includes(look.module) && this.glavaHas('bloom') ? [
+        { icon: VISUALIZER_ICONS.amplify, label: 'bloom ▸', caption: look.bloom ? `bloom ${look.bloom}%` : 'bloom off', key: 'g',
+          about: `now <b>${look.bloom ? `${look.bloom}%` : 'off'}</b>  ·  ${escapeMarkup('a glow around what GLava draws, which costs one more pass a frame. Shift+H and Shift+L step it by 10')}`,
+          step: delta => this.changeVisualizer(instance, { [look.module]: { bloom: stepValue(delta > 0 ? '+10' : '-10', look.bloom, { min: 0, max: 100, digits: 0 }) } }),
+          run: () => this.visualizerStep(instance, 'bloom', BLOOM_STEPS, current => current.bloom,
+            (value, current, now) => ({ [now.module]: { bloom: stepValue(value, current, { min: 0, max: 100, digits: 0 }) } })) }
+      ] : []),
       { icon: VISUALIZER_ICONS.position, label: 'position ▸', caption: look.anchor, key: 'r',
         run: () => this.pickMenu(instance, 'position', ANCHORS, look.anchor, anchor => ({ placement: { anchor } })) },
       ...(look.engine === 'projectm' || look.engine === 'lavfi' ? [] : [

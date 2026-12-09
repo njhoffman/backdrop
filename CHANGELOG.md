@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Bloom for glava 1.34: every GLava module takes `bloom` (percent), `bloom_radius` and `bloom_react` (how much of
+  the glow follows the music). The visualizer menu steps it, and the presets `glow-bars` and `glow-ring` use it. An
+  older glava draws the same looks without the glow.
+
+### Changed
+
+- From glava 1.33 a GLava with no piped settings opens its command pipe with a plain `--pipe`.
+
 ## [3.71.0] - 2026-12-08
 
 ### Added

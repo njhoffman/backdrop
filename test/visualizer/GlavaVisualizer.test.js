@@ -218,6 +218,15 @@ describe('GlavaVisualizer', () => {
       expect(childEnv).to.not.have.property('PULSE_LATENCY_MSEC');
     });
 
+    it('glows with bloom from glava 1.34, leaving it out for an older one, its radius scaled as a size', () => {
+      const section = { module: 'radial', radial: { bloom: 40, bloom_radius: 20, bloom_react: 70 } };
+      const old = defines(fork('1.33.0', section).command(monitor, geometry, env).args);
+      expect(Object.keys(old).filter(name => name.startsWith('BLOOM'))).to.deep.equal([]);
+      const glowing = fork('1.34.0', section).defineValues();
+      expect(glowing).to.include({ BLOOM: 40, BLOOM_REACT: 70 });
+      expect(String(glowing.BLOOM_RADIUS)).to.match(/20/);
+    });
+
     describe('in the running window (1.26.0, reloadRequests)', () => {
       const instanceOf = section => visualizerSettings({ enabled: true, glava: { shader_dir: 'auto' }, placement: { anchor: 'bottom', height: '25%' }, ...section }).instances[0];
 
@@ -226,6 +235,11 @@ describe('GlavaVisualizer', () => {
         const unpiped = { module: 'radial' };
         expect(fork('1.26.0', unpiped).softReloads).to.be.true;
         expect(fork('1.26.0', unpiped).command(monitor, geometry, env).args).to.include('--pipe=backdrop:float').and.not.include('--pipe');
+        // From 1.33 the bare --pipe works on NVIDIA, without a binding of its own; a module with piped settings binds them instead
+        const bare = fork('1.33.0', unpiped);
+        const args = bare.command(monitor, geometry, env).args;
+        expect(args.filter(arg => arg.startsWith('--pipe'))).to.satisfy(list => list.includes('--pipe') || list.every(arg => arg.startsWith('--pipe=') && !arg.startsWith('--pipe=backdrop')));
+        expect(args).to.not.include('--pipe=backdrop:float');
         expect(fork('1.25.0', unpiped).softReloads).to.be.false;
         expect(fork('1.25.0', unpiped).command(monitor, geometry, env).args).to.not.include('--pipe');
         const piped = fork('1.26.0').command(monitor, geometry, env).args.filter(arg => arg.startsWith('--pipe'));

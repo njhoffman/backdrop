@@ -56,7 +56,7 @@ describe('MenuCommand', () => {
     config = makeConfig({ 'paths.runtime': runtime });
     leave = sinon.stub().resolves();
     workspace = sinon.stub().resolves(leave);
-    command = new MenuCommand(config, db, silentLogger, { display, rating, view, thumbnail, workspace });
+    command = new MenuCommand(config, db, silentLogger, { display, rating, view, thumbnail, workspace, glavaVersion: async () => null });
     notifications.length = 0;
   });
   afterEach(async () => {
@@ -902,7 +902,7 @@ describe('MenuCommand', () => {
     // { text, picked } for a listed name)
     const ask = async (prompt, message, choices) => { asked.push(prompt); asked.choices = choices; return asked.answer ?? null; };
     const open = (overrides = {}) => new MenuCommand(config, db, silentLogger, {
-      display, rating, thumbnail, workspace, view: command.view, control: sendControl, ask, sleeveVersion: async () => '0.69.0', ...overrides
+      display, rating, thumbnail, workspace, view: command.view, control: sendControl, ask, sleeveVersion: async () => '0.69.0', glavaVersion: async () => '1.33.0', ...overrides
     });
     const captions = menu => menu.entries.map(entry => entry.caption ?? entry.label);
     const entryOf = (menu, label) => menu.entries.find(item => item.label === label);
@@ -971,6 +971,16 @@ describe('MenuCommand', () => {
       expect(changed.status.at(-1)).to.equal('changed  <b>until restart (r resets)</b>');
       // Changes to save; a rule only for a preset saved as it shows
       expect(changed.entries.filter(entry => entry.disabled).map(entry => entry.caption)).to.deep.equal(['save auto']);
+    });
+
+    it('steps bloom for a GLava that has it (1.34), and offers none before', async () => {
+      picks = ['customize ▸', 'visualizer 1 ▸', 'bloom ▸', '40', null, null, null, null];
+      await open({ glavaVersion: async () => '1.34.0' }).open({ page: 'visualizer' });
+      expect(requests).to.deep.equal([{ visualizer_set: { instance: 'main', changes: { bars: { bloom: 40 } } } }]);
+      shown.length = 0;
+      picks = ['customize ▸', 'visualizer 1 ▸', null, null, null];
+      await open().open({ page: 'visualizer' });
+      expect(shown.find(item => item.prompt === 'visualizer 1').entries.map(entry => entry.label)).to.not.include('bloom ▸');
     });
 
     it('picks GLava\'s palette mode under colors, and steps the period of one that turns', async () => {

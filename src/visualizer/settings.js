@@ -259,6 +259,7 @@ const OPTION_KINDS = {
   offset: (key, value) => glslFloat(number(key, value)),
   flag: (key, value) => (boolean(key, value) ? 1 : 0),
   degrees: (key, value) => `(${glslFloat(number(key, value))} * PI / 180.0)`,
+  percent: (key, value) => integer(key, value, { min: 0, max: 100 }),
   foreground: (key, value) => `@fg:${color(key, value)}`,
   background: (key, value) => `@bg:${color(key, value)}`
 };
@@ -309,7 +310,14 @@ const MODULE_OPTIONS = {
   }
 };
 
-const BARS_OPTIONS = ['width', 'gap', 'outline', 'amplify', 'colors', 'gradient', 'direction', 'flip'];
+// glava 1.34's glow in every module (GlavaVisualizer leaves these out for an older glava): BLOOM, how strong in
+// percent (0 off; a #define glava tests with #if, so a change reloads), its radius in pixels and the share that
+// follows the music's level (bindings, so they change live)
+export const BLOOM_DEFINES = ['BLOOM', 'BLOOM_RADIUS', 'BLOOM_REACT'];
+const BLOOM_OPTIONS = { bloom: ['BLOOM', 'percent'], bloom_radius: ['BLOOM_RADIUS', 'size'], bloom_react: ['BLOOM_REACT', 'percent'] };
+for (const options of Object.values(MODULE_OPTIONS)) Object.assign(options, BLOOM_OPTIONS);
+
+const BARS_OPTIONS = ['width', 'gap', 'outline', 'amplify', 'colors', 'gradient', 'direction', 'flip', ...Object.keys(BLOOM_OPTIONS)];
 
 // Rejects keys of a mapping that are not in known, naming what is (key is the mapping's full key)
 function knownKeys(key, value, known, what) {
@@ -447,7 +455,9 @@ function barsDefines(value, prefix = '') {
     DIRECTION: DIRECTIONS[oneOf(key('direction'), value.direction ?? 'inward', Object.keys(DIRECTIONS))],
     FLIP: boolean(key('flip'), value.flip ?? false) ? 1 : 0,
     // Needed for "native" transparency to fade the bars
-    USE_ALPHA: 1
+    USE_ALPHA: 1,
+    ...Object.fromEntries(Object.entries(BLOOM_OPTIONS).filter(([name]) => value[name] !== undefined)
+      .map(([name, [define, kind]]) => [define, OPTION_KINDS[kind](key(name), value[name])]))
   };
 }
 
@@ -626,11 +636,11 @@ function lavfiSettings(raw, prefix) {
 // The options in pixels of each module, as #defines, which scale with the window (GlavaVisualizer); one the config
 // leaves unset scales from the shader's own default. AMPLIFY and graph's VSCALE turn the audio into pixels.
 const SCALED_DEFINES = {
-  bars: ['BAR_WIDTH', 'BAR_GAP', 'AMPLIFY', 'GRADIENT'],
-  graph: ['VSCALE', 'GRADIENT'],
-  radial: ['C_RADIUS', 'C_LINE', 'BAR_WIDTH', 'AMPLIFY', 'GRADIENT'],
-  circle: ['C_RADIUS', 'C_LINE', 'AMPLIFY'],
-  wave: ['MIN_THICKNESS', 'MAX_THICKNESS', 'AMPLIFY']
+  bars: ['BAR_WIDTH', 'BAR_GAP', 'AMPLIFY', 'GRADIENT', 'BLOOM_RADIUS'],
+  graph: ['VSCALE', 'GRADIENT', 'BLOOM_RADIUS'],
+  radial: ['C_RADIUS', 'C_LINE', 'BAR_WIDTH', 'AMPLIFY', 'GRADIENT', 'BLOOM_RADIUS'],
+  circle: ['C_RADIUS', 'C_LINE', 'AMPLIFY', 'BLOOM_RADIUS'],
+  wave: ['MIN_THICKNESS', 'MAX_THICKNESS', 'AMPLIFY', 'BLOOM_RADIUS']
 };
 
 function instance(raw, prefix) {
@@ -1062,6 +1072,8 @@ export function instanceLook(section = {}, options = {}, name = 'main') {
     rect: item.rect ?? null,
     palette: { source: 'config', pick: 'vivid', min_contrast: 3, ...item.palette },
     amplify: item[module]?.amplify ?? AMPLIFY_DEFAULTS[module],
+    // glava 1.34's glow, in percent; 0 (off) unless set
+    bloom: item[module]?.bloom ?? 0,
     colors: Array.isArray(colors) ? colors : [colors],
     colorOption: option
   };

@@ -1175,7 +1175,7 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       (`setgeometry 0 75% 100% 25%`) replaces the pixel geometry backdrop works out from xrandr, and GLava places its
       window again on a monitor change (`placed` and `monitor` status events). Keep the pixel way for older glava.
       Contract: docs/specs/visualizer.md, the 1.33.0 rows.
-- [~] **Drop COMMANDS_BINDING from glava 1.33.** (p3) [refactor] (added 2026-12-08) glava 1.33.0 names the bare `--pipe` binding's
+- [x] **Drop COMMANDS_BINDING from glava 1.33.** (p3) [refactor] (added 2026-12-08) (done 2026-12-08 20:59) glava 1.33.0 names the bare `--pipe` binding's
       uniforms `_IN_0`/`_SET_0`, so it compiles on NVIDIA again; from 1.33.0 the bare `--pipe` can open the pipe for
       commands instead of `--pipe=backdrop:float`. glava now refuses binding names starting with `_` or holding `__`:
       check `settingBindings` never builds one.
@@ -1184,7 +1184,7 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       dBFS for 0 VU, a binding `vu_reference`). Its sizes `METER_GAP`, `SEGMENT_GAP`, `SCALE_WIDTH`, `NEEDLE_WIDTH`
       are `PX` bindings for `SCALED_DEFINES`. LEDS take `PALETTE`/`COLOR_MODE`, so `palettePlan` applies; NEEDLE's
       colors are fixed defines. With `setautogain` the meters read the gained level.
-- [~] **Bloom from glava 1.34.** (p3) [feature] (added 2026-12-08) `GLAVA_FEATURES` `bloom: [1, 34, 0]`. Every module takes `BLOOM`
+- [x] **Bloom from glava 1.34.** (p3) [feature] (added 2026-12-08) (done 2026-12-08 20:59) `GLAVA_FEATURES` `bloom: [1, 34, 0]`. Every module takes `BLOOM`
       (percent, a whole number: a define, since glava tests it with `#if`, so a change is a reload), `BLOOM_RADIUS`
       (`PX(@bloom_radius:14)`: `SCALED_DEFINES`, piped) and `BLOOM_REACT` (`@bloom_react:60`, piped). A menu entry
       and a preset or two; it costs one more pass per frame, so check the load section's levels.

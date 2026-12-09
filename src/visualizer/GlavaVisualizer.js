@@ -1,7 +1,7 @@
 import fsExtra from 'fs-extra';
 import os from 'os';
 import path from 'path';
-import { resolveGeometry } from './settings.js';
+import { BLOOM_DEFINES, resolveGeometry } from './settings.js';
 
 // Requests every instance needs to sit transparently between the wallpaper and the windows: an unmanaged
 // window stacked low ("!-"), clicks passing through, and "native" (compositor) transparency. "xroot"
@@ -53,13 +53,18 @@ export const GLAVA_FEATURES = {
   paletteDrift: [1, 31, 0],
   // A soft reload that fails to compile is undone (the running shaders stay, the commands since the last reload are
   // dropped) and --status-fd says so with reload_failed, after the compiler's errors; each good one sends reload
-  reloadUndo: [1, 29, 0]
+  reloadUndo: [1, 29, 0],
+  // A bare --pipe opens the pipe for commands alone on every driver (1.32's default binding failed to compile on NVIDIA)
+  barePipe: [1, 33, 0],
+  // BLOOM, BLOOM_RADIUS and BLOOM_REACT in every module: a glow pass at the end
+  bloom: [1, 34, 0]
 };
 
 // The longest line glava's --pipe reads (its buffer is 128 bytes); a longer one is dropped with a warning
 export const GLAVA_PIPE_LINE_MAX = 127;
 
-// The binding that opens GLava's pipe for commands alone (see command)
+// The binding that opens GLava's pipe for commands alone before glava 1.33 (see command), where a bare --pipe's
+// default binding broke the shaders on NVIDIA
 export const COMMANDS_BINDING = 'backdrop';
 
 // The descriptor GLava writes its --status-fd events to, a pipe the manager opens after stdin, stdout and stderr
@@ -318,6 +323,11 @@ export class GlavaVisualizer {
 
   // The defines as written for this glava: PX(v) sizes for setreference, else GLSL over screen.y (scaledDefines)
   defines(source = '', instance = this.instance) {
+    // An older glava has no bloom: its defines would match nothing (and fail --check --strict)
+    if (!this.has('bloom')) {
+      const defines = Object.fromEntries(Object.entries(instance.defines).filter(([name]) => !BLOOM_DEFINES.includes(name)));
+      instance = { ...instance, defines, scaled: (instance.scaled ?? []).filter(name => !BLOOM_DEFINES.includes(name)) };
+    }
     const { defines } = instance;
     if (this.scalesItself) return referenceDefines(defines, instance);
     return scaledDefines(defines, instance, this.settings.referenceHeight, source);
@@ -375,7 +385,7 @@ export class GlavaVisualizer {
         ...(this.started = this.pipedBindings()).map(name => `--pipe=${name}:float`),
         // Pipe commands only (reloadLines) when nothing else is bound: a binding no module has, which nothing sends values
         // to. Not a bare --pipe, whose default binding glava 1.32 fails to compile ("names containing '__'")
-        ...(this.softReloads && !this.pipedColorNames().length && !this.pipesBackground && !this.started.length ? [`--pipe=${COMMANDS_BINDING}:float`] : []),
+        ...(this.softReloads && !this.pipedColorNames().length && !this.pipesBackground && !this.started.length ? [this.has('barePipe') ? '--pipe' : `--pipe=${COMMANDS_BINDING}:float`] : []),
         // The window, errors and whether each reload took (VisualizerManager.followStatus reads fd 3)
         ...(this.followsStatus ? [`--status-fd=${STATUS_FD}`] : []),
         ...glava.args

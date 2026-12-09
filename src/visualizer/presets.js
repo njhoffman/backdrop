@@ -105,6 +105,18 @@ const PRESETS = {
     description: 'A thin wave across the whole screen',
     instances: [{ name: 'wave', module: 'wave', opacity: 0.6, placement: { anchor: 'fill' }, wave: { color: '#33aacc', max_thickness: 4 } }]
   },
+  // glava 1.34's bloom (an older glava draws them without the glow): bars and a ring that glow with the music
+  'glow-bars': {
+    description: 'Bars along the bottom glowing with the music (bloom, glava 1.34)',
+    instances: [{ name: 'bars', module: 'bars', placement: { anchor: 'bottom', width: '100%', height: '20%' }, bars: { width: 12, gap: 4, bloom: 60, bloom_radius: 18, bloom_react: 70 } }]
+  },
+  'glow-ring': {
+    description: 'A radial ring in the middle of the screen with a glow that follows the music (bloom, glava 1.34)',
+    instances: [{
+      name: 'ring', module: 'radial', placement: { anchor: 'center', width: '50%', height: '80%' },
+      radial: { radius: 150, bars: 180, width: 4, amplify: 250, colors: ['#33aacc', '#a0e0ff'], bloom: 50, bloom_radius: 24, bloom_react: 80 }
+    }]
+  },
   // Bars along the bottom with a ring above them
   party: {
     description: 'Bars along the bottom with a red and gold ring above them',
