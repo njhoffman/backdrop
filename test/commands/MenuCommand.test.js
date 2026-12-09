@@ -1146,6 +1146,24 @@ describe('MenuCommand', () => {
       expect(shown.find(item => item.prompt === 'visualizer 1').entries.map(entry => entry.label)).to.not.include('bloom ▸');
     });
 
+    it('offers halo from glava 1.42, its settings stepping from glava\'s defaults', async () => {
+      picks = ['customize ▸', 'visualizer 1 ▸', 'module ▸', null, null, null, null];
+      await open({ glavaVersion: async () => '1.41.0' }).open({ page: 'visualizer' });
+      expect(shown.find(item => item.prompt === 'module').entries.map(entry => entry.label)).to.not.include('halo');
+      shown.length = 0;
+      vis.live = { main: { module: 'halo' } };
+      picks = ['customize ▸', 'visualizer 1 ▸', 'settings ▸', 'amplify ▸', '+1', null, 'smoke ▸', '0', null, null, null, null, null];
+      await open({ glavaVersion: async () => '1.42.0' }).open({ page: 'visualizer' });
+      const instance = shown.find(item => item.prompt === 'visualizer 1').entries.map(entry => entry.label);
+      // Its glow is on by default; its brightness is in its settings, not the amplify button's steps of 25
+      expect(shown.find(item => item.prompt === 'visualizer 1').entries.find(entry => entry.label === 'bloom ▸').caption).to.equal('bloom 40%');
+      expect(instance).to.not.include('amplify ▸');
+      expect(requests).to.deep.equal([
+        { visualizer_set: { instance: 'main', changes: { halo: { amplify: 11 } } } },
+        { visualizer_set: { instance: 'main', changes: { halo: { smoke: 0 } } } }
+      ]);
+    });
+
     it('offers the module settings each glava has, toggling flags in place and picking colors', async () => {
       const labels = () => shown.find(item => item.prompt === 'settings').entries.map(entry => entry.label);
       vis.live = { main: { module: 'vu' } };
@@ -1730,7 +1748,7 @@ describe('MenuCommand', () => {
         const command = new MenuCommand(config, db, silentLogger, {
           display, rating, thumbnail, workspace, view, control: sendControl, ask, sleeveVersion: async () => look.sleeve, fork: true,
           // Every GLava button there is, whatever glava this machine has
-          glavaVersion: async () => '1.40.0'
+          glavaVersion: async () => '1.42.0'
         });
         await command.open({ page: 'visualizer' });
         return seen;

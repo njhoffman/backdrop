@@ -113,6 +113,18 @@ before 1.34: `meters` (LED ladders side by side in the bottom right corner), `me
 ladders stacked) and `dials-stacked` (glava's vu-stacked: two dials at the right edge with peak needles). `meters`
 pins `layout: side`, since glava 1.40's `LAYOUT AUTO` stacks LED ladders in a window wider than tall.
 
+glava 1.42.0 has the `halo` module (`halo` in `GLAVA_FEATURES` and `MODULE_FEATURES`): particles rising off a ring,
+each as bright as the spectrum at its angle, swelling on the beat, over smoke drifting outward. Its options: `radius`,
+`bass_pulse`, `line`, `spread` (how far a particle rises), `particle_size` (the sizes scaled), `particle_life`
+(seconds), `sectors` and `particles` (whole numbers: places on the ring, and particles at each), `amplify` (how bright
+the spectrum makes them, 10 by default: it is in the settings submenu, not the instance menu's amplify, whose steps of
+25 suit the others), `beat_swell` (0 to 1), `smoke` (percent, 0 off; a `#if`, so a change reloads), `smoke_color`,
+`ring_color`, `colors` (its `PALETTE`, the first two bound as fg and fg2, which backdrop leaves to the bindings as for
+radial), `rotate`, `flip` and `offset_x`/`offset_y`. Its glow is on by default (`BLOOM 40`), so the menu shows bloom
+40% unless set. The built-in `halo` preset puts it in the middle of the screen. glava 1.42 also stopped `BLOOM`
+darkening translucent pixels with `setopacity none` or `xroot`; backdrop never compensated for that, so nothing
+changes here.
+
 #### Later module settings
 
 Each is a module option, written as its #define only for a glava that has it (`DEFINE_FEATURES` in

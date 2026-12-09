@@ -99,9 +99,9 @@ export const SLEEVE_COVERS = {
 // Whether an instance's look (instanceLook) draws the cover, so that its cover can be picked: a veil or a
 // see-through page shows none
 export const coverShown = look => look.engine === 'sleeve' && /^cover(@|$)/.test(String(look.sleeve?.background ?? ''));
-export const MODULES = ['bars', 'graph', 'radial', 'circle', 'wave', 'vu'];
+export const MODULES = ['bars', 'graph', 'radial', 'circle', 'wave', 'vu', 'halo'];
 // Modules that need a newer glava than the rest: module -> its GLAVA_FEATURES name (the menu and check go by it)
-export const MODULE_FEATURES = { vu: 'vu' };
+export const MODULE_FEATURES = { vu: 'vu', halo: 'halo' };
 export const AUDIO_BACKENDS = ['pulseaudio', 'fifo'];
 export const ANCHORS = ['bottom', 'top', 'left', 'right', 'center', 'fill'];
 const DIRECTIONS = { inward: 0, outward: 1 };
@@ -241,6 +241,14 @@ function gradientColor(key, value, position) {
   return to ? `@fg:mix(${from}, ${to}, clamp(${position} / GRADIENT, 0, 1))` : `@fg:${from}`;
 }
 
+// A module's PALETTE of one to eight colors, the first two bound as fg and fg2 (halo)
+function paletteList(key, value) {
+  const colors = (Array.isArray(value) ? value : [value]);
+  if (!colors.length || colors.length > PALETTE_MAX_COLORS) fail(key, `one to ${PALETTE_MAX_COLORS} colors`, value);
+  // GLava reads a default up to the next whitespace, so a comma right after one would be taken into it
+  return colors.map((item, index) => `${index === 0 ? '@fg:' : index === 1 ? '@fg2:' : ''}${color(`${key}[${index}]`, item)}`).join(' , ');
+}
+
 // A GLSL float literal
 function glslFloat(value) {
   return Number.isInteger(value) ? `${value}.0` : String(value);
@@ -365,6 +373,32 @@ const MODULE_OPTIONS = {
     // The ladders run from the top (or the right)
     flip: ['FLIP', 'flag'],
     keep_stereo: ['DISABLE_MONO', 'flag']
+  },
+  // glava 1.42's halo: particles rising off a ring, bright with the spectrum at their angle, swelling on the beat,
+  // over smoke drifting outward; its glow is on by default (BLOOM 40)
+  halo: {
+    radius: ['C_RADIUS', 'size'],
+    bass_pulse: ['BASS_PULSE', 'size'],
+    line: ['C_LINE', 'size'],
+    ring_color: ['RING', 'color'],
+    // How far a particle rises (pixels), its size at the ring, and the seconds it takes to rise
+    spread: ['SPREAD', 'size'],
+    particle_size: ['PARTICLE_SIZE', 'width'],
+    particle_life: ['PARTICLE_LIFE', 'width'],
+    // Places on the ring particles rise from, and particles at each
+    sectors: ['SECTORS', 'count'],
+    particles: ['PARTICLES', 'count'],
+    // How bright the spectrum makes the particles
+    amplify: ['AMPLIFY', 'count'],
+    colors: ['PALETTE', (key, value) => paletteList(key, value)],
+    beat_swell: ['BEAT_SWELL', 'fraction'],
+    // Percent, 0 off (a #define glava tests with #if, so a change reloads)
+    smoke: ['SMOKE', 'percent'],
+    smoke_color: ['SMOKE_COLOR', 'color'],
+    rotate: ['ROTATE', 'degrees'],
+    flip: ['INVERT', 'flag'],
+    offset_x: ['CENTER_OFFSET_X', 'offset'],
+    offset_y: ['CENTER_OFFSET_Y', 'offset']
   }
 };
 MODULE_OPTIONS.graph.keep_stereo = ['DISABLE_MONO', 'flag'];
@@ -424,7 +458,9 @@ const PIPED_COLORS = {
   radial: { define: 'COLOR', option: 'colors', fallback: ['#cc3333', '#cca0a0'], position: 'd' },
   circle: { define: 'OUTLINE', option: 'color', fallback: '#333333' },
   wave: { define: 'BASE_COLOR', option: 'color', fallback: '#b33373' },
-  vu: { define: 'NEEDLE_COLOR', option: 'color', fallback: '#f2f2f2' }
+  vu: { define: 'NEEDLE_COLOR', option: 'color', fallback: '#f2f2f2' },
+  // Its palette itself: the colors go in as a list (list), not a gradient
+  halo: { define: 'PALETTE', option: 'colors', fallback: ['#ffb347', '#ff4f6d'], list: true }
 };
 
 function paletteSettings(value, prefix) {
@@ -516,7 +552,7 @@ function pipesFixedColors(module, raw) {
 }
 
 function pipedColors(module, raw, prefix, source) {
-  const { define, option, fallback, position } = PIPED_COLORS[module];
+  const { define, option, fallback, position, list } = PIPED_COLORS[module];
   if (raw.defines?.[define] !== undefined) {
     fail(`${prefix}defines.${define}`, `left out with palette.source: ${source} (set ${module}.${option} instead)`, raw.defines[define]);
   }
@@ -524,6 +560,7 @@ function pipedColors(module, raw, prefix, source) {
   const colors = (Array.isArray(value) ? value : [value]).map((item, index) => color(`${prefix}${module}.${option}[${index}]`, item));
   const [from, to] = colors;
   const opaque = item => (item.length === 7 ? `${item}ff` : item);
+  if (list) return { define: [define, paletteList(`${prefix}${module}.${option}`, colors)], pipe: { fg: opaque(from), fg2: opaque(to ?? from) } };
   return to
     // GLava reads a default up to the next whitespace, so a comma right after one would be taken into it
     ? { define: [define, `mix(@fg:${from} , @fg2:${to} , clamp(${position} / GRADIENT, 0, 1))`], pipe: { fg: opaque(from), fg2: opaque(to) } }
@@ -732,7 +769,8 @@ const SCALED_DEFINES = {
   radial: ['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'BAR_WIDTH', 'AMPLIFY', 'GRADIENT', 'BLOOM_RADIUS'],
   circle: ['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'AMPLIFY', 'BLOOM_RADIUS'],
   wave: ['MIN_THICKNESS', 'MAX_THICKNESS', 'AMPLIFY', 'BLOOM_RADIUS'],
-  vu: ['METER_GAP', 'SCALE_WIDTH', 'NEEDLE_WIDTH', 'SEGMENT_GAP', 'BLOOM_RADIUS']
+  vu: ['METER_GAP', 'SCALE_WIDTH', 'NEEDLE_WIDTH', 'SEGMENT_GAP', 'BLOOM_RADIUS'],
+  halo: ['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'SPREAD', 'PARTICLE_SIZE', 'BLOOM_RADIUS']
 };
 
 function instance(raw, prefix) {
@@ -1169,8 +1207,8 @@ export function instanceLook(section = {}, options = {}, name = 'main') {
     rect: item.rect ?? null,
     palette: { source: 'config', pick: 'vivid', min_contrast: 3, ...item.palette },
     amplify: item[module]?.amplify ?? AMPLIFY_DEFAULTS[module],
-    // glava 1.34's glow, in percent; 0 (off) unless set
-    bloom: item[module]?.bloom ?? 0,
+    // glava 1.34's glow, in percent; 0 (off) unless set, but for halo, which glows by default
+    bloom: item[module]?.bloom ?? (module === 'halo' ? 40 : 0),
     vertical: item[module]?.vertical ?? false,
     // The module's options as set, for the menu's module settings
     settings: { ...item[module] },

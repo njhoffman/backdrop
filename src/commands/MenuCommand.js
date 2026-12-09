@@ -224,7 +224,8 @@ const PICK_ABOUT = {
   module: {
     bars: 'bars rising with each band', graph: 'a filled graph of the spectrum', radial: 'bars around a circle',
     circle: 'a ring that swells with the sound', wave: 'the waveform as a line',
-    vu: 'left and right VU meters, dials or LED ladders (glava 1.34)'
+    vu: 'left and right VU meters, dials or LED ladders (glava 1.34)',
+    halo: 'particles rising off a ring, bright with the spectrum, over drifting smoke (glava 1.42)'
   },
   cover: {
     blurred: 'the cover blurred and dimmed', flow: 'the blurred cover warping slowly', swirl: 'two copies turning opposite ways',
@@ -304,7 +305,8 @@ const FPS_STEPS = ['15', '24', '30', '45', '60', '-5', '+5'];
 const BLOOM_STEPS = ['0', '20', '40', '60', '80', '-10', '+10'];
 
 // The module settings menu (moduleSettingsMenu): GLava settings beyond the instance menu's, each [option, kind, the
-// GLAVA_FEATURES entry that brought it (null: any glava with the module), what it does]. Kinds: flag (toggled in
+// GLAVA_FEATURES entry that brought it (null: any glava with the module), what it does, and the shader's default where
+// a step starts from one other than 0]. Kinds: flag (toggled in
 // place), a list of choices, steps (fraction, pixels, alias), color or tint (a color, or none for tint)
 const SHARED_SETTINGS = [
   ['beat_flash', 'fraction', 'beatFlash', 'how far the colors flash toward white on a beat (0 off)'],
@@ -322,14 +324,27 @@ export const MODULE_SETTINGS = {
     ['peak_needle', 'flag', 'moduleExtras', 'dials: a thin needle at the held peak'], ['red_zone', 'color', null, 'dials: the red zone'],
     ['peak_color', 'color', null, 'dials: the peak needle and lamp'], ['scale_color', 'color', null, 'dials: the scale'],
     ['led_off', 'fraction', null, 'LEDs: how bright an unlit segment is'], ['flip', 'flag', null, 'LEDs: the ladders run from the top (or the right)'],
-    ['keep_stereo', 'flag', 'moduleExtras', 'two meters with a mono mirror']]
+    ['keep_stereo', 'flag', 'moduleExtras', 'two meters with a mono mirror']],
+  halo: [['amplify', 'brightness', null, 'how bright the spectrum makes the particles', 10],
+    ['bass_pulse', 'pixels', null, 'how far the ring grows with the bass', 10], ['beat_swell', 'fraction', null, 'how much the beat swells the particles', 0.6],
+    ['spread', 'distance', null, 'how far a particle rises before it is gone', 170], ['particle_size', 'particle', null, 'a particle\'s size at the ring', 5.5],
+    ['particle_life', 'seconds', null, 'the seconds a particle takes to rise', 2.4], ['smoke', 'percent', null, 'smoke drifting off the ring (0 off; a change reloads)', 60],
+    ['smoke_color', 'color', null, 'the smoke\'s color'], ['ring_color', 'color', null, 'the ring\'s color'], ['flip', 'flag', null, 'left and right swapped']]
 };
 const SETTING_STEPS = {
   fraction: ['0', '0.2', '0.4', '0.6', '0.8', '1', '-0.1', '+0.1'],
   pixels: ['0', '5', '10', '20', '40', '-5', '+5'],
-  alias: ['1', '1.2', '1.5', '1.8', '2.5', '-0.1', '+0.1']
+  alias: ['1', '1.2', '1.5', '1.8', '2.5', '-0.1', '+0.1'],
+  brightness: ['5', '10', '15', '20', '30', '-1', '+1'],
+  distance: ['80', '120', '170', '250', '350', '-10', '+10'],
+  particle: ['3', '4', '5.5', '7', '10', '-0.5', '+0.5'],
+  seconds: ['1', '1.5', '2.4', '3.5', '5', '-0.5', '+0.5'],
+  percent: ['0', '20', '40', '60', '80', '100', '-10', '+10']
 };
-const STEP_LIMITS = { fraction: { min: 0, max: 1 }, pixels: { min: 0, digits: 0 }, alias: { min: 0.1 } };
+const STEP_LIMITS = {
+  fraction: { min: 0, max: 1 }, pixels: { min: 0, digits: 0 }, alias: { min: 0.1 }, brightness: { min: 1, digits: 0 },
+  distance: { min: 0, digits: 0 }, particle: { min: 0.5, digits: 1 }, seconds: { min: 0.2, digits: 1 }, percent: { min: 0, max: 100, digits: 0 }
+};
 // The colors a color setting picks from: the swatches' bright ones, white and red
 // A color as a dot in menu markup
 const dot = color => `<span foreground="${color}">\u25cf</span>`;
@@ -2045,7 +2060,7 @@ export class MenuCommand {
       const settings = this.moduleSettings(look.module, look);
       if (!settings.length) return {};
       const set = (name, value) => this.changeVisualizer(instance, { [look.module]: { [name]: value } });
-      const entries = settings.map(([name, kind, , about]) => {
+      const entries = settings.map(([name, kind, , about, fallback = 0]) => {
         const label = name.replace(/_/g, ' ');
         const value = values[name];
         const shown = value === undefined ? 'glava\'s' : Object.entries(SETTING_COLORS).find(([, hex]) => hex === value)?.[0] ?? String(value);
@@ -2059,7 +2074,7 @@ export class MenuCommand {
             ? () => this.pickMenu(instance, label, [...(kind === 'tint' ? ['none'] : []), ...Object.keys(SETTING_COLORS)], shown,
               picked => ({ [look.module]: { [name]: picked === 'none' ? 'none' : SETTING_COLORS[picked] } }),
               { icon: picked => (picked === 'none' ? VISUALIZER_ICONS.colors : dot(SETTING_COLORS[picked])) })
-            : () => this.visualizerStep(instance, label, SETTING_STEPS[kind], current => current.settings?.[name] ?? 0,
+            : () => this.visualizerStep(instance, label, SETTING_STEPS[kind], current => current.settings?.[name] ?? fallback,
               (step, current, now) => ({ [now.module]: { [name]: stepValue(step, current, STEP_LIMITS[kind]) } }));
         return { icon: VISUALIZER_ICONS.customize, label: `${label} ▸`, caption: shown, about: escapeMarkup(`now ${shown}  ·  ${about}`), run };
       });

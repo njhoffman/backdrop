@@ -127,6 +127,11 @@ const PRESETS = {
       radial: { radius: 150, bars: 180, width: 4, amplify: 250, colors: ['#33aacc', '#a0e0ff'], bloom: 50, bloom_radius: 24, bloom_react: 80 }
     }]
   },
+  // glava 1.42's halo, as glava's gallery shows it: particles rising off a ring in the middle of the screen
+  halo: {
+    description: 'Particles rising off a ring in the middle of the screen, over drifting smoke (glava 1.42)',
+    instances: [{ name: 'halo', module: 'halo', opacity: 0.9, placement: { anchor: 'center', width: '50%', height: '80%' }, halo: { radius: 160, spread: 220 } }]
+  },
   // Bars down the left and right edges, rising inward (MIRROR_YX; bars have had it in every glava)
   'edge-bars': {
     description: 'Bars down the left and right edges of the screen, rising inward',

@@ -276,6 +276,16 @@ describe('GlavaVisualizer', () => {
       expect(fork('1.40.0', { bars: { bloom: 50, bloom_color: 'none' } }).defineValues()).to.include({ BLOOM_COLOR: 'vec4(0.0)' });
     });
 
+    it('leaves halo\'s palette to its bindings and binds its glow, which it has on by default', async () => {
+      const halo = fork('1.42.0', { module: 'halo', halo: { colors: ['#33aacc', '#a0e0ff'], smoke: 20 } });
+      expect(halo.defineValues()).to.include({ SMOKE: 20 }).and.not.have.property('PALETTE');
+      expect(halo.pipedColorNames()).to.deep.equal(['fg', 'fg2']);
+      // glava's own halo: BLOOM 40 by default, so its glow's settings are bound
+      halo.bloomDefaults = new Map([['halo', '40']]);
+      halo.bindingsOf = () => ({ BLOOM_RADIUS: { name: 'bloom_radius' }, BLOOM_REACT: { name: 'bloom_react' }, SPREAD: { name: 'spread' } });
+      expect(halo.pipedBindings({})).to.include.members(['bloom_radius', 'bloom_react', 'spread']);
+    });
+
     it('glows with bloom from glava 1.34, leaving it out for an older one, its radius scaled as a size', () => {
       const section = { module: 'radial', radial: { bloom: 40, bloom_radius: 20, bloom_react: 70 } };
       const old = defines(fork('1.33.0', section).command(monitor, geometry, env).args);

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.82.0] - 2026-12-09
+
+### Added
+
+- The `halo` visualizer module (glava 1.42): particles rising off a ring, bright with the spectrum at their angle,
+  swelling on the beat, over drifting smoke. Its options (`radius`, `spread`, `particle_size`, `particle_life`,
+  `sectors`, `particles`, `amplify`, `beat_swell`, `smoke`, `smoke_color`, `ring_color`, `colors` and others) are in
+  the config and the menu's settings submenu, and the built-in `halo` preset shows it in the middle of the screen.
+
 ## [3.81.0] - 2026-12-09
 
 ### Added

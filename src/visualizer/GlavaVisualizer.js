@@ -60,6 +60,8 @@ export const GLAVA_FEATURES = {
   bloom: [1, 34, 0],
   // the vu module: left and right VU meters (MODULE_FEATURES in settings.js)
   vu: [1, 34, 0],
+  // the halo module: particles rising off a ring over drifting smoke
+  halo: [1, 42, 0],
   // MIRROR_YX in graph and wave as in bars: drawn along the window's height
   mirrorYX: [1, 34, 0],
   // setmonitor NAME and setgeometry in percent of it: GLava places the window again itself when the monitors change

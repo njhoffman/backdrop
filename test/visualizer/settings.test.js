@@ -64,7 +64,7 @@ describe('visualizer settings', () => {
 
   it('names the key of a bad value', () => {
     const fails = (section, message) => expect(() => visualizerSettings(section)).to.throw(message);
-    fails({ module: 'spiral' }, 'visualizer.module must be bars, graph, radial, circle, wave, vu, not "spiral"');
+    fails({ module: 'spiral' }, 'visualizer.module must be bars, graph, radial, circle, wave, vu, halo, not "spiral"');
     fails({ enabled: 'yes' }, 'visualizer.enabled must be true or false');
     fails({ opacity: 1.5 }, 'visualizer.opacity must be a number from 0 to 1');
     fails({ opacity: '80%' }, 'visualizer.opacity must be a number from 0 to 1');
@@ -125,7 +125,7 @@ describe('visualizer settings', () => {
     let settings = visualizerSettings(section);
     expect(settings.preset).to.equal('calm');
     expect(settings.instances[0]).to.include({ module: 'wave', opacity: 0.3 });
-    expect(settings.presets).to.deep.equal(['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'wave-mix', 'glow-bars', 'glow-tinted', 'glow-ring', 'edge-bars', 'meters', 'meters-stacked', 'dials-stacked', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'calm']);
+    expect(settings.presets).to.deep.equal(['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'wave-mix', 'glow-bars', 'glow-tinted', 'glow-ring', 'halo', 'edge-bars', 'meters', 'meters-stacked', 'dials-stacked', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'calm']);
     // Built-in presets bring their own instances; the section's ring replaces the built-in one
     settings = visualizerSettings(section, { preset: 'party' });
     expect(settings.instances.map(item => [item.name, item.module, item.opacity])).to.deep.equal([['base', 'bars', 0.7], ['ring', 'radial', 0.7]]);
@@ -133,7 +133,7 @@ describe('visualizer settings', () => {
     expect(visualizerSettings(section, { preset: null }).preset).to.be.null;
 
     const fails = (value, message, options) => expect(() => visualizerSettings(value, options)).to.throw(message);
-    fails(section, 'visualizer.preset must be one of the presets (subtle, bars, graph, radials, ring, wave, wave-mix, glow-bars, glow-tinted, glow-ring, edge-bars, meters, meters-stacked, dials-stacked, party, lyrics, lyrics-only, lyrics-side, lyrics-veil, lyrics-blend, screensaver, screensaver-instrumental, screensaver-projectm, lyrics-stage, lyrics-cover, lyrics-blurred-swirl, lyrics-blurred-swirl-tinted, lyrics-blurred-slow, lyrics-blurred-sunamu, lyrics-blurred-tinted, lyrics-blurred-soft, lyrics-blurred-soft-tinted, lyrics-blurred-soft-tinted-strip, lyrics-blurred-offset, lyrics-blurred-vivid, lyrics-blurred-vivid-strip, lyrics-sharp-tinted, lyrics-sharp-tinted-strip, lyrics-sharp-bright, lyrics-sharp-bright-tinted, lyrics-sharp-duotone, lyrics-sharp-duotone-strip, cover-radials, lyrics-now, calm), not "loud"', { preset: 'loud' });
+    fails(section, 'visualizer.preset must be one of the presets (subtle, bars, graph, radials, ring, wave, wave-mix, glow-bars, glow-tinted, glow-ring, halo, edge-bars, meters, meters-stacked, dials-stacked, party, lyrics, lyrics-only, lyrics-side, lyrics-veil, lyrics-blend, screensaver, screensaver-instrumental, screensaver-projectm, lyrics-stage, lyrics-cover, lyrics-blurred-swirl, lyrics-blurred-swirl-tinted, lyrics-blurred-slow, lyrics-blurred-sunamu, lyrics-blurred-tinted, lyrics-blurred-soft, lyrics-blurred-soft-tinted, lyrics-blurred-soft-tinted-strip, lyrics-blurred-offset, lyrics-blurred-vivid, lyrics-blurred-vivid-strip, lyrics-sharp-tinted, lyrics-sharp-tinted-strip, lyrics-sharp-bright, lyrics-sharp-bright-tinted, lyrics-sharp-duotone, lyrics-sharp-duotone-strip, cover-radials, lyrics-now, calm), not "loud"', { preset: 'loud' });
     fails({ presets: { bad: { bars: { width: 0 } } } }, 'visualizer.presets.bad.bars.width must be an integer from 1');
     fails({ presets: { bad: { enabled: true } } }, 'visualizer.presets.bad.enabled must be left out of a preset');
   });
@@ -324,6 +324,19 @@ describe('visualizer settings', () => {
       expect(() => visualizerSettings({ module: 'radial', radial: { bar_alias: 0 } })).to.throw(/radial.bar_alias/);
       // bass pulse is pixels, scaled with the window
       expect(visualizerSettings({ module: 'circle', circle: { bass_pulse: 8 } }).instances[0].scaled).to.include('BASS_PULSE');
+    });
+
+    it('takes halo\'s options, its colors as its palette, and its glow on by default', () => {
+      const [item] = visualizerSettings({ module: 'halo', halo: { radius: 140, spread: 200, particle_life: 2, sectors: 48, smoke: 30, smoke_color: '#808080', colors: ['#33aacc', '#a0e0ff', '#ffffff'] } }).instances;
+      expect(item.defines).to.include({ C_RADIUS: '140.0', SPREAD: '200.0', PARTICLE_LIFE: '2.0', SECTORS: 48, SMOKE: 30, SMOKE_COLOR: '#808080' });
+      // The colors are the palette, the first two bound as fg and fg2, and piped
+      expect(item.defines.PALETTE).to.equal('@fg:#33aacc , @fg2:#a0e0ff , #ffffff');
+      expect(item.pipe).to.deep.equal({ fg: '#33aaccff', fg2: '#a0e0ffff' });
+      expect(item.scaled).to.include.members(['C_RADIUS', 'SPREAD', 'PARTICLE_SIZE']);
+      expect(() => visualizerSettings({ module: 'halo', halo: { smoke: 120 } })).to.throw(/halo.smoke/);
+      expect(() => visualizerSettings({ module: 'halo', halo: { sectors: 2.5 } })).to.throw(/halo.sectors/);
+      expect(instanceLook({ module: 'halo' })).to.include({ bloom: 40, amplify: undefined });
+      expect(instanceLook({ module: 'halo', halo: { bloom: 0 } })).to.include({ bloom: 0 });
     });
 
     it('keeps meters side by side and offers them stacked, with glava\'s gallery looks', () => {
