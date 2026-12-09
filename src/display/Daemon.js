@@ -45,6 +45,7 @@ import { LoadShedding } from './daemon/LoadShedding.js';
 import { AudioRelay } from './daemon/AudioRelay.js';
 import { OutputWatcher } from './outputWatcher.js';
 import { withX11 } from './x11.js';
+import { SleevedHub } from '../visualizer/sleeved.js';
 
 const RESTART_WINDOW_MS = 60_000;
 const MAX_RESTARTS = 5;
@@ -279,9 +280,13 @@ export class Daemon {
     this.bounce = new Bounce(this, { loadavg, cpus });
     this.wallpaperFade = new WallpaperFade(this, { step: wallpaperFadeStep });
     this.smoothing = new Smooth(this, { loadavg, cpus });
-    this.screensaver = new Screensaver(this);
+    // One connection to sleeved for everything here that follows it (sleeved.js): the screensaver, NowPlaying and the
+    // sleeve pages
+    this.sleevedHub = new SleevedHub({ logger });
+    const followSleeved = options => this.sleevedHub.follow(options);
+    this.screensaver = new Screensaver(this, { followLyrics: followSleeved });
     // What sleeved says plays (daemon/NowPlaying.js), for the automatic preset and the cover's colors
-    const follow = autoPresetOptions;
+    const follow = { followLyrics: followSleeved, ...autoPresetOptions };
     this.nowPlaying = new NowPlaying(this, follow);
     this.nowPlaying.subscribe(kind => (kind === 'cover' ? this.recolorFromCover() : undefined));
     // After the cover's colors, so a pulse fades back to them
@@ -297,6 +302,7 @@ export class Daemon {
       lyricColorsFor: (monitor, geometry, lyricsArea, veil) => this.wallpaperColors.lyricColorsFor(monitor, geometry, lyricsArea, veil),
       onMusicDim: () => this.applyDims(),
       enqueue: fn => this.enqueue(fn),
+      sleevedWatcher: followSleeved,
       onOverlays: name => this.onOverlays(name),
       onWallpaper: () => this.enqueue(() => this.syncWallpaper()),
       onWallpaperPreset: name => this.enqueue(() => this.wallpaperPresets.follow(name)),
@@ -1264,6 +1270,8 @@ export class Daemon {
     await this.bounce.stop();
     await this.smoothing.stop();
     await this.visualizers.stop();
+    // What a follower left open (each stops its own; this is the last word)
+    this.sleevedHub.stop();
     await Promise.all([...this.screens.values()].map(screen => this.stopScreen(screen)));
     this.screens.clear();
     this.monitors.clear();

@@ -135,6 +135,10 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   `VisualizerManager.setRelaySource` puts its monitor in place of `source: auto`. With `audio_relay.lyrics`, `SleevedTunnel` forwards
   the server's sleeved port and socket over SSH and `setSleevedRoute` moves the sleeve pages there (`--url`, `ctl --socket`). Roles go to `audio.json` in the
   runtime dir for `backdrop audio status`, polybar and the i3 audio keys.
+- **sleeved** (`src/visualizer/sleeved.js`) - the daemon follows sleeved over one connection per socket
+  (`SleevedHub`, `daemon.sleevedHub`): the screensaver, NowPlaying and the sleeve pages each get a follower with
+  `SleevedWatcher`'s interface, and one joining an open connection is sent its hello and the last snapshot
+  (`playback`, `lyrics`, `display`, `cover`, `players`) as sleeved greets a new client.
 - **Screensaver** (`src/display/daemon/Screensaver.js`) - the daemon's mode, asked for through a control request by `ScreensaverCommand`; see `docs/specs/main.md`.
 - **Automatic preset** (`src/display/daemon/AutoPreset.js`, `src/visualizer/autoRules.js`) - picks the visualizer
   preset: on the desktop always `bars`; in the screensaver from timed lyrics, the cover or wallpaper preferred and what it is like, through

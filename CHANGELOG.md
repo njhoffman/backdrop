@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The daemon follows sleeved over one connection rather than up to three (the sleeve pages, the automatic preset and
+  cover colors, the screensaver), so each lyrics message, which carries every candidate's lines and word times, is
+  read once.
 - Saving a visualizer preset from the menu on the rofi fork nh.47 or later takes its name in the open menu: the typed
   name is a button of its own (faded while it is not a valid name) beside the presets to replace, with no separate
   text prompt.

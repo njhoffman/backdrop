@@ -3,7 +3,7 @@ import fs from 'fs-extra';
 import net from 'net';
 import os from 'os';
 import path from 'path';
-import { SleevedWatcher, hasLyrics, hasWordTimes, readSleevedHello, sleevedSocket } from '../../src/visualizer/sleeved.js';
+import { SleevedHub, SleevedWatcher, hasLyrics, hasWordTimes, readSleevedHello, sleevedSocket } from '../../src/visualizer/sleeved.js';
 
 describe('SleevedWatcher', () => {
   let dir, socket, server, watcher, hellos, versions;
@@ -176,5 +176,110 @@ describe('SleevedWatcher', () => {
     expect(hellos).to.equal(0);
     watcher.start();
     await until(() => hellos === 1);
+  });
+});
+
+describe('SleevedHub', () => {
+  let dir, socket, server, hub, connections;
+  const until = async check => { for (let i = 0; i < 200 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 10)); expect(check()).to.equal(true); };
+  const listen = greeting => new Promise(resolve => {
+    const clients = [];
+    const created = net.createServer(client => {
+      connections++;
+      clients.push(client);
+      client.on('error', () => {});
+      client.write(greeting);
+    });
+    created.clients = clients;
+    created.closeAll = () => new Promise(done => { clients.forEach(client => client.destroy()); created.close(done); });
+    created.listen(socket, () => resolve(created));
+  });
+  const SNAPSHOT = [
+    '{"type":"hello","protocol":1,"version":"0.91.0"}',
+    '{"type":"playback","playback":{"state":"playing","track":{"key":"a"}}}',
+    '{"type":"lyrics","key":"a","loading":false,"result":null}',
+    '{"type":"cover","key":"a","clusters":[]}',
+    '{"type":"players","problems":[]}'
+  ].join('\n') + '\n';
+  const recorder = () => {
+    const seen = [];
+    return { seen, options: { socket, onHello: version => seen.push(`hello ${version}`), onMessage: message => seen.push(message.type), onClose: () => seen.push('close') } };
+  };
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-hub-'));
+    socket = path.join(dir, 's.sock');
+    connections = 0;
+    hub = new SleevedHub({ retry: 10 });
+  });
+
+  afterEach(async () => {
+    hub.stop();
+    await server?.closeAll();
+    server = null;
+    await fs.remove(dir);
+  });
+
+  it('shares one connection, replaying the hello and the last snapshot to a follower that joins it open', async () => {
+    server = await listen(SNAPSHOT);
+    const first = recorder();
+    const one = hub.follow(first.options);
+    one.start();
+    await until(() => first.seen.length === 5);
+    expect(first.seen).to.deep.equal(['hello 0.91.0', 'playback', 'lyrics', 'cover', 'players']);
+    const second = recorder();
+    const two = hub.follow(second.options);
+    two.start();
+    await until(() => second.seen.length === 5);
+    expect(second.seen).to.deep.equal(['hello 0.91.0', 'playback', 'lyrics', 'cover', 'players']);
+    expect(two.ready).to.equal(true);
+    // Later messages reach both, once each; another track's playback drops the cover from the snapshot
+    server.clients[0].write('{"type":"playback","playback":{"state":"playing","track":{"key":"b"}}}\n');
+    await until(() => first.seen.length === 6 && second.seen.length === 6);
+    const third = recorder();
+    hub.follow(third.options).start();
+    await until(() => third.seen.length === 4);
+    expect(third.seen).to.deep.equal(['hello 0.91.0', 'playback', 'lyrics', 'players']);
+    expect(connections).to.equal(1);
+  });
+
+  it('closes the connection with the last follower, and opens another for the next', async () => {
+    server = await listen(SNAPSHOT);
+    const a = hub.follow(recorder().options);
+    const b = hub.follow(recorder().options);
+    a.start();
+    b.start();
+    await until(() => a.ready);
+    a.stop();
+    expect(b.ready).to.equal(true);
+    b.stop();
+    expect(hub.links.size).to.equal(0);
+    await until(() => server.clients.every(client => client.destroyed || client.readableEnded));
+    const again = recorder();
+    hub.follow(again.options).start();
+    await until(() => again.seen.includes('hello 0.91.0'));
+    expect(connections).to.equal(2);
+  });
+
+  it('tells a follower joining while sleeved is not there that it is closed, at once', async () => {
+    const first = recorder();
+    hub.follow(first.options).start();
+    await until(() => first.seen.includes('close'));
+    const late = recorder();
+    const follower = hub.follow(late.options);
+    follower.start();
+    await until(() => late.seen.includes('close'));
+    expect(follower.ready).to.equal(false);
+    let refused;
+    await follower.request({ type: 'display' }).catch(error => { refused = error.code; });
+    expect(refused).to.equal('ENOTCONN');
+  });
+
+  it('keeps one connection for each socket (the relay\'s route apart from this machine\'s)', async () => {
+    server = await listen(SNAPSHOT);
+    const other = hub.follow({ socket: path.join(dir, 'other.sock') });
+    other.start();
+    hub.follow(recorder().options).start();
+    expect(hub.links.size).to.equal(2);
   });
 });

@@ -184,3 +184,109 @@ export class SleevedWatcher {
     }
   }
 }
+
+// What sleeved sends a client after its hello, in its order (sleeve's server.ts snapshot): the last of each is kept,
+// so a follower joining a connection already open gets what a connection of its own would have
+const SNAPSHOT_TYPES = ['playback', 'lyrics', 'display', 'cover', 'players'];
+
+// The daemon's one connection to each sleeved, shared by everything that follows it (the sleeve pages, NowPlaying, the
+// screensaver), so each message is read and parsed once. follow() gives a follower with SleevedWatcher's own interface
+// (start, stop, ready, request); the connection opens with the first follower started and closes with the last stopped.
+export class SleevedHub {
+  constructor({ connect = net.connect, retry = RETRY_MS, logger, watcher = options => new SleevedWatcher(options), later = setImmediate } = {}) {
+    Object.assign(this, { connect, retry, logger, watcher, later });
+    this.links = new Map();
+  }
+
+  follow(options = {}) {
+    return new SleevedFollower(this, options);
+  }
+
+  join(follower) {
+    const { socket } = follower;
+    const known = this.links.get(socket);
+    if (known) {
+      known.followers.add(follower);
+      // As its own connection would: the hello and the snapshot when open, the close when sleeved is not there
+      this.later(() => {
+        if (follower.link !== known) return;
+        if (known.watcher.ready) {
+          follower.onHello(known.version);
+          for (const type of SNAPSHOT_TYPES) if (known.latest.has(type)) follower.onMessage?.(known.latest.get(type));
+        } else if (known.closed) {
+          follower.onClose();
+        }
+      });
+      return known;
+    }
+    const link = { socket, followers: new Set([follower]), version: null, latest: new Map(), closed: false };
+    const each = fn => { for (const one of [...link.followers]) fn(one); };
+    link.watcher = this.watcher({
+      socket, connect: this.connect, retry: this.retry, logger: this.logger,
+      onHello: version => {
+        link.version = version;
+        link.closed = false;
+        link.latest.clear();
+        each(one => one.onHello(version));
+      },
+      onMessage: message => {
+        this.remember(link, message);
+        each(one => one.onMessage?.(message));
+      },
+      onClose: () => {
+        link.closed = true;
+        link.latest.clear();
+        each(one => one.onClose());
+      }
+    });
+    this.links.set(socket, link);
+    link.watcher.start();
+    return link;
+  }
+
+  remember(link, message) {
+    if (!SNAPSHOT_TYPES.includes(message?.type)) return;
+    link.latest.set(message.type, message);
+    // sleeved forgets a cover's colors once another track plays
+    const cover = link.latest.get('cover');
+    if (message.type === 'playback' && cover && cover.key !== message.playback?.track?.key) link.latest.delete('cover');
+  }
+
+  leave(follower, link) {
+    link.followers.delete(follower);
+    if (link.followers.size || this.links.get(link.socket) !== link) return;
+    this.links.delete(link.socket);
+    link.watcher.stop();
+  }
+
+  stop() {
+    for (const link of [...this.links.values()]) link.watcher.stop();
+    this.links.clear();
+  }
+}
+
+class SleevedFollower {
+  constructor(hub, { socket = sleevedSocket(), onHello = () => {}, onMessage = null, onClose = () => {} } = {}) {
+    Object.assign(this, { hub, socket, onHello, onMessage, onClose });
+    this.link = null;
+  }
+
+  get ready() {
+    return Boolean(this.link?.watcher.ready);
+  }
+
+  request(command, options) {
+    if (!this.link) return Promise.reject(Object.assign(new Error('sleeved is not connected'), { code: 'ENOTCONN' }));
+    return this.link.watcher.request(command, options);
+  }
+
+  start() {
+    if (!this.link) this.link = this.hub.join(this);
+  }
+
+  stop() {
+    const { link } = this;
+    this.link = null;
+    if (link) this.hub.leave(this, link);
+  }
+}

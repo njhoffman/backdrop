@@ -95,6 +95,16 @@ describe('Daemon', () => {
     await fs.remove(tempDir);
   });
 
+  it('follows sleeved over one connection: the screensaver, NowPlaying and the sleeve pages share the hub', () => {
+    const daemon = makeDaemon({ visualizers: undefined });
+    const joined = [];
+    daemon.sleevedHub.join = follower => { joined.push(follower); return { socket: follower.socket, followers: new Set(), watcher: { ready: false } }; };
+    daemon.screensaver.followLyrics({ socket: '/s' }).start();
+    daemon.nowPlaying.followLyrics({ socket: '/s' }).start();
+    daemon.visualizers.sleevedWatcher({ socket: '/s' }).start();
+    expect(joined).to.have.length(3);
+  });
+
   it('pulses the visualizer on a song that follows another (after silence too), not the first heard, a repeat or none', async () => {
     let pulses = 0;
     const daemon = Object.create(Daemon.prototype);
