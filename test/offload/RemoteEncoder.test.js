@@ -195,6 +195,26 @@ describe('RemoteEncoder', () => {
     await remote.reverse(media, target).catch(caught => { error = caught; });
     expect(error).to.be.instanceOf(OffloadUnavailable);
 
+    // The connection goes mid-job, after the worker started (ssh exits 255): put back, not failed
+    remote = new RemoteEncoder({ config, logger, probe: playable, spawn: host({ job: child => { child.stderr.write('client_loop: send disconnect: Broken pipe\n'); return 255; } }).spawn });
+    await remote.check();
+    error = null;
+    await remote.reverse(media, target).catch(caught => { error = caught; });
+    expect(error).to.be.instanceOf(OffloadUnavailable);
+    expect(remote.available).to.equal(false);
+
+    // The copy was made, but its download lost the connection
+    const lostDownload = host();
+    const spawnLost = (file, args, options) => (file !== 'ssh' && args.includes('--remove-source-files')
+      ? lostDownload.spawn('ssh', ['gone', '--', 'x'], options)
+      : lostDownload.spawn(file, args, options));
+    remote = new RemoteEncoder({ config, logger, probe: playable, spawn: spawnLost });
+    await remote.check();
+    error = null;
+    await remote.reverse(media, target).catch(caught => { error = caught; });
+    expect(error).to.be.instanceOf(OffloadUnavailable);
+    expect(await fs.pathExists(`${target}.remote.tmp`)).to.equal(false);
+
     remote = new RemoteEncoder({ config, logger, probe: playable, spawn: host({ job: child => answer(child, { event: 'failed', code: 'encode', error: 'no encoder' }) }).spawn });
     await remote.check();
     expect(await remote.reverse(media, target)).to.equal(null);

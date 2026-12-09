@@ -95,7 +95,11 @@ export async function checkVisualizer(section, {
           const { file, args, env } = checking ?? adapter.command(...target);
           // sleeve (0.85.1+) ends its window when its stdin closes, so a check killed outright leaves none behind
           const child = spawn(file, args, { detached: true, stdio: [instance.pipe || instance.engine === 'sleeve' ? 'pipe' : 'ignore', 'pipe', 'pipe'], env });
-          const exited = new Promise(resolve => child.on('exit', (code, signal) => resolve({ code, signal })));
+          // close too: a program that cannot start (not installed) emits error and close, never exit
+          const exited = new Promise(resolve => {
+            child.on('exit', (code, signal) => resolve({ code, signal }));
+            child.on('close', (code, signal) => resolve({ code, signal }));
+          });
           child.on('error', error => { result.ok = false; result.error = error.code === 'ENOENT' ? `${file} is not installed` : error.message; });
           for (const stream of [child.stdout, child.stderr]) {
             stream?.on('data', chunk => {

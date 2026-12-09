@@ -723,18 +723,28 @@ export class VisualizerManager {
     this.audio.playing = playing;
     this.noteMusicDim();
     if (!this.settings?.onlyWhilePlaying) return;
-    this.logger.info(playing ? 'Audio playing, visualizer starts' : 'Audio silent, visualizer stops');
-    try {
-      this.showSleeve();
-      await this.sync();
-    } catch (error) {
-      this.logger.error('Visualizer failed to follow the audio', { error: error.message });
-    }
+    // Through the daemon's queue, as sleeved's hello: a sync beside a reload or preset switch would start the old
+    // look's instances with the old adapters, which the reload's own sync then keeps
+    await this.enqueue(async () => {
+      if (this.audio.watcher !== watcher || this.stopping || this.audio.playing !== playing || !this.settings?.onlyWhilePlaying) return;
+      this.logger.info(playing ? 'Audio playing, visualizer starts' : 'Audio silent, visualizer stops');
+      try {
+        this.showSleeve();
+        await this.sync();
+      } catch (error) {
+        this.logger.error('Visualizer failed to follow the audio', { error: error.message });
+      }
+    });
   }
 
   // The default output changed: the one-speaker sources are made again from its monitor, and the instances reading
   // them restart, stopped first so their streams close before the old sources go
   async onSink(watcher, sink) {
+    // Through the daemon's queue, as onAudio
+    await this.enqueue(() => this.followSink(watcher, sink));
+  }
+
+  async followSink(watcher, sink) {
     if (this.audio.watcher !== watcher || this.stopping) return;
     const following = [...this.entries].filter(([, entry]) => this.oneSpeakerInstances([entry.instance]).length);
     if (!following.length && !this.channelsMade) return;
@@ -946,7 +956,17 @@ export class VisualizerManager {
       });
     }
     if (adapter.followsStatus) this.followStatus(entry, child.stdio?.[3]);
-    child.on('error', error => this.logger.error('Failed to launch visualizer', { monitor: monitor.name, instance: instance.name, file, error: error.message }));
+    child.on('error', error => {
+      // A program that never started (not installed, no process left) emits no exit: given up on here, or the entry
+      // would stay as running, keeping the wallpaper hidden over nothing
+      if (child.pid === undefined && !this.stopping && this.entries.get(entry.key) === entry) {
+        const reason = error.code === 'ENOENT' ? `${file} is not installed` : error.message;
+        entry.output.push(reason);
+        this.giveUp(entry, 'Visualizer cannot start, giving up on it until reload', { monitor: monitor.name, instance: instance.name, file, error: error.message }, reason);
+        return;
+      }
+      this.logger.error('Failed to launch visualizer', { monitor: monitor.name, instance: instance.name, file, error: error.message });
+    });
     child.on('exit', (code, signal) => {
       entry.windowPrinted?.(null);
       entry.exited = this.handleExit(entry, code, signal);

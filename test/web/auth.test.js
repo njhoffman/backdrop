@@ -29,6 +29,8 @@ describe('web auth', () => {
   it('reads cookies and writes an HttpOnly, SameSite=Strict one', () => {
     expect(parseCookies('a=1; backdrop_token=x%2By; junk')).to.deep.equal({ a: '1', backdrop_token: 'x+y' });
     expect(parseCookies()).to.deep.equal({});
+    // Another localhost app's cookie that is not valid percent-encoding is kept as it came, failing nothing
+    expect(parseCookies('other=50%; backdrop_token=x%2By')).to.deep.equal({ other: '50%', backdrop_token: 'x+y' });
     expect(sessionCookie('x+y')).to.equal('backdrop_token=x%2By; HttpOnly; SameSite=Strict; Path=/');
   });
 

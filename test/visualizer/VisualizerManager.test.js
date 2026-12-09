@@ -275,6 +275,29 @@ describe('VisualizerManager', () => {
     await manager.stop();
   });
 
+  it('follows the audio through the daemon\'s queue, never beside a reload or preset switch', async () => {
+    config.set('visualizer.only_while_playing', true);
+    let tail = Promise.resolve();
+    const enqueue = fn => { const run = tail.then(fn); tail = run.catch(() => {}); return run; };
+    manager = makeManager({ enqueue });
+    await manager.configure();
+    await manager.sync();
+    expect(spawned).to.have.length(1);
+    await watchers[0].onChange(false);
+    expect(manager.entries.size).to.equal(0);
+    // A queued job (a reload, say) holds the queue: sound arriving meanwhile starts nothing until it is done
+    let release;
+    const held = enqueue(() => new Promise(resolve => { release = resolve; }));
+    const following = watchers[0].onChange(true);
+    await new Promise(setImmediate);
+    expect(spawned).to.have.length(1);
+    release();
+    await held;
+    await following;
+    expect(spawned).to.have.length(2);
+    await manager.stop();
+  });
+
   it('runs only while audio plays, stopping on silence and starting on sound', async () => {
     config.set('visualizer.only_while_playing', true);
     config.set('visualizer.silence_grace', 5);
@@ -584,6 +607,31 @@ describe('VisualizerManager', () => {
       await manager.setEnabled(false);
       expect(manager.hidesWallpaper).to.equal(false);
       expect(told).to.deep.equal([true, false]);
+      await manager.stop();
+    });
+
+    it('gives up on an instance whose program is not installed, bringing the wallpaper back (no exit event comes)', async () => {
+      config.set('visualizer.wallpaper', false);
+      const manager = makeManager({
+        onWallpaper: hides => told.push(hides),
+        spawn: (file, args, options) => {
+          const child = new FakeChild(undefined);
+          child.stderr = new EventEmitter();
+          spawned.push({ file, args, options, child });
+          setImmediate(() => child.emit('error', Object.assign(new Error('spawn glava ENOENT'), { code: 'ENOENT' })));
+          return child;
+        }
+      });
+      told = [];
+      await manager.configure();
+      await manager.sync();
+      expect(manager.hidesWallpaper).to.equal(true);
+      await new Promise(setImmediate);
+      expect(manager.hidesWallpaper).to.equal(false);
+      expect(told).to.deep.equal([false]);
+      const [described] = manager.describe([...monitors.keys()][0]);
+      expect(described).to.include({ running: false, error: 'glava is not installed' });
+      expect(spawned).to.have.length(1);
       await manager.stop();
     });
 

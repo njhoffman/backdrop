@@ -1097,6 +1097,8 @@ export class MenuCommand {
     const { media } = item;
     const { monitors } = await this.control.state();
     const target = { monitor };
+    // The item shown: a rating, speed or dim is for it, and refused when the daemon moved on while the menu was open
+    const shown = { monitor, expect: media?.id };
     const video = Boolean(media && MODE_KINDS.video.includes(media.kind));
     // Buttons that need mpv stay in place, faded, while the wallpaper is off
     const off = Boolean(item.wallpaperOff);
@@ -1111,7 +1113,7 @@ export class MenuCommand {
     const keep = value => ({
       icon: ICONS.keep, label: `keep ${value}`, key: String(value), disabled: !media, active: item.rating?.rating === value,
       about: escapeMarkup(!media ? none : item.rating?.rating === value ? `its rating now: ${stars(value)}` : `rates it ${stars(value)} and keeps it in the library`),
-      run: () => done(this.rating.keep(value, target))
+      run: () => done(this.rating.keep(value, shown))
     });
     const speed = video ? media.speed : null;
     const entries = [
@@ -1121,12 +1123,12 @@ export class MenuCommand {
       { icon: ICONS.speed, label: 'speed ▸', caption: video && media.speed !== 1 ? `speed ${media.speed}` : 'speed', key: 'v',
         disabled: !video, active: video && media.speed !== 1,
         about: escapeMarkup(video ? `the video's speed: ${speed}. Shift+H and Shift+L step it by 0.1, Enter opens the speeds and bounce` : 'only a video has a speed'),
-        step: delta => this.display.speed(this.step('speed', delta > 0 ? '+0.1' : '-0.1', speed), { monitor }),
+        step: delta => this.display.speed(this.step('speed', delta > 0 ? '+0.1' : '-0.1', speed), shown),
         run: () => this.stepMenu(monitor, 'speed', SPEEDS) },
       { icon: ICONS.prev, label: 'prev', key: 'p', disabled: off, about: escapeMarkup(off ? 'the wallpaper is off (w turns it on)' : `goes back to the item before on ${monitor}`),
         run: () => done(this.display.prev({ monitor })) },
       { icon: ICONS.skip, label: 'skip', key: 's', disabled: !media, about: escapeMarkup(media ? 'rates it skipped, its file going to the trash, and plays the next' : none),
-        run: () => done(this.rating.skip(target)) },
+        run: () => done(this.rating.skip(shown)) },
       { icon: ICONS.undo, label: 'undo', key: 'u', about: escapeMarkup('undoes the last rating, moving its file back'), run: () => done(this.rating.undo()) },
       { icon: ICONS[other], label: `mode: switch to ${other}s`, caption: held ? `mode, held: ${hold}s` : 'mode', key: 'm', active: held,
         about: escapeMarkup(`plays only ${other}s on every monitor${held ? `; the load holds ${hold}s for now` : `, instead of ${chosen}s`}`),
@@ -1134,7 +1136,7 @@ export class MenuCommand {
       { icon: ICONS.dim, label: 'dim ▸', caption: media?.dim ? `dim ${media.dim}` : 'dim', key: 'd',
         disabled: !media, active: Boolean(media?.dim),
         about: escapeMarkup(media ? `darkens this item: ${media.dim ?? 0}%. Shift+H and Shift+L step it by 10, Enter opens the levels` : none),
-        step: delta => this.display.dim(delta > 0 ? '+10' : '-10', { monitor }),
+        step: delta => this.display.dim(delta > 0 ? '+10' : '-10', shown),
         run: () => this.stepMenu(monitor, 'dim', DIMS) }
     ];
     const keys = [QUIT_KEY, VISUALIZER_KEY, WEB_KEY, ...(monitors.length > 1 ? [MONITOR_KEY] : []), ...(off ? [WALLPAPER_KEY] : []), PLAYLIST_KEY];
@@ -1162,7 +1164,9 @@ export class MenuCommand {
       const prompt = `${kind} (now ${current})`;
       // Shift+H and Shift+L on any of them step the value: by 0.1 for the speed, 10 for the dim
       const [down, up] = kind === 'speed' ? ['-0.1', '+0.1'] : ['-10', '+10'];
-      const step = delta => this.display[kind](this.step(kind, delta > 0 ? up : down, current), { monitor });
+      // For the item shown, refused when another plays now (the menu then shows that one)
+      const shown = { monitor, expect: item.media.id };
+      const step = delta => this.display[kind](this.step(kind, delta > 0 ? up : down, current), shown);
       const about = value => {
         if (/^[+-]/.test(value)) return `${Number(value) > 0 ? 'raises' : 'lowers'} it by ${value.slice(1)}${kind === 'dim' ? '%' : ''}`;
         if (Number(value) === current) return `the ${kind} now`;
@@ -1188,10 +1192,10 @@ export class MenuCommand {
       if (picked.key === QUIT_KEY) return { quit: true };
       if (picked.again) continue;
       if (picked === values.length) {
-        await this.display.bounce(bouncing ? 'off' : 'on', { monitor });
+        await this.attempt(() => this.display.bounce(bouncing ? 'off' : 'on', shown));
         continue;
       }
-      await this.display[kind](this.step(kind, values[picked], current), { monitor });
+      await this.attempt(() => this.display[kind](this.step(kind, values[picked], current), shown));
     }
   }
 

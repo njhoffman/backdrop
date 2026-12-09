@@ -204,6 +204,13 @@ export function removeYaml(text, keys) {
   const output = `${text.slice(0, start)}${text.slice(Math.min(end + 1, text.length))}`;
   const check = YAML.parseDocument(output);
   if (check.errors.length || check.hasIn(keys)) throw new Error('Failed to edit config: the edited file would still hold the key');
+  // An alias is resolved only on toJS: removing a node another key still merges or names (`<<: *calm`) would write a
+  // file the next load rejects
+  try {
+    check.toJS();
+  } catch (error) {
+    throw new Error(`Failed to edit config: ${keys.join('.')} is used elsewhere in the file (${error.message})`);
+  }
   return output;
 }
 
@@ -505,18 +512,30 @@ export class ConfigManager {
   // A value this machine's hosts section sets is written there, so the change applies here and nowhere else; any
   // other goes to the shared settings.
   async setInFile(keys, value) {
-    const text = await this.readFile();
-    await this.writeFile(spliceYaml(text, this.writeKeys(text, keys), value));
+    await this.editFile(async () => {
+      const text = await this.readFile();
+      await this.writeFile(spliceYaml(text, this.writeKeys(text, keys), value));
+    });
   }
 
   // Drops keys from the file itself, so their defaults apply again: from the shared settings and from this machine's
   // hosts section; the rest of the file stays as it was (see removeYaml)
   async removeInFile(keys) {
-    const text = await this.readFile();
-    let output = removeYaml(text, keys);
-    const own = this.ownKeys(output);
-    if (own && YAML.parseDocument(output).hasIn([...own, ...keys])) output = removeYaml(output, [...own, ...keys]);
-    if (output !== text) await this.writeFile(output);
+    await this.editFile(async () => {
+      const text = await this.readFile();
+      let output = removeYaml(text, keys);
+      const own = this.ownKeys(output);
+      if (own && YAML.parseDocument(output).hasIn([...own, ...keys])) output = removeYaml(output, [...own, ...keys]);
+      if (output !== text) await this.writeFile(output);
+    });
+  }
+
+  // One read, change and write of the file at a time in this process (two web edits at once would otherwise both read
+  // the old file, and the second write lose the first change)
+  editFile(fn) {
+    const run = (this.editing ?? Promise.resolve()).then(fn);
+    this.editing = run.catch(() => {});
+    return run;
   }
 
   // Whether the file itself sets keys (['visualizer', 'presets', 'calm']) for this machine: in the shared settings or
@@ -554,10 +573,21 @@ export class ConfigManager {
   }
 
   // Written to a temporary file and renamed, so a watching daemon never reads half of it
+  // The file a symlinked config (a dotfiles checkout) points at is the one replaced, keeping the link, and it keeps its
+  // mode: a config kept 0600 for an API key stays so.
   async writeFile(text) {
-    const temporary = `${this.configPath}.${process.pid}.tmp`;
-    await fs.writeFile(temporary, text);
-    await fs.rename(temporary, this.configPath);
+    const target = await fs.realpath(this.configPath).catch(() => this.configPath);
+    const mode = await fs.stat(target).then(stat => stat.mode & 0o7777, () => null);
+    const temporary = `${target}.${process.pid}.tmp`;
+    try {
+      await fs.writeFile(temporary, text, mode === null ? {} : { mode });
+      // writeFile's mode is masked by the umask: set it as it was
+      if (mode !== null) await fs.chmod(temporary, mode);
+      await fs.rename(temporary, target);
+    } catch (error) {
+      await fs.remove(temporary).catch(() => {});
+      throw error;
+    }
   }
 
   set(key, value) {

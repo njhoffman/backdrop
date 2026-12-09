@@ -224,18 +224,30 @@ export class DatabaseManager {
   }
 
   // Nested calls join the outermost transaction through savepoints
+  // The depth goes down only once the COMMIT or RELEASE went through: one that fails (disk full, I/O, busy) rolls back
+  // like any other failure, and the transaction never stays open holding the write lock
   transaction(fn) {
+    const outermost = this.transactionDepth === 0;
     const savepoint = `sp${this.transactionDepth}`;
-    this.db.exec(this.transactionDepth === 0 ? 'BEGIN IMMEDIATE' : `SAVEPOINT ${savepoint}`);
+    this.db.exec(outermost ? 'BEGIN IMMEDIATE' : `SAVEPOINT ${savepoint}`);
     this.transactionDepth++;
     try {
       const result = fn();
+      this.db.exec(outermost ? 'COMMIT' : `RELEASE ${savepoint}`);
       this.transactionDepth--;
-      this.db.exec(this.transactionDepth === 0 ? 'COMMIT' : `RELEASE ${savepoint}`);
       return result;
     } catch (error) {
       this.transactionDepth--;
-      this.db.exec(this.transactionDepth === 0 ? 'ROLLBACK' : `ROLLBACK TO ${savepoint}; RELEASE ${savepoint}`);
+      try {
+        if (outermost) {
+          if (this.db.isTransaction) this.db.exec('ROLLBACK');
+        } else {
+          this.db.exec(`ROLLBACK TO ${savepoint}; RELEASE ${savepoint}`);
+        }
+      } catch (rollback) {
+        // The first error is the one that says what went wrong
+        error.rollback = rollback.message;
+      }
       throw error;
     }
   }

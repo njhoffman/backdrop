@@ -27,7 +27,15 @@ export function parseCookies(header = '') {
     const index = part.indexOf('=');
     if (index === -1) continue;
     const name = part.slice(0, index).trim();
-    if (name) cookies[name] = decodeURIComponent(part.slice(index + 1).trim());
+    if (!name) continue;
+    // Browsers send every 127.0.0.1 cookie to every port: one of another app's that is not valid percent-encoding
+    // (`x=50%`) is kept as it came, rather than failing every request here
+    const value = part.slice(index + 1).trim();
+    try {
+      cookies[name] = decodeURIComponent(value);
+    } catch {
+      cookies[name] = value;
+    }
   }
   return cookies;
 }

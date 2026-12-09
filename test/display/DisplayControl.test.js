@@ -5,7 +5,7 @@ import os from 'os';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { DisplayControl, parseSpeed, parseDim, parseBounce } from '../../src/display/DisplayControl.js';
 import { statePath } from '../../src/display/Daemon.js';
-import { getMode, getChosenMode, setMode, setModeHold } from '../../src/display/Playlist.js';
+import { getMode, getChosenMode, setMode, setModeHold, setWallpaperPreset } from '../../src/display/Playlist.js';
 import { FakeMpvClient, makeConfig, writeDaemonState } from '../helpers/fakes.js';
 
 const MONITORS = [
@@ -291,6 +291,18 @@ describe('DisplayControl', () => {
         expect(clientFor('DP-1').properties.speed).to.equal(0.8);
       });
 
+      it('changes nothing when the item asked for no longer plays, for speed, dim and bounce alike', async () => {
+        const id = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/v.mp4', speed: 0.7 });
+        clientFor('DP-1').properties.path = '/m/v.mp4';
+        for (const change of [() => control.speed('2', undefined, { expect: id + 1 }), () => control.dim('30', undefined, { expect: id + 1 }), () => control.bounce('on', undefined, { expect: id + 1 })]) {
+          let error = null;
+          await change().catch(caught => { error = caught; });
+          expect(error?.code).to.equal('MOVED_ON');
+        }
+        expect(db.getMedia(id)).to.include({ speed: 0.7, dim: 0 });
+        expect((await control.speed('2', undefined, { expect: id })).speed).to.equal(2);
+      });
+
       it('refuses images, idle monitors and out-of-range values', async () => {
         db.addMedia({ kind: 'image', source: 'local', source_id: 1, path: '/m/i.png' });
         db.addMedia({ kind: 'gif', source: 'local', source_id: 2, path: '/m/g.gif' });
@@ -404,6 +416,16 @@ describe('DisplayControl', () => {
 
         expect(await control.appendMedia([id])).to.deep.equal({ 'DP-1': 1, 'HDMI-1': 1 });
         expect(clientFor('DP-1').commands).to.deep.equal([['get_property', 'playlist'], ['loadfile', '/m/v.mp4', 'append-play']]);
+      });
+
+      it('leaves a monitor that a preset of streams holds: neither an append, a mode change nor a filter replaces them', async () => {
+        const id = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/v.mp4', width: 4000, height: 4000 });
+        db.addMedia({ kind: 'image', source: 'local', source_id: 2, path: '/m/i.png', width: 4000, height: 4000 });
+        setWallpaperPreset(db, { mode: 'video', streams: [{ url: 'https://a.example/live' }], filter: null });
+        expect(await control.appendMedia([id])).to.deep.equal({});
+        expect((await control.mode('image')).counts).to.deep.equal({});
+        expect((await control.playlist({ tag: ['forest'] })).monitors).to.deep.equal({});
+        expect(clients.size).to.equal(0);
       });
 
       it('skips connecting when there is nothing to add', async () => {

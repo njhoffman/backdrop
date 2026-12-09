@@ -6,6 +6,7 @@ import path from 'path';
 import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { DisplayService } from '../../src/services/DisplayService.js';
+import { readState } from '../../src/display/Daemon.js';
 import { makeConfig, silentLogger, writeDaemonState } from '../helpers/fakes.js';
 
 // The service returns what changed and never prints; DisplayCommand.test.js covers the same steps through the CLI
@@ -151,7 +152,11 @@ describe('DisplayService', () => {
     });
 
     it('restarts a web server through its systemd unit when that runs it, and starts a plain daemon plainly', async () => {
-      const exec = sinon.stub().resolves('');
+      // Only the web server's unit is active
+      const exec = sinon.stub().callsFake(async (file, args) => {
+        if (args.includes('is-active') && args.includes('backdrop.service')) throw new Error('inactive');
+        return '';
+      });
       const service = make({ exec, kill: sinon.stub(), sendRequest: sinon.stub() });
       service.stop = sinon.stub().resolves({ action: 'stopped' });
       service.start = sinon.stub().resolves({ action: 'started', state: { pid: 78 } });
@@ -159,9 +164,33 @@ describe('DisplayService', () => {
       await fs.writeJson(path.join(dir, 'web.json'), { pid: process.ppid, port: 7737, token: 't', version: '2.94.0' });
       await service.restart({ version: '2.94.3' });
       expect(service.start.firstCall.args[0]).to.deep.equal({});
-      expect(exec.args).to.deep.equal([['systemctl', ['--user', 'is-active', '--quiet', 'backdrop-web.service']], ['systemctl', ['--user', 'restart', 'backdrop-web.service']]]);
+      expect(exec.args).to.deep.equal([['systemctl', ['--user', 'is-active', '--quiet', 'backdrop.service']],
+        ['systemctl', ['--user', 'is-active', '--quiet', 'backdrop-web.service']], ['systemctl', ['--user', 'restart', 'backdrop-web.service']]]);
       expect(service.kill.called).to.be.false;
       expect(service.sendRequest.called).to.be.false;
+    });
+
+    it('restarts a daemon its systemd unit runs through systemd, then asks it for the parts and preset in force', async () => {
+      config.set('visualizer.enabled', true);
+      const sent = [];
+      const exec = sinon.stub().callsFake(async (file, args) => {
+        // The unit's new daemon writes its state, started on the config: wallpaper and visualizer on, no preset
+        if (args.includes('restart')) await writeDaemonState(dir, { pid: process.ppid, version: '2.94.3', wallpaper: true, visualizer: { enabled: true, preset: null } });
+        return '';
+      });
+      const service = make({
+        exec, kill: sinon.stub(), timeout: 2000,
+        sendRequest: async (runtime, current, change) => { sent.push(change); return { ...current, ...('wallpaper' in change ? { wallpaper: change.wallpaper } : {}) }; }
+      });
+      service.stop = sinon.stub();
+      service.start = sinon.stub();
+      await writeDaemonState(dir, { pid: process.pid, version: '2.94.0', wallpaper: false, visualizer: { enabled: true, preset: 'ring' } });
+      const result = await service.restartDaemon(await readState(dir));
+      expect(exec.args.map(([, args]) => args.join(' '))).to.deep.equal(['--user is-active --quiet backdrop.service', '--user restart backdrop.service']);
+      // Neither stopped nor started here, so it stays in its unit
+      expect(service.stop.called || service.start.called || service.kill.called).to.equal(false);
+      expect(sent).to.deep.equal([{ wallpaper: false }, { preset: 'ring' }]);
+      expect(result).to.deep.equal({ from: '2.94.0', unit: 'backdrop.service' });
     });
 
     it('starts the new daemon on the preset in force, or on none, through its command line', async () => {

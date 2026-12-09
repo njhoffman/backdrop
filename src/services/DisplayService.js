@@ -13,7 +13,7 @@ import {
   getMode, getChosenMode, displayMode, randomOrder, countPlaylistMatches, describePlaylistFilter, getPlaylistFilter, playlistMatch
 } from '../display/Playlist.js';
 import { matchFilters, matchingMedia } from '../library/match.js';
-import { formatDecoder } from '../utils/output.js';
+import { displayPath, formatDecoder } from '../utils/output.js';
 import { readWebInfo } from '../web/info.js';
 import { mediaJson } from '../utils/mediaView.js';
 import { notifyCommand } from '../utils/notify.js';
@@ -23,6 +23,8 @@ const ENTRY_POINT = fileURLToPath(new URL('../index.js', import.meta.url));
 // How long start waits for the daemon's first state.json while its process lives: it gives up at once when the
 // process exits, so this only bounds a start slowed by a loaded machine (one took 22 s at a load average near 50)
 const START_TIMEOUT_MS = 60_000;
+// The user unit `backdrop systemd` prints
+const DAEMON_UNIT = 'backdrop.service';
 export const PARTS = ['wallpaper', 'visualizer'];
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -135,6 +137,7 @@ export class DisplayService {
     const wallpaper = state.wallpaper !== false;
     const visualizer = Boolean(state.visualizer?.enabled);
     const preset = state.visualizer?.preset ?? null;
+    if (await this.unitActive(DAEMON_UNIT)) return this.restartUnit(state, { wallpaper, visualizer, preset, section });
     await this.stop({});
     // Without parts the start gives the wallpaper and visualizer.enabled; others are named. The preset in force goes to
     // the new daemon's command line, which starts on it: no request after the start that a slow switch could outlast.
@@ -143,9 +146,36 @@ export class DisplayService {
     return { from: state.version ?? null };
   }
 
+  // A daemon its systemd unit runs is restarted by systemd: stopped and started here, it would end the unit (a clean
+  // exit, which Restart=on-failure leaves) and run on in this command's cgroup, out of `systemctl --user stop`'s reach,
+  // with the unit's next start refused on daemon.lock. The unit starts it on the config, so the parts and preset in
+  // force come back as requests once it runs.
+  async restartUnit(state, { wallpaper, visualizer, preset, section }) {
+    await this.exec('systemctl', ['--user', 'restart', DAEMON_UNIT]);
+    let current = null;
+    const deadline = Date.now() + this.timeout;
+    while (Date.now() < deadline) {
+      current = await readState(this.runtimeDir);
+      if (current && current.pid !== state.pid) break;
+      current = null;
+      await sleep(100);
+    }
+    if (!current) throw new Error(`${DAEMON_UNIT} restarted, but no daemon came up; see ${displayPath(this.config.get().paths.logfile)}`);
+    const parts = {};
+    if ((current.wallpaper !== false) !== wallpaper) parts.wallpaper = wallpaper;
+    if (Boolean(current.visualizer?.enabled) !== visualizer) parts.visualizer = visualizer;
+    if (Object.keys(parts).length) current = await this.setParts(current, parts);
+    if (current && visualizer && preset !== (current.visualizer?.preset ?? section.preset ?? null)) current = await this.send(current, { preset });
+    return { from: state.version ?? null, unit: DAEMON_UNIT };
+  }
+
+  unitActive(unit) {
+    return this.exec('systemctl', ['--user', 'is-active', '--quiet', unit]).then(() => true, () => false);
+  }
+
   async restartWeb(web) {
     const unit = 'backdrop-web.service';
-    if (await this.exec('systemctl', ['--user', 'is-active', '--quiet', unit]).then(() => true, () => false)) {
+    if (await this.unitActive(unit)) {
       await this.exec('systemctl', ['--user', 'restart', unit]);
       return { from: web.version ?? null };
     }
@@ -178,7 +208,7 @@ export class DisplayService {
   }
 
   send(state, change) {
-    return sendControl(this.runtimeDir, state, change, { kill: this.kill, timeout: this.timeout, logfile: this.config.get().paths.logfile });
+    return this.sendRequest(this.runtimeDir, state, change, { kill: this.kill, timeout: this.timeout, logfile: this.config.get().paths.logfile });
   }
 
   // Stacks marked overlay windows again (`backdrop restack`); returns [{ name, overlays }] per monitor
@@ -291,16 +321,17 @@ export class DisplayService {
   }
 
   // The playing item's speed, dim and bounce, applied now and stored for its later plays
+  // options.expect: the id of the item the change is for (the menu's), refused when another plays now
   speed(value, options = {}) {
-    return this.control.speed(value, options.monitor);
+    return this.control.speed(value, options.monitor, { expect: options.expect });
   }
 
   dim(value, options = {}) {
-    return this.control.dim(value, options.monitor);
+    return this.control.dim(value, options.monitor, { expect: options.expect });
   }
 
   bounce(value, options = {}) {
-    return this.control.bounce(value, options.monitor);
+    return this.control.bounce(value, options.monitor, { expect: options.expect });
   }
 
   // Sets the mode (video, image or toggle). With the wallpaper showing, every monitor reloads and the result has what

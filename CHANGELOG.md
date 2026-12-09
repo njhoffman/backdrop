@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The log is one file again, `backdrop.log`, which every hint names. Past 5 MB the daemon moves it to `backdrop.log.1`
+  (keeping three), at its start and once a day, and removes the numbered `backdrop1.log` files of before. Until now
+  each process rotated on its own count, so the live log went on in `backdrop1.log`.
+- `backdrop restart` (and `just install`'s `restart --if-stale`) restarts a daemon that `backdrop.service` runs through
+  systemd, then asks it for the wallpaper, visualizer and preset that were in force. Before, the new daemon ran outside
+  the unit: `systemctl --user stop backdrop` no longer stopped it, and the unit's next start failed.
+- The menu's keep, skip, speed, dim and bounce act on the item it shows. When the daemon has moved on while the menu was
+  open, they change nothing, say so, and the menu shows the new item.
+- The Config page shows the `offload` and `audio_relay` settings.
+
+### Fixed
+
+- `backdrop visualizer check` and `doctor --visualizer` no longer hang when an instance's program is not installed.
+- A visualizer whose program is not installed is reported as stopped, with the reason, and brings the wallpaper back
+  with `wallpaper: false`, instead of counting as running.
+- Music starting or the output changing during a visualizer reload or preset switch no longer keeps the old look.
+- A database write whose commit fails (a full disk, say) no longer leaves the database locked for every later write.
+- Removing a preset or resetting a setting that another one in the config merges (`<<: *name`) is refused, rather than
+  writing a config the next start rejects.
+- Saving a preset or a Config page change keeps the config file's permissions (a 0600 file holding an API key stays
+  0600) and a symlink to it, and two changes at once no longer lose one.
+- An encode on another machine whose connection drops mid-job is put back in the queue, rather than never being made
+  until the daemon restarts.
+- One failing load, monitor check or timed task is logged instead of stopping every wallpaper and visualizer, and a
+  start that fails after its wallpapers came up stops them, rather than leaving them running in a process that never
+  exits.
+- With `display.fade_ms`, `next` and `prev` no longer leave a stream wallpaper black.
+- `backdrop mode`, `playlist`, imports and downloads no longer put library items over a wallpaper preset of streams.
+- A `state.json` left by a daemon that was killed no longer makes the CLI signal another process that got its pid.
+- The web interface no longer fails every request when another local app has set a cookie that is not valid
+  percent-encoding.
+
 ## [3.76.1] - 2026-12-08
 
 ### Changed

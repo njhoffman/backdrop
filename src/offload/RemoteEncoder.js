@@ -17,6 +17,8 @@ export const CHECK_MS = 5 * 60 * 1000;
 const HELLO_TIMEOUT_MS = 20_000;
 // ssh's own exit status for a connection or authentication failure, as opposed to the remote command's
 const SSH_FAILED = 255;
+// rsync's exits for a lost connection: ssh's 255, a protocol stream error (12), and timeouts (30, 35)
+const CONNECTION_LOST = new Set([SSH_FAILED, 12, 30, 35]);
 
 // The host cannot be reached or does not answer as a worker: the job goes back to the queue, to run here
 export class OffloadUnavailable extends Error {}
@@ -231,7 +233,14 @@ export class RemoteEncoder {
     const download = await this.exec(rsync[0], [...rsync[1], '--remove-source-files', '--', remote('out', outcome.file), partial], { signal });
     if (signal?.aborted || download.code !== 0) {
       await fs.remove(partial).catch(() => {});
-      if (!signal?.aborted) this.logger.warn('Offload copy could not be fetched', { host: host.name, file: outcome.file, error: download.stderr.trim().split('\n').at(-1) });
+      if (signal?.aborted) return null;
+      const error = download.stderr.trim().split('\n').at(-1) || `exit ${download.code}`;
+      // The connection went: the item is not at fault, so it goes back to the queue rather than counting as failed
+      if (CONNECTION_LOST.has(download.code)) {
+        this.lost(host, `download failed: ${error}`);
+        throw new OffloadUnavailable(`download from ${host.name} failed`);
+      }
+      this.logger.warn('Offload copy could not be fetched', { host: host.name, file: outcome.file, error });
       return null;
     }
     // A host on an older version does not check what it makes, so a copy is probed here before it replaces anything
@@ -298,8 +307,9 @@ export class RemoteEncoder {
         lines?.close();
         if (result) return resolve(result);
         const last = stderr.trim().split('\n').at(-1) || `exit ${code}`;
-        // Nothing answered: the connection, or the worker itself, never ran
-        if (!started && (code === SSH_FAILED || code === 127 || code === -1)) return resolve({ unavailable: true, error: last });
+        // Nothing answered (the connection, or the worker itself, never ran), or the connection went mid-job (ssh's 255
+        // after started: Wi-Fi gone, the host rebooted): not the item's fault, so it is put back rather than failed
+        if (code === SSH_FAILED || (!started && (code === 127 || code === -1))) return resolve({ unavailable: true, error: last });
         resolve({ code: 'exit', error: last });
       };
       child.on('error', error => finish(-1, error));

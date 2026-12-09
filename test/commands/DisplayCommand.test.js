@@ -641,7 +641,7 @@ describe('DisplayCommand', () => {
 
     await command.dim('+10', { monitor: 'DP-2' });
 
-    expect(command.control.dim.calledOnceWithExactly('+10', 'DP-2')).to.be.true;
+    expect(command.control.dim.calledOnceWithExactly('+10', 'DP-2', { expect: undefined })).to.be.true;
     expect(lines).to.deep.equal(['DP-2: dim 30']);
   });
 

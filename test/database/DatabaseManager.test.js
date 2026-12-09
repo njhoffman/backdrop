@@ -600,6 +600,24 @@ describe('DatabaseManager', () => {
       expect(db.findMedia()).to.have.length(2);
     });
 
+    it('rolls back when the COMMIT itself fails, so the next transaction works and the first error is the one thrown', () => {
+      const exec = db.db.exec.bind(db.db);
+      let failing = true;
+      db.db.exec = sql => {
+        if (sql === 'COMMIT' && failing) { failing = false; throw new Error('database or disk is full'); }
+        return exec(sql);
+      };
+      try {
+        expect(() => db.transaction(() => db.addMedia(video({ source_id: 1 })))).to.throw('database or disk is full');
+        expect(db.db.isTransaction).to.equal(false);
+        expect(db.transactionDepth).to.equal(0);
+        db.transaction(() => db.addMedia(video({ source_id: 2 })));
+        expect(db.findMedia().map(m => m.source_id)).to.deep.equal(['2']);
+      } finally {
+        db.db.exec = exec;
+      }
+    });
+
     it('rolls back only the inner work when an inner transaction fails and is caught', () => {
       db.transaction(() => {
         db.addMedia(video({ source_id: 1 }));

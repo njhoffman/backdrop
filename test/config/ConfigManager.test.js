@@ -311,6 +311,10 @@ describe('ConfigManager', () => {
       expect(removeYaml(file, ['visualizer', 'glava', 'args'])).to.equal(file.replace('  glava:\n    args: []                    # last entry\n', ''));
       expect(removeYaml(file, ['library', 'trash_days'])).to.equal(file);
       expect(removeYaml('a: 1\n', ['a'])).to.equal('');
+      // A node another key still merges is refused, rather than leaving a file the next load rejects
+      const anchored = 'visualizer:\n  presets:\n    calm: &calm\n      opacity: 0.4\n    calm2:\n      <<: *calm\n';
+      expect(() => removeYaml(anchored, ['visualizer', 'presets', 'calm'])).to.throw('visualizer.presets.calm is used elsewhere');
+      expect(YAML.parse(removeYaml(anchored, ['visualizer', 'presets', 'calm2'])).visualizer.presets).to.deep.equal({ calm: { opacity: 0.4 } });
       // Its only key: the whole line goes; with others beside it, a flow mapping cannot be edited by lines
       expect(removeYaml('visualizer: {enabled: true}\n', ['visualizer', 'enabled'])).to.equal('');
       expect(() => removeYaml('visualizer: {enabled: true, module: bars}\n', ['visualizer', 'enabled'])).to.throw('visualizer is not a block mapping');
@@ -335,6 +339,30 @@ describe('ConfigManager', () => {
       expect(await fs.readdir(path.dirname(configPath))).to.deep.equal(['config.yaml']);
       await configManager.initialize();
       expect(configManager.get().visualizer.presets).to.deep.equal({ calm: { opacity: 0.4 } });
+    });
+
+    it('keeps the file\'s mode and a symlink to it, and takes two edits at once one after the other', async () => {
+      const dir = path.dirname(configPath);
+      await fs.ensureDir(dir);
+      const real = path.join(dir, 'dotfiles-config.yaml');
+      await fs.writeFile(real, file, { mode: 0o600 });
+      await fs.chmod(real, 0o600);
+      await fs.symlink(real, configPath);
+      try {
+        await Promise.all([
+          configManager.setInFile(['visualizer', 'presets', 'calm'], { opacity: 0.4 }),
+          configManager.setInFile(['display', 'video_duration'], 45)
+        ]);
+        expect((await fs.lstat(configPath)).isSymbolicLink()).to.equal(true);
+        expect((await fs.stat(real)).mode & 0o777).to.equal(0o600);
+        const written = YAML.parse(await fs.readFile(real, 'utf8'));
+        expect(written.visualizer.presets.calm).to.deep.equal({ opacity: 0.4 });
+        expect(written.display.video_duration).to.equal(45);
+        expect((await fs.readdir(dir)).sort()).to.deep.equal(['config.yaml', 'dotfiles-config.yaml']);
+      } finally {
+        await fs.remove(configPath);
+        await fs.remove(real);
+      }
     });
   });
 

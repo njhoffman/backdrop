@@ -143,6 +143,17 @@ describe('visualizer check', () => {
     expect((await fs.readdir(os.tmpdir())).filter(name => name.startsWith('bd-vcheck-')).length).to.equal(before);
   });
 
+  it('reports a program that is not installed rather than waiting for it (a real spawn: no exit event, only close)', async () => {
+    const { spawn: realSpawn } = await import('child_process');
+    const absent = (settings, instance) => ({ prepare: async () => {}, command: () => ({ file: 'backdrop-no-such-program', args: [instance.name], env: process.env }) });
+    const results = await Promise.race([
+      checkVisualizer({}, { spawn: realSpawn, create: absent, kill, hasSleeve: async () => false, runMs: 20, stopGrace: 20, glavaVersion: () => '1.33.0' }),
+      new Promise(resolve => setTimeout(() => resolve('hung'), 1500))
+    ]);
+    expect(results).to.not.equal('hung');
+    expect(results[0]).to.deep.include({ ok: false, error: 'backdrop-no-such-program is not installed' });
+  });
+
   it('reports a missing engine and an X display it cannot reach', async () => {
     const missing = (file, args, options) => {
       const child = spawn(file, args, options);

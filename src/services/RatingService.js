@@ -1,6 +1,6 @@
 import fs from 'fs-extra';
 import path from 'path';
-import { DisplayControl } from '../display/DisplayControl.js';
+import { DisplayControl, expectShown } from '../display/DisplayControl.js';
 import { resolveNextFilters } from '../display/nextFilters.js';
 import { queueMatching, randomOrder } from '../display/Playlist.js';
 import { matchingMedia } from '../library/match.js';
@@ -21,9 +21,11 @@ export class RatingService {
   }
 
   // The playing item on options.monitor (or the monitor under the pointer): { monitor, path, media, rating }
+  // options.expect: the id of the item a rating is for (the menu's), refused when another plays now (expectShown)
   async current(options = {}) {
     const current = await this.control.current(options.monitor);
     if (!current.media) throw new Error(`Nothing from the library is playing on ${current.monitor.name}`);
+    expectShown(current.media, options.expect, current.monitor);
     return current;
   }
 

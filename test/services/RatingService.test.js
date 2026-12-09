@@ -42,6 +42,17 @@ describe('RatingService', () => {
     await fs.remove(dir);
   });
 
+  it('rates nothing when the item asked for no longer plays (a menu open while the daemon moved on)', async () => {
+    let error = null;
+    await service.skip({ monitor: 'DP-1', expect: id + 1 }).catch(caught => { error = caught; });
+    expect(error?.code).to.equal('MOVED_ON');
+    expect(error.message).to.equal('Another item plays on DP-1 now: nothing was changed');
+    expect(db.getMedia(id).status).to.equal('new');
+    expect(control.switchTo.called).to.equal(false);
+    // The item shown is the one playing: rated
+    expect((await service.keep(1, { monitor: 'DP-1', expect: id })).rated).to.include({ id, status: 'kept' });
+  });
+
   it('keeps the playing item and returns it, printing nothing', async () => {
     const result = await service.keep(2, { monitor: 'DP-1' });
     expect(result.rated).to.include({ id, status: 'kept', path: path.join(dir, 'media', 'clip.mp4') });

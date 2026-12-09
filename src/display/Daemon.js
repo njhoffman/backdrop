@@ -95,11 +95,16 @@ export function isProcessRunning(pid) {
   }
 }
 
-// The running daemon's state ({ pid, monitors: [{ name, width, height, x, y, socket }] }), or null
-export async function readState(runtimeDir) {
+// The running daemon's state ({ pid, started, monitors: [{ name, width, height, x, y, socket }] }), or null. A file
+// left by a daemon that died without removing it (SIGKILL, the OOM killer) names a pid another process may have
+// since: started, its /proc start time, tells them apart, so no CLI command signals that process. A file without it
+// (a daemon before 3.77.0) is taken by its pid alone.
+export async function readState(runtimeDir, { startOf = processStart } = {}) {
   try {
     const state = await fs.readJson(statePath(runtimeDir));
-    return isProcessRunning(state.pid) ? state : null;
+    if (!isProcessRunning(state.pid)) return null;
+    if (state.started != null && startOf(state.pid) !== state.started) return null;
+    return state;
   } catch {
     return null;
   }
@@ -350,6 +355,9 @@ export class Daemon {
     try {
       await this.startUp(options);
     } catch (error) {
+      // Whatever began (wallpapers, timers, pipes) is stopped too, wherever the start failed: left running, it kept
+      // the process alive with wallpapers up and no state.json, and the next start added a second set
+      if (this.stopped) await this.stop().catch(stopError => this.logger.error('Failed to stop after a failed start', { error: stopError.message }));
       lock.release();
       throw error;
     }
@@ -358,6 +366,7 @@ export class Daemon {
   // preset: the visualizer preset to start on (null for none), as `backdrop restart` passes the one in force; a preset
   // kept for the screensaver is not taken, since the screensaver is off at start
   async startUp({ wallpaper = true, visualizer = null, preset } = {}) {
+    this.rotateLog();
     // A daemon that died without stopping leaves its wallpapers and visualizers running; end them first
     await this.reap(this.runtimeDir);
 
@@ -468,7 +477,10 @@ export class Daemon {
   // Starts, stops or respawns monitor instances to match the current layout; concurrent calls share one run
   checkMonitors() {
     if (this.stopping) return Promise.resolve();
-    this.reconciling ??= this.reconcileMonitors().finally(() => { this.reconciling = null; });
+    // A failure is logged: unhandled, it would reach crash() and stop every wallpaper over one monitor check
+    this.reconciling ??= this.reconcileMonitors()
+      .catch(error => this.logger.error('Failed to follow the monitor layout', { error: error.message }))
+      .finally(() => { this.reconciling = null; });
     return this.reconciling;
   }
 
@@ -626,17 +638,39 @@ export class Daemon {
     return this.reverse(media, { signal, dir });
   }
 
+  // A tick's failure is logged rather than left to reach crash()
   every(interval, fn) {
     if (interval > 0) {
-      this.timers.push(setInterval(fn, interval).unref());
+      this.timers.push(setInterval(() => this.guard('Timed task failed', fn), interval).unref());
+    }
+  }
+
+  // Runs fn, sync or async, logging what it throws: for event and timer callbacks, whose failures would otherwise be
+  // unhandled and stop the whole daemon (crash) over one load, tick or event
+  guard(message, fn) {
+    const log = error => this.logger.error(message, { error: error?.message ?? String(error) });
+    try {
+      Promise.resolve(fn()).catch(log);
+    } catch (error) {
+      log(error);
     }
   }
 
   async runPurge() {
+    this.rotateLog();
     try {
       await this.purge();
     } catch (error) {
       this.logger.error('Trash purge failed', { error: error.message });
+    }
+  }
+
+  // The log grows from every process; the daemon, the one that lives long, moves it aside past its size (Logger.rotate)
+  rotateLog() {
+    try {
+      if (this.logger.rotate?.()) this.logger.info('Log rotated');
+    } catch (error) {
+      this.logger.warn('Failed to rotate the log', { error: error.message });
     }
   }
 
@@ -738,21 +772,23 @@ export class Daemon {
 
     screen.client = await this.connect(socketPath, { attempts: 50, delay: 100, timeout: MPV_COMMAND_TIMEOUT_MS });
     screen.client.on('error', error => this.logger.warn('mpv socket error', { monitor: monitor.name, error: error.message }));
+    // Each guarded: a database busy past its timeout, say, is logged for this load, not a crash of the daemon
     screen.client.on('property-change', event => {
       if (event.name === 'path' && event.data) {
-        this.onFileLoaded(screen, event.data);
+        this.guard('Failed to take in a load', () => this.onFileLoaded(screen, event.data));
       } else if (event.name === 'container-fps' && event.data) {
-        this.onFrameRate(screen, event.data);
+        this.guard('Failed to record a frame rate', () => this.onFrameRate(screen, event.data));
       } else if (event.name === 'contrast' && typeof event.data === 'number') {
-        this.onContrast(screen, event.data);
+        this.guard('Failed to follow a dim change', () => this.onContrast(screen, event.data));
       } else if (event.name === 'speed' && typeof event.data === 'number') {
-        this.onSpeed(screen, event.data);
+        this.guard('Failed to follow a speed change', () => this.onSpeed(screen, event.data));
       }
     });
     screen.client.on('end-file', event => {
       if (event.reason === 'error') {
         // Serialized so concurrent failures do not remove entries by stale indexes
-        screen.failing = screen.failing.then(() => this.onLoadFailed(screen, event));
+        screen.failing = screen.failing.then(() => this.onLoadFailed(screen, event))
+          .catch(error => this.logger.error('Failed to drop an entry that did not load', { error: error.message }));
       }
     });
     await screen.client.observeProperty(1, 'path');
@@ -998,6 +1034,8 @@ export class Daemon {
   // There is no library item, so nothing is rated, dimmed, bounced or smoothed.
   async onStreamLoaded(screen, stream, filename) {
     Object.assign(screen, { media: null, stream, bouncing: false, filename, loadedAt: this.now(), fade: null });
+    // Up from black as for a library item: next/prev fade out before switching, and mpv keeps the brightness
+    this.wallpaperFade.loaded(screen).catch(error => this.logger.warn('Wallpaper fade failed', { monitor: screen.monitor.name, error: error.message }));
     try {
       await screen.client.setProperty('contrast', contrastFor(this.shownDim(null)));
       await screen.client.setProperty('speed', stream.speed);
@@ -1240,7 +1278,7 @@ export class Daemon {
     // version tells the CLI this daemon reloads the visualizer on SIGHUP, and control that it applies
     // control requests on SIGUSR1, rather than dying from either signal; handled that it reads one file per request
     await fs.writeJson(temporary, {
-      pid: process.pid, version, wallpaper: this.wallpaper, wallpaper_preset: this.wallpaperPreset?.name ?? null, load: this.load.summary(), control: this.controlGeneration, handled: this.handledRequests, monitors,
+      pid: process.pid, started: this.processStarted ??= processStart(process.pid), version, wallpaper: this.wallpaper, wallpaper_preset: this.wallpaperPreset?.name ?? null, load: this.load.summary(), control: this.controlGeneration, handled: this.handledRequests, monitors,
       visualizer: this.visualizers.summary(), auto: this.autoPreset.summary(), screensaver: this.screensaver.summary(), smoothing: this.smoothing.summary(), bounce: this.bounce.summary(),
       offload: this.offload.summary(), offload_status: { ...this.offload.hostsSummary?.(), paused: this.encodesPaused },
       audio: this.audioRelay.summary(), dropped: [...this.dropped]
@@ -1393,20 +1431,32 @@ export class Daemon {
     const control = () => (started ? this.enqueue(() => this.applyControl()) : early.add('control'));
     process.on('SIGHUP', reload);
     process.on('SIGUSR1', control);
+    // Taken from before the start, which can last a minute with its wallpapers already up; on, not once, so a second
+    // error during the crash's stop is logged rather than ending the process before its children are stopped
+    let crashing = false;
+    const crash = error => {
+      if (crashing) {
+        this.logger.error('Error while stopping after a crash', { error: error?.message ?? String(error) });
+        return;
+      }
+      crashing = true;
+      this.crash(error);
+    };
+    process.on('uncaughtException', crash);
+    process.on('unhandledRejection', crash);
     try {
       await this.start(options);
     } catch (error) {
       process.off('SIGHUP', reload);
       process.off('SIGUSR1', control);
+      process.off('uncaughtException', crash);
+      process.off('unhandledRejection', crash);
       throw error;
     }
     started = true;
     if (early.has('reload')) reload();
     if (early.has('control')) control();
     const shutdown = () => this.stop();
-    const crash = error => this.crash(error);
-    process.once('uncaughtException', crash);
-    process.once('unhandledRejection', crash);
     process.once('SIGINT', shutdown);
     process.once('SIGTERM', shutdown);
     await this.stopped;

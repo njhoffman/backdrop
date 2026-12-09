@@ -211,6 +211,23 @@ describe('Daemon', () => {
       await writeDaemonState(tempDir, { pid: process.pid, monitors: [] });
       expect((await readState(tempDir)).pid).to.equal(process.pid);
     });
+
+    it('returns null when the pid now names another process, told by its start time', async () => {
+      const { processStart } = await import('../../src/display/children.js');
+      await writeDaemonState(tempDir, { pid: process.pid, started: processStart(process.pid), monitors: [] });
+      expect((await readState(tempDir)).pid).to.equal(process.pid);
+      // The daemon died and its pid went to a process started later
+      await writeDaemonState(tempDir, { pid: process.pid, started: '1', monitors: [] });
+      expect(await readState(tempDir)).to.be.null;
+    });
+
+    it('writes its start time beside its pid', async () => {
+      const { processStart } = await import('../../src/display/children.js');
+      const daemon = makeDaemon();
+      await daemon.start();
+      expect((await fs.readJson(statePath(tempDir))).started).to.equal(processStart(process.pid));
+      await daemon.stop();
+    });
   });
 
   describe('wallpaper placement', () => {
@@ -384,6 +401,19 @@ describe('Daemon', () => {
       expect(await fs.pathExists(path.join(tempDir, 'daemon.lock'))).to.equal(false);
       layout = new Error('no X');
       await makeDaemon().start().catch(() => {});
+      expect(await fs.pathExists(path.join(tempDir, 'daemon.lock'))).to.equal(false);
+    });
+
+    it('stops the wallpapers it started when the start fails after them, rather than leaving them running', async () => {
+      const daemon = makeDaemon();
+      daemon.visualizers.sync = async () => { throw new Error('visualizer sync failed'); };
+      let caught = null;
+      await daemon.start().catch(error => { caught = error; });
+      expect(caught?.message).to.equal('visualizer sync failed');
+      expect(spawned.length).to.be.greaterThan(0);
+      expect(daemon.stopping).to.equal(true);
+      expect(daemon.screens.size).to.equal(0);
+      expect(daemon.timers).to.deep.equal([]);
       expect(await fs.pathExists(path.join(tempDir, 'daemon.lock'))).to.equal(false);
     });
 
@@ -572,6 +602,37 @@ describe('Daemon', () => {
       clients[index].client.emit('property-change', { event: 'property-change', name: 'path', data: filePath });
       await tick();
     };
+
+    it('logs a load it cannot take in (the database busy) rather than leaving it unhandled, which would stop everything', async () => {
+      const errors = [];
+      daemon.logger = { ...silentLogger, error: (message, meta) => errors.push([message, meta]) };
+      const unhandled = [];
+      const note = reason => unhandled.push(reason);
+      process.on('unhandledRejection', note);
+      const getMediaByPath = db.getMediaByPath;
+      db.getMediaByPath = () => { throw new Error('database is locked'); };
+      try {
+        await load(0, '/m/v.mp4');
+        await tick();
+      } finally {
+        db.getMediaByPath = getMediaByPath;
+        process.off('unhandledRejection', note);
+      }
+      expect(unhandled).to.deep.equal([]);
+      expect(errors).to.deep.include(['Failed to take in a load', { error: 'database is locked' }]);
+    });
+
+    it('brings a stream back up from black after next or prev faded it out (display.fade_ms)', async () => {
+      config.set('display.fade_ms', 20);
+      config.set('display.wallpapers', { rain: { streams: [{ url: 'https://a.example/live', speed: 1 }], shuffle: false } });
+      await daemon.wallpaperPresets.follow('rain');
+      const { client } = clients[0];
+      // The CLI faded it out before switching, and mpv keeps the brightness across files
+      client.properties.brightness = -100;
+      await load(0, 'https://a.example/live');
+      await new Promise(resolve => setTimeout(resolve, 60));
+      expect(client.properties.brightness).to.equal(0);
+    });
 
     it('applies the stored speed and remembers the video per mode and monitor', async () => {
       const id = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/v.mp4', speed: 0.6 });

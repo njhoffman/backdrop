@@ -5,7 +5,7 @@ import { $, act, get, request, toast, watchState } from './common.js';
 
 const SECTIONS = {
   display: 'Display', library: 'Library', load: 'System load', screensaver: 'Screensaver',
-  menu: 'Menu', web: 'Web interface', output: 'Output', sources: 'Sources'
+  menu: 'Menu', web: 'Web interface', output: 'Output', sources: 'Sources', offload: 'Other machines', audio_relay: 'Audio relay'
 };
 const APPLIES = {
   live: 'applies at once', command: 'from the next command', daemon: 'after a daemon restart', web: 'after `backdrop web` restarts'

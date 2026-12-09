@@ -84,7 +84,8 @@ describe('MenuCommand', () => {
     expect(shown[0].entries[4].caption).to.equal('speed 0.8');
     expect(flagged(shown[0], 'disabled')).to.deep.equal([]);
     // The order and filters for the advance are the stored ones, which keep reads itself
-    expect(rating.keep.calledOnceWithExactly(3, { monitor: 'DP-1' })).to.be.true;
+    // For the item the menu shows, which the service refuses to rate if another plays by then
+    expect(rating.keep.calledOnceWithExactly(3, { monitor: 'DP-1', expect: playing.media.id })).to.be.true;
   });
 
   it('keeps every slot, fading what does not apply, and ignores picks of faded buttons', async () => {
@@ -112,7 +113,7 @@ describe('MenuCommand', () => {
     expect(shown).to.have.length(6);
     expect(display.next.calledOnceWithExactly({ monitor: 'DP-1' })).to.be.true;
     expect(display.prev.calledOnceWithExactly({ monitor: 'DP-1' })).to.be.true;
-    expect(rating.skip.calledOnceWithExactly({ monitor: 'DP-1' })).to.be.true;
+    expect(rating.skip.calledOnceWithExactly({ monitor: 'DP-1', expect: playing.media.id })).to.be.true;
     expect(rating.undo.calledOnce).to.be.true;
     expect(display.mode.calledOnceWithExactly('image', { monitor: 'DP-1' })).to.be.true;
   });
@@ -270,7 +271,7 @@ describe('MenuCommand', () => {
   it('turns the video\'s bounce on and off from the speed submenu', async () => {
     picks = [{ key: 'v' }, 'bounce', null, { key: 'q' }];
     await command.open();
-    expect(display.bounce.args).to.deep.equal([['on', { monitor: 'DP-1' }]]);
+    expect(display.bounce.args).to.deep.equal([['on', { monitor: 'DP-1', expect: playing.media.id }]]);
     expect(flagged(shown[1], 'active')).to.not.include('bounce');
 
     db.setBounce(playing.media.id, true);
@@ -288,7 +289,7 @@ describe('MenuCommand', () => {
     await command.open();
     expect(labels(shown[1])).to.deep.equal(['0.4', '0.5', '0.65', '0.75', '0.85', '1', '1.25', '1.5', '2', '-0.1', '+0.1', 'bounce']);
     // The fake leaves the speed at 1, where +0.1 goes on above it
-    expect(display.speed.args).to.deep.equal([['0.65', { monitor: 'DP-1' }], ['+0.1', { monitor: 'DP-1' }]]);
+    expect(display.speed.args).to.deep.equal([['0.65', { monitor: 'DP-1', expect: playing.media.id }], ['+0.1', { monitor: 'DP-1', expect: playing.media.id }]]);
     expect(shown.map(menu => menu.prompt)).to.deep.equal(['backdrop', 'speed (now 1)', 'speed (now 1)', 'speed (now 1)', 'backdrop', 'dim (now 0)']);
     // Two rows of six
     expect(shown[1]).to.include({ columns: 6 });
@@ -363,8 +364,8 @@ describe('MenuCommand', () => {
   it('steps the speed and dim from the main menu with Left and Right, the highlight staying on the button', async () => {
     picks = [{ stepOn: 'speed ▸', step: 1 }, { stepOn: 'dim ▸', step: -1 }, { stepOn: 'next', step: 1 }, { key: 'q' }];
     await command.open({});
-    expect(display.speed.firstCall.args).to.deep.equal(['+0.1', { monitor: 'DP-1' }]);
-    expect(display.dim.firstCall.args).to.deep.equal(['-10', { monitor: 'DP-1' }]);
+    expect(display.speed.firstCall.args).to.deep.equal(['+0.1', { monitor: 'DP-1', expect: playing.media.id }]);
+    expect(display.dim.firstCall.args).to.deep.equal(['-10', { monitor: 'DP-1', expect: playing.media.id }]);
     // A button without a step does nothing
     expect(display.next.called).to.be.false;
     expect(shown.map(menu => menu.selected)).to.deep.equal([undefined, 4, 9, 0]);

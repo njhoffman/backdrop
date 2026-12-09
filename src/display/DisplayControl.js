@@ -5,10 +5,7 @@ import { MpvClient } from './MpvClient.js';
 import { pointerMonitor, run } from './Monitors.js';
 import { readState } from './Daemon.js';
 import { fadeOutBeforeSwitch } from './daemon/WallpaperFade.js';
-import {
-  MODE_KINDS, MODES, getMode, getChosenMode, getModeHold, displayMode, setMode, otherMode, loadPlaylist, appendToPlaylist, contrastFor, queueMatching, dropEntries,
-  getPlaylistFilter, setPlaylistFilter, playlistMatch
-} from './Playlist.js';
+import { MODES, MODE_KINDS, appendToPlaylist, contrastFor, displayMode, dropEntries, getChosenMode, getMode, getModeHold, getPlaylistFilter, getWallpaperPreset, loadPlaylist, otherMode, playlistMatch, queueMatching, setMode, setPlaylistFilter } from './Playlist.js';
 
 const SPEED_STEP = /^([+-])(\d*\.?\d+)$/;
 
@@ -64,6 +61,13 @@ function wallpaperMonitors(state) {
 
 // Talks to the running daemon's mpv instances; the target is the monitor under the pointer
 // unless one is named
+// A change asked for the item someone saw (the menu's, open while the daemon moved on): refused when another plays now,
+// so it never lands on an item nobody looked at. expect: that item's id; undefined asks for whatever plays.
+export function expectShown(media, expect, monitor) {
+  if (expect === undefined || expect === null || media?.id === expect) return;
+  throw Object.assign(new Error(`Another item plays on ${monitor.name} now: nothing was changed`), { code: 'MOVED_ON' });
+}
+
 export class DisplayControl {
   constructor({ config, database, exec = run, connect = MpvClient.connect, send = sendControl, offWait = 300, fadeStep }) {
     this.fadeStep = fadeStep;
@@ -219,11 +223,12 @@ export class DisplayControl {
   }
 
   // Changes the playing video's speed now and stores it for future plays
-  async speed(spec, monitorName) {
+  async speed(spec, monitorName, { expect } = {}) {
     const { monitor, media } = await this.current(monitorName);
     if (!media) {
       throw new Error(`Nothing from the library is playing on ${monitor.name}`);
     }
+    expectShown(media, expect, monitor);
     if (!MODE_KINDS.video.includes(media.kind)) {
       throw new Error('Speed only applies to videos and GIFs');
     }
@@ -242,11 +247,12 @@ export class DisplayControl {
 
   // Dims the playing item now and stores it for future plays; images and videos alike. While music plays with
   // visualizer.wallpaper_dim the wallpaper shows the stronger of the two (shown), as the daemon does.
-  async dim(spec, monitorName) {
+  async dim(spec, monitorName, { expect } = {}) {
     const { monitor, media } = await this.current(monitorName);
     if (!media) {
       throw new Error(`Nothing from the library is playing on ${monitor.name}`);
     }
+    expectShown(media, expect, monitor);
 
     const dim = parseDim(spec, media.dim);
     this.database.setDim(media.id, dim);
@@ -258,11 +264,12 @@ export class DisplayControl {
 
   // Sets whether the playing video bounces and stores it; the daemon swaps its playlist entries, reversing the
   // video first when it has no copy yet, so the change shows from the item's next play
-  async bounce(spec, monitorName) {
+  async bounce(spec, monitorName, { expect } = {}) {
     const { monitor, media } = await this.current(monitorName);
     if (!media) {
       throw new Error(`Nothing from the library is playing on ${monitor.name}`);
     }
+    expectShown(media, expect, monitor);
     if (!MODE_KINDS.video.includes(media.kind)) {
       throw new Error('Bounce only applies to videos and GIFs');
     }
@@ -283,6 +290,7 @@ export class DisplayControl {
       return counts;
     }
     for (const monitor of wallpaperMonitors(state)) {
+      if (this.playsStreams(monitor)) continue;
       counts[monitor.name] = await this.withClient(monitor, client => appendToPlaylist(client, {
         database: this.database, config: this.config.get(), mode: this.monitorMode(monitor), monitor, mediaIds, exclude: state?.dropped
       }));
@@ -314,6 +322,7 @@ export class DisplayControl {
   async refreshMedia(previous) {
     const state = await this.state({ required: false });
     for (const monitor of wallpaperMonitors(state)) {
+      if (this.playsStreams(monitor)) continue;
       await this.withClient(monitor, async client => {
         const playlist = await client.getProperty('playlist');
         if (!playlist.some(entry => entryPath(entry.filename) === previous.path)) return;
@@ -327,6 +336,13 @@ export class DisplayControl {
         });
       });
     }
+  }
+
+  // Whether a wallpaper preset of streams holds monitor (as the daemon's playingStreams): its playlist is the streams,
+  // which no reload or append of library items may replace
+  playsStreams(monitor) {
+    const preset = getWallpaperPreset(this.database);
+    return Boolean(preset?.streams?.length && this.monitorMode(monitor) === 'video');
   }
 
   // The image duration next or the menu set, or undefined for display.image_duration
@@ -351,6 +367,7 @@ export class DisplayControl {
     for (const monitor of monitors) {
       const shown = this.monitorMode(monitor);
       if (hold && shown === before.get(monitor.name)) continue;
+      if (this.playsStreams(monitor)) continue;
       const imageDuration = await this.imageDuration();
       counts[monitor.name] = await this.withClient(monitor, client => loadPlaylist(client, {
         database: this.database,
@@ -375,6 +392,8 @@ export class DisplayControl {
     const monitors = {};
     for (const monitor of wallpaperMonitors(state)) {
       const mode = this.monitorMode(monitor);
+      // A stream preset holds the monitor: the filter applies once it ends
+      if (this.playsStreams(monitor)) continue;
       const { fallback } = playlistMatch(this.database, mode, monitor, { allowUpscale, exclude: state?.dropped });
       const imageDuration = await this.imageDuration();
       const count = await this.withClient(monitor, async client => {
