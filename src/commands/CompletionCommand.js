@@ -1,3 +1,4 @@
+import fs from 'fs';
 import { SourceRegistry } from '../sources/SourceRegistry.js';
 import { statePath } from '../display/Daemon.js';
 import { VISUALIZER_ACTIONS } from './VisualizerCommand.js';
@@ -103,9 +104,20 @@ export class CompletionCommand {
 
   // `backdrop complete-values <kind>`: the scripts' fallback without sqlite3, one value per line
   values(kind) {
+    if (kind === 'monitors') return this.monitors();
     const sql = COMPLETION_SQL[kind];
-    if (!sql) throw new Error(`Unknown completion values: ${kind} (available: ${Object.keys(COMPLETION_SQL).join(', ')})`);
+    if (!sql) throw new Error(`Unknown completion values: ${kind} (available: ${[...Object.keys(COMPLETION_SQL), 'monitors'].join(', ')})`);
     return this.database.db.prepare(sql).all().map(row => Object.values(row)[0]);
+  }
+
+  // The monitors the running daemon drives, from state.json's monitors only (overlays there have names too)
+  monitors() {
+    try {
+      const state = JSON.parse(fs.readFileSync(statePath(this.config.get().paths.runtime), 'utf8'));
+      return (state.monitors ?? []).map(monitor => monitor.name).filter(Boolean);
+    } catch {
+      return [];
+    }
   }
 
   printValues(kind) {
@@ -173,7 +185,12 @@ _backdrop_monitors() {
   local state=${quote(state)}
   local -a monitors
   if [[ -r $state ]]; then
-    monitors=(\${(f)"$(grep -o '"name": *"[^"]*"' $state 2>/dev/null | sed 's/.*"\\([^"]*\\)"$/\\1/')"})
+    # Only the monitors' names: overlays and others in the state have names too
+    if (( \${+commands[jq]} )); then
+      monitors=(\${(f)"$(jq -r '.monitors[]?.name // empty' $state 2>/dev/null)"})
+    else
+      monitors=(\${(f)"$(backdrop complete-values monitors 2>/dev/null)"})
+    fi
   fi
   if (( ! \${#monitors} )) && (( \${+commands[xrandr]} )); then
     monitors=(\${(f)"$(xrandr --current --listactivemonitors 2>/dev/null | awk 'NR > 1 { print $NF }')"})
@@ -299,7 +316,14 @@ ${argumentCases.join('\n') || '    *) ;;'}
 # Monitors the running daemon drives, else the active X monitors
 _backdrop_monitors() {
   local state=${quote(state)} names=
-  [[ -r $state ]] && names=$(grep -o '"name": *"[^"]*"' "$state" 2>/dev/null | sed 's/.*"\\([^"]*\\)"$/\\1/')
+  # Only the monitors' names: overlays and others in the state have names too
+  if [[ -r $state ]]; then
+    if command -v jq >/dev/null; then
+      names=$(jq -r '.monitors[]?.name // empty' "$state" 2>/dev/null)
+    else
+      names=$(backdrop complete-values monitors 2>/dev/null)
+    fi
+  fi
   if [[ -z $names ]] && command -v xrandr >/dev/null; then
     names=$(xrandr --current --listactivemonitors 2>/dev/null | awk 'NR > 1 { print $NF }')
   fi

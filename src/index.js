@@ -35,6 +35,7 @@ import { ScreensaverCommand, SCREENSAVER_ACTIONS } from './commands/ScreensaverC
 import { WebCommand } from './commands/WebCommand.js';
 import { configureOutput, ignoreClosedPipes, out, printVersion, setJsonOutput } from './utils/output.js';
 import { printManPage } from './utils/manpage.js';
+import { wantsJson } from './utils/mediaView.js';
 
 const { version, description } = createRequire(import.meta.url)('../package.json');
 
@@ -152,8 +153,9 @@ class BackdropApp {
       .description(description)
       .version(version)
       .exitOverride()
-      // With --json, stdout carries only the JSON document
-      .hook('preAction', (root, command) => setJsonOutput(command.opts().json));
+      // With --json, stdout carries only the JSON document. --json with --line or --header is refused here, before
+      // the command acts: refused in its printing, skip would have trashed an item and exited 1, so a retry skips another
+      .hook('preAction', (root, command) => setJsonOutput(wantsJson(command.opts())));
 
     program
       .command('daemon')
@@ -230,7 +232,6 @@ class BackdropApp {
       .description('Set the playing video\'s speed and remember it (e.g. 0.8, +0.1, -0.1, reset)')
       .argument('<value>', 'Absolute speed, relative step, or reset')
       .option(...monitorOption)
-      .allowUnknownOption()
       .action(this.action((value, options) => display.speed(value, options)));
 
     program
@@ -238,7 +239,6 @@ class BackdropApp {
       .description('Darken the playing item and remember it (0-100, e.g. 30, +10, -10, reset)')
       .argument('<value>', 'Absolute amount, relative step, or reset')
       .option(...monitorOption)
-      .allowUnknownOption()
       .action(this.action((value, options) => display.dim(value, options)));
 
     program
@@ -398,7 +398,7 @@ class BackdropApp {
     program.command('worker', { hidden: true }).description('Encode one job for a daemon on another machine (offload.hosts), which runs this over SSH')
       .option('--hello', 'Print what this worker can do, as JSON, and exit')
       .action(this.action(options => worker.run(options)));
-    program.command('complete-values', { hidden: true }).argument('<kind>', 'queries or tags')
+    program.command('complete-values', { hidden: true }).argument('<kind>', 'queries, tags or monitors')
       .action(this.action(kind => completion.printValues(kind)));
     program.command('visualizer').description('Apply the visualizer section to the running daemon (reload), list and switch presets (preset), try every instance and preset briefly (check), or pick the preset automatically (auto, and prefer for the image it follows)')
       .argument('<action>', VISUALIZER_ACTIONS.join(' or '))

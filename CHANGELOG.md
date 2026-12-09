@@ -23,6 +23,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   library.
 - Faster `--query` and `--keywords` filters and item removals on a large library (database schema v12 adds two
   indexes, applied on the first start).
+- `--json` with `--line` or `--header` is refused before the command acts: `skip --json --line` no longer trashes an
+  item and then fails, so a retrying script skips another.
+- `--monitor` completion offers only monitors, not the overlay windows' names in the daemon's state.
+- `backdrop visualizer preset` and `reload` say the daemon stopped when it exits before answering, rather than
+  crashing (`preset`) or waiting out their timeout (`reload`).
+- `backdrop audio status --follow` that cannot watch the runtime directory (out of inotify watches) prints why and
+  exits 1, rather than ending quietly with exit 0.
+- A mistyped option to `speed` or `dim` is refused (with a suggestion), rather than ignored.
+- The menu killed while open (a keybinding pressed again) gives back the workspace it switched from and ends its
+  rofi, with every view, not only the rofi fork's kept one.
 
 ## [3.77.0] - 2026-12-08
 

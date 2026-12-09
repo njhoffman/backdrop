@@ -181,6 +181,25 @@ describe('MenuCommand', () => {
     expect(main.lastCall.args[0]).to.equal('HDMI-1');
   });
 
+  it('gives the workspace back and then raises the signal again when killed while open', async () => {
+    const before = process.listenerCount('SIGTERM');
+    const raised = [];
+    const killed = new MenuCommand(config, db, silentLogger, {
+      display, rating, thumbnail, workspace, glavaVersion: async () => null, resignal: signal => raised.push(signal),
+      // A menu waiting for a pick that never comes
+      view: () => new Promise(() => {})
+    });
+    killed.open();
+    for (let waited = 0; process.listenerCount('SIGTERM') === before && waited < 1000; waited += 5) await new Promise(resolve => setTimeout(resolve, 5));
+    process.emit('SIGTERM', 'SIGTERM');
+    // Raised again by a kept rofi's handler meanwhile: ignored, the first is still ending the menu
+    process.emit('SIGTERM', 'SIGTERM');
+    for (let waited = 0; !raised.length && waited < 1000; waited += 5) await new Promise(resolve => setTimeout(resolve, 5));
+    expect(leave.calledOnce).to.be.true;
+    expect(raised).to.deep.equal(['SIGTERM']);
+    expect(process.listenerCount('SIGTERM')).to.equal(before);
+  });
+
   it('shows the menu workspace while open and returns from it however the menu closes', async () => {
     await command.open();
     expect(workspace.calledOnceWith('backdrop', 'DP-1')).to.be.true;

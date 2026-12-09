@@ -36,10 +36,10 @@ export const GLAVA_FEATURES = {
   softReload: [1, 23, 0],
   // every `#request` on the pipe, one that cannot change live (mod, setreference) kept for the next #reload
   reloadRequests: [1, 26, 0],
-  // Not used yet (TODO.md, "The glava fork's 1.18 to 1.24 features"): the contract in docs/specs/visualizer.md.
-  // --list=defines -m MODULE: a module's settings with their values and comments
+  // --list=defines -m MODULE: a module's settings with their values and comments (not used: the contract is in
+  // docs/specs/visualizer.md)
   listDefines: [1, 18, 0],
-  // the modules' numeric settings as --pipe bindings (--pipe=amplify:float, then `amplify = 2.5`)
+  // the modules' numeric settings as --pipe bindings (--pipe=amplify:float, then `amplify = 2.5`; not used)
   pipedSettings: [1, 19, 0],
   // a piped binding keeps its default until its first value, instead of 0 (nothing drawn)
   pipedDefaults: [1, 21, 0],

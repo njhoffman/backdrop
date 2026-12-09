@@ -73,6 +73,13 @@ describe('AudioCommand', () => {
     expect(written).to.deep.equal(['local', 'server for minerva: spotify 54%']);
   });
 
+  it('fails with the reason when it cannot follow, rather than a quiet exit 0', async () => {
+    const watch = () => { throw Object.assign(new Error('ENOSPC: System limit for number of file watchers reached'), { code: 'ENOSPC' }); };
+    write({ role: 'local' });
+    const failure = await command({ watch }).run('status', { follow: true }).then(() => null, error => error.message);
+    expect(failure).to.include('Cannot follow').and.to.include('fs.inotify.max_user_watches');
+  });
+
   it('watches the players for the other machine, a JSON line per change, until stdin ends', async () => {
     const input = new PassThrough();
     let watcher;

@@ -4,7 +4,7 @@ import { reservedMessage, reservedPresets } from '../display/daemon/Screensaver.
 import { sendControl } from '../display/control.js';
 import { presetsOf, visualizerSettings } from '../visualizer/settings.js';
 import { checkVisualizer, compositorRuns } from '../visualizer/check.js';
-import { out, fmt } from '../utils/output.js';
+import { displayPath, out, fmt } from '../utils/output.js';
 
 export const VISUALIZER_ACTIONS = ['reload', 'preset', 'check', 'auto', 'prefer'];
 const AUTO_VALUES = ['on', 'off', 'toggle'];
@@ -91,6 +91,7 @@ export class VisualizerCommand {
       if (Date.now() > deadline) throw new Error(`The daemon did not reload the visualizer; see ${this.config.get().paths.logfile}`);
       await sleep(this.pollInterval);
       current = await readState(this.runtimeDir);
+      if (!current) this.stopped();
     }
     this.report(current, 'Reloaded the visualizer');
   }
@@ -177,7 +178,13 @@ export class VisualizerCommand {
     out.print(`  ${picked}`);
   }
 
+  // The daemon went away (state.json removed) while a request waited for its answer
+  stopped() {
+    throw new Error(`The daemon stopped before it answered; see ${displayPath(this.config.get().paths.logfile)}`);
+  }
+
   report(state, title) {
+    if (!state?.visualizer) this.stopped();
     if (state.visualizer.error) throw new Error(`Visualizer off: ${state.visualizer.error}`);
     if (!state.visualizer.enabled) {
       out.info('Visualizer off (visualizer.enabled is false)');

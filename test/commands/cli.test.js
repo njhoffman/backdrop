@@ -115,6 +115,15 @@ describe('CLI command registration', function () {
     expect(result.status).to.equal(1); expect(result.stderr).to.include('Total');
     result = run('skip', '--monitor', 'DP-1');
     expect(result.status).to.equal(1); expect(result.stderr).to.include('daemon is not running');
+    // --json with --line is refused before the command acts: no daemon question, so not "not running"
+    result = run('skip', '--json', '--line', '--monitor', 'DP-1');
+    expect(result.status).to.equal(1); expect(result.stderr).to.include('--json cannot be combined');
+    expect(result.stderr).to.not.include('daemon is not running');
+    // A negative value is a value, not an option; a mistyped option is refused, not taken as one
+    result = run('dim', '-10');
+    expect(result.status).to.equal(1); expect(result.stderr).to.include('daemon is not running');
+    result = run('speed', '--monitr', 'DP-1', '1');
+    expect(result.status).to.equal(1); expect(result.stderr).to.include('unknown option');
   });
 
   it('finishes quietly with exit code 0 when the reader of its output goes away', async () => {

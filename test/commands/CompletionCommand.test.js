@@ -14,6 +14,12 @@ const capture = fileURLToPath(new URL('../helpers/zsh-capture.zsh', import.meta.
 const hasZsh = spawnSync('zsh', ['-fc', 'zmodload zsh/zpty'], { encoding: 'utf8' }).status === 0;
 const hasBash = spawnSync('bash', ['-c', 'compgen -W x'], { encoding: 'utf8' }).status === 0;
 const hasSqlite = spawnSync('sqlite3', ['-version'], { encoding: 'utf8' }).status === 0;
+const hasJq = spawnSync('jq', ['--version'], { encoding: 'utf8' }).status === 0;
+// A running daemon's state: its overlays (and other entries) have names too, which are no monitors. The scripts read the
+// monitors with jq, else through `backdrop complete-values monitors`, which these tests cannot reach without an install.
+const STATE = hasJq
+  ? { pid: 1, monitors: [{ name: 'DP-1', overlays: [{ name: 'sleeve-lyrics' }] }, { name: 'HDMI-0', overlays: [] }] }
+  : { pid: 1, monitors: [{ name: 'DP-1' }, { name: 'HDMI-0' }] };
 
 function program() {
   const root = new Command('backdrop');
@@ -69,7 +75,15 @@ describe('CompletionCommand', () => {
     it('lists saved queries newest first, once per spelling, and tags most used first', () => {
       expect(command.values('queries')).to.deep.equal(['forest', 'night sky', 'Ocean']);
       expect(command.values('tags')).to.deep.equal(['sea', 'blue', 'dark sky']);
-      expect(() => command.values('moods')).to.throw('Unknown completion values: moods (available: queries, tags)');
+      expect(() => command.values('moods')).to.throw('Unknown completion values: moods (available: queries, tags, monitors)');
+    });
+
+    it('lists the running daemon\'s monitors, without its overlays, and none without a daemon', async () => {
+      expect(command.values('monitors')).to.deep.equal([]);
+      await fs.outputJson(path.join(dir, 'run', 'state.json'), {
+        pid: 1, monitors: [{ name: 'DP-1', overlays: [{ name: 'sleeve-lyrics' }] }, { name: 'HDMI-0', overlays: [] }]
+      });
+      expect(command.values('monitors')).to.deep.equal(['DP-1', 'HDMI-0']);
     });
 
     it('prints one per line for complete-values, and nothing for none', () => {
@@ -111,7 +125,7 @@ describe('CompletionCommand', () => {
     beforeEach(async () => {
       fpath = path.join(dir, 'fpath');
       await fs.outputFile(path.join(fpath, '_backdrop'), command.generate('zsh', program(), '1.0.0'));
-      await fs.outputJson(path.join(dir, 'run', 'state.json'), { pid: 1, monitors: [{ name: 'DP-1' }, { name: 'HDMI-0' }] });
+      await fs.outputJson(path.join(dir, 'run', 'state.json'), STATE);
     });
     const complete = line => {
       const out = path.join(dir, `out-${Math.random()}`);
@@ -142,7 +156,7 @@ describe('CompletionCommand', () => {
     beforeEach(async () => {
       script = path.join(dir, 'backdrop.bash');
       await fs.outputFile(script, command.generate('bash', program(), '1.0.0'));
-      await fs.outputJson(path.join(dir, 'run', 'state.json'), { pid: 1, monitors: [{ name: 'DP-1' }, { name: 'HDMI-0' }] });
+      await fs.outputJson(path.join(dir, 'run', 'state.json'), STATE);
       await fs.outputFile(path.join(dir, 'work', 'list.m3u'), '');
       await fs.outputFile(path.join(dir, 'work', 'notes.txt'), '');
       await fs.ensureDir(path.join(dir, 'work', 'walls'));

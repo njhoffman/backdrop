@@ -148,6 +148,15 @@ describe('VisualizerCommand', () => {
       expect(lines.at(-3)).to.include('Preset cleared');
     });
 
+    it('says the daemon stopped when it exits before answering, for a preset or a reload', async () => {
+      await running();
+      answer = () => setTimeout(() => fs.remove(statePath(dir)), 5);
+      const failure = run => run.then(() => 'answered', error => error.message);
+      expect(await failure(command().run('preset', 'party'))).to.include('The daemon stopped before it answered');
+      await running();
+      expect(await failure(command().run('reload'))).to.include('The daemon stopped before it answered');
+    });
+
     it('wraps --next around from the last preset to the first', async () => {
       await running({ preset: 'lyrics-now' });
       answer = answering();

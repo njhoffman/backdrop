@@ -378,11 +378,16 @@ function keyArgsFor(keys, { fork = false, most = MAX_KEYS, typing = false } = {}
   return keyArgs;
 }
 
+// The rofi processes runRofi has open, ended with the menu when it is killed (MenuCommand.onSignal)
+export const openRofis = new Set();
+
 function runRofi(args, input, spawnProcess, keys = [], { fork = false } = {}) {
   const keyArgs = keyArgsFor(keys, { fork });
   return new Promise((resolve, reject) => {
     const child = spawnProcess('rofi', ['-dmenu', '-i', '-no-custom', '-format', fork ? 'i v' : 'i', ...keyArgs, ...args],
       { stdio: ['pipe', 'pipe', 'ignore'] });
+    openRofis.add(child);
+    child.on('close', () => openRofis.delete(child));
     let output = '';
     child.stdout.on('data', chunk => { output += chunk; });
     child.on('error', error => reject(error.code === 'ENOENT' ? new Error('rofi is not installed') : error));
@@ -622,6 +627,7 @@ const BACK_KEY = MAX_KEYS;
 
 // The signals that end a menu with its kept rofi
 const KEPT_SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
+const MENU_SIGNALS = KEPT_SIGNALS;
 
 // Socket rows are one line each: a line break in a button's markup or details goes as Pango's character reference
 const socketRow = row => row.replace(/\r?\n/g, '&#10;');
@@ -819,11 +825,13 @@ async function done(action) {
 export class MenuCommand {
   constructor(config, database, logger, {
     display, rating, view, thumbnail = thumbnailFor, workspace = enterWorkspace, ask, control = sendControl,
+    resignal = signal => process.kill(process.pid, signal),
     openUrl = openInBrowser, startWeb = startWebServer, webInfo = runtimeDir => readWebInfo(runtimeDir), rofiVersion = readRofiFork, fork,
     sleeveVersion = null,
     // The installed glava's version, read once when a GLava instance's menu opens: bloom needs 1.34
     glavaVersion = () => readGlavaVersion((file, args) => new Promise((resolve, reject) => execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout)))))
   } = {}) {
+    this.resignal = resignal;
     this.readGlavaVersion = glavaVersion;
     // The sleeve version the pages take options by (the configured sleeve's, or the older of it and a relay server's
     // sleeved), read once when the lyrics slot opens: its word options need 0.67.0 to 0.69.0
@@ -920,6 +928,22 @@ export class MenuCommand {
       await notifyError(error.message, { logger: this.logger });
       throw error;
     }
+    // Killed while open (a keybinding pressed again, a session ending), the menu would leave the empty workspace focused
+    // and a rofi holding the keyboard: rofi is ended and the workspace given back first, then the signal raised again.
+    // Taken over a kept rofi's own handlers too, whose raised signal finds this one waiting and so ends nothing early.
+    let ending = false;
+    const onSignal = signal => {
+      if (ending) return;
+      ending = true;
+      for (const child of openRofis) child.kill('SIGTERM');
+      this.closeView();
+      const restored = this.leaving ?? leave;
+      Promise.resolve(restored?.()).catch(() => {}).finally(() => {
+        for (const name of MENU_SIGNALS) process.off(name, onSignal);
+        this.resignal(signal);
+      });
+    };
+    for (const name of MENU_SIGNALS) process.on(name, onSignal);
     try {
       // `backdrop menu visualizer`: only the visualizer menu, closed by Escape
       if (options.page === 'visualizer') {
@@ -951,8 +975,11 @@ export class MenuCommand {
         }
       }
     } finally {
-      this.closeView();
-      await leave();
+      if (!ending) {
+        for (const name of MENU_SIGNALS) process.off(name, onSignal);
+        this.closeView();
+        await leave();
+      }
     }
   }
 

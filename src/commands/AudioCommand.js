@@ -73,7 +73,7 @@ export class AudioCommand {
     this.output.write(`${last}\n`);
     if (!follow) return 0;
     // The runtime dir, not the file: the daemon replaces audio.json by renaming, and removes it on stop
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
       let watcher;
       const changed = name => {
         if (name && name !== 'audio.json') return;
@@ -86,8 +86,9 @@ export class AudioCommand {
         fs.mkdirSync(this.runtimeDir, { recursive: true, mode: 0o700 });
         watcher = this.watch(this.runtimeDir, (event, name) => changed(name));
       } catch (error) {
-        this.logger.warn('Cannot follow audio.json', { error: error.message });
-        resolve(1);
+        // Thrown, so the command prints why and exits 1: a polybar or i3 loop otherwise saw a quiet exit 0
+        const hint = error.code === 'ENOSPC' ? ' (out of inotify watches: raise fs.inotify.max_user_watches)' : '';
+        reject(new Error(`Cannot follow ${this.runtimeDir}/audio.json: ${error.message}${hint}`));
         return;
       }
       // A daemon that dies leaves the file behind: notice the pid gone
