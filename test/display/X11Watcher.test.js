@@ -49,6 +49,19 @@ describe('X11Watcher', () => {
     watched = new Set([0x300]);
   });
 
+  it('closes the connection when stopped while it was still asking X, keeping none open', async () => {
+    let answer;
+    client.InternAtom = (onlyIfExists, name, callback) => { answer = () => callback(null, ATOM); };
+    const watcher = make();
+    const starting = watcher.start();
+    await tick();
+    watcher.stop();
+    answer();
+    expect(await starting).to.equal(false);
+    expect(watcher.connected).to.equal(false);
+    expect(client.closed).to.equal(true);
+  });
+
   it('selects structure changes on the root and property changes on each top-level and its children, then reports once', async () => {
     const watcher = make();
     expect(await watcher.start()).to.be.true;

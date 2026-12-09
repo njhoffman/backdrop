@@ -1,6 +1,6 @@
 import path from 'path';
 import { bounces, entryPath, playsBounce, playUrl, smoothedFor } from '../bounce.js';
-import { refreshEntries } from '../Playlist.js';
+import { refreshEntries, removeEntry } from '../Playlist.js';
 import { GATE_INTERVAL_MS, IdleGate } from '../IdleGate.js';
 import fs from 'fs-extra';
 import { renameIdCopies } from '../../library/copies.js';
@@ -347,7 +347,7 @@ export class Bounce {
       this.carries.set(screen, { mediaId, loadedAt: screen.loadedAt });
       await screen.client.command('loadfile', url, 'insert-next');
       await screen.client.command('playlist-next', 'force');
-      await screen.client.command('playlist-remove', index);
+      await removeEntry(screen.client, playlist[index].id);
       this.daemon.logger.info('Switched to the bounce at the end of a pass', { monitor: screen.monitor.name, mediaId });
     } catch (error) {
       this.carries.delete(screen);

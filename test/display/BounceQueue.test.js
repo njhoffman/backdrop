@@ -311,7 +311,7 @@ describe('Bounce (daemon)', () => {
       // 6 s left of a 10 s video at speed 1
       shown.client.properties['time-pos'] = 9.95;
       await clock.tickAsync(5900);
-      expect(shown.client.commands.slice(-3)).to.deep.equal([
+      expect(shown.client.commands.filter(command => command[0] !== 'get_property').slice(-3)).to.deep.equal([
         ['loadfile', url, 'insert-next'], ['playlist-next', 'force'], ['playlist-remove', 0]
       ]);
       expect(bounce.carried(shown, media)).to.equal(shown.loadedAt);

@@ -48,6 +48,8 @@ import { withX11 } from './x11.js';
 import { SleevedHub } from '../visualizer/sleeved.js';
 
 const RESTART_WINDOW_MS = 60_000;
+// A monitor given up on is tried again after this, once its trouble may have passed (a driver reset, a file system back)
+const GIVE_UP_RETRY_MS = 10 * 60_000;
 const MAX_RESTARTS = 5;
 // Hangs on one item (mpv no longer answering while it plays) before the item is dropped for the run
 export const HANGS_TO_DROP = 2;
@@ -164,7 +166,7 @@ export class Daemon {
   constructor({
     config, database, logger,
     spawn = spawnProcess, exec = run, connect = MpvClient.connect, kill = process.kill,
-    restartDelay = RESTART_DELAY_MS, firstFileTimeout = FIRST_FILE_TIMEOUT_MS, stopGrace = STOP_GRACE_MS, dimFade = DIM_FADE_MS, wallpaperFadeStep = WALLPAPER_FADE_STEP_MS,
+    restartDelay = RESTART_DELAY_MS, giveUpRetry = GIVE_UP_RETRY_MS, firstFileTimeout = FIRST_FILE_TIMEOUT_MS, stopGrace = STOP_GRACE_MS, dimFade = DIM_FADE_MS, wallpaperFadeStep = WALLPAPER_FADE_STEP_MS,
     healthInterval = HEALTH_INTERVAL_MS, purgeInterval = PURGE_INTERVAL_MS, importProgressInterval = IMPORT_PROGRESS_MS,
     monitorInterval = MONITOR_POLL_MS, now = Date.now, readFile,
     importer = new Importer({ config, database, logger }),
@@ -229,6 +231,9 @@ export class Daemon {
     this.connect = connect;
     this.kill = kill;
     this.restartDelay = restartDelay;
+    this.giveUpRetry = giveUpRetry;
+    // The timers trying given-up monitors again, by monitor name
+    this.retries = new Map();
     this.firstFileTimeout = firstFileTimeout;
     this.dimFade = dimFade;
     this.stopGrace = stopGrace;
@@ -1195,7 +1200,12 @@ export class Daemon {
       this.logger.error('mpv keeps exiting, giving up on monitor', {
         monitor: screen.monitor.name, code, signal, output: screen.output?.lines()
       });
-      await notifyError(`The wallpaper on ${screen.monitor.name} keeps failing and was given up; restart it with backdrop stop and backdrop start`, { logger: this.logger });
+      // Out of screens, so state.json names no dead socket and `start --wallpaper` or the retry can start it again
+      this.screens.delete(screen.monitor.name);
+      this.writeState().catch(error => this.logger.warn('Failed to write state', { error: error.message }));
+      this.scheduleRetry(screen.monitor.name);
+      const minutes = Math.round(this.giveUpRetry / 60_000);
+      await notifyError(`The wallpaper on ${screen.monitor.name} keeps failing and was given up; it is tried again in ${minutes} minute${minutes === 1 ? '' : 's'}, or with backdrop start --wallpaper`, { logger: this.logger });
       return;
     }
     screen.restarts.push(now);
@@ -1215,6 +1225,25 @@ export class Daemon {
     } catch (error) {
       this.logger.error('Failed to restart monitor', { monitor: screen.monitor.name, error: error.message });
     }
+  }
+
+  // Tries a given-up monitor again later, through the daemon's queue, unless it came back meanwhile
+  scheduleRetry(name) {
+    clearTimeout(this.retries.get(name));
+    const timer = setTimeout(() => {
+      this.retries.delete(name);
+      this.enqueue(async () => {
+        const monitor = this.monitors.get(name);
+        if (this.stopping || !monitor || this.screens.has(name) || !this.showsWallpaper) return;
+        this.logger.info('Trying a given-up monitor again', { monitor: name });
+        if (await this.startWallpaper(monitor)) {
+          this.visualizers.restack(name);
+          await this.writeState();
+        }
+      });
+    }, this.giveUpRetry);
+    timer.unref?.();
+    this.retries.set(name, timer);
   }
 
   // A visualizer instance's colors from the item its monitor shows, or null (its configured colors) while
@@ -1293,6 +1322,8 @@ export class Daemon {
     this.stopping = true;
     this.timers.forEach(clearInterval);
     this.timers = [];
+    this.retries.forEach(clearTimeout);
+    this.retries.clear();
     this.dims.stopNight();
     clearTimeout(this.configTimer);
     this.configWatcher?.close();

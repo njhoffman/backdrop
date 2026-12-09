@@ -39,18 +39,24 @@ export class MpvClient extends EventEmitter {
 
       socket.once('connect', () => {
         socket.off('error', reject);
-        socket.on('error', error => this.emit('error', error));
+        // Passed on only to a listener: with none, an EventEmitter 'error' throws (a dying mpv's ECONNRESET would crash
+        // the CLI, or the daemon), and handleClose already rejects what was pending
+        socket.on('error', error => {
+          if (this.listenerCount('error')) this.emit('error', error);
+        });
         this.socket = socket;
         resolve();
       });
       socket.once('error', reject);
+      // Whole characters: a long playlist reply spans reads, and a title's character may be split between two
+      socket.setEncoding('utf8');
       socket.on('data', chunk => this.receive(chunk));
       socket.on('close', () => this.handleClose());
     });
   }
 
   receive(chunk) {
-    this.buffer += chunk.toString('utf8');
+    this.buffer += chunk;
     let newline;
     while ((newline = this.buffer.indexOf('\n')) !== -1) {
       const line = this.buffer.slice(0, newline).trim();

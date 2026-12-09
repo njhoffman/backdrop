@@ -12,6 +12,26 @@ export class FakeMpvClient extends EventEmitter {
     this.properties = { playlist: [], pid: 4242, ...properties };
     this.commands = [];
     this.closed = false;
+    this.nextEntryId = 1;
+  }
+
+  // Like mpv, every entry has an id, kept while it stays in the playlist
+  entries() {
+    const playlist = this.properties.playlist;
+    if (!Array.isArray(playlist)) return null;
+    for (const entry of playlist) if (entry && entry.id === undefined) entry.id = this.nextEntryId++;
+    this.nextEntryId = Math.max(this.nextEntryId, ...playlist.map(entry => entry?.id ?? 0)) + 1;
+    return playlist;
+  }
+
+  // Edits the playlist as mpv would, so a later read sees what the commands did
+  editPlaylist([name, ...args]) {
+    const playlist = this.entries();
+    if (!playlist) return;
+    if (name === 'playlist-remove' && Number.isInteger(args[0])) playlist.splice(args[0], 1);
+    else if (name === 'playlist-clear') playlist.splice(0, playlist.length, ...playlist.filter(entry => entry.current));
+    else if (name === 'loadfile' && args[1] === 'insert-at') playlist.splice(args[2], 0, { filename: args[0], id: this.nextEntryId++ });
+    else if (name === 'loadfile' && /^append/.test(args[1] ?? '')) playlist.push({ filename: args[0], id: this.nextEntryId++ });
   }
 
   async command(...args) {
@@ -20,8 +40,11 @@ export class FakeMpvClient extends EventEmitter {
       if (!(args[1] in this.properties)) {
         throw new Error('mpv get_property failed: property unavailable');
       }
+      // A copy, as each read from mpv is
+      if (args[1] === 'playlist') return this.entries()?.map(entry => ({ ...entry })) ?? this.properties.playlist;
       return this.properties[args[1]];
     }
+    this.editPlaylist(args);
     if (args[0] === 'set_property') {
       this.properties[args[1]] = args[2];
     }

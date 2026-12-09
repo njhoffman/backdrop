@@ -197,7 +197,7 @@ describe('bounce', () => {
       const { swapped, held } = await refreshEntries(client, { database: db, config: config.get() });
       expect(swapped).to.equal(1);
       expect([...held]).to.deep.equal([playing.id]);
-      expect(client.commands.slice(1)).to.deep.equal([
+      expect(client.commands.filter(command => command[0] !== 'get_property')).to.deep.equal([
         ['loadfile', playUrl(ahead, config.get()), 'insert-at', 2],
         ['playlist-remove', 3]
       ]);
@@ -217,7 +217,8 @@ describe('bounce', () => {
       db.setBounce(second.id, false);
       const { swapped } = await refreshEntries(client, { database: db, config: config.get(), mediaIds: new Set([first.id]) });
       expect(swapped).to.equal(1);
-      expect(client.commands.slice(1)).to.deep.equal([['loadfile', first.path, 'insert-at', 1], ['playlist-remove', 2]]);
+      expect(client.commands.filter(command => command[0] !== 'get_property')).to.deep.equal([['loadfile', first.path, 'insert-at', 1], ['playlist-remove', 2]]);
+      expect(client.properties.playlist.map(entry => entry.filename)).to.deep.equal(['/m/other', first.path, playUrl(second, config.get())]);
     });
   });
 });

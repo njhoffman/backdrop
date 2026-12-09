@@ -852,6 +852,26 @@ describe('Daemon', () => {
       await daemon.stop();
     });
 
+    it('drops a given-up monitor from its screens and tries it again later', async () => {
+      const daemon = makeDaemon({ giveUpRetry: 30 });
+      await daemon.start();
+      const name = [...daemon.screens.keys()][0];
+      const exits = () => [...daemon.screens.values()].find(screen => screen.monitor.name === name);
+      for (let i = 0; i < 6; i++) {
+        const screen = exits();
+        if (!screen) break;
+        screen.child.exit(1);
+        for (let waited = 0; exits() === screen && waited < 500; waited += 5) await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      // Given up: no screen, and state.json names no socket for it
+      expect(daemon.screens.has(name)).to.equal(false);
+      const launched = spawned.length;
+      for (let waited = 0; !daemon.screens.has(name) && waited < 2000; waited += 10) await new Promise(resolve => setTimeout(resolve, 10));
+      expect(daemon.screens.has(name)).to.equal(true);
+      expect(spawned.length).to.be.greaterThan(launched);
+      await daemon.stop();
+    });
+
     it('pipes the wallpaper process output and puts its last lines in the exit warning', async () => {
       const warnings = [];
       const logger = { ...silentLogger, warn: (message, meta) => warnings.push({ message, meta }) };
@@ -1013,7 +1033,7 @@ describe('Daemon', () => {
       const daemon = makeDaemon();
       await daemon.start();
       const { client } = clients[0];
-      client.properties.playlist = playlist;
+      client.properties.playlist = playlist.map(entry => ({ ...entry }));
 
       client.emit('end-file', { event: 'end-file', reason: 'eof', playlist_entry_id: 1 });
       client.emit('end-file', { event: 'end-file', reason: 'error', playlist_entry_id: 3, file_error: 'loading failed' });
@@ -1028,16 +1048,13 @@ describe('Daemon', () => {
       const daemon = makeDaemon();
       await daemon.start();
       const { client } = clients[0];
-      client.properties.playlist = [...playlist];
-      const command = client.command.bind(client);
-      client.command = async (...args) => {
-        if (args[0] === 'playlist-remove') client.properties.playlist.splice(args[1], 1);
-        return command(...args);
-      };
+      // The fake mpv applies each removal to its playlist
+      client.properties.playlist = playlist.map(entry => ({ ...entry }));
 
       client.emit('end-file', { event: 'end-file', reason: 'error', playlist_entry_id: 2 });
       client.emit('end-file', { event: 'end-file', reason: 'error', playlist_entry_id: 3 });
       client.emit('end-file', { event: 'end-file', reason: 'error', playlist_entry_id: 3 });
+      for (let waited = 0; removals(client).length < 2 && waited < 2000; waited += 10) await settle();
       await settle();
 
       expect(removals(client)).to.deep.equal([['playlist-remove', 1], ['playlist-remove', 1]]);

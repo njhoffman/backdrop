@@ -82,7 +82,12 @@ export class X11Watcher {
       for (const top of children) await this.select(client, top, true);
     } catch (error) {
       client.close?.();
-      this.retryLater(error);
+      if (!this.stopped) this.retryLater(error);
+      return false;
+    }
+    // Stopped while asking: the connection would otherwise stay open, keeping a stopped daemon's process alive
+    if (this.stopped) {
+      client.close?.();
       return false;
     }
     Object.assign(this, { client, root, failures: 0 });

@@ -435,7 +435,7 @@ describe('DisplayControl', () => {
     });
 
     describe('removeMedia', () => {
-      it('removes every occurrence from every monitor, in descending index order', async () => {
+      it('removes every occurrence from every monitor', async () => {
         clientFor('DP-1').properties.playlist = [
           { filename: '/m/a.mp4', current: true },
           { filename: '/m/b.mp4' },
@@ -446,7 +446,8 @@ describe('DisplayControl', () => {
         await control.removeMedia({ path: '/m/a.mp4' });
 
         expect(clientFor('DP-1').commands.filter(cmd => cmd[0] === 'playlist-remove'))
-          .to.deep.equal([['playlist-remove', 2], ['playlist-remove', 0]]);
+          .to.deep.equal([['playlist-remove', 0], ['playlist-remove', 1]]);
+        expect(clientFor('DP-1').properties.playlist.map(entry => entry.filename)).to.deep.equal(['/m/b.mp4']);
         expect(clientFor('HDMI-1').commands.filter(cmd => cmd[0] === 'playlist-remove'))
           .to.deep.equal([['playlist-remove', 0]]);
         expect(clientFor('DP-1').closed).to.be.true;

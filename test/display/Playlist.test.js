@@ -332,7 +332,7 @@ describe('Playlist', () => {
     const sync = client => syncPlaylist(client, { database: db, config, mode: 'video', monitor: MONITOR });
     const edits = client => client.commands.filter(command => command[0] !== 'get_property');
 
-    it('keeps the playing entry, removes ineligible ones from the end first and appends new ones', async () => {
+    it('keeps the playing entry, removes ineligible ones at their positions then and appends new ones', async () => {
       add('video', 1);
       add('video', 2);
       add('video', 4);
@@ -345,7 +345,9 @@ describe('Playlist', () => {
       ] });
       expect(await sync(client)).to.deep.equal({ removed: 2, added: 2, count: 4 });
       const commands = edits(client);
-      expect(commands.slice(0, 2)).to.deep.equal([['playlist-remove', 2], ['playlist-remove', 0]]);
+      // 3 at 0, then 6, at 1 once 3 is gone
+      expect(commands.slice(0, 2)).to.deep.equal([['playlist-remove', 0], ['playlist-remove', 1]]);
+      expect(client.properties.playlist.slice(0, 2).map(entry => entry.filename)).to.deep.equal(['/m/1', '/m/2']);
       expect(commands.slice(2).map(([name, , flag]) => [name, flag])).to.deep.equal([['loadfile', 'append-play'], ['loadfile', 'append-play']]);
       expect(commands.slice(2).map(command => command[1])).to.have.members(['/m/4', '/m/5']);
     });
@@ -464,8 +466,8 @@ describe('Playlist', () => {
 
     it('queues the first matching entry after the current one, wrapping to the start', async () => {
       const client = new FakeMpvClient({ playlist: playlist() });
-      expect(await queueMatching(client, new Set(['/m/b', '/m/e']))).to.deep.equal({ filename: '/m/e' });
-      expect(await queueMatching(client, new Set(['/m/a', '/m/b', '/m/c']))).to.deep.equal({ filename: '/m/a' });
+      expect(await queueMatching(client, new Set(['/m/b', '/m/e']))).to.include({ filename: '/m/e' });
+      expect(await queueMatching(client, new Set(['/m/a', '/m/b', '/m/c']))).to.include({ filename: '/m/a' });
       expect(client.commands.filter(cmd => cmd[0] === 'playlist-move')).to.deep.equal([
         ['playlist-move', 4, 3], ['playlist-move', 0, 3]
       ]);
@@ -474,8 +476,8 @@ describe('Playlist', () => {
     it('picks with random among matching entries still ahead, so played ones do not repeat', async () => {
       const client = new FakeMpvClient({ playlist: playlist() });
       const paths = new Set(['/m/a', '/m/d', '/m/e']);
-      expect(await queueMatching(client, paths, { random: true, rng: () => 0 })).to.deep.equal({ filename: '/m/d' });
-      expect(await queueMatching(client, paths, { random: true, rng: () => 0.99 })).to.deep.equal({ filename: '/m/e' });
+      expect(await queueMatching(client, paths, { random: true, rng: () => 0 })).to.include({ filename: '/m/d' });
+      expect(await queueMatching(client, paths, { random: true, rng: () => 0.99 })).to.include({ filename: '/m/e' });
       expect(client.commands.filter(cmd => cmd[0] === 'playlist-move')).to.deep.equal([
         ['playlist-move', 3, 3], ['playlist-move', 4, 3]
       ]);
@@ -486,7 +488,7 @@ describe('Playlist', () => {
         { filename: '/m/a' }, { filename: '/m/b' }, { filename: '/m/c', current: true }, { filename: '/m/c' }
       ] });
       const paths = new Set(['/m/a', '/m/b', '/m/c']);
-      expect(await queueMatching(client, paths, { random: true, rng: () => 0.99 })).to.deep.equal({ filename: '/m/b' });
+      expect(await queueMatching(client, paths, { random: true, rng: () => 0.99 })).to.include({ filename: '/m/b' });
       expect(client.commands.filter(cmd => cmd[0] === 'playlist-move')).to.deep.equal([['playlist-move', 1, 3]]);
     });
 
@@ -542,7 +544,7 @@ describe('Playlist', () => {
   });
 
   describe('dropEntries', () => {
-    it('removes every entry of a file, a bounce entry included, highest first', async () => {
+    it('removes every entry of a file, a bounce entry included, each at its position then', async () => {
       const client = new FakeMpvClient({
         playlist: [
           { id: 1, filename: '/m/a.mp4' },
@@ -553,8 +555,9 @@ describe('Playlist', () => {
       });
       expect(await dropEntries(client, '/m/a.mp4')).to.equal(3);
       expect(client.commands.filter(command => command[0] === 'playlist-remove')).to.deep.equal([
-        ['playlist-remove', 3], ['playlist-remove', 1], ['playlist-remove', 0]
+        ['playlist-remove', 0], ['playlist-remove', 0], ['playlist-remove', 1]
       ]);
+      expect(client.properties.playlist.map(entry => entry.id)).to.deep.equal([3]);
       expect(await dropEntries(new FakeMpvClient(), '/m/a.mp4')).to.equal(0);
     });
   });

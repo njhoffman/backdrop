@@ -52,6 +52,25 @@ describe('MpvClient', () => {
     client = await MpvClient.connect(socketPath, { timeout: 200 });
   }
 
+  it('reads a character split across two reads whole', async () => {
+    await serve(async (message, socket) => {
+      const bytes = Buffer.from(`${JSON.stringify({ data: 'Björk live', request_id: message.request_id, error: 'success' })}\n`);
+      const cut = bytes.indexOf(Buffer.from('ö')) + 1;
+      socket.write(bytes.subarray(0, cut));
+      await new Promise(resolve => setTimeout(resolve, 20));
+      socket.write(bytes.subarray(cut));
+    });
+    expect(await client.getProperty('media-title')).to.equal('Björk live');
+  });
+
+  it('throws nothing on a socket error with no error listener, rejecting what is pending instead', async () => {
+    await serve(() => {});
+    const pending = client.getProperty('speed').then(() => 'answered', error => error.message);
+    client.socket.emit('error', Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }));
+    client.socket.destroy();
+    expect(await pending).to.not.equal('answered');
+  });
+
   it('resolves a command with the data of the matching reply', async () => {
     await serve((message, socket) => {
       if (message.command[1] === 'speed') {

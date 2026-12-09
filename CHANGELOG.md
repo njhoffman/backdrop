@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A wallpaper given up on after repeated crashes is tried again ten minutes later, or with `backdrop start --wallpaper`,
+  rather than staying off until the daemon restarts; `state.json` no longer names its dead socket meanwhile.
+- Playlist edits (dropping an unplayable or removed file, a filter or eligibility change, swapping in a bounce copy)
+  find each entry where it is at that moment, so one changed by another edit meanwhile no longer removes the wrong entry.
+- A dying mpv's connection error no longer crashes the command or daemon talking to it, and titles with non-ASCII
+  characters in long playlist replies are no longer garbled.
+- A daemon stopped while it was connecting to X no longer keeps that connection, and with it the process, alive.
+
 ## [3.77.0] - 2026-12-08
 
 ### Changed
