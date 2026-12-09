@@ -387,7 +387,7 @@ describe('visualizer settings', () => {
     it('gives projectM its frame rate and preset time, and no module or colors', () => {
       const section = { instances: [{ name: 'milk', engine: 'projectm', projectm: { fps: 24 } }] };
       expect(instanceLook(section, {}, 'milk')).to.deep.equal({
-        engine: 'projectm', module: 'projectm', visible: true, projectm: { fps: 24, preset_duration: 30 }, opacity: 1, anchor: 'bottom', rect: null,
+        engine: 'projectm', module: 'projectm', visible: true, projectm: { fps: 24, preset_duration: 30, min_rating: 0, transparency: 0, tint: 0, blend: 3, folders: [], scale: 1, preset_path: null }, opacity: 1, anchor: 'bottom', rect: null,
         palette: { source: 'config', pick: 'vivid', min_contrast: 3 }, colors: [], colorOption: null
       });
     });
@@ -733,7 +733,14 @@ describe('visualizer settings', () => {
     it('takes projectm settings, and refuses unknown ones', () => {
       const projectm = visualizerSettings({ instances: [{ name: 'p', engine: 'projectm', projectm: { fps: 20, preset_duration: 60, args: ['--beatSensitivity=1'] } }] }).instances[0];
       expect(projectm).to.include({ engine: 'projectm', module: 'projectm', opacity: 1, pipe: null });
-      expect(projectm.projectm).to.deep.equal({ fps: 20, presetDuration: 60, presetPath: null, args: ['--beatSensitivity=1'], command: null, nextOnSong: true, minRating: 0 });
+      expect(projectm.projectm).to.deep.equal({ fps: 20, presetDuration: 60, presetPath: null, args: ['--beatSensitivity=1'], command: null, nextOnSong: true, minRating: 0, transparency: 0, tint: 0, blend: 3, folders: [], scale: 1 });
+      expect(() => visualizerSettings({ instances: [{ name: 'p', engine: 'projectm', projectm: { scale: 0 } }] })).to.throw('scale');
+      // A tint is of the wallpaper's colors, or the cover's when the palette is from there
+      const tinted = (projectm, palette) => visualizerSettings({ instances: [{ name: 'p', engine: 'projectm', projectm, ...(palette ? { palette } : {}) }] }).instances[0];
+      expect(tinted({ tint: 0.5 })).to.deep.include({ pipe: { fg: '', fg2: '' } });
+      expect([tinted({ tint: 0.5 }), tinted({ tint: 0.5 }, { source: 'cover' }), tinted({}, { source: 'cover' })].map(item => item.palette.source)).to.deep.equal(['wallpaper', 'cover', 'config']);
+      expect(() => tinted({ tint: 2 })).to.throw('tint');
+      expect(() => tinted({ folders: ['a|b'] })).to.throw('folders');
       expect(() => visualizerSettings({ instances: [{ name: 'p', engine: 'projectm', projectm: { min_rating: 4 } }] })).to.throw('min_rating');
       expect(visualizerSettings({ instances: [{ name: 'p', engine: 'projectm' }] }).instances[0].projectm.fps).to.equal(30);
       expect(() => visualizerSettings({ instances: [{ name: 'p', engine: 'projectm', projectm: { loud: 1 } }] })).to.throw('loud');

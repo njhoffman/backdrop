@@ -50,6 +50,27 @@ describe('VisualizerService', () => {
     expect(view.choices.swatches.ocean).to.deep.equal(['#003a5c', '#33aacc']);
   });
 
+  it('steps and rates a running milkglass\'s presets', async () => {
+    const service = make();
+    expect((await service.describe()).instances[0].projectm).to.equal(null);
+    const error = (...args) => service.projectm(...args).then(() => null, problem => [problem.status, problem.message]);
+    expect((await error('main', { command: 'next' }))[0]).to.equal(409);
+    const projectm = { preset: 'a', file: '/p/a.milk', locked: false, rating: null, undo: false };
+    state.monitors[0].visualizers[0] = { instance: 'main', running: true, projectm };
+    expect((await service.describe()).instances[0].projectm).to.deep.equal([{ monitor: 'DP-1', ...projectm }]);
+    await service.projectm('main', { command: 'next' });
+    await service.projectm('main', { command: 'rate', rating: 0, monitor: 'DP-1', file: '/p/a.milk' });
+    await service.projectm('main', { command: 'rate', monitor: 'DP-1', file: '/p/a.milk' });
+    expect(sent.map(change => change.projectm)).to.deep.equal([
+      { instance: 'main', command: 'next' }, { instance: 'main', command: 'rate', rating: 0, file: '/p/a.milk' },
+      { instance: 'main', command: 'rate', rating: null, file: '/p/a.milk' }
+    ]);
+    // Another preset by now, a bad rating, an unknown command
+    expect((await error('main', { command: 'rate', rating: 1, monitor: 'DP-1', file: '/p/b.milk' }))[0]).to.equal(409);
+    expect((await error('main', { command: 'rate', rating: 9, monitor: 'DP-1', file: '/p/a.milk' }))[1]).to.include('rating');
+    expect((await error('main', { command: 'quit' }))[1]).to.include('Unknown');
+  });
+
   it('gives each preset its screenshot, when one was taken', async () => {
     const config = makeConfig({ 'paths.runtime': dir, 'paths.thumbnails': path.join(dir, 'thumbs') });
     await fs.outputFile(path.join(dir, 'thumbs', 'visualizer-ring.jpg'), 'jpeg');

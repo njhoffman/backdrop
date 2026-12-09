@@ -156,6 +156,12 @@ export class WebServer {
         await this.visualizer.reset();
         return this.visualizerChanged();
       }],
+      // projectM's presets: { instance, command: next, previous, lock, unlock, undo or rate (with monitor, file, rating) }
+      ['POST', /^\/api\/visualizer\/projectm$/, async request => {
+        const { instance, command, rating, monitor, file } = await this.body(request);
+        await this.visualizer.projectm(this.text(instance, 'instance'), { command: this.text(command, 'command'), rating, monitor, file });
+        return this.visualizerChanged();
+      }],
       ['POST', /^\/api\/visualizer\/preset$/, async request => {
         const { name } = await this.body(request);
         await this.visualizer.setPreset(name === null || name === '' ? null : this.text(name, 'name'));

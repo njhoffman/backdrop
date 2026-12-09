@@ -108,6 +108,8 @@ export class VisualizerService {
       sleeveVersion,
       instances: looks.map(([name, look]) => ({
         name, look, changed: Boolean(options.live[name]), sent: sent(name),
+        // What each monitor's milkglass shows, while one runs: [{ monitor, preset, file, locked, rating?, undo?, looks? }]
+        projectm: projectmOf(state, name),
         fields: look.engine === 'sleeve' ? styleFields(look, sleeveVersion) : null,
         yaml: { settings: toYaml(instanceRaw(section, options, name)), live: options.live[name] ? toYaml(options.live[name]) : '' }
       })),
@@ -186,6 +188,21 @@ export class VisualizerService {
     if (name && this.reserved(state).includes(name)) throw new Error(reservedMessage(name));
     visualizerSettings(this.section, { preset: name, live: state.visualizer?.live ?? {} });
     return this.send(state, { preset: name });
+  }
+
+  // A request for an instance's projectM presets (VisualizerManager.projectm). A rating is for the preset showing on
+  // monitor, which file names, so one that changed meanwhile is not rated by mistake.
+  async projectm(instance, { command, rating = null, monitor = null, file = null }) {
+    const state = await this.state();
+    const shown = projectmOf(state, instance);
+    if (!shown?.length) throw Object.assign(new Error(`${instance} shows no projectM presets that take commands (it needs milkglass)`), { status: 409 });
+    if (!['next', 'previous', 'lock', 'unlock', 'rate', 'undo'].includes(command)) throw new Error(`Unknown projectM command ${command}`);
+    if (command !== 'rate') return this.send(state, { projectm: { instance, command } });
+    if (!(rating === null || [0, 1, 2, 3].includes(rating))) throw new Error('A rating is 0 (skip) to 3, or null for none');
+    if (!shown.some(item => item.monitor === monitor && item.file && item.file === file && item.rating !== undefined)) {
+      throw Object.assign(new Error('The preset changed meanwhile, or cannot be rated'), { status: 409 });
+    }
+    return this.send(state, { projectm: { instance, command, rating, file } });
   }
 
   // The menu's keep: the automatic preset leaves this preset until the next song or change of view
@@ -275,6 +292,12 @@ export class VisualizerService {
     this.logger.info('Automatic preset rule saved', { when, preset, replaced });
     return { rule, replaced };
   }
+}
+
+function projectmOf(state, instance) {
+  const shown = (state?.monitors ?? []).flatMap(monitor => (monitor.visualizers ?? [])
+    .filter(item => item.instance === instance && item.running && item.projectm).map(item => ({ monitor: monitor.name, ...item.projectm })));
+  return shown.length ? shown : null;
 }
 
 function toYaml(value) {

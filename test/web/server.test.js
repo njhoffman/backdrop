@@ -62,7 +62,7 @@ describe('WebServer', () => {
     };
     visualizer = {
       describe: sinon.stub().resolves({ running: true, preset: null }),
-      setEnabled: sinon.stub().resolves(), change: sinon.stub().resolves(), changeYaml: sinon.stub().resolves(), reset: sinon.stub().resolves(),
+      setEnabled: sinon.stub().resolves(), change: sinon.stub().resolves(), projectm: sinon.stub().resolves(), changeYaml: sinon.stub().resolves(), reset: sinon.stub().resolves(),
       setPreset: sinon.stub().resolves(), deletePreset: sinon.stub().resolves({ name: 'calm' }),
       savePreset: sinon.stub().callsFake(async (name, { replace }) => {
         if (!replace) throw Object.assign(new Error(`A preset named ${name} exists`), { status: 409 });
@@ -307,6 +307,12 @@ describe('WebServer', () => {
       expect(reset.status).to.equal(200);
       expect(visualizer.reset.calledOnce).to.equal(true);
       expect(hub.changed.callCount).to.equal(4);
+    });
+
+    it('passes on what is asked of projectM\'s presets', async () => {
+      await post('/api/visualizer/projectm', { instance: 'main', command: 'rate', rating: 2, monitor: 'DP-1', file: '/p/a.milk' });
+      expect(visualizer.projectm.firstCall.args).to.deep.equal(['main', { command: 'rate', rating: 2, monitor: 'DP-1', file: '/p/a.milk' }]);
+      expect((await post('/api/visualizer/projectm', { instance: 'main' })).status).to.equal(400);
     });
 
     it('switches presets, none included, and saves one, answering 409 for an existing name', async () => {

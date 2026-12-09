@@ -19,6 +19,10 @@ function changesFor(setting, value, look) {
     case 'cover': return { sleeve: { cover: value } };
     case 'fps': return { projectm: { fps: Number(value) } };
     case 'preset_duration': return { projectm: { preset_duration: Number(value) } };
+    case 'transparency':
+    case 'tint':
+    case 'scale':
+    case 'blend': return { projectm: { [setting]: Number(value) } };
     case 'source': return { palette: value === 'wallpaper' ? { source: 'wallpaper', pick: look.palette.pick } : { source: 'config' } };
     case 'pick': return { palette: { source: 'wallpaper', pick: value } };
     default: throw new Error(`Unknown setting ${setting}`);
@@ -95,7 +99,7 @@ function addCard(name) {
   return card;
 }
 
-function renderCard(card, { name, look, changed, sent, yaml, fields = null }, { choices, running }) {
+function renderCard(card, { name, look, changed, sent, yaml, fields = null, projectm: shown = null }, { choices, running }) {
   const sleeve = look.engine === 'sleeve';
   const projectm = look.engine === 'projectm';
   card.classList.toggle('sleeve', sleeve);
@@ -110,6 +114,14 @@ function renderCard(card, { name, look, changed, sent, yaml, fields = null }, { 
   if (projectm) {
     field('fps').value = String(look.projectm.fps);
     field('preset_duration').value = String(look.projectm.preset_duration);
+    // milkglass 0.3's
+    for (const setting of ['transparency', 'tint', 'blend']) {
+      field(setting).value = String(look.projectm[setting]);
+      field(setting).closest('label').hidden = !shown?.[0]?.looks;
+    }
+    // milkglass 0.4's
+    field('scale').value = String(look.projectm.scale);
+    field('scale').closest('label').hidden = !shown?.[0]?.scales;
   }
   if (sleeve) {
     options(field('now'), choices.sleeve.now, look.sleeve.now);
@@ -119,6 +131,7 @@ function renderCard(card, { name, look, changed, sent, yaml, fields = null }, { 
     field('cover').closest('label').hidden = !/^cover(@|$)/.test(String(look.sleeve.background ?? ''));
     options(field('cover'), choices.sleeve.covers, look.sleeve.cover ?? '');
   }
+  renderProjectm(card, projectm ? shown : null);
   field('opacity').value = String(look.opacity);
   card.querySelector('.opacity-value').textContent = String(look.opacity);
   options(field('anchor'), choices.anchors, look.anchor);
@@ -162,6 +175,42 @@ function renderCard(card, { name, look, changed, sent, yaml, fields = null }, { 
     if (!control.closest('.style-fields')) control.disabled = !running;
   }
   renderFields(card, fields, choices.sleeve.groups ?? [], running);
+}
+
+// A running milkglass's presets: next, previous and staying on one for every monitor, and each monitor's preset with
+// its rating (milkglass 0.2)
+function renderProjectm(card, shown) {
+  const box = card.querySelector('.projectm-presets');
+  box.hidden = !shown;
+  const button = (text, request, { pressed, label } = {}) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.textContent = text;
+    item.dataset.projectm = JSON.stringify(request);
+    if (pressed !== undefined) item.setAttribute('aria-pressed', String(pressed));
+    if (label) item.setAttribute('aria-label', label);
+    return item;
+  };
+  const row = (...items) => {
+    const line = document.createElement('div');
+    line.className = 'actions';
+    line.append(...items);
+    return line;
+  };
+  box.replaceChildren(...(shown ? [
+    row(button('Previous preset', { command: 'previous' }), button('Next preset', { command: 'next' }),
+      button('Stay on preset', { command: shown[0].locked ? 'unlock' : 'lock' }, { pressed: shown[0].locked }),
+      ...(shown[0].undo ? [button('Undo rating', { command: 'undo' })] : [])),
+    ...shown.map(({ monitor, preset, file, rating }) => {
+      const name = document.createElement('span');
+      name.className = 'projectm-name';
+      name.textContent = `${monitor}: ${preset ?? 'no preset yet'}`;
+      return row(name, ...(file && rating !== undefined ? [
+        ...[1, 2, 3].map(stars => button('\u2605'.repeat(stars), { command: 'rate', rating: rating === stars ? null : stars, monitor, file }, { pressed: rating === stars, label: `Rate ${stars}` })),
+        button('Skip for good', { command: 'rate', rating: 0, monitor, file })
+      ] : []));
+    })
+  ] : []));
 }
 
 // A sleeve instance's fields in their groups, each a select of its choices; a group's open state survives a render. A
@@ -233,6 +282,14 @@ function bindCard(card) {
     render(result.visualizer);
     toast(`Changed ${instance()} until the daemon restarts`);
   }, card));
+  card.querySelector('.projectm-presets').addEventListener('click', event => {
+    const button = event.target.closest('[data-projectm]');
+    if (!button) return;
+    // The answer comes before milkglass's own, which the next snapshot brings
+    act(async () => {
+      render((await post('/api/visualizer/projectm', { instance: instance(), ...JSON.parse(button.dataset.projectm) })).visualizer);
+    }, card);
+  });
   card.querySelector('.swatches').addEventListener('click', event => {
     const button = event.target.closest('[data-swatch]');
     if (!button) return;

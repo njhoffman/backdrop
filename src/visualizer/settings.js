@@ -740,9 +740,16 @@ function sleeveSettings(given, prefix) {
   };
 }
 
+// Names for milkglass's folders, which it takes joined by | on one line
+function folderNames(key, value) {
+  const names = stringList(key, value);
+  for (const name of names) if (!name || /[|/\r\n]/.test(name)) fail(key, 'folder names, without | or /', name);
+  return names;
+}
+
 function projectmSettings(raw, prefix) {
   const key = `${prefix}projectm`;
-  knownKeys(key, raw, ['fps', 'preset_duration', 'preset_path', 'next_on_song', 'min_rating', 'args', 'command'], 'projectm settings');
+  knownKeys(key, raw, ['fps', 'preset_duration', 'preset_path', 'next_on_song', 'min_rating', 'transparency', 'tint', 'blend', 'folders', 'scale', 'args', 'command'], 'projectm settings');
   return {
     fps: integer(`${key}.fps`, raw.fps ?? 30, { min: 1 }),
     presetDuration: integer(`${key}.preset_duration`, raw.preset_duration ?? 30, { min: 2 }),
@@ -751,6 +758,14 @@ function projectmSettings(raw, prefix) {
     nextOnSong: boolean(`${key}.next_on_song`, raw.next_on_song ?? true),
     // Only presets rated this or higher (milkglass 0.2.0); 0 for all but the skipped
     minRating: integer(`${key}.min_rating`, raw.min_rating ?? 0, { min: 0, max: 3 }),
+    // milkglass 0.3.0: how far the wallpaper shows through the dark parts, how strongly presets are tinted toward the
+    // cover's (palette.source: cover) or the wallpaper's colors, the seconds between presets, and the folders dealt from
+    transparency: fraction(`${key}.transparency`, raw.transparency ?? 0),
+    tint: fraction(`${key}.tint`, raw.tint ?? 0),
+    blend: number(`${key}.blend`, raw.blend ?? 3, { min: 0, max: 60 }),
+    folders: folderNames(`${key}.folders`, raw.folders ?? []),
+    // milkglass 0.4.0: the share of its window it draws at, stretched over it: cheaper and softer
+    scale: number(`${key}.scale`, raw.scale ?? 1, { min: 0.1, max: 1 }),
     args: stringList(`${key}.args`, raw.args ?? []),
     command: raw.command === undefined ? null : text(`${key}.command`, raw.command, 'a path')
   };
@@ -829,6 +844,7 @@ function instance(raw, prefix) {
     };
   }
   if (engine === 'projectm') {
+    const projectm = projectmSettings(raw.projectm ?? {}, prefix);
     return {
       name: raw.name,
       engine,
@@ -838,11 +854,12 @@ function instance(raw, prefix) {
       opacity: fraction(`${prefix}opacity`, raw.opacity ?? 1),
       layout,
       monitors: monitors(raw.monitors ?? 'all', layout, prefix),
-      palette,
-      pipe: null,
+      // A tint is of sampled colors: the cover's when that is the source, else the wallpaper's
+      palette: { ...palette, source: !projectm.tint ? 'config' : palette.source === 'cover' ? 'cover' : 'wallpaper' },
+      pipe: projectm.tint ? { fg: '', fg2: '' } : null,
       defines: {},
       requests: [],
-      projectm: projectmSettings(raw.projectm ?? {}, prefix)
+      projectm
     };
   }
   const module = oneOf(`${prefix}module`, raw.module ?? 'bars', MODULES);
@@ -1198,7 +1215,11 @@ export function instanceLook(section = {}, options = {}, name = 'main') {
   if (engine === 'projectm') {
     return {
       engine, module: 'projectm', visible: item.visible ?? true,
-      projectm: { fps: item.projectm?.fps ?? 30, preset_duration: item.projectm?.preset_duration ?? 30 },
+      projectm: {
+        fps: item.projectm?.fps ?? 30, preset_duration: item.projectm?.preset_duration ?? 30, min_rating: item.projectm?.min_rating ?? 0,
+        transparency: item.projectm?.transparency ?? 0, tint: item.projectm?.tint ?? 0, blend: item.projectm?.blend ?? 3,
+        folders: item.projectm?.folders ?? [], scale: item.projectm?.scale ?? 1, preset_path: item.projectm?.preset_path ?? null
+      },
       opacity: item.opacity ?? 1,
       anchor: item.placement?.anchor ?? 'bottom',
       rect: item.rect ?? null,

@@ -9,6 +9,22 @@ const STATUS_FD = 3;
 
 // milkglass keeps ratings of its presets and skips them (rate, min-rating)
 const RATING_VERSION = [0, 2, 0];
+// It moves, shows the wallpaper through the dark, tints, hides in silence, deals from folders and blends as it runs
+const LOOK_VERSION = [0, 3, 0];
+// It draws smaller than its window and stretches that (scale)
+const SCALE_VERSION = [0, 4, 0];
+// The share of its window milkglass draws at most while the system is busy
+export const LOAD_SCALE = 0.5;
+
+const atLeast = (version, wanted) => {
+  const part = version.findIndex((number, index) => number !== wanted[index]);
+  return part === -1 || version[part] > wanted[part];
+};
+
+// Where an instance's presets are: preset_path, or ~/.projectM/presets
+export function projectmPresetPath(presetPath, home = os.homedir()) {
+  return presetPath ? presetPath.replace(/^~(?=\/|$)/, home) : path.join(home, PRESETS);
+}
 
 // What a running milkglass is told, by what the menu asks for
 const COMMANDS = { next: 'next', previous: 'previous', lock: 'lock on', unlock: 'lock off' };
@@ -32,6 +48,8 @@ export class ProjectmVisualizer {
     // milkglass is installed and the settings leave it to it (prepare)
     this.takesCommands = false;
     this.rates = false;
+    this.looks = false;
+    this.scales = false;
     // Under load (VisualizerManager.setLightened)
     this.lowered = false;
   }
@@ -64,14 +82,60 @@ export class ProjectmVisualizer {
     return `fps ${this.framerate()}`;
   }
 
+  // The share of its window it draws at, at most LOAD_SCALE under load; null for a milkglass that cannot
+  scale() {
+    if (!this.scales) return null;
+    const { scale = 1 } = this.instance.projectm;
+    return this.lowered ? Math.min(scale, LOAD_SCALE) : scale;
+  }
+
   // The stdin lines that take a running milkglass from an instance's settings to its new ones; the frame rate goes by
   // applyFramerates
   changeLines(before, after) {
     const changed = key => after.projectm[key] !== before.projectm[key];
     return [
       ...(changed('presetDuration') ? [`duration ${after.projectm.presetDuration}`] : []),
-      ...(this.rates && changed('minRating') ? [`min-rating ${after.projectm.minRating ?? 0}`] : [])
+      ...(this.rates && changed('minRating') ? [`min-rating ${after.projectm.minRating ?? 0}`] : []),
+      ...(this.looks ? [
+        ...(changed('transparency') ? [`transparency ${after.projectm.transparency}`] : []),
+        ...(changed('blend') ? [`blend ${after.projectm.blend}`] : []),
+        ...(JSON.stringify(after.projectm.folders) === JSON.stringify(before.projectm.folders) ? [] : [`folders ${after.projectm.folders.join('|')}`.trim()]),
+        // Turned on, the colors come after it (colorLines)
+        ...(changed('tint') && !after.projectm.tint ? ['tint off'] : [])
+      ] : [])
     ];
+  }
+
+  // The projectm settings a running one takes by changeLines, its frame rate or the next song: no restart for them
+  get liveKeys() {
+    return ['fps', 'presetDuration', 'nextOnSong', 'minRating', ...(this.looks ? ['transparency', 'tint', 'blend', 'folders'] : []), ...(this.scales ? ['scale'] : [])];
+  }
+
+  // The stdin lines that tint the presets toward the colors sampled, the darker for their dark parts
+  colorLines(colors, instance = this.instance) {
+    const { tint } = instance.projectm;
+    const found = [colors?.fg, colors?.fg2 ?? colors?.fg].filter(color => /^#[0-9a-f]{6}$/i.test(color ?? ''));
+    if (!this.looks || !tint || found.length < 2) return [];
+    const light = color => [0.299, 0.587, 0.114].reduce((sum, weight, index) => sum + weight * parseInt(color.slice(1 + index * 2, 3 + index * 2), 16), 0);
+    return [`tint ${found.sort((a, b) => light(a) - light(b)).join(' ')} ${tint}\n`];
+  }
+
+  // The stdin lines that move its window
+  placeLines(monitor, { x, y, width, height }) {
+    return [`geometry ${width}x${height}+${x}+${y}`];
+  }
+
+  // With only_while_playing it hides itself in silence rather than being stopped (VisualizerManager.idlesItself)
+  get idlesInSilence() {
+    return Boolean(this.looks && this.settings.onlyWhilePlaying);
+  }
+
+  get idleSeconds() {
+    return this.idlesInSilence ? this.settings.silenceGrace || 1 : 0;
+  }
+
+  idleLines() {
+    return this.looks ? [`idle ${this.idleSeconds}`] : [];
   }
 
   // The stdin line for next, previous, lock or unlock; undefined for anything else
@@ -95,13 +159,16 @@ export class ProjectmVisualizer {
   async prepare() {
     this.takesCommands = false;
     this.rates = false;
+    this.looks = false;
+    this.scales = false;
     const { projectm } = this.instance;
     if (!this.exec || !mayUseMilkglass(projectm)) return;
     try {
       const version = /^milkglass (\d+)\.(\d+)\.(\d+)/.exec(String(await this.exec(projectm.command ?? 'milkglass', ['--version'])))?.slice(1).map(Number);
       this.takesCommands = version !== undefined;
-      const part = version?.findIndex((number, index) => number !== RATING_VERSION[index]) ?? -1;
-      this.rates = this.takesCommands && (part === -1 || version[part] > RATING_VERSION[part]);
+      this.rates = this.takesCommands && atLeast(version, RATING_VERSION);
+      this.looks = this.takesCommands && atLeast(version, LOOK_VERSION);
+      this.scales = this.takesCommands && atLeast(version, SCALE_VERSION);
     } catch {
       // Not installed
     }
@@ -114,7 +181,7 @@ export class ProjectmVisualizer {
   }
 
   milkglassCommand(monitor, { x, y, width, height }, env) {
-    const { command, presetDuration, presetPath, minRating, args } = this.instance.projectm;
+    const { command, presetDuration, presetPath, minRating, transparency, blend, folders, args } = this.instance.projectm;
     const home = env.HOME ?? os.homedir();
     return {
       file: command ?? 'milkglass',
@@ -123,7 +190,11 @@ export class ProjectmVisualizer {
         `--source=${this.recorded}`, ...(this.settings.latencyMs ? [`--latency=${this.settings.latencyMs}`] : []),
         `--title=${this.title(monitor)}`, `--textures=${path.join(home, TEXTURES)}`, '--stdin', `--status-fd=${STATUS_FD}`,
         ...(this.rates && minRating ? [`--min-rating=${minRating}`] : []),
-        ...args, presetPath ? presetPath.replace(/^~(?=\/|$)/, home) : path.join(home, PRESETS)
+        // Transparency even when 0, since the window must be made for it
+        ...(this.looks ? [`--transparency=${transparency ?? 0}`, ...(blend === undefined ? [] : [`--blend=${blend}`]),
+          ...(folders?.length ? [`--folders=${folders.join('|')}`] : []), ...(this.idleSeconds ? [`--idle=${this.idleSeconds}`] : [])] : []),
+        ...(this.scales && this.scale() !== 1 ? [`--scale=${this.scale()}`] : []),
+        ...args, projectmPresetPath(presetPath, home)
       ],
       env
     };

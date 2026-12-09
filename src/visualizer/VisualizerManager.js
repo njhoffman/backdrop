@@ -111,9 +111,9 @@ const entryKey = (monitorName, instanceName) => `${monitorName}\t${instanceName}
 // (takeLive, and sync for the size).
 // The instances in bound (glava 1.35, GlavaVisualizer.bindsColors) bind their colors and background whatever the
 // settings, so neither what is piped nor whether there is a background is fixed at their start.
-// So with the projectM instances in told (ProjectmVisualizer.takesCommands): milkglass takes its frame rate and preset
-// time on stdin, and the next song reads next_on_song.
-function startSettings(settings, soft = new Set(), bound = new Set(), told = new Set()) {
+// told: the projectM instances' adapters that run milkglass, by name, which takes the settings in liveKeys, and from 0.3
+// (looks) its colors and place too, on stdin.
+function startSettings(settings, soft = new Set(), bound = new Set(), told = new Map()) {
   // only_while_playing and an instance's visible start and stop instances (sync), restarting none; silence_grace is the
   // audio watcher's, started again for it (watchAudio), and a GLava pausing itself takes it live (takeLive)
   const { preset, presets, instances, wallpaperDim, wallpaper, onlyWhilePlaying, silenceGrace, screenshots, glava, ...shared } = settings;
@@ -126,18 +126,18 @@ function startSettings(settings, soft = new Set(), bound = new Set(), told = new
     // A background's value goes over the pipe too; only whether there is one is fixed (--pipe=background)
     // The configured colors as a palette are a define (GLava 1.24, palettePlan), the piped ones go over stdin
     instances: instances.map(({ opacity, visible, palette, sleeve, pipe, pipeDefine, defines, background, paletteColors, ...rest }) => ({
-      ...(soft.has(rest.name) ? withoutKeys(rest, ['module', 'scaled', 'layout']) : rest),
+      ...(soft.has(rest.name) ? withoutKeys(rest, ['module', 'scaled', 'layout']) : told.get(rest.name)?.looks ? withoutKeys(rest, ['layout']) : rest),
       // A palette mode, or a tint or pulse beside cycle, decides whether GLava draws the colors (palettePlan) and so
       // what is bound; the palette's colors and period are defines
-      palette: { source: palette.source, mode: palette.mode ?? null, shifts: Boolean(palette.tint?.length || palette.songPulse > 0) },
-      ...(bound.has(rest.name) ? {} : {
+      palette: told.get(rest.name)?.looks ? null : { source: palette.source, mode: palette.mode ?? null, shifts: Boolean(palette.tint?.length || palette.songPulse > 0) },
+      ...(bound.has(rest.name) || told.get(rest.name)?.looks ? {} : {
         pipe: pipe && Object.keys(pipe),
         ...(background && background !== 'transparent' ? { background: true } : {})
       }),
       ...(soft.has(rest.name) ? {} : { defines: Object.fromEntries(Object.entries(defines).filter(([name]) => name !== pipeDefine)) }),
       // vu's style decides what it binds (GlavaVisualizer.pipedBindings), so a new one starts it again
       ...(rest.module === 'vu' ? { vuStyle: defines.STYLE ?? null } : {}),
-      ...(told.has(rest.name) ? { projectm: withoutKeys(rest.projectm, ['fps', 'presetDuration', 'nextOnSong', 'minRating']) } : {}),
+      ...(told.has(rest.name) ? { projectm: withoutKeys(rest.projectm, told.get(rest.name).liveKeys) } : {}),
       ...(sleeve ? { sleeve: { command: sleeve.command, noSandbox: sleeve.noSandbox, mapBelow: sleeve.mapBelow } } : {})
     }))
   });
@@ -324,14 +324,22 @@ export class VisualizerManager {
 
   // The menu's and the command line's requests for an instance's projectM presets, on every monitor it runs on; whether
   // any took it. command: next, previous, lock, unlock, rate (with rating: 0, skipped, to 3, or null for none, and the
-  // preset's file, since each monitor shows another) or undo, which takes back the last rating
-  projectm({ instance, command, rating = null, file } = {}) {
+  // preset's file, since each monitor shows another), undo, which takes back the last rating, or preset (with a file to
+  // show, on monitor alone when named)
+  projectm({ instance, command, rating = null, file, monitor } = {}) {
     const told = [...this.entries.values()].filter(entry => entry.instance.name === instance && entry.adapter.takesCommands && this.current(entry));
     if (!told.length) return false;
     const { adapter } = told[0];
     const send = line => { for (const entry of told) this.sendCommands(entry, [line]); };
+    const named = typeof file === 'string' && file !== '' && !/[\r\n]/.test(file);
+    if (command === 'preset') {
+      const here = told.filter(entry => !monitor || entry.monitor.name === monitor);
+      if (!named || !here.length) return false;
+      for (const entry of here) this.sendCommands(entry, [`preset ${file}`]);
+      return true;
+    }
     if (command === 'rate') {
-      if (!adapter.rates || !(rating === null || [0, 1, 2, 3].includes(rating)) || typeof file !== 'string' || !file || /[\r\n]/.test(file)) return false;
+      if (!adapter.rates || !(rating === null || [0, 1, 2, 3].includes(rating)) || !named) return false;
       const showing = told.filter(entry => entry.projectm?.file === file);
       this.projectmRated.push({ instance, file, rating, before: showing[0]?.projectm.rating ?? null, shownBy: showing.map(entry => entry.key) });
       this.projectmRated.splice(0, Math.max(0, this.projectmRated.length - PROJECTM_UNDOS));
@@ -477,6 +485,13 @@ export class VisualizerManager {
     }
     for (const entry of this.entries.values()) {
       if (!entry.adapter?.liveFramerate || !this.current(entry)) continue;
+      // How large milkglass (0.4) draws goes with the load too
+      const scale = entry.adapter.scale?.() ?? null;
+      if (scale !== null && scale !== entry.scale) {
+        entry.scale = scale;
+        this.logger.info('Visualizer scale changes', { monitor: entry.monitor.name, instance: entry.instance.name, scale });
+        this.sendCommands(entry, [`scale ${scale}`]);
+      }
       const rate = entry.adapter.framerate();
       if (rate === entry.framerate) continue;
       entry.framerate = rate;
@@ -553,7 +568,7 @@ export class VisualizerManager {
   runsWith(next) {
     const soft = this.softInstances();
     const bound = new Set([...this.adapters].filter(([, adapter]) => adapter.bindsColors).map(([name]) => name));
-    const told = new Set([...this.adapters].filter(([, adapter]) => adapter.takesCommands).map(([name]) => name));
+    const told = new Map([...this.adapters].filter(([, adapter]) => adapter.takesCommands));
     if (!(this.prepared && this.enabled && this.settings) || startSettings(this.settings, soft, bound, told) !== startSettings(next, soft, bound, told)) return false;
     // A new frame rate goes to a GLava that takes it live (applyFramerates); an older one starts again with it
     const rates = settings => settings.glava && [settings.glava.framerate, settings.glava.loadFramerate];
@@ -626,6 +641,8 @@ export class VisualizerManager {
       }
       const told = entry.adapter.takesCommands && this.current(entry) ? entry.adapter.changeLines(entry.instance, instance) : [];
       if (told.length) this.sendCommands(entry, told);
+      // A new tint sends the colors again with it (recolor)
+      if (entry.instance.projectm?.tint !== instance.projectm?.tint) entry.colors = null;
       entry.instance = instance;
       entry.adapter.instance = instance;
     }
@@ -768,7 +785,7 @@ export class VisualizerManager {
   // Whether an instance keeps running in silence with only_while_playing: a GLava that pauses drawing itself and says
   // so (setidle, idle events, 1.39), which a start would cost more than; the rest stop (wanted), sleeve hides
   idlesItself(instance) {
-    return instance.engine === 'glava' && Boolean(this.adapters.get(instance.name)?.idlesInSilence);
+    return ['glava', 'projectm'].includes(instance.engine) && Boolean(this.adapters.get(instance.name)?.idlesInSilence);
   }
 
   // Steps the entries' windows from where each is to level (0 to 1) over ms, in fadeStep steps, through one X
@@ -1004,7 +1021,7 @@ export class VisualizerManager {
   // A running GLava that takes pipe commands moves and resizes its window itself (setgeometry), rather than restarting.
   // Not one whose pipe is full: it is not reading, so the move would wait behind it; a restart is sure.
   movesLive(entry) {
-    return Boolean(entry.adapter.softReloads && entry.child.stdin && !entry.blocked && !entry.failed
+    return Boolean((entry.adapter.softReloads || entry.adapter.looks) && entry.child.stdin && !entry.blocked && !entry.failed
       && entry.child.exitCode === null && entry.child.signalCode === null);
   }
 
@@ -1013,7 +1030,8 @@ export class VisualizerManager {
   move(entry, geometry) {
     this.logger.info('Visualizer moves', { monitor: entry.monitor.name, instance: entry.instance.name, geometry: formatGeometry(geometry) });
     entry.geometry = geometry;
-    void this.sendCommands(entry, entry.adapter.placeRequests(entry.monitor, geometry).map(request => `#request ${request}`));
+    void this.sendCommands(entry, entry.adapter.placeLines?.(entry.monitor, geometry)
+      ?? entry.adapter.placeRequests(entry.monitor, geometry).map(request => `#request ${request}`));
     // A background from the wallpaper under the window is worked out for where it is now
     void this.recolor(entry.monitor.name);
   }
@@ -1048,7 +1066,8 @@ export class VisualizerManager {
       // A sleeve page's gates when started, which a hello's version may change (remindSleeved)
       features: adapter?.features,
       // The frame rate GLava was given, so a change sends only what differs (applyFramerates)
-      framerate: adapter?.framerate?.() ?? null
+      framerate: adapter?.framerate?.() ?? null,
+      scale: adapter?.scale?.() ?? null
     };
     // GLava with --print-window says its window id on stdout once mapped and stacked (findWindow)
     if (adapter.printsWindow) entry.printed = new Promise(resolve => { entry.windowPrinted = resolve; });
@@ -1139,9 +1158,10 @@ export class VisualizerManager {
           // daemon's own poll finds nothing to move
           if ([event.x, event.y, event.width, event.height].every(Number.isFinite)) entry.geometry = { x: event.x, y: event.y, width: event.width, height: event.height };
           this.logger.debug('Visualizer placed', { monitor: entry.monitor.name, instance: entry.instance.name, geometry: formatGeometry(entry.geometry) });
-        } else if (event.event === 'idle' && (event.state === 'on' || event.state === 'off')) {
-          // GLava (1.39, setidle) paused drawing for silent input, or resumed: hidden meanwhile (opacityOf)
-          const idle = event.state === 'on';
+        } else if (event.event === 'idle' && (event.state === 'on' || event.state === 'off' || typeof event.on === 'boolean')) {
+          // GLava (1.39, setidle) or milkglass (0.3, idle) paused drawing for silent input, or resumed: hidden
+          // meanwhile (opacityOf)
+          const idle = event.on ?? event.state === 'on';
           if (Boolean(entry.idle) !== idle) {
             entry.idle = idle;
             this.logger.info(idle ? 'Visualizer idles in silence' : 'Visualizer draws again', { monitor: entry.monitor.name, instance: entry.instance.name });
@@ -1206,7 +1226,7 @@ export class VisualizerManager {
       entry.stale = true;
       return entry.writing;
     }
-    const own = entry.adapter.colorLines?.(colors);
+    const own = entry.adapter.colorLines?.(colors, entry.instance);
     const lines = own ?? Object.entries(colors).map(([name, value]) => `${name} = ${value}\n`);
     // A glava that takes lines written together (batchesLines) gets them in one write
     const paced = !own && !entry.adapter.batchesLines;
@@ -1801,6 +1821,7 @@ export class VisualizerManager {
     const file = projectm?.file ?? null;
     return {
       preset: file && path.basename(file).replace(/\.(milk|prjm)$/, ''), file, locked: projectm?.locked ?? false,
+      ...(adapter.looks ? { looks: true } : {}), ...(adapter.scales ? { scales: true } : {}),
       ...(adapter.rates ? { rating: projectm?.rating ?? null, undo: this.projectmRated.some(item => item.instance === instance.name) } : {})
     };
   }

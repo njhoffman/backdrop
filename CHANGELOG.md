@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.87.0] - 2026-12-09
+
+### Added
+
+- With milkglass 0.3.0 or later, a projectM visualizer can let the wallpaper show through its dark parts
+  (`projectm.transparency`), take the wallpaper's or the cover's colors (`tint`), blend longer or shorter between presets
+  (`blend`) and deal only from some folders (`folders`): in the menu under `look ▸`, changing as it runs.
+- With milkglass 0.4.0 or later, `projectm.scale` draws projectM smaller and stretches it, which is cheaper and softer.
+- The visualizer menu's `pick preset ▸` lists projectM's presets by folder and shows the one picked.
+- The web interface's Visualizer page steps through, holds, rates and skips projectM's presets.
+
+### Changed
+
+- With milkglass 0.3.0 or later, projectM moves and resizes without starting again, and with `only_while_playing` hides in
+  silence instead of stopping, so it is back at once with the music.
+- While the system is busy, projectM also draws at half size at most (milkglass 0.4.0).
+
 ## [3.86.0] - 2026-12-09
 
 ### Added

@@ -21,6 +21,8 @@ import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { styleFields } from '../visualizer/styleFields.js';
 import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_MODES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
+import { projectmFolders } from '../visualizer/projectmPresets.js';
+import { projectmPresetPath } from '../visualizer/ProjectmVisualizer.js';
 import { wallpapersOf } from '../display/wallpapers.js';
 import { TEXT_STYLE_SINCE, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
@@ -358,6 +360,11 @@ const STEP_LIMITS = {
 const dot = color => `<span foreground="${color}">\u25cf</span>`;
 export const SETTING_COLORS = { ...Object.fromEntries(Object.entries(SWATCHES).map(([name, pair]) => [name, pair[1]])), white: '#ffffff', red: '#e03030' };
 const LAVFI_BARS = ['24', '32', '48', '64', '96', '128', '-8', '+8'];
+// The rows a long list (the projectM presets) shows at once
+const LIST_ROWS = 12;
+const UNIT_STEPS = ['0', '0.25', '0.5', '0.75', '1', '-0.1', '+0.1'];
+const SCALE_STEPS = ['0.25', '0.5', '0.75', '1', '-0.1', '+0.1'];
+const BLEND_STEPS = ['0', '1', '3', '5', '10', '-1', '+1'];
 const PRESET_DURATIONS = ['10', '20', '30', '60', '120', '-10', '+10'];
 // palette.period's steps, seconds
 const PALETTE_PERIODS = ['5', '10', '30', '60', '120', '-5', '+5'];
@@ -558,6 +565,12 @@ function rowText(text) {
   return String(text).replace(/\|/g, '¦').replace(/[\0\x1f]/g, '');
 }
 
+// A menu's grid. One too long for the screen says how many rows show at once (menu.rows), and rofi scrolls the rest.
+function gridOf(menu) {
+  const all = Math.ceil(menu.entries.length / (menu.columns ?? PANEL_COLUMNS));
+  return { lines: Math.min(all, menu.rows ?? all), columns: Math.ceil(menu.entries.length / all) };
+}
+
 // The details for a button: its full label in bold and what it says about itself (markup), then the menu's own text,
 // dimmed; padded to lines, so every button's details take the same height and the window stays still
 function detailsMarkup(entry, message, lines = 0) {
@@ -607,8 +620,7 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
     const multi = Boolean(multiSelect && menu.multi);
     if (multi) keptRofi?.close();
     const kept = multi ? null : keptRofi;
-    const lines = Math.ceil(menu.entries.length / (menu.columns ?? PANEL_COLUMNS));
-    const columns = Math.ceil(menu.entries.length / lines);
+    const { lines, columns } = gridOf(menu);
     const images = menu.entries.some(entry => entry.image);
     // Lines a button takes: its glyph (unless every one leaves it out), key and caption, and its detail line
     const glyphs = menu.entries.some(entry => entry.icon !== null);
@@ -858,8 +870,7 @@ export function keptEvent(line, keys) {
 // lines of height fit the large icon and caption.
 export function panelView(extraArgs = [], spawnProcess = spawn, theme = PANEL_THEME) {
   return menu => {
-    const lines = Math.ceil(menu.entries.length / (menu.columns ?? PANEL_COLUMNS));
-    const columns = Math.ceil(menu.entries.length / lines);
+    const { lines, columns } = gridOf(menu);
     const images = menu.entries.some(entry => entry.image);
     // A glyph or image, the key and caption, and a detail line when any button has one
     const height = 3 + (menu.entries.some(entry => entry.detail) ? 1 : 0) - (images && menu.entries.every(entry => entry.image) ? 1 : 0);
@@ -2047,11 +2058,8 @@ export class MenuCommand {
           step: delta => this.changeVisualizer(instance, { projectm: { fps: stepValue(delta > 0 ? '+5' : '-5', look.projectm.fps, { min: 1, digits: 0 }) } }),
           run: () => this.visualizerStep(instance, 'fps', FPS_STEPS, current => current.projectm.fps,
             (value, current) => ({ projectm: { fps: stepValue(value, current, { min: 1, digits: 0 }) } })) },
-        { icon: VISUALIZER_ICONS.duration, label: 'preset time ▸', caption: `${look.projectm.preset_duration}s each`, key: 'n',
-          about: `now <b>${look.projectm.preset_duration}s</b>  ·  ${escapeMarkup('how long each projectM preset shows. Shift+H and Shift+L step it by 10 s')}`,
-          step: delta => this.changeVisualizer(instance, { projectm: { preset_duration: stepValue(delta > 0 ? '+10' : '-10', look.projectm.preset_duration, { min: 2, digits: 0 }) } }),
-          run: () => this.visualizerStep(instance, 'duration', PRESET_DURATIONS, current => current.projectm.preset_duration,
-            (value, current) => ({ projectm: { preset_duration: stepValue(value, current, { min: 2, digits: 0 }) } })) },
+        ...this.projectmLooks(state, instance, monitor) ? [{ icon: VISUALIZER_ICONS.look, label: 'look ▸', caption: 'how it draws', key: 'n',
+          about: escapeMarkup('transparency, tint, blending, how long each preset shows and which are dealt'), run: () => this.projectmLookMenu(instance) }] : [this.presetTimeEntry(instance, look)],
         ...this.projectmEntries(state, instance, monitor)
       ] : [
         { icon: VISUALIZER_ICONS.module, label: 'module ▸', caption: look.module, key: 'm',
@@ -2100,12 +2108,136 @@ export class MenuCommand {
     ];
   }
 
+  // How long each projectM preset shows
+  presetTimeEntry(instance, look) {
+    return { icon: VISUALIZER_ICONS.duration, label: 'preset time ▸', caption: `${look.projectm.preset_duration}s each`, key: 'n',
+      about: `now <b>${look.projectm.preset_duration}s</b>  ·  ${escapeMarkup('how long each projectM preset shows. Shift+H and Shift+L step it by 10 s')}`,
+      step: delta => this.changeVisualizer(instance, { projectm: { preset_duration: stepValue(delta > 0 ? '+10' : '-10', look.projectm.preset_duration, { min: 2, digits: 0 }) } }),
+      run: () => this.visualizerStep(instance, 'duration', PRESET_DURATIONS, current => current.projectm.preset_duration,
+        (value, current) => ({ projectm: { preset_duration: stepValue(value, current, { min: 2, digits: 0 }) } })) };
+  }
+
+  // A running projectM's state.json projectm: the one on the menu's monitor, else on the first with any
+  projectmShown(state, instance, monitor) {
+    const monitors = state.monitors ?? [];
+    const here = monitors.filter(item => item.name === monitor);
+    return [...here, ...monitors].flatMap(item => item.visualizers ?? []).find(item => item.instance === instance && item.running && item.projectm)?.projectm;
+  }
+
+  // Whether it is a milkglass with a look to set (0.3.0)
+  projectmLooks(state, instance, monitor) {
+    return Boolean(this.projectmShown(state, instance, monitor)?.looks);
+  }
+
+  // How a milkglass (0.3.0) draws: each a step or a pick sent live
+  async projectmLookMenu(instance) {
+    for (;;) {
+      const state = await this.control.state();
+      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const look = instanceLook(this.config.get().visualizer, options, instance);
+      const entries = this.projectmLookEntries(instance, look, this.projectmShown(state, instance, null)?.scales);
+      const picked = await this.show({ prompt: 'look', title: crumbs('customize', 'projectM', 'look'), message: escapeMarkup('how projectM draws, and which presets it deals'),
+        columns: entries.length, entries, keys: [QUIT_KEY] });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
+      const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
+      if (!entry || entry.disabled) continue;
+      const result = await this.attempt(entry.run);
+      if (result.quit) return result;
+    }
+  }
+
+  projectmLookEntries(instance, look, scales = false) {
+    const { projectm } = look;
+    const step = (name, label, icon, key, about, values, limits, by) => ({
+      icon, label: `${label} ▸`, caption: `${label} ${projectm[name] || 'off'}`, key,
+      about: `now <b>${projectm[name] || 'off'}</b>  ·  ${escapeMarkup(`${about}. Shift+H and Shift+L step it by ${by}`)}`,
+      step: delta => this.changeVisualizer(instance, { projectm: { [name]: stepValue(`${delta > 0 ? '+' : '-'}${by}`, projectm[name], limits) } }),
+      run: () => this.visualizerStep(instance, label, values, current => current.projectm[name],
+        (value, current) => ({ projectm: { [name]: stepValue(value, current, limits) } }))
+    });
+    const unit = { min: 0, max: 1 };
+    const cover = look.palette.source === 'cover';
+    return [
+      step('transparency', 'see-through', VISUALIZER_ICONS.opacity, 't', 'how far the wallpaper shows through the dark parts, 0 to 1 (needs a compositor)', UNIT_STEPS, unit, 0.1),
+      step('tint', 'tint', VISUALIZER_ICONS.colors, 'c', `how strongly it is pulled to the colors of the ${cover ? "song's cover" : 'wallpaper'}, 0 to 1`, UNIT_STEPS, unit, 0.1),
+      { icon: VISUALIZER_ICONS.prefer, label: 'tint from', caption: cover ? 'the cover' : 'the wallpaper', key: 'v', active: cover,
+        about: escapeMarkup(`the tint's colors come from the ${cover ? 'wallpaper' : "song's cover"} instead`),
+        run: () => this.changeVisualizer(instance, { palette: { source: cover ? 'wallpaper' : 'cover' } }) },
+      step('blend', 'blend', VISUALIZER_ICONS.auto, 'b', 'seconds one preset takes to turn into the next', BLEND_STEPS, { min: 0, max: 60, digits: 0 }, 1),
+      this.presetTimeEntry(instance, look),
+      ...(scales ? [step('scale', 'scale', VISUALIZER_ICONS.module, 'a', 'the share of its size it draws at, stretched over the rest: smaller is cheaper and softer', SCALE_STEPS, { min: 0.1, max: 1 }, 0.1)] : []),
+      { icon: ICONS.keep, label: 'rated ▸', caption: projectm.min_rating ? `${projectm.min_rating} or more` : 'any rating', key: 's',
+        about: escapeMarkup('deals only presets rated this or higher; 0 for all but the skipped'),
+        run: () => this.pickMenu(instance, 'rated', [0, 1, 2, 3].map(String), String(projectm.min_rating), value => ({ projectm: { min_rating: Number(value) } })) }
+    ];
+  }
+
+  // The projectM presets' folders: picking one lists its presets (projectmPresetMenu)
+  async projectmFolderMenu(instance, monitor) {
+    for (;;) {
+      const state = await this.control.state();
+      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const { projectm } = instanceLook(this.config.get().visualizer, options, instance);
+      const folders = await projectmFolders(projectmPresetPath(projectm.preset_path));
+      if (!folders.length) return { warnings: [`No projectM presets in ${projectmPresetPath(projectm.preset_path)}`] };
+      const entries = [
+        { icon: null, label: 'all folders', caption: 'all folders', active: !projectm.folders.length, about: escapeMarkup('deals presets from every folder') },
+        ...folders.map(folder => ({
+          icon: null, label: folder.path, caption: `${folder.name}  ${folder.files.length}`, active: projectm.folders.includes(folder.name),
+          about: escapeMarkup(`lists its ${folder.files.length} preset${folder.files.length === 1 ? '' : 's'}`)
+        }))
+      ];
+      const picked = await this.show({ prompt: 'folder', title: crumbs('customize', 'projectM', 'folder'), message: escapeMarkup('projectM presets by folder; / filters'),
+        columns: 3, rows: LIST_ROWS, entries, keys: [QUIT_KEY], filter: true });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again || !entries[picked]) continue;
+      if (picked === 0) {
+        if (projectm.folders.length) await this.changeVisualizer(instance, { projectm: { folders: [] } });
+        continue;
+      }
+      const result = await this.projectmPresetMenu(instance, monitor, folders[picked - 1]);
+      if (result.quit) return result;
+    }
+  }
+
+  // One folder's presets: each pick shows one on the menu's monitor and the list stays, to try another
+  async projectmPresetMenu(instance, monitor, folder) {
+    for (;;) {
+      const state = await this.control.state();
+      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const { projectm } = instanceLook(this.config.get().visualizer, options, instance);
+      const shown = this.projectmShown(state, instance, monitor);
+      const only = projectm.folders.length === 1 && projectm.folders[0] === folder.name;
+      const name = file => path.basename(file).replace(/\.(milk|prjm)$/i, '');
+      const entries = [
+        ...(shown?.looks && !/\|/.test(folder.name) ? [{ icon: null, label: 'only this folder', caption: 'only this folder', active: only,
+          about: escapeMarkup(only ? 'deals presets from every folder again' : 'deals only the presets here, until changed'),
+          run: () => this.changeVisualizer(instance, { projectm: { folders: only ? [] : [folder.name] } }) }] : []),
+        ...folder.files.map(file => ({ icon: null, label: name(file), active: file === shown?.file, about: escapeMarkup('shows it'),
+          run: () => this.sendVisualizer(state, { projectm: { instance, command: 'preset', file, monitor: this.projectmOn(state, instance, monitor) } }) }))
+      ];
+      const picked = await this.show({ prompt: 'preset', title: crumbs('customize', 'projectM', folder.name), message: escapeMarkup(`${folder.path}: ${folder.files.length} presets; / filters`),
+        columns: 3, rows: LIST_ROWS, entries, keys: [QUIT_KEY], filter: true });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again || !entries[picked]) continue;
+      const result = await this.attempt(entries[picked].run);
+      if (result.quit) return result;
+    }
+  }
+
+  // The monitor a picked preset goes to: the menu's when the instance runs there, else undefined, for all of them
+  projectmOn(state, instance, monitor) {
+    return (state.monitors ?? []).find(item => item.name === monitor)?.visualizers?.some(item => item.instance === instance && item.running) ? monitor : undefined;
+  }
+
   // Stepping through, staying on and (milkglass 0.2.0) rating a running projectM's presets, as state.json's projectm
   // has them: the one on the menu's monitor, else on the first with any
   projectmEntries(state, instance, monitor) {
-    const monitors = state.monitors ?? [];
-    const here = monitors.filter(item => item.name === monitor);
-    const shown = [...here, ...monitors].flatMap(item => item.visualizers ?? []).find(item => item.instance === instance && item.running && item.projectm)?.projectm;
+    const shown = this.projectmShown(state, instance, monitor);
     if (!shown) return [];
     const now = escapeMarkup(shown.preset ? `now ${shown.preset}` : 'no preset yet');
     const tell = request => this.sendVisualizer(state, { projectm: { instance, ...request } });
@@ -2122,6 +2254,7 @@ export class MenuCommand {
       { icon: VISUALIZER_ICONS.previous, label: 'previous preset', caption: 'the one before', key: 'b', about: now, run: () => tell({ command: 'previous' }) },
       { icon: VISUALIZER_ICONS.lock, label: 'stay on preset', caption: shown.locked ? 'staying' : 'changing', key: 'g', active: shown.locked,
         about: `${now}  ·  ${shown.locked ? 'lets it change again' : 'stays on it'}`, run: () => tell({ command: shown.locked ? 'unlock' : 'lock' }) },
+      { icon: VISUALIZER_ICONS.preset, label: 'pick preset ▸', caption: 'from a list', key: 'p', about: `${now}  ·  a projectM preset by name, from its folder`, run: () => this.projectmFolderMenu(instance, monitor) },
       ...rated,
       ...(shown.undo ? [{ icon: ICONS.undo, label: 'undo rating', caption: 'the last one', key: 'u', about: escapeMarkup('takes back the last skip or rating'), run: () => tell({ command: 'undo' }) }] : [])
     ];

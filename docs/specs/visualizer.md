@@ -503,6 +503,16 @@ commands on stdin and writes events to fd 3, as GLava does (`followStatus`). So 
   named because each monitor's milkglass shows another preset and gets the same line. milkglass keeps the ratings;
   undo is the daemon's memory of them, so it ends with the daemon. `projectm.min_rating` (1 to 3) shows only presets
   rated that or higher.
+- From milkglass 0.3.0 (`looks`) `projectm` also takes `transparency` (0 to 1, the wallpaper through the dark parts; needs
+  a compositor), `tint` (0 to 1, toward the wallpaper's colors, or with `palette.source: cover` the song's cover's),
+  `blend` (seconds between presets) and `folders` (folder names; only their presets are dealt). All of them, its place and
+  its frame rate change without a restart. With `only_while_playing` it hides itself after `silence_grace` seconds of
+  silence (`--idle`, an `idle` event) instead of being stopped. The menu has these under `look ▸`, and `pick preset ▸`
+  lists the folders and then one's presets, showing a pick on the menu's monitor (`command: preset` with `file` and
+  `monitor`). The web page has next, previous, staying, the ratings and the numbers.
+- From milkglass 0.4.0 (`scales`) `projectm.scale` (0.1 to 1) draws at that share of the window and stretches it, cheaper and
+  softer. Under load it draws at 0.5 at most (`LOAD_SCALE`), beside 15 frames a second.
+- Each monitor's milkglass shows its own presets, on purpose: matching them would take one leading the other.
 - `backdrop visualizer projectm next|previous|lock|unlock|skip|1|2|3|unrate|undo` does all this from a key binding, for
   the monitor under the pointer.
 - Each new song brings another preset, unless `projectm.next_on_song: false`. The daemon follows sleeved for it

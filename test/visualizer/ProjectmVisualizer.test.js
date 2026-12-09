@@ -93,6 +93,45 @@ describe('ProjectmVisualizer', () => {
       }
     });
 
+    it('draws as asked from milkglass 0.3.0', async () => {
+      const projectm = { transparency: 0.4, tint: 0.5, blend: 5, folders: ['Dancer', 'Fractal'], presetDuration: 30 };
+      const now = { transparency: 0, tint: 0, blend: 3, folders: [], presetDuration: 30 };
+      const lines = (visualizer, before, after) => visualizer.changeLines({ projectm: before }, { projectm: after });
+      const { visualizer } = await make({ says: 'milkglass 0.3.0 (projectM 4.2.0)', projectm });
+      visualizer.settings = { onlyWhilePlaying: true, silenceGrace: 10 };
+      expect(at(visualizer).args).to.include.members(['--transparency=0.4', '--blend=5', '--folders=Dancer|Fractal', '--idle=10']);
+      expect(lines(visualizer, now, projectm)).to.deep.equal(['transparency 0.4', 'blend 5', 'folders Dancer|Fractal']);
+      expect(lines(visualizer, projectm, now)).to.deep.equal(['transparency 0', 'blend 3', 'folders', 'tint off']);
+      // The darker color goes first; nothing until the colors are known
+      expect(visualizer.colorLines({ fg: '#ffeecc', fg2: '#102030' })).to.deep.equal(['tint #102030 #ffeecc 0.5\n']);
+      expect(visualizer.colorLines({ fg: '', fg2: '' })).to.deep.equal([]);
+      expect(visualizer.colorLines({ fg: '#ffeecc' }, { projectm: now })).to.deep.equal([]);
+      expect(visualizer.placeLines({}, { x: 1, y: 2, width: 3, height: 4 })).to.deep.equal(['geometry 3x4+1+2']);
+      expect([visualizer.idlesInSilence, visualizer.idleLines()]).to.deep.equal([true, ['idle 10']]);
+      visualizer.settings = {};
+      expect([visualizer.idlesInSilence, visualizer.idleLines()]).to.deep.equal([false, ['idle 0']]);
+
+      const { visualizer: older } = await make({ says: 'milkglass 0.2.2 (projectM 4.2.0)', projectm });
+      older.settings = { onlyWhilePlaying: true, silenceGrace: 10 };
+      expect(at(older).args.join(' ')).to.not.match(/transparency|blend|folders|idle/);
+      expect([lines(older, now, projectm), older.colorLines({ fg: '#ffeecc' }), older.idleLines(), older.idlesInSilence]).to.deep.equal([[], [], [], false]);
+    });
+
+    it('draws smaller from milkglass 0.4.0, and under load', async () => {
+      const { visualizer } = await make({ says: 'milkglass 0.4.0 (projectM 4.2.0)', projectm: { scale: 0.8 } });
+      expect(at(visualizer).args).to.include('--scale=0.8');
+      visualizer.lowered = true;
+      expect([visualizer.scale(), at(visualizer).args.includes('--scale=0.5')]).to.deep.equal([0.5, true]);
+      visualizer.instance.projectm.scale = 0.3;
+      expect(visualizer.scale()).to.equal(0.3);
+      expect(visualizer.liveKeys).to.include('scale');
+      const { visualizer: full } = await make({ says: 'milkglass 0.4.0 (projectM 4.2.0)', projectm: { scale: 1 } });
+      const { visualizer: older } = await make({ says: 'milkglass 0.3.2 (projectM 4.2.0)', projectm: { scale: 0.8 } });
+      expect(older.scale()).to.equal(null);
+      expect(older.liveKeys).to.not.include('scale');
+      for (const one of [full, older]) expect(at(one).args.join(' ')).to.not.include('--scale');
+    });
+
     it('slows down under load, and words what changes as it runs', async () => {
       const { visualizer } = await make();
       expect(visualizer.framerateLine()).to.equal('fps 30');

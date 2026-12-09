@@ -1633,11 +1633,42 @@ describe('MenuCommand', () => {
       const keys = rated.entries.map(entry => entry.key);
       expect(new Set(keys).size).to.equal(keys.length);
       expect(keys.length).to.be.below(15);
+      expect(rated.entries.map(entry => entry.label)).to.not.include('look ▸');
       const file = '/p/Swirl.milk';
       expect(requests.map(request => request.projectm)).to.deep.equal([
         { instance: 'main', command: 'rate', rating: 3, file }, { instance: 'main', command: 'rate', rating: null, file },
         { instance: 'main', command: 'rate', rating: 0, file }, { instance: 'main', command: 'undo' }
       ]);
+    });
+
+    it('sets how a milkglass 0.3 draws, and picks a preset from its folder', async () => {
+      const root = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-milk-'));
+      const file = path.join(root, 'Dancer', 'Blob.milk');
+      await fs.outputFile(file, '');
+      config.set('visualizer', { enabled: true, instances: [{ name: 'main', engine: 'projectm', projectm: { preset_path: root } }] });
+      const menu = open();
+      const state = menu.control.state.bind(menu.control);
+      const projectm = { preset: 'Blob', file, locked: false, rating: 2, undo: true, looks: true, scales: true };
+      menu.control.state = async () => ({ ...await state(), monitors: [{ name: 'DP-1', visualizers: [{ instance: 'main', running: true, projectm }] }] });
+      const changes = [];
+      menu.changeVisualizer = async (instance, change) => { changes.push(change); return {}; };
+      try {
+        picks = ['customize ▸', 'projectM ▸', 'look ▸', 'tint from', 'see-through ▸', '0.5', null, 'scale ▸', '0.75', null, 'rated ▸', '2', null,
+          'pick preset ▸', 'Dancer', 'Blob', 'only this folder', null, null, null, null, null];
+        await menu.open({ page: 'visualizer' });
+        expect(changes).to.deep.equal([
+          { palette: { source: 'cover' } }, { projectm: { transparency: 0.5 } }, { projectm: { scale: 0.75 } }, { projectm: { min_rating: 2 } }, { projectm: { folders: ['Dancer'] } }
+        ]);
+        expect(requests.filter(request => request.projectm).map(request => request.projectm)).to.deep.equal([{ instance: 'main', command: 'preset', file, monitor: 'DP-1' }]);
+        const slot = shown.find(item => item.prompt === 'projectM');
+        const keys = slot.entries.map(entry => entry.key);
+        expect(new Set(keys).size).to.equal(keys.length);
+        // Escape and q take the last of rofi's 16
+        expect(keys.length).to.be.below(15);
+        expect(entryOf(shown.find(item => item.prompt === 'preset'), 'Blob').active).to.equal(true);
+      } finally {
+        await fs.remove(root);
+      }
     });
 
     it('gives each of several instances its own menu under customize, which Escape leaves', async () => {

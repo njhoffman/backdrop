@@ -1237,6 +1237,7 @@ describe('VisualizerManager', () => {
             const child = spawn(...args);
             status = new PassThrough();
             child.stdio = [null, null, null, status];
+            Object.assign(child, { stdin: new PassThrough(), exitCode: null, signalCode: null });
             return child;
           };
           await manager.configure();
@@ -1310,6 +1311,50 @@ describe('VisualizerManager', () => {
           expect(shown()).to.include({ preset: 'b', rating: null, undo: false });
           // Only a rating, for a file that stays on one line
           expect([rate(4), rate('2'), rate(1, ''), rate(1, '/p/a\nquit'), rate(1, 7)]).to.deep.equal([false, false, false, false, false]);
+        });
+
+        it('takes its look and colors live from milkglass 0.3, and hides itself in silence', async () => {
+          version = '0.3.0';
+          config.set('visualizer.only_while_playing', true);
+          await start();
+          manager.colorsFor = () => ({ fg: '#112233', fg2: '#445566' });
+          manager.sendColors = (entry, colors) => { entry.colors = colors; sent.push(...entry.adapter.colorLines(colors, entry.instance).map(line => line.trim())); };
+          const [entry] = manager.entries.values();
+          expect(manager.idlesItself(entry.instance)).to.equal(true);
+          expect(manager.describe(entry.monitor.name)[0].projectm.looks).to.equal(true);
+          await manager.setLive({ instance: 'pm', changes: { projectm: { tint: 0.5, transparency: 0.3 } } });
+          expect(sent).to.deep.equal(['transparency 0.3', 'tint #112233 #445566 0.5']);
+          sent.length = 0;
+          await manager.setLive({ instance: 'pm', changes: { projectm: { tint: 0.7 } } });
+          await manager.setLive({ instance: 'pm', changes: { projectm: { tint: 0 } } });
+          await manager.setLive({ instance: 'pm', changes: { rect: { x: '25%', y: '25%', width: '50%', height: '50%' } } });
+          expect(sent.slice(0, 2)).to.deep.equal(['tint #112233 #445566 0.7', 'tint off']);
+          expect(sent[2]).to.match(/^geometry \d+x\d+\+\d+\+\d+$/);
+          await say({ event: 'idle', on: true });
+          expect([entry.idle, manager.opacityOf(entry)]).to.deep.equal([true, 0]);
+          await say({ event: 'idle', on: false });
+          expect(manager.opacityOf(entry)).to.equal(0.8);
+          expect(spawned).to.have.length(1);
+        });
+
+        it('draws smaller when asked or under load, from milkglass 0.4', async () => {
+          version = '0.4.0';
+          await start();
+          await manager.setLive({ instance: 'pm', changes: { projectm: { scale: 0.8 } } });
+          await manager.setLightened(true);
+          await manager.setLive({ instance: 'pm', changes: { projectm: { scale: 0.7 } } });
+          await manager.setLightened(false);
+          expect(sent).to.deep.equal(['scale 0.8', 'scale 0.5', 'fps 15', 'scale 0.7', 'fps 30']);
+          expect(spawned).to.have.length(1);
+        });
+
+        it('shows a picked preset, on one monitor or all', async () => {
+          await start();
+          const [name] = manager.monitors.keys();
+          const pick = request => manager.projectm({ instance: 'pm', command: 'preset', ...request });
+          expect([pick({ file: '/p/a b.milk', monitor: name }), pick({ file: '/p/c.milk' })]).to.deep.equal([true, true]);
+          expect([pick({ file: '/p/a.milk', monitor: 'nope' }), pick({ file: '/p/a\nquit' }), pick({})]).to.deep.equal([false, false, false]);
+          expect(sent).to.deep.equal(['preset /p/a b.milk', 'preset /p/c.milk']);
         });
 
         it('leaves the presets to their time with next_on_song off', async () => {
