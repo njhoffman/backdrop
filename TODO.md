@@ -875,6 +875,7 @@ Reviewed: 2026-12-05
       from nh.53 (pass them, e.g. `-kb-select-all Alt+a`): rate or remove several playlist items in one pass.
       nh.44: `-on-*` hook arguments keep row text whole (no quoting needed). The contract is the fork's man pages and
       `~/git/rofi/CHANGELOG.md`.
+      3.62.0: nh.49's prefix sort in every fork menu (`PREFIX_SORT_SINCE`, in the base arguments, so no new window).
 
 ## 9. Music visualizer
 
@@ -1457,6 +1458,8 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [~] **charon's glava is behind.** (p3) [chore] (added 2026-12-05) charon runs glava 1.16.3 from `/usr/local`, this
       machine 1.16.5. 1.16.5 reads the pipe while hidden, keeps piped values over a reload and waits for a missing
       PulseAudio source instead of exiting. Pull and build `~/git/glava` there; the install needs sudo.
+      2026-12-08: pulled and built there (1.32.0, `make PREFIX=/usr/local`, in `build-make`); left to install:
+      `ssh -t charon 'cd ~/git/glava && sudo make PREFIX=/usr/local install'`.
 - [ ] **Reach minerva off the LAN.** (p3) [chore] (added 2026-11-15) Tailscale is installed on charon but tailscaled was not running
       (2026-11-15). Bring up both machines on the tailnet so `ssh minerva` works anywhere; nothing in backdrop changes.
 - [x] **Share the music between the two machines.** (p2) [feature] (done 2026-11-28 03:04) `audio_relay` (3.13.0, `docs/specs/audio-relay.md`):

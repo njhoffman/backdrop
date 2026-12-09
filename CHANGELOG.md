@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.62.0] - 2026-12-08
+
+### Added
+
+- Menu, on the rofi fork's nh.49 or later: typing in a menu puts the buttons that start with the typed text first,
+  e.g. a tag in the playlist menu or a preset's name, the rest keeping their order.
+
 ## [3.61.2] - 2026-12-08
 
 ### Fixed

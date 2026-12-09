@@ -418,6 +418,17 @@ describe('MenuCommand', () => {
       expect(rofiFork(null)).to.equal(0);
     });
 
+    it('fork nh.49: typing sorts the buttons starting with the text first, only when asked', async () => {
+      const { spawn, calls } = fakeSpawn(0, '0 \n');
+      await forkView([], spawn, FORK_THEME, { prefixSort: true })(menu);
+      const { args } = calls[0];
+      expect(args).to.include('-sort');
+      expect(args[args.indexOf('-sorting-method') + 1]).to.equal('prefix');
+      const plain = fakeSpawn(0, '0 \n');
+      await forkView([], plain.spawn)(menu);
+      expect(plain.calls[0].args).to.not.include('-sort');
+    });
+
     it('fork: each button\'s details, the path as breadcrumbs, the status line, disabled and stepping rows', async () => {
       const { spawn, calls } = fakeSpawn(0, '1 \n');
       const forked = { ...menu, path: ['a "b".mp4', 'speed/dim'], entries: [

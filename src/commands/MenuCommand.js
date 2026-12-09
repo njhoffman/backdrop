@@ -54,6 +54,9 @@ export const FORK_SINCE = 31;
 // The fork's build whose control socket rebuilds an open menu's widgets (layout, nh.42) and rebinds its keys (keys,
 // nh.41): from it the kept rofi stays open for menus of every shape
 export const LAYOUT_SINCE = 42;
+// From nh.49 typing puts the buttons that start with the typed text first, the rest keeping the menu's order
+// (-sort -sorting-method prefix); with nothing typed the order is the menu's, so a grid's buttons stay where they are
+export const PREFIX_SORT_SINCE = 49;
 
 // The fork's build number from `rofi -version` (its version ends in +nh.N), or 0 for any other rofi
 export function rofiFork(output) {
@@ -489,7 +492,7 @@ const DETAILS_MAX = 8;
 // ({ crumb }), the status is a line under it, disabled buttons are rofi's, and buttons with a step change with Left
 // and Right ({ step, index }). A menu whose buttons have pictures of their own (entry.preview, a preset's screenshot)
 // shows the highlighted one's as its banner, the item's for those without; else the banner is the item's picture.
-export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, relayout = false, connect, socketPath, resignal } = {}) {
+export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, relayout = false, prefixSort = false, connect, socketPath, resignal } = {}) {
   const kept = persist ? new KeptRofi({ spawnProcess, connect, socketPath, resignal }) : null;
   const view = menu => {
     const lines = Math.ceil(menu.entries.length / (menu.columns ?? PANEL_COLUMNS));
@@ -523,7 +526,7 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
     const status = `textbox-status { content: ${rasiMarkup(menu.status?.join('  ·  ') || ' ')}; }`;
     const picture = bannerKind === 'banner' || bannerKind === 'tall' ? `box-banner { background-image: url(${rasiString(menu.preview)}, width); }` : null;
     // What rofi takes when it opens: the theme and the config's own arguments, and the layout
-    const base = ['-markup-rows', '-sep', '|', '-theme', theme, ...extraArgs];
+    const base = ['-markup-rows', '-sep', '|', ...(prefixSort ? ['-sort', '-sorting-method', 'prefix'] : []), '-theme', theme, ...extraArgs];
     const fixed = [...base, '-eh', String(height), ...(images ? ['-show-icons'] : []), ...layout.rasi.flatMap(rasi => ['-theme-str', rasi])];
     const live = ['-theme-str', status, ...(picture ? ['-theme-str', picture] : []), '-breadcrumb', path, '-p', menuTitle(menu),
       ...(Number.isInteger(menu.selected) ? ['-selected-row', String(menu.selected)] : [])];
@@ -798,7 +801,9 @@ export class MenuCommand {
     const args = this.config.get().menu?.rofi_args ?? [];
     if (style !== 'panel') return minimalView(args);
     // On the fork one rofi stays open while the menus drawn in it keep its shape (forkView's persist)
-    return this.fork ? forkView(args, spawn, FORK_THEME, { persist: true, relayout: this.forkBuild >= LAYOUT_SINCE }) : panelView(args);
+    return this.fork
+      ? forkView(args, spawn, FORK_THEME, { persist: true, relayout: this.forkBuild >= LAYOUT_SINCE, prefixSort: this.forkBuild >= PREFIX_SORT_SINCE })
+      : panelView(args);
   }
 
   // Closes the menus' kept rofi, if the view keeps one
