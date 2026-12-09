@@ -810,7 +810,11 @@ export class VisualizerManager {
       const monitor = this.monitors.get(entry.monitor.name);
       const instance = instances.find(item => item.name === entry.instance.name);
       const geometry = monitor && instance && this.wanted(instance, monitor);
-      if (geometry && formatGeometry(geometry) === formatGeometry(entry.geometry)) continue;
+      if (geometry && formatGeometry(geometry) === formatGeometry(entry.geometry)) {
+        // GLava may have moved itself there already (placed): colors and veils go by the monitor as it is now
+        entry.monitor = monitor;
+        continue;
+      }
       if (geometry && this.movesLive(entry)) {
         // The monitor object is replaced when it changes, and colors and veils are sampled through it
         entry.monitor = monitor;
@@ -872,7 +876,7 @@ export class VisualizerManager {
   move(entry, geometry) {
     this.logger.info('Visualizer moves', { monitor: entry.monitor.name, instance: entry.instance.name, geometry: formatGeometry(geometry) });
     entry.geometry = geometry;
-    void this.sendCommands(entry, [`#request setgeometry ${geometry.x} ${geometry.y} ${geometry.width} ${geometry.height}`]);
+    void this.sendCommands(entry, entry.adapter.placeRequests(entry.monitor, geometry).map(request => `#request ${request}`));
     // A background from the wallpaper under the window is worked out for where it is now
     void this.recolor(entry.monitor.name);
   }
@@ -963,6 +967,15 @@ export class VisualizerManager {
           errors.splice(0, Math.max(0, errors.length - OUTPUT_LINES));
           entry.statusErrors.push(statusError(event));
           entry.statusErrors.splice(0, Math.max(0, entry.statusErrors.length - OUTPUT_LINES));
+        } else if (event.event === 'placed') {
+          // GLava (1.33, setmonitor) moved its window itself after a monitor change: that is where it is now, so the
+          // daemon's own poll finds nothing to move
+          if ([event.x, event.y, event.width, event.height].every(Number.isFinite)) entry.geometry = { x: event.x, y: event.y, width: event.width, height: event.height };
+          this.logger.debug('Visualizer placed', { monitor: entry.monitor.name, instance: entry.instance.name, geometry: formatGeometry(entry.geometry) });
+        } else if (event.event === 'monitor') {
+          this.logger.warn('GLava cannot find its monitor; it covers the whole screen until the daemon moves it', {
+            monitor: event.name ?? entry.monitor.name, instance: entry.instance.name, state: event.state
+          });
         } else if (event.event === 'reload') {
           errors.length = 0;
           entry.adapter.reloadConfirmed?.();

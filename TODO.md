@@ -1170,7 +1170,7 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       the module's own color expression until a value comes, so `fg`/`fg2` and `background` could be bound for every
       GLava instance and a first fixed color or background sent live, instead of the restart `pipesFixedColors` and the
       manager's piped-count check cause now (`settings.js`, `VisualizerManager`'s "number of piped colors").
-- [~] **Place GLava by monitor with glava 1.33's setmonitor.** (p3) [refactor] (added 2026-12-08) `GLAVA_FEATURES` gains
+- [x] **Place GLava by monitor with glava 1.33's setmonitor.** (p3) [refactor] (added 2026-12-08) (done 2026-12-08 21:11) `GLAVA_FEATURES` gains
       `setmonitor: [1, 33, 0]`. `#request setmonitor NAME` (or `--monitor`) with `setgeometry` in percent of the monitor
       (`setgeometry 0 75% 100% 25%`) replaces the pixel geometry backdrop works out from xrandr, and GLava places its
       window again on a monitor change (`placed` and `monitor` status events). Keep the pixel way for older glava.

@@ -1605,6 +1605,22 @@ describe('VisualizerManager', () => {
       await manager.stop();
     });
 
+    it('takes where GLava 1.33 placed itself after a monitor change, and warns when its monitor is gone', async () => {
+      const manager = makeManager();
+      const base = manager.create;
+      manager.create = (...args) => ({ ...base(...args), followsStatus: true, printsWindow: true });
+      const status = new EventEmitter();
+      const spawn = manager.spawn;
+      manager.spawn = (...args) => { const child = spawn(...args); child.stdio = [null, null, null, status]; return child; };
+      await manager.configure();
+      await manager.sync();
+      const entry = manager.entries.values().next().value;
+      status.emit('data', '{"event":"placed","monitor":"DP-3","x":0,"y":1000,"width":2560,"height":440}\n{"event":"monitor","state":"missing","name":"DP-3"}\n');
+      expect(entry.geometry).to.deep.equal({ x: 0, y: 1000, width: 2560, height: 440 });
+      expect(logs.find(log => log[0] === 'warn' && log[1].startsWith('GLava cannot find its monitor'))?.[2]).to.include({ monitor: 'DP-3', state: 'missing' });
+      await manager.stop();
+    });
+
     it('gives up at once on a configuration error, says why in its state, and notifies once until reload', async () => {
       notifications.length = 0;
       const manager = strict();
@@ -2283,7 +2299,7 @@ describe('VisualizerManager', () => {
       });
       const base = manager.create;
       manager.create = (...args) => ({
-        ...base(...args), softReloads: true,
+        ...base(...args), softReloads: true, placeRequests: (monitor, g) => [`setgeometry ${g.x} ${g.y} ${g.width} ${g.height}`],
         // The lines the adapter would send: a fixed answer, else the module and amplify it changes to
         async reloadLines(next) {
           asked.push([this.instance.module, next.module]);

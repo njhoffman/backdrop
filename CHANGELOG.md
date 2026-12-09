@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- From glava 1.33 GLava's window is placed by its monitor's name, in percent of that monitor, so GLava follows a
+  monitor that moves or changes size itself, without waiting for the daemon to notice.
 - From glava 1.33 a GLava with no piped settings opens its command pipe with a plain `--pipe`.
 
 ## [3.71.0] - 2026-12-08

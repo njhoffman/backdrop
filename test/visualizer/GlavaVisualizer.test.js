@@ -218,6 +218,18 @@ describe('GlavaVisualizer', () => {
       expect(childEnv).to.not.have.property('PULSE_LATENCY_MSEC');
     });
 
+    it('places the window by its monitor in percent from glava 1.33, and in pixels before or without a monitor size', () => {
+      const dp = { name: 'DP-2', x: 2560, y: 0, width: 1920, height: 1080 };
+      const box = { x: 2560, y: 810, width: 1920, height: 270 };
+      expect(fork('1.33.0').placeRequests(dp, box)).to.deep.equal(['setmonitor "DP-2"', 'setgeometry 0% 75% 100% 25%']);
+      expect(fork('1.33.0').placeRequests(dp, { x: 2660, y: 0, width: 300, height: 1080 })[1]).to.equal('setgeometry 5.2083% 0% 15.625% 100%');
+      expect(fork('1.32.0').placeRequests(dp, box)).to.deep.equal(['setgeometry 2560 810 1920 270']);
+      expect(fork('1.33.0').placeRequests({ name: 'check' }, { x: 0, y: 0, width: 1, height: 1 })).to.deep.equal(['setgeometry 0 0 1 1']);
+      const args = fork('1.33.0').command(dp, box, env).args;
+      expect(args).to.include('setmonitor "DP-2"');
+      expect(args).to.not.include('setgeometry 2560 810 1920 270');
+    });
+
     it('draws graph and wave vertically from glava 1.34, and bars in any', () => {
       expect(fork('1.33.0', { module: 'graph', graph: { vertical: true } }).defineValues()).to.not.have.property('MIRROR_YX');
       expect(fork('1.34.0', { module: 'graph', graph: { vertical: true } }).defineValues()).to.include({ MIRROR_YX: 1 });

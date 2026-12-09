@@ -61,7 +61,10 @@ export const GLAVA_FEATURES = {
   // the vu module: left and right VU meters (MODULE_FEATURES in settings.js)
   vu: [1, 34, 0],
   // MIRROR_YX in graph and wave as in bars: drawn along the window's height
-  mirrorYX: [1, 34, 0]
+  mirrorYX: [1, 34, 0],
+  // setmonitor NAME and setgeometry in percent of it: GLava places the window again itself when the monitors change
+  // (status events placed and monitor)
+  setmonitor: [1, 33, 0]
 };
 
 // The longest line glava's --pipe reads (its buffer is 128 bytes); a longer one is dropped with a warning
@@ -358,6 +361,19 @@ export class GlavaVisualizer {
     await this.fs.writeFile(path.join(dir, `${module}.glsl`), applyDefines(source, this.defines(source)));
   }
 
+  // Where the window goes, as requests: from 1.33 its monitor and the box in percent of it (GLava follows the monitor
+  // itself), else pixels on the root window. A monitor without a size (visualizer check's) keeps pixels.
+  placeRequests(monitor, geometry) {
+    const pixels = [`setgeometry ${geometry.x} ${geometry.y} ${geometry.width} ${geometry.height}`];
+    if (!this.has('setmonitor') || !monitor?.name || !(monitor.width > 0) || !(monitor.height > 0)) return pixels;
+    const percent = (value, of) => `${Number((value / of * 100).toFixed(4))}%`;
+    return [
+      `setmonitor "${monitor.name}"`,
+      `setgeometry ${percent(geometry.x - (monitor.x ?? 0), monitor.width)} ${percent(geometry.y - (monitor.y ?? 0), monitor.height)} `
+        + `${percent(geometry.width, monitor.width)} ${percent(geometry.height, monitor.height)}`
+    ];
+  }
+
   // geometry is absolute in the root window: { x, y, width, height }
   command(monitor, geometry, env = process.env) {
     const { audio, source, glava, latencyMs, referenceHeight } = this.settings;
@@ -366,7 +382,7 @@ export class GlavaVisualizer {
     const latency = latencyMs && audio === 'pulseaudio' && this.has('setlatency');
     const all = [
       ...BASE_REQUESTS,
-      `setgeometry ${geometry.x} ${geometry.y} ${geometry.width} ${geometry.height}`,
+      ...this.placeRequests(monitor, geometry),
       `settitle "${this.title(monitor)}"`,
       // A one-speaker instance shows its channel itself, or reads its remap source (channels.js) once the manager made it
       `setsource "${ownChannel ? source : this.channelSource ?? source}"`,

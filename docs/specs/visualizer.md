@@ -114,6 +114,14 @@ left or right edge: bars and graph on the window's left side, or its right with 
 `INVERT`); wave centered. Bars have had it in every glava; graph and wave from 1.34.0 (`mirrorYX`), the adapter
 leaving it out before. The menu toggles it (v), and the built-in `edge-bars` preset puts bars down both edges.
 
+From glava 1.33.0 (`setmonitor`) the adapter's `placeRequests` puts the window on its monitor by name
+(`setmonitor "DP-2"`) with `setgeometry` in percent of that monitor, worked out from the same pixel box
+(`resolveGeometry`), at four decimals so GLava rounds back to the same pixels. GLava then places it again itself when
+the monitors change, before the daemon's xrandr poll: its `placed` status event becomes the entry's geometry, so the
+poll finds nothing to move, and a `monitor` event (the monitor is gone) is logged as a warning until the daemon stops
+or moves the instance. A live move sends both requests. Before 1.33, and for `visualizer check`'s 1x1 window, the box
+goes in pixels on the root window.
+
 From glava 1.24.0 (`palettes`, 3.66.0) GLava can draw the palette itself (`palettePlan`): with `palette.mode` (`height`,
 `spectrum`, `level`, `cycle`, `hue`, or `drift` from 1.31) and `palette.period` (seconds, 30) on an instance with
 `palette.source: config`, and for `palette.source: cycle` as `HUE` over `palette.cycle`, the adapter leaves out the piped
