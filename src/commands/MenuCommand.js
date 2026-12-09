@@ -24,6 +24,7 @@ import { ANCHORS, MODULES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_N
 import { wallpapersOf } from '../display/wallpapers.js';
 import { LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/Daemon.js';
+import { pageSleeveVersion } from '../visualizer/sleeveVersion.js';
 import { versionAtLeast } from '../visualizer/SleeveVisualizer.js';
 import { readWebInfo, webAddress } from '../web/info.js';
 
@@ -762,10 +763,11 @@ export class MenuCommand {
   constructor(config, database, logger, {
     display, rating, view, thumbnail = thumbnailFor, workspace = enterWorkspace, ask, control = sendControl,
     openUrl = openInBrowser, startWeb = startWebServer, webInfo = runtimeDir => readWebInfo(runtimeDir), rofiVersion = readRofiFork, fork,
-    sleeveVersion = () => new Promise(resolve => execFile('sleeve', ['--version'], { timeout: 5000 }, (error, stdout) => resolve(error ? null : stdout.trim())))
+    sleeveVersion = null
   } = {}) {
-    // The installed sleeve's version, read once when the lyrics slot opens: its word options need 0.67.0 to 0.69.0
-    this.readSleeveVersion = sleeveVersion;
+    // The sleeve version the pages take options by (the configured sleeve's, or the older of it and a relay server's
+    // sleeved), read once when the lyrics slot opens: its word options need 0.67.0 to 0.69.0
+    this.readSleeveVersion = sleeveVersion ?? (() => pageSleeveVersion(this.config.get().visualizer ?? {}, this.config.get().paths?.runtime));
     this.sleeveVersion = undefined;
     // The rofi fork's build (rofiFork), read when the menu opens: from FORK_SINCE the panel is forkView
     this.rofiVersion = rofiVersion;

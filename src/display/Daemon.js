@@ -296,6 +296,7 @@ export class Daemon {
       veilFor: (monitor, geometry, lyricsArea, kind) => this.wallpaperColors.veilFor(monitor, geometry, lyricsArea, kind),
       lyricColorsFor: (monitor, geometry, lyricsArea, veil) => this.wallpaperColors.lyricColorsFor(monitor, geometry, lyricsArea, veil),
       onMusicDim: () => this.applyDims(),
+      enqueue: fn => this.enqueue(fn),
       onOverlays: name => this.onOverlays(name),
       onWallpaper: () => this.enqueue(() => this.syncWallpaper()),
       onWallpaperPreset: name => this.enqueue(() => this.wallpaperPresets.follow(name)),

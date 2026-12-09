@@ -220,7 +220,9 @@ export class NowPlaying {
   async sampleTheCover(key) {
     this.coverColors = null;
     this.cover = null;
-    if (!this.users.has('auto') && versionAtLeast(this.sleevedVersion, COVER_COLORS_VERSION)) {
+    // Only a sleeve page sends the cover's colors: with none here (GLava taking the cover's colors) no wait for them,
+    // which misses a page open in a browser tab
+    if (!this.users.has('auto') && this.runsSleevePage() && versionAtLeast(this.sleevedVersion, COVER_COLORS_VERSION)) {
       const clusters = await this.sleeveColors(key);
       if (key !== this.track) return;
       if (clusters) {
@@ -229,6 +231,10 @@ export class NowPlaying {
       }
     }
     await this.sampleHere(key);
+  }
+
+  runsSleevePage() {
+    return [...(this.daemon.visualizers?.entries?.values() ?? [])].some(entry => entry.instance?.engine === 'sleeve');
   }
 
   // The cover sampled here: its colors and what it is like, or nothing when it cannot be had

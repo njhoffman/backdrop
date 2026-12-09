@@ -6,6 +6,7 @@ import { withX11 } from '../display/x11.js';
 import { readGlavaVersion } from './GlavaVisualizer.js';
 import { createVisualizer } from './index.js';
 import { presetsOf, visualizerSettings } from './settings.js';
+import { sleeveCommand } from './sleeveVersion.js';
 
 // How long an instance must keep running to count as working: GLava fails on a bad shader within a second
 const RUN_MS = 2000;
@@ -22,6 +23,7 @@ const execText = (file, args) => new Promise((resolve, reject) => {
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function onPath(name) {
+  if (name.includes('/')) return fs.access(name, fs.constants.X_OK).then(() => true, () => false);
   const dirs = (process.env.PATH ?? '').split(path.delimiter).filter(Boolean);
   const found = await Promise.all(dirs.map(dir => fs.access(path.join(dir, name), fs.constants.X_OK).then(() => true, () => false)));
   return found.includes(true);
@@ -36,7 +38,7 @@ async function onPath(name) {
 // counts as running.
 export async function checkVisualizer(section, {
   spawn = spawnProcess, create = createVisualizer, kill = process.kill, runMs = RUN_MS, stopGrace = STOP_GRACE_MS,
-  tmpRoot = os.tmpdir(), hasSleeve = () => onPath('sleeve'), hasProjectm = () => onPath('projectMSDL'),
+  tmpRoot = os.tmpdir(), hasSleeve = () => onPath(sleeveCommand(section)), hasProjectm = () => onPath('projectMSDL'),
   signals = process, die = signal => process.kill(process.pid, signal),
   glavaVersion = () => readGlavaVersion(execText), checkMs = CHECK_MS
 } = {}) {
@@ -89,7 +91,8 @@ export async function checkVisualizer(section, {
           const target = [{ name: 'check' }, { x: 0, y: 0, width: 1, height: 1 }];
           const checking = adapter.checkCommand?.(...target) ?? null;
           const { file, args, env } = checking ?? adapter.command(...target);
-          const child = spawn(file, args, { detached: true, stdio: [instance.pipe ? 'pipe' : 'ignore', 'pipe', 'pipe'], env });
+          // sleeve (0.85.1+) ends its window when its stdin closes, so a check killed outright leaves none behind
+          const child = spawn(file, args, { detached: true, stdio: [instance.pipe || instance.engine === 'sleeve' ? 'pipe' : 'ignore', 'pipe', 'pipe'], env });
           const exited = new Promise(resolve => child.on('exit', (code, signal) => resolve({ code, signal })));
           child.on('error', error => { result.ok = false; result.error = error.code === 'ENOENT' ? `${file} is not installed` : error.message; });
           for (const stream of [child.stdout, child.stderr]) {

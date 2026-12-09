@@ -44,6 +44,8 @@ const FADE_STEP_MS = 40;
 // What glava's --print-window prints
 const WINDOW_ID = /^0x[0-9a-f]+$/i;
 // The engines that record the visualizer's audio source
+// How long a route to another sleeved waits for its hello before starting the pages under the local gates
+const HELLO_WAIT_MS = 2000;
 const SOURCE_ENGINES = ['glava', 'projectm', 'lavfi'];
 
 // How often palette.source: cycle sends the turned colors: a 90-second turn moves 1 degree a step, too little to
@@ -152,8 +154,13 @@ export class VisualizerManager {
     sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onWallpaperPreset = () => {}, onCoverColors = () => {}, onSongs = () => {}, onSoftware = () => {}, cycleStep = CYCLE_STEP_MS, pulseSeconds = PULSE_SECONDS,
     channelSources = options => new ChannelSources(options), presetShots = options => new PresetShots(options),
     windowWatcher = options => new X11Watcher(options), watchDebounce = WATCH_DEBOUNCE_MS, fadeStep = FADE_STEP_MS,
-    glavaVersion = readGlavaVersion
+    glavaVersion = readGlavaVersion,
+    // The daemon's queue, which sleeved's hello goes through (helloFrom); how long a route change waits for that hello
+    enqueue = fn => fn(), helloWait = HELLO_WAIT_MS
   }) {
+    this.enqueue = enqueue;
+    this.helloWait = helloWait;
+    this.helloWaiters = [];
     Object.assign(this, {
       config, logger, monitors, screens, spawn, kill, exec, x11, audioWatcher,
       restartDelay, stopGrace, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, lyricColorsFor, pipeGap, onMusicDim, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset, onCoverColors,
@@ -603,6 +610,13 @@ export class VisualizerManager {
       this.entries.delete(key);
       await this.stopEntry(entry);
     }
+    // The pages start under the new sleeved's gates: its hello, which comes as soon as the watch connects, or the
+    // local ones after helloWait (without it a page started for a newer sleeve here restarts again at the hello)
+    if (pages.length) {
+      const hello = this.helloOrTimeout(this.helloWait);
+      this.watchSleeved();
+      await hello;
+    }
     await this.sync();
   }
 
@@ -749,13 +763,28 @@ export class VisualizerManager {
     this.sleeve.show();
   }
 
+  // sleeved said hello, straight from its socket: its version counts at once (a route change waits for it), and the
+  // rest goes through the daemon's queue, so a restart never runs beside a reload or preset switch
+  helloFrom(version = null) {
+    this.sleevedVersion = version;
+    for (const resolve of this.helloWaiters.splice(0)) resolve();
+    return this.enqueue(() => this.remindSleeved());
+  }
+
+  // The followed sleeved's hello, or nothing after ms
+  helloOrTimeout(ms) {
+    return new Promise(resolve => {
+      const timer = setTimeout(resolve, ms);
+      this.helloWaiters.push(() => { clearTimeout(timer); resolve(); });
+    });
+  }
+
   // sleeved said hello: it may have forgotten every change, and its version may take fewer options than the pages
   // were started with (the relay's server running an older sleeve), which a restart under the new gates puts right
-  async remindSleeved(version = null) {
+  async remindSleeved(version = this.sleevedVersion) {
     const pages = [...this.entries].filter(([, entry]) => entry.adapter?.features !== undefined);
-    const before = pages.map(([, entry]) => entry.adapter.features);
     this.sleevedVersion = version;
-    if (!pages.some(([, entry], index) => entry.adapter.features !== before[index])) {
+    if (!pages.some(([, entry]) => entry.adapter.features !== entry.features)) {
       this.sleeve.remind();
       return;
     }
@@ -872,7 +901,9 @@ export class VisualizerManager {
     const child = this.spawn(file, args, { detached: true, stdio, env });
     const entry = {
       key: entryKey(monitor.name, instance.name), monitor, instance, adapter, geometry, child, restarts, output: [], failed: false, window: null,
-      colors: null, writing: Promise.resolve(), startedLook: instance.sleeve ?? null, veil, veilKind: veilKindNow
+      colors: null, writing: Promise.resolve(), startedLook: instance.sleeve ?? null, veil, veilKind: veilKindNow,
+      // A sleeve page's gates when started, which a hello's version may change (remindSleeved)
+      features: adapter?.features
     };
     // GLava with --print-window says its window id on stdout once mapped and stacked (findWindow)
     if (adapter.printsWindow) entry.printed = new Promise(resolve => { entry.windowPrinted = resolve; });
@@ -1552,7 +1583,9 @@ export class VisualizerManager {
       // How far the wallpaper is dimmed for music now (visualizer.wallpaper_dim), for `backdrop dim`
       musicDim: this.musicDim,
       // The visualizer menu's changes, by instance
-      live: this.live
+      live: this.live,
+      // The version the followed sleeved gave (a relay server's), which the menu and web page gate options by too
+      sleevedVersion: this.sleevedVersion
     };
   }
 }

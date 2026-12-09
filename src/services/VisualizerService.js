@@ -1,5 +1,4 @@
 import YAML from 'yaml';
-import { execFile } from 'child_process';
 import { sendControl } from '../display/control.js';
 import { DisplayControl } from '../display/DisplayControl.js';
 import { reservedMessage, reservedPresets } from '../display/daemon/Screensaver.js';
@@ -7,6 +6,7 @@ import fs from 'fs-extra';
 import { presetShot, presetShotPath } from '../visualizer/PresetShots.js';
 import { ruleProblem, sameWhen } from '../visualizer/autoRules.js';
 import { BUILTIN_PRESETS } from '../visualizer/presets.js';
+import { pageSleeveVersion } from '../visualizer/sleeveVersion.js';
 import { STYLE_GROUPS, styleFields } from '../visualizer/styleFields.js';
 import {
   ANCHORS, MODULES, PALETTE_PICKS, deepMerge, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, instanceLook, instanceRaw, lookAsPreset, presetInfo, presetsOf, presetSummary, visualizerSettings
@@ -25,16 +25,15 @@ export const SWATCHES = {
 export const PRESET_NAME = /^[A-Za-z0-9_-]+$/;
 // How long a read of `sleeve --version` is kept, for the web server that runs for days while sleeve is upgraded
 const SLEEVE_VERSION_MS = 60000;
-const readSleeveVersion = () => new Promise(resolve => execFile('sleeve', ['--version'], { timeout: 5000 },
-  (error, stdout) => resolve(error ? null : stdout.trim() || null)));
 
 export class VisualizerService {
   // reload: read the config file's visualizer section again before each call, for a long-running caller (the web
   // server) that must see presets saved since it started and edits made by hand
-  // sleeveVersion: reads the installed sleeve's version (null without one), for the page's sleeve fields
-  constructor({ config, database, logger, control, send = sendControl, reload = false, sleeveVersion = readSleeveVersion, now = () => Date.now() }) {
+  // sleeveVersion: reads the sleeve version the pages take options by (null without one), for the page's sleeve fields
+  constructor({ config, database, logger, control, send = sendControl, reload = false, sleeveVersion = null, now = () => Date.now() }) {
     this.config = config;
-    this.readSleeveVersion = sleeveVersion;
+    // The configured sleeve's, or the older of it and a relay server's sleeved the daemon follows
+    this.readSleeveVersion = sleeveVersion ?? (() => pageSleeveVersion(this.config.get().visualizer ?? {}, this.config.get().paths?.runtime));
     this.now = now;
     this.sleeveRead = null;
     this.reload = reload;

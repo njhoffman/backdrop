@@ -24,7 +24,7 @@ describe('NowPlaying', () => {
   };
 
   beforeEach(() => {
-    daemon = { logger: silentLogger, enqueue: fn => fn(), exec: async () => '' };
+    daemon = { logger: silentLogger, enqueue: fn => fn(), exec: async () => '', visualizers: { entries: new Map([['DP-1/lyrics', { instance: { engine: 'sleeve' } }]]) } };
     watchers = [];
     sampled = [];
     heard = [];
@@ -188,6 +188,17 @@ describe('NowPlaying', () => {
       expect(now.cover).to.be.an('object');
       expect(now.coverColors).to.deep.equal([{ color: [200, 30, 30], share: 1 }]);
       expect(heard.filter(kind => kind === 'cover')).to.have.length(2);
+    });
+
+    it('samples the cover here at once, waiting for no colors, while no sleeve page runs', async () => {
+      daemon.visualizers.entries.clear();
+      const now = make({ coverWait: 5000 });
+      now.use('colors');
+      hello('0.58.0');
+      const started = Date.now();
+      await watchers[0].options.onMessage(song('spotify:track:1', null));
+      expect(Date.now() - started).to.be.below(1000);
+      expect(sampled).to.have.length(1);
     });
 
     it('takes the track key sleeve 0.59.1 gives, for a player whose name holds a colon', async () => {

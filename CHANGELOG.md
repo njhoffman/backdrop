@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.68.1] - 2026-12-08
+
+### Fixed
+
+- `visualizer.sleeve.command` (sleeve run from a checkout, say) is used everywhere sleeve is: `doctor` checks that
+  sleeve, `visualizer check` no longer calls it not installed, and the menu and web page offer the options it takes.
+  While the audio relay shows another machine's lyrics, they offer only what that machine's sleeve takes too.
+- The 1x1 sleeve windows of `visualizer check` close when the check is killed outright.
+- When the lyrics move to another machine's sleeve, the pages start once, under its options, instead of a second
+  time after it says its version. A sleeve restart no longer restarts the pages alongside a preset switch.
+- Songs no longer wait a second for the cover's colors from sleeve when no lyrics page runs (GLava with
+  `palette.source: cover`).
+
 ## [3.68.0] - 2026-12-08
 
 ### Added

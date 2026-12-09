@@ -1,4 +1,5 @@
 import fs from 'fs-extra';
+import { sleeveCommand } from '../visualizer/sleeveVersion.js';
 import path from 'path';
 import { readState, statePath } from '../display/Daemon.js';
 import { findOrphans } from '../display/children.js';
@@ -32,7 +33,7 @@ const TOOLS = [
   { name: 'xdotool', need: 'finds the monitor under the pointer and the visualizer windows', required: true },
   { name: 'rofi', need: 'backdrop menu', wanted: () => true },
   { name: 'glava', need: 'the visualizer', wanted: config => Boolean(config.visualizer?.enabled) && enginesOf(config.visualizer).has('glava') },
-  { name: 'sleeve', need: 'the sleeve visualizer instances (docs/specs/sleeve.md)', wanted: config => Boolean(config.visualizer?.enabled) && enginesOf(config.visualizer).has('sleeve') },
+  { name: 'sleeve', command: config => sleeveCommand(config.visualizer), need: 'the sleeve visualizer instances (docs/specs/sleeve.md)', wanted: config => Boolean(config.visualizer?.enabled) && enginesOf(config.visualizer).has('sleeve') },
   { name: 'notify-send', need: 'desktop notifications', wanted: config => config.display?.notify !== 'off' },
   { name: 'pactl', need: 'visualizer.only_while_playing, wallpaper_dim or an instance with channel: left/right', wanted: config => Boolean(config.visualizer?.only_while_playing || config.visualizer?.wallpaper_dim || (config.visualizer?.enabled && followsOneSpeaker(config.visualizer, [config.screensaver?.preset, config.screensaver?.preset_without_lyrics]))) },
   { name: 'i3-msg', need: 'menu.workspace', wanted: config => config.menu?.workspace !== false },
@@ -55,6 +56,8 @@ function usesSleeveLayer(section) {
 
 // Whether an executable is on $PATH
 async function onPath(name, env = process.env) {
+  // A path (visualizer sleeve.command pointing at a checkout) is that file
+  if (name.includes('/')) return fs.access(name, fs.constants.X_OK).then(() => true, () => false);
   for (const dir of (env.PATH ?? '').split(path.delimiter).filter(Boolean)) {
     try {
       await fs.access(path.join(dir, name), fs.constants.X_OK);
@@ -97,7 +100,7 @@ export class DoctorCommand {
     const settings = this.config.get();
 
     for (const tool of TOOLS) {
-      if (await this.which(tool.name)) {
+      if (await this.which(tool.command?.(settings) ?? tool.name)) {
         add('tools', tool.name, 'ok', tool.need);
       } else if (tool.required) {
         add('tools', tool.name, 'fail', `not installed; ${tool.need}`, `install ${tool.name}`);
@@ -373,8 +376,9 @@ export class DoctorCommand {
 
   // shows by starting one, which `--visualizer` does (status 2 with sleeve's advice)
   async checkSleeve(settings, add) {
-    if (!settings.visualizer?.enabled || !enginesOf(settings.visualizer).has('sleeve') || !await this.which('sleeve')) return;
-    const version = await this.exec('sleeve', ['--version']).then(text => text.trim(), () => null);
+    const sleeve = sleeveCommand(settings.visualizer);
+    if (!settings.visualizer?.enabled || !enginesOf(settings.visualizer).has('sleeve') || !await this.which(sleeve)) return;
+    const version = await this.exec(sleeve, ['--version']).then(text => text.trim(), () => null);
     const [major, minor] = (version ?? '').split('.').map(Number);
     const needed = usesSleeveLayer(settings.visualizer) ? SLEEVE_LAYER_MIN : SLEEVE_MIN;
     if (version && (major > needed[0] || (major === needed[0] && minor >= needed[1]))) add('visualizer', 'sleeve', 'ok', `version ${version}`);

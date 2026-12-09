@@ -280,6 +280,19 @@ describe('DoctorCommand', () => {
       expect(await sleeveChecks({ section: { enabled: true } })).to.deep.equal([]);
     });
 
+    it('asks the sleeve the config names, a checkout off PATH, rather than PATH\'s', async () => {
+      const looked = [];
+      const asked = [];
+      config.set('visualizer', { enabled: true, engine: 'sleeve', sleeve: { command: '/opt/sleeve/bin/sleeve' } });
+      const checks = await doctor({
+        which: async name => { looked.push(name); return name !== 'sleeve'; },
+        exec: async file => { asked.push(file); return file === '/opt/sleeve/bin/sleeve' ? '0.88.0\n' : 'inactive\n'; }
+      }).run();
+      expect(looked).to.include('/opt/sleeve/bin/sleeve').and.not.include('sleeve');
+      expect(asked).to.include('/opt/sleeve/bin/sleeve');
+      expect(checks.find(check => check.group === 'visualizer' && check.name === 'sleeve')).to.include({ status: 'ok', detail: 'version 0.88.0' });
+    });
+
     it('accepts a new enough sleeve', async () => {
       expect(await sleeveChecks({ version: '1.2.0\n' })).to.deep.include({ group: 'visualizer', name: 'sleeve', status: 'ok', detail: 'version 1.2.0' });
       expect((await sleeveChecks()).find(check => check.name === 'sleeve').status).to.equal('ok');

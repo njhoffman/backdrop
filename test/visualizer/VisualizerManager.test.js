@@ -103,7 +103,7 @@ describe('VisualizerManager', () => {
     expect(spawned).to.have.length(0);
     expect(prepared).to.deep.equal([]);
     expect(manager.summary()).to.deep.equal({
-      enabled: false, error: null, generation: 1, preset: null, presets: ['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now'], instances: ['main'], silenced: false, suspended: false, hidesWallpaper: false, compositor: null, software: [], musicDim: 0, live: {}
+      enabled: false, error: null, generation: 1, preset: null, presets: ['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now'], instances: ['main'], silenced: false, suspended: false, hidesWallpaper: false, compositor: null, software: [], musicDim: 0, live: {}, sleevedVersion: null
     });
 
     config.set('visualizer.enabled', true);
@@ -655,6 +655,7 @@ describe('VisualizerManager', () => {
           if (args[0] === 'ctl') { ctl.push(args.slice(2)); return ''; }
           throw new Error('exit 1');
         },
+        helloWait: 20,
         ...overrides
       });
     }
@@ -1219,6 +1220,50 @@ describe('VisualizerManager', () => {
       // Another sleeved forgets the version it said
       await manager.setSleevedRoute({ url: 'http://127.0.0.1:41234/', socket: '/run/peer.sock' });
       expect(manager.sleevedVersion).to.equal(null);
+      await manager.stop();
+    });
+
+    it('starts the pages once under a new sleeved\'s gates when its hello comes during the route change', async () => {
+      config.set('visualizer.sleeve', { lyrics_background: 'cover@0.6' });
+      let told;
+      const manager = sleeveManager({
+        helloWait: 1000,
+        sleevedWatcher: ({ onHello }) => { told = onHello; return { start() {}, stop() {} }; },
+        exec: async (file, args) => {
+          if (args[0] === '--version') return '0.57.0\n';
+          if (file === 'xdotool' && windows.has(args[2])) return `${windows.get(args[2])}\n`;
+          if (args[0] === 'ctl') return '';
+          throw new Error('exit 1');
+        }
+      });
+      await manager.configure();
+      await manager.sync();
+      expect(spawned).to.have.length(1);
+      const routed = manager.setSleevedRoute({ url: 'http://127.0.0.1:41234/', socket: '/run/peer.sock' });
+      await new Promise(setImmediate);
+      // The server's 0.55 says hello while the route change waits: one start, without what it refuses
+      await told('0.55.2');
+      await routed;
+      expect(spawned).to.have.length(2);
+      expect(spawned[1].args).to.not.include('--lyrics-background');
+      await new Promise(setImmediate);
+      expect(spawned).to.have.length(2);
+      await manager.stop();
+    });
+
+    it('runs what sleeved\'s hello restarts through the daemon\'s queue, taking its version at once', async () => {
+      let told;
+      const queued = [];
+      const manager = sleeveManager({
+        sleevedWatcher: ({ onHello }) => { told = onHello; return { start() {}, stop() {} }; },
+        enqueue: fn => { queued.push(fn); return Promise.resolve(); }
+      });
+      await manager.configure();
+      await manager.sync();
+      told('0.80.0');
+      expect(manager.sleevedVersion).to.equal('0.80.0');
+      expect(queued).to.have.length(1);
+      expect(manager.summary().sleevedVersion).to.equal('0.80.0');
       await manager.stop();
     });
 

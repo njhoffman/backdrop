@@ -34,6 +34,13 @@ describe('visualizer check', () => {
 
   beforeEach(() => { spawned = []; prepared = []; kills = []; written = []; });
 
+  it('holds a stdin pipe for each sleeve window, which sleeve ends its window by when the check dies', async () => {
+    const section = { enabled: true, instances: [{ name: 'bars' }, { name: 'lyrics', engine: 'sleeve' }] };
+    await checkVisualizer(section, { spawn, create, kill, hasSleeve: async () => true, runMs: 20, stopGrace: 20 });
+    const stdin = name => spawned.find(item => item.args[0] === name && !item.args.includes('broken'))?.options.stdio[0];
+    expect(stdin('lyrics')).to.equal('pipe');
+  });
+
   it('stops what it started and removes its directory when killed', async () => {
     const signals = new EventEmitter();
     const killed = [];
