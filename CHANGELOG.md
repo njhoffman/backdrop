@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Undoing a live sleeve change that set something the page did not start with (the menu's reset after choosing a now
   panel or a cover, say) takes the page back to its start look: sleeve is told to reset and given the whole look.
   The change was refused and the page kept the old look until restarted.
+- The screensaver's choice between `preset` and `preset_without_lyrics` follows the server's sleeved while the audio
+  relay follows its lyrics, and moves with the route: it asked the local sleeved, which sees no music on a relay
+  client, so it showed the look for no lyrics while the pages showed them.
 
 ## [3.66.0] - 2026-12-08
 

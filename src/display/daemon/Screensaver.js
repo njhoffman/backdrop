@@ -75,6 +75,8 @@ export class Screensaver {
     this.followLyrics = followLyrics;
     this.lyricsWait = lyricsWait;
     this.lyricsWatcher = null;
+    // The server's sleeved while the audio relay follows its lyrics ({ socket }), as NowPlaying's; null for here
+    this.route = null;
     // Whether the song has lyrics, from sleeved: null until it says
     this.lyrics = null;
     // The preset it shows, preset or preset_without_lyrics
@@ -108,16 +110,35 @@ export class Screensaver {
         }
         return this.daemon.enqueue(() => this.lyricsChanged(lyrics));
       };
-      this.lyricsWatcher = this.followLyrics({
-        logger: this.daemon.logger,
-        onMessage: message => {
-          const lyrics = hasLyrics(message);
-          if (lyrics === true || lyrics === false) decided(lyrics);
-        },
-        onClose: () => decided(false)
-      });
-      this.lyricsWatcher.start();
+      this.decided = decided;
+      this.watchLyrics();
     });
+  }
+
+  // Follows the sleeved whose songs play here: the server's while the audio relay follows its lyrics
+  watchLyrics() {
+    const decided = this.decided;
+    this.lyricsWatcher = this.followLyrics({
+      ...(this.route?.socket ? { socket: this.route.socket } : {}),
+      logger: this.daemon.logger,
+      onMessage: message => {
+        const lyrics = hasLyrics(message);
+        if (lyrics === true || lyrics === false) decided(lyrics);
+      },
+      onClose: () => decided(false)
+    });
+    this.lyricsWatcher.start();
+  }
+
+  // The audio relay's route changed (AudioRelay): while on, the lyrics are followed from the other sleeved, the look
+  // kept until it says
+  setSleevedRoute(route) {
+    const next = route?.socket ? { socket: route.socket } : null;
+    if (next?.socket === this.route?.socket) return;
+    this.route = next;
+    if (!this.lyricsWatcher) return;
+    this.lyricsWatcher.stop();
+    this.watchLyrics();
   }
 
   // Switches between the two looks as the song's lyrics come and go; a lookup still out changes nothing

@@ -318,6 +318,25 @@ describe('Screensaver', () => {
       saver = new Screensaver(daemon, { followLyrics: follower, lyricsWait: 30 });
     });
 
+    it('follows the server\'s sleeved while the audio relay follows its lyrics, and moves with the route', async () => {
+      saver.setSleevedRoute({ url: 'http://127.0.0.1:6621', socket: '/run/peer-sleeved.sock' });
+      const entering = saver.apply('on');
+      while (!followers.length) await new Promise(resolve => setImmediate(resolve));
+      expect(followers[0].options.socket).to.equal('/run/peer-sleeved.sock');
+      followers[0].options.onMessage(lyricsMessage([{ time: 0, text: 'la' }]));
+      await entering;
+      expect(daemon.visualizers.changes).to.deep.equal([['preset', 'screensaver']]);
+      // Back to this machine's sleeved: the old one is left, the look kept until the new one says
+      saver.setSleevedRoute(null);
+      expect(followers[0].running).to.equal(false);
+      expect(followers[1].options.socket).to.equal(undefined);
+      expect(followers[1].running).to.equal(true);
+      await followers[1].options.onMessage(lyricsMessage([]));
+      expect(daemon.visualizers.changes.at(-1)).to.deep.equal(['preset', 'screensaver-instrumental']);
+      await saver.apply('off');
+      expect(followers[1].running).to.equal(false);
+    });
+
     it('starts with the look for the song playing when sleeved says in time, and switches as lyrics come and go', async () => {
       const entering = saver.apply('on');
       while (!followers.length) await new Promise(resolve => setImmediate(resolve));

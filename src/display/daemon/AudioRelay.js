@@ -161,6 +161,7 @@ export class AudioRelay {
     await this.write();
     if (this.daemon.stopping) return;
     this.daemon.autoPreset?.setSleevedRoute?.(route);
+    this.daemon.screensaver?.setSleevedRoute?.(route);
     await this.daemon.enqueue(() => this.daemon.visualizers.setSleevedRoute(route));
   }
 
