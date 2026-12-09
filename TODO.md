@@ -1277,11 +1277,13 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [ ] **Preset screenshots on the real desktop.** (p2) [test] (added 2026-11-21) Only Xvfb and fakes have run them. Leave a preset on an
       empty i3 workspace with music for 30 s and check `visualizer-<preset>.jpg` in the thumbnail folder: polybar
       cropped, picom's transparency as shown, nothing else in it.
-- [~] **Sleeve windows outlive a killed backdrop.** (p3) [bug] (added 2026-12-08) backdrop stops its instances by
+- [x] **Sleeve windows outlive a killed backdrop.** (p3) [bug] (added 2026-12-08) (done 2026-12-08 19:28) backdrop stops its instances by
       process group, but a SIGKILLed or crashed daemon leaves its sleeve windows on screen. From sleeve 0.85.1 a
       `--managed` window stops when a piped stdin ends (`docs/specs/sleeve.md`, Lifetime), and backdrop pipes stdin
       only with `pipe` set (`VisualizerManager.js`, `piped`). Pipe it for every sleeve instance, writing nothing without
       `pipe`, so each goes with the daemon; GLava would need the same through a wrapper.
+      Done (3.61.2): `VisualizerManager.start` pipes stdin to every sleeve instance (written to only with `pipe`). GLava
+      is left as it was: it does not stop when its stdin ends, which would be a change in the glava fork.
 - [x] **Late cover colors from sleeve.** (p2) [bug] (added 2026-12-08) (done 2026-12-08 19:27) Since sleeve 0.85.0 a page retries a cover that
       failed to load (after 2, 10 and 30 s), and sleeved's `cover` message for the track comes when it loads (spec, The
       cover's colors). NowPlaying waits a second for it (`sleeveColors`), then samples here, which fails too while the

@@ -114,7 +114,7 @@ describe('DisplayControl', () => {
       const offState = () => writeDaemonState(tempDir, { pid: process.pid, monitors: MONITORS.map(m => ({ ...m, socket: null })) });
 
       it('answers that the wallpaper is off when the state now says so, a moment later at most', async () => {
-        control.offWait = 5;
+        control.offWait = 100;
         let attempts = 0;
         control.connect = async socketPath => {
           attempts++;

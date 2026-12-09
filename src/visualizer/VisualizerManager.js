@@ -848,8 +848,10 @@ export class VisualizerManager {
     const veil = veilKindNow ? this.veilFor(monitor, geometry, instance.sleeve.lyricsArea, veilKindNow) : null;
     // Only sleeve takes a veil; GLava's third argument is its environment
     const { file, args, env } = veil ? adapter.command(monitor, geometry, veil) : adapter.command(monitor, geometry);
-    // GLava reads stdin for piped colors, and for pipe commands (softReloads)
-    const piped = Boolean(instance.pipe || adapter.softReloads);
+    // GLava reads stdin for piped colors, and for pipe commands (softReloads). sleeve gets one always, written to only
+    // with piped colors: from sleeve 0.85.1 its window stops when that pipe ends, so it goes with a daemon that is
+    // SIGKILLed or crashes, which leaves no one to stop it by its process group (docs/specs/sleeve.md, Lifetime)
+    const piped = Boolean(instance.pipe || adapter.softReloads || instance.engine === 'sleeve');
     // A GLava that says whether each reload took writes its events to one more pipe (GlavaVisualizer STATUS_FD)
     const stdio = [piped ? 'pipe' : 'ignore', 'pipe', 'pipe', ...(adapter.followsReloads ? ['pipe'] : [])];
     const child = this.spawn(file, args, { detached: true, stdio, env });

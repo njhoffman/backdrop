@@ -1258,6 +1258,26 @@ describe('VisualizerManager', () => {
       await manager.stop();
     });
 
+    it('holds a stdin pipe for every sleeve window, so it ends with a killed daemon, writing nothing without pipe', async () => {
+      const written = [];
+      const manager = sleeveManager({ colorsFor: () => ({ background: '#102030', main: [{ color: '#aabbcc', share: 1 }] }) });
+      await manager.configure();
+      const spawnStub = manager.spawn;
+      manager.spawn = (...args) => {
+        const child = spawnStub(...args);
+        child.stdin = { write: line => written.push(line), on() {}, destroyed: false };
+        return child;
+      };
+      await manager.sync();
+      const entry = manager.entries.values().next().value;
+      expect(entry.instance.pipe).to.not.be.ok;
+      expect(spawned[0].options.stdio[0]).to.equal('pipe');
+      await manager.recolor('DP-3');
+      await entry.writing;
+      expect(written).to.deep.equal([]);
+      await manager.stop();
+    });
+
     it('sends colors as one JSON line, unpaced, and nothing before they are known', async () => {
       config.set('visualizer.palette', { source: 'wallpaper' });
       const colors = { background: '#102030', main: [{ color: '#aabbcc', share: 0.6 }] };
