@@ -863,6 +863,18 @@ Reviewed: 2026-12-05
       a new one.
       rofi nh.43 (2026-12-05) ends a -persist rofi once its stdout's reader is gone, so a SIGKILLed backdrop no longer
       leaves a window holding the keyboard (charon gets it with the next fork push).
+- [ ] **Menu: rofi fork nh.44 to nh.53.** (p3) [feature] (added 2026-12-08) Newer fork features the menu could use, each
+      gated on `+nh.N` beside `FORK_SINCE` / `LAYOUT_SINCE` (both machines have nh.53 from 2026-12-08). nh.45: the
+      socket's `select N` on a row the filter hides is kept and applied once the row shows, so `rows` + `select` after
+      typing no longer lands on row 0. nh.47: `-persist-events input` (`input<TAB>text` lines, 50 ms debounce) with
+      `-no-filter` lets the open rofi answer what is typed (rows over the socket), a search without
+      `MenuCommand.closeView` and a text prompt. nh.49: `-sort -sorting-method prefix`, rows starting with the typed
+      text first, the rest in input order (playlists, presets). nh.50: `-on-menu-closed CMD` (`{result}`, `{entry}`,
+      `{input}`) runs once the window is gone; check whether it fits the i3 workspace the menu leaves empty. nh.51:
+      `-multi-select` with `\0selected\x1ftrue` rows and `kb-select-all/none/invert`, which have no default keys
+      from nh.53 (pass them, e.g. `-kb-select-all Alt+a`): rate or remove several playlist items in one pass.
+      nh.44: `-on-*` hook arguments keep row text whole (no quoting needed). The contract is the fork's man pages and
+      `~/git/rofi/CHANGELOG.md`.
 
 ## 9. Music visualizer
 
