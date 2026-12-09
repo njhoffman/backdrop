@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.73.0] - 2026-12-08
+
 ### Changed
 
 - The daemon follows sleeved over one connection rather than up to three (the sleeve pages, the automatic preset and
