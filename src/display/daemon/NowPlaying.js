@@ -176,7 +176,25 @@ export class NowPlaying {
     const clusters = sleeveClusters(message.colors);
     if (typeof message.key !== 'string' || !clusters) return;
     this.sleeveCover = { key: message.key, clusters };
-    if (this.coverWaiter?.key === message.key) this.coverWaiter.resolve(clusters);
+    if (this.coverWaiter?.key === message.key) {
+      this.coverWaiter.resolve(clusters);
+      return undefined;
+    }
+    // Late (sleeve 0.85.0 retries a cover that failed to load, and sends its colors once it loads): for the song playing,
+    // still without colors, after any sample under way in the daemon's queue
+    return this.daemon.enqueue(() => this.lateCover(message.key, clusters));
+  }
+
+  // The cover's colors after the song's wait for them ran out: taken when the song plays on with none (the colors alone
+  // wanted), or the cover sampled here again, now that it loads (the automatic preset needs what it is like)
+  async lateCover(track, clusters) {
+    if (!this.running || this.coverColors || !this.track || this.trackKeyOf(this.track) !== track) return;
+    const key = this.track;
+    if (this.users.has('auto')) await this.sampleHere(key);
+    else this.coverColors = clusters;
+    if (!this.coverColors || key !== this.track) return;
+    this.daemon.logger.info('Late cover colors', { song: key });
+    await this.tell('cover');
   }
 
   // sleeve's colors of the song's cover: those it sent already, else those it sends within coverWait; null when none
@@ -210,6 +228,11 @@ export class NowPlaying {
         return;
       }
     }
+    await this.sampleHere(key);
+  }
+
+  // The cover sampled here: its colors and what it is like, or nothing when it cannot be had
+  async sampleHere(key) {
     try {
       const url = await this.coverUrl(key, this.route, this.trackKeyOf(key));
       const buffer = url ? await this.sampleArt(url) : null;

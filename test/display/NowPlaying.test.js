@@ -154,6 +154,42 @@ describe('NowPlaying', () => {
       expect(now.cover).to.be.an('object');
     });
 
+    it('takes colors that come after the wait for the song playing without any, telling the cover again', async () => {
+      // The cover would not load, here either: no colors when the wait ran out
+      const now = make({ coverWait: 20, sampleArt: async url => { sampled.push(url); return null; } });
+      now.use('colors');
+      hello('0.85.0');
+      const { onMessage } = watchers[0].options;
+      await onMessage(song('spotify:track:1', null));
+      expect(now.coverColors).to.equal(null);
+      expect(heard).to.deep.equal(['cover', 'lyrics']);
+      // sleeve's page loaded it on a retry
+      await onMessage({ type: 'cover', key: 'track:1', colors: BLUE });
+      expect(now.coverColors).to.deep.equal([{ color: [32, 64, 224], share: 0.6 }, { color: [16, 16, 16], share: 0.3 }]);
+      expect(heard).to.deep.equal(['cover', 'lyrics', 'cover']);
+      // Once the song has colors, or for another song, a late message changes nothing
+      await onMessage({ type: 'cover', key: 'track:1', colors: { main: [{ color: '#ff0000', share: 1 }] } });
+      await onMessage({ type: 'cover', key: 'track:7', colors: BLUE });
+      expect(now.coverColors[0].color).to.deep.equal([32, 64, 224]);
+      expect(heard).to.have.length(3);
+    });
+
+    it('samples a late cover here again for the automatic preset, which needs what it is like', async () => {
+      let loads = false;
+      const now = make({ coverWait: 20, sampleArt: async url => { sampled.push(url); return loads ? RED : null; } });
+      now.use('auto');
+      hello('0.85.0');
+      const { onMessage } = watchers[0].options;
+      await onMessage(song('spotify:track:1', null));
+      expect(now.cover).to.equal(null);
+      loads = true;
+      await onMessage({ type: 'cover', key: 'track:1', colors: BLUE });
+      expect(sampled).to.have.length(2);
+      expect(now.cover).to.be.an('object');
+      expect(now.coverColors).to.deep.equal([{ color: [200, 30, 30], share: 1 }]);
+      expect(heard.filter(kind => kind === 'cover')).to.have.length(2);
+    });
+
     it('takes the track key sleeve 0.59.1 gives, for a player whose name holds a colon', async () => {
       const now = make({ coverWait: 200, coverUrl: undefined });
       now.coverUrl = async (key, route, track) => `https://example.invalid/${track}.jpg`;

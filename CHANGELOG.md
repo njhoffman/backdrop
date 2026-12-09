@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A song whose cover sleeve loads only on a retry now gets the cover's colors once it loads: with
+  `palette.source: cover` the visualizer stayed on the wallpaper's colors for the whole song.
+
 ## [3.61.1] - 2026-12-08
 
 ### Fixed

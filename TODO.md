@@ -863,7 +863,7 @@ Reviewed: 2026-12-05
       a new one.
       rofi nh.43 (2026-12-05) ends a -persist rofi once its stdout's reader is gone, so a SIGKILLed backdrop no longer
       leaves a window holding the keyboard (charon gets it with the next fork push).
-- [ ] **Menu: rofi fork nh.44 to nh.53.** (p3) [feature] (added 2026-12-08) Newer fork features the menu could use, each
+- [~] **Menu: rofi fork nh.44 to nh.53.** (p3) [feature] (added 2026-12-08) Newer fork features the menu could use, each
       gated on `+nh.N` beside `FORK_SINCE` / `LAYOUT_SINCE` (both machines have nh.53 from 2026-12-08). nh.45: the
       socket's `select N` on a row the filter hides is kept and applied once the row shows, so `rows` + `select` after
       typing no longer lands on row 0. nh.47: `-persist-events input` (`input<TAB>text` lines, 50 ms debounce) with
@@ -1277,18 +1277,20 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [ ] **Preset screenshots on the real desktop.** (p2) [test] (added 2026-11-21) Only Xvfb and fakes have run them. Leave a preset on an
       empty i3 workspace with music for 30 s and check `visualizer-<preset>.jpg` in the thumbnail folder: polybar
       cropped, picom's transparency as shown, nothing else in it.
-- [ ] **Sleeve windows outlive a killed backdrop.** (p3) [bug] (added 2026-12-08) backdrop stops its instances by
+- [~] **Sleeve windows outlive a killed backdrop.** (p3) [bug] (added 2026-12-08) backdrop stops its instances by
       process group, but a SIGKILLed or crashed daemon leaves its sleeve windows on screen. From sleeve 0.85.1 a
       `--managed` window stops when a piped stdin ends (`docs/specs/sleeve.md`, Lifetime), and backdrop pipes stdin
       only with `pipe` set (`VisualizerManager.js`, `piped`). Pipe it for every sleeve instance, writing nothing without
       `pipe`, so each goes with the daemon; GLava would need the same through a wrapper.
-- [ ] **Late cover colors from sleeve.** (p2) [bug] (added 2026-12-08) Since sleeve 0.85.0 a page retries a cover that
+- [x] **Late cover colors from sleeve.** (p2) [bug] (added 2026-12-08) (done 2026-12-08 19:27) Since sleeve 0.85.0 a page retries a cover that
       failed to load (after 2, 10 and 30 s), and sleeved's `cover` message for the track comes when it loads (spec, The
       cover's colors). NowPlaying waits a second for it (`sleeveColors`), then samples here, which fails too while the
       cover will not load; `coverMessage` then keeps the late colors in `sleeveCover` but leaves `coverColors` null and
       tells no one, so `palette.source: cover` stays without colors for the song. Take a late message for the song
       playing when `coverColors` is null (and the automatic preset is not the user, which needs a sample: resample then),
       and `tell('cover')`. Test with a fake sleeved sending the cover after the wait.
+      Done (3.61.2): `coverMessage` hands a message no song waits for to `lateCover`, in the daemon's queue: the song
+      playing without colors takes them, or with the automatic preset samples the cover here again, then tells 'cover'.
 - [x] **A preset edited in force keeps its old screenshot.** (p3) [feature] (done 2026-11-21 22:23) A screenshot is taken once per switch,
       keyed by the preset's name, so editing the preset in the config while it is in force leaves the old picture
       until the next switch. Key `PresetShots` on the look (`fileLook`) instead of the name.
@@ -1450,7 +1452,7 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       last writer wins. Items match on (source, source_id), or sha256 for local imports; verdicts for media a machine
       does not have become rows with no file, so a remote skip stops a download, and a remote skip of a file it has
       trashes it. Status must come from the latest rating by `created_at`, not row id.
-- [ ] **charon's glava is behind.** (p3) [chore] (added 2026-12-05) charon runs glava 1.16.3 from `/usr/local`, this
+- [~] **charon's glava is behind.** (p3) [chore] (added 2026-12-05) charon runs glava 1.16.3 from `/usr/local`, this
       machine 1.16.5. 1.16.5 reads the pipe while hidden, keeps piped values over a reload and waits for a missing
       PulseAudio source instead of exiting. Pull and build `~/git/glava` there; the install needs sudo.
 - [ ] **Reach minerva off the LAN.** (p3) [chore] (added 2026-11-15) Tailscale is installed on charon but tailscaled was not running
