@@ -102,6 +102,11 @@ export class AutoPreset {
     return this.nowPlaying.lyrics;
   }
 
+  // Whether the lyrics shown carry the source's word times
+  get words() {
+    return this.nowPlaying.words ?? null;
+  }
+
   get music() {
     return this.nowPlaying.music;
   }
@@ -200,7 +205,7 @@ export class AutoPreset {
   get moment() {
     const prefer = this.prefer;
     const stats = prefer === 'cover' ? this.cover : this.wallpaper;
-    return { view: this.view, lyrics: this.lyrics, music: this.music, prefer, image: imageTags(stats), stats, minute: minuteOfDay(this.now()) };
+    return { view: this.view, lyrics: this.lyrics, words: this.words, music: this.music, prefer, image: imageTags(stats), stats, minute: minuteOfDay(this.now()) };
   }
 
   get rules() {
@@ -235,7 +240,7 @@ export class AutoPreset {
     }
     // Nothing waits any more: this pick stands, or is the one showing
     this.clearGrace();
-    this.choice = choice ? { ...choice, moment: { view: moment.view, lyrics: moment.lyrics, music: moment.music, prefer: moment.prefer, image: moment.image } } : null;
+    this.choice = choice ? { ...choice, moment: { view: moment.view, lyrics: moment.lyrics, words: moment.words, music: moment.music, prefer: moment.prefer, image: moment.image } } : null;
     if (choice) this.pickedView = moment.view;
     if (!changes) return;
     daemon.logger.info('Automatic preset', { preset: choice.preset, reason: choice.reason, view: moment.view, lyrics: moment.lyrics, music: moment.music, prefer: moment.prefer, image: moment.image });

@@ -100,6 +100,19 @@ describe('AutoPreset', () => {
     expect(serverArtUrl(null, 'spotify:x')).to.equal(null);
   });
 
+  it('picks a rule\'s preset for lyrics with the source\'s word times only', async () => {
+    const { daemon } = fakeDaemon({ rules: [{ when: { view: 'screensaver', lyrics: true, words: true }, preset: 'lyrics-stage' }] });
+    const { preset, hooks } = auto(daemon);
+    await preset.setEnabled('on');
+    await hooks.screensaver(true);
+    await hooks.lyrics(song('a', [{ time: 0, text: 'la la' }]));
+    expect(daemon.presets.at(-1)).to.not.equal('lyrics-stage');
+    expect(preset.summary().moment).to.include({ lyrics: true, words: false });
+    await hooks.lyrics(song('b', [{ time: 0, text: 'la la', words: [{ time: 0, text: 'la' }, { time: 400, text: 'la' }] }]));
+    expect(daemon.presets.at(-1)).to.equal('lyrics-stage');
+    expect(preset.summary().moment).to.include({ lyrics: true, words: true });
+  });
+
   it('is off by default, and picks nothing until turned on', async () => {
     const { daemon } = fakeDaemon();
     const { preset } = auto(daemon);

@@ -68,7 +68,7 @@ export const AUTO_RULES = [
   { when: { view: 'screensaver', lyrics: false, prefer: 'cover' }, preset: 'cover-radials', reason: 'the cover, no lyrics' }
 ];
 
-const RULE_KEYS = ['view', 'lyrics', 'music', 'prefer', 'image', 'time'];
+const RULE_KEYS = ['view', 'lyrics', 'words', 'music', 'prefer', 'image', 'time'];
 
 // A time of day as HH:MM, in minutes since midnight, or null
 function clockMinutes(text) {
@@ -120,6 +120,7 @@ export function ruleProblem(rule, presets) {
   if (when.view !== undefined && !VIEWS.includes(viewOf(when.view))) return `when.view must be ${VIEWS.join(' or ')}`;
   if (when.prefer !== undefined && !PREFERENCES.includes(when.prefer)) return `when.prefer must be ${PREFERENCES.join(' or ')}`;
   if (when.lyrics !== undefined && typeof when.lyrics !== 'boolean') return 'when.lyrics must be true or false';
+  if (when.words !== undefined && typeof when.words !== 'boolean') return 'when.words must be true or false';
   if (when.music !== undefined && typeof when.music !== 'boolean') return 'when.music must be true or false';
   const images = when.image === undefined ? [] : [when.image].flat();
   for (const tag of images) if (!IMAGE_TAGS.includes(tag)) return `when.image must be among ${IMAGE_TAGS.join(', ')}`;
@@ -140,6 +141,8 @@ export function ruleFits(rule, moment) {
   if (viewOf(when.view) !== viewOf(moment.view)) return false;
   if (when.prefer !== undefined && when.prefer !== moment.prefer) return false;
   if (when.lyrics !== undefined && when.lyrics !== (moment.lyrics === true)) return false;
+  // Word times the source gave (sleeve estimates them otherwise); words: true implies timed lyrics
+  if (when.words !== undefined && when.words !== (moment.lyrics === true && moment.words === true)) return false;
   if (when.music !== undefined && when.music !== (moment.music === true)) return false;
   if (when.image !== undefined && ![when.image].flat().every(tag => (moment.image ?? []).includes(tag))) return false;
   if (when.time !== undefined && !(Number.isInteger(moment.minute) && [when.time].flat().some(range => {
@@ -171,6 +174,7 @@ export function describeWhen(when = {}) {
   const parts = [];
   if (when.view) parts.push(viewOf(when.view) === 'screensaver' ? 'the screensaver' : 'the desktop');
   if (when.lyrics !== undefined) parts.push(when.lyrics ? 'lyrics' : 'no lyrics');
+  if (when.words !== undefined) parts.push(when.words ? 'word times' : 'no word times');
   if (when.music !== undefined) parts.push(when.music ? 'music playing' : 'silent');
   if (when.prefer) parts.push(`the ${when.prefer === 'cover' ? 'cover' : 'wallpaper'} preferred`);
   if (when.image) parts.push([when.image].flat().join(' and '));

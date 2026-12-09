@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.70.0] - 2026-12-08
+
+### Added
+
+- A rule for the automatic visualizer preset can ask whether the song's lyrics come with word times from their
+  source (`when.words: true` or `false`), so a word-by-word look is picked only where real word timings exist.
+  The menu's `save auto` steps it too (`w`), as any by default. The built-in rules do not use it.
+
 ## [3.69.1] - 2026-12-08
 
 ### Changed

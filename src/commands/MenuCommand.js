@@ -2058,12 +2058,14 @@ export class MenuCommand {
     const seen = state.auto?.moment ?? {};
     const known = (value, values) => (values.includes(value) ? value : null);
     const when = {
-      view: known(seen.view && viewOf(seen.view), AUTO_VIEWS), lyrics: known(seen.lyrics, [true, false]), music: known(seen.music, [true, false]),
+      view: known(seen.view && viewOf(seen.view), AUTO_VIEWS), lyrics: known(seen.lyrics, [true, false]), words: null, music: known(seen.music, [true, false]),
       prefer: known(seen.prefer, ['cover', 'wallpaper']), image: null
     };
     const conditions = [
       { name: 'view', key: 'v', icon: VISUALIZER_ICONS.view, values: AUTO_VIEWS, words: value => AUTO_VIEW_WORDS[value] },
       { name: 'lyrics', key: 'y', icon: VISUALIZER_ICONS.lyrics, values: [true, false], words: value => (value ? 'timed lyrics' : 'no lyrics') },
+      // Word times the lyrics' source gave (sleeve 0.88), any unless asked for: most rules need not tell
+      { name: 'words', key: 'w', icon: VISUALIZER_ICONS.lyrics, values: [true, false], words: value => (value ? 'word times' : 'no word times') },
       { name: 'music', key: 'm', icon: VISUALIZER_ICONS.music, values: [true, false], words: value => (value ? 'playing' : 'silent') },
       { name: 'prefer', key: 'f', icon: VISUALIZER_ICONS.prefer, values: ['cover', 'wallpaper'], words: value => `follows ${value}`, caption: 'follows' },
       { name: 'image', key: 'i', icon: VISUALIZER_ICONS.image, values: IMAGE_TAGS, words: value => value }

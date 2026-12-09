@@ -20,6 +20,15 @@ export function hasLyrics(message) {
   return message.loading ? null : false;
 }
 
+// Whether the lyrics a `lyrics` message shows carry word times from their source (NetEase's from sleeve 0.88.0, word-
+// timed lyrics ranked first from 0.89.0; the page estimates them otherwise, which never reaches the message): as
+// hasLyrics, true or false once known, null while looking, undefined for any other message
+export function hasWordTimes(message) {
+  const lyrics = hasLyrics(message);
+  if (lyrics !== true) return lyrics;
+  return message.result.best.lyrics.lines.some(line => Array.isArray(line.words) && line.words.length > 0);
+}
+
 // Stays connected to sleeved so as to notice it starting. sleeved forgets every `sleeve ctl display` change when it
 // restarts, and every connection starts with a hello message, so onHello(version) means a sleeved that may have forgotten
 // them (see docs/specs/sleeve.md). A connection that fails or closes tries again every retry ms, for as long as it takes.

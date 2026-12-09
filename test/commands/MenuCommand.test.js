@@ -1001,9 +1001,9 @@ describe('MenuCommand', () => {
       await open().open({ page: 'visualizer' });
       const rule = shown.filter(menu => menu.prompt === 'save auto');
       expect(rule[0].title).to.equal('visualizer  ›  save auto  ›  ring');
-      expect(rule[0].entries.map(entry => entry.detail)).to.deep.equal(['screensaver', 'no lyrics', 'playing', 'follows cover', 'any', 'ring']);
+      expect(rule[0].entries.map(entry => entry.detail)).to.deep.equal(['screensaver', 'no lyrics', 'any', 'playing', 'follows cover', 'any', 'ring']);
       expect(rule[0].message).to.include('<b>the screensaver, no lyrics, music playing, the cover preferred</b>').and.include('a new rule');
-      expect(rule.at(-1).entries.map(entry => entry.detail)).to.deep.equal(['screensaver', 'any', 'playing', 'follows cover', 'grayscale', 'ring']);
+      expect(rule.at(-1).entries.map(entry => entry.detail)).to.deep.equal(['screensaver', 'any', 'any', 'playing', 'follows cover', 'grayscale', 'ring']);
       expect(config.get().visualizer.auto.rules).to.deep.equal([{ when: { view: 'screensaver', music: true, prefer: 'cover', image: 'grayscale' }, preset: 'ring' }]);
       expect(await fs.readFile(configFile, 'utf8')).to.include('# kept').and.include('auto:');
       expect(requests.at(-1)).to.deep.equal({ reload_config: true });

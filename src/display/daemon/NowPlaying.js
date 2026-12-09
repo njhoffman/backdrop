@@ -2,7 +2,7 @@ import { imageStats } from '../../visualizer/autoRules.js';
 import { mainColors, sampleCover, sleeveClusters } from '../../visualizer/palette.js';
 import { versionAtLeast } from '../../visualizer/SleeveVisualizer.js';
 import { SLEEVED_PORT } from '../../audio/SleevedTunnel.js';
-import { SleevedWatcher, hasLyrics } from '../../visualizer/sleeved.js';
+import { SleevedWatcher, hasLyrics, hasWordTimes } from '../../visualizer/sleeved.js';
 
 // sleeved here, where the page loads from without the relay (sleeve's DEFAULT_URL)
 const LOCAL_SLEEVED = `http://127.0.0.1:${SLEEVED_PORT}/`;
@@ -60,6 +60,8 @@ export class NowPlaying {
     this.givenTrackKey = null;
     // true, false, or null while sleeved is looking or has not said
     this.lyrics = null;
+    // Whether the lyrics shown carry the source's word times (true, false, null while not known)
+    this.words = null;
     // Whether sleeved says a song plays; null until it has said
     this.music = null;
     // The cover's main colors (mainColors' clusters, from sleeve or sampled here) and what it is like
@@ -133,7 +135,8 @@ export class NowPlaying {
         const lyrics = hasLyrics(message);
         // trackKey (sleeve 0.59.1) is the track's own key, else cut from key
         const track = typeof message.trackKey === 'string' && message.trackKey ? message.trackKey : null;
-        return daemon.enqueue(() => this.lyricsMessage(message.key ?? null, lyrics, track));
+        const words = hasWordTimes(message);
+        return daemon.enqueue(() => this.lyricsMessage(message.key ?? null, lyrics, track, words));
       },
       onClose: () => daemon.enqueue(async () => {
         await this.lyricsMessage(this.track ?? null, false);
@@ -144,14 +147,20 @@ export class NowPlaying {
   }
 
   // A sleeved lyrics message: key names the song (a new one samples its cover), lyrics true, false or null (looking)
-  async lyricsMessage(key, lyrics, track = null) {
+  // words: whether those lyrics carry the source's word times (hasWordTimes)
+  async lyricsMessage(key, lyrics, track = null, words = null) {
     if (!this.running) return;
     const newSong = key !== this.track;
     this.track = key;
     // sleeve's own track key when it gives one; kept for the song, since the message closing the connection has none
     if (newSong || track) this.givenTrackKey = track;
-    if (lyrics === true || lyrics === false) this.lyrics = lyrics;
-    else if (newSong) this.lyrics = null;
+    if (lyrics === true || lyrics === false) {
+      this.lyrics = lyrics;
+      this.words = words === true;
+    } else if (newSong) {
+      this.lyrics = null;
+      this.words = null;
+    }
     if (newSong) {
       await this.sampleTheCover(key);
       await this.tell('cover');

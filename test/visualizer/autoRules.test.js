@@ -75,6 +75,20 @@ describe('autoRules', () => {
     expect(choosePreset({ view: 'screensaver' }, [])).to.equal(null);
   });
 
+  it('tells lyrics with the source\'s word times from those without, words: true meaning timed lyrics too', () => {
+    const rule = words => ({ when: { view: 'screensaver', words }, preset: 'x' });
+    const moment = (lyrics, words) => ({ view: 'screensaver', lyrics, words });
+    expect(ruleFits(rule(true), moment(true, true))).to.equal(true);
+    expect(ruleFits(rule(true), moment(true, false))).to.equal(false);
+    // Word times without lyrics shown (a lookup still out) are not word-timed lyrics
+    expect(ruleFits(rule(true), moment(null, true))).to.equal(false);
+    expect(ruleFits(rule(false), moment(true, false))).to.equal(true);
+    expect(ruleFits(rule(false), moment(false, null))).to.equal(true);
+    expect(ruleFits({ when: { view: 'screensaver' }, preset: 'x' }, moment(true, true))).to.equal(true);
+    expect(ruleProblem({ when: { words: 'yes' }, preset: 'bars' }, Object.keys(BUILTIN_PRESETS))).to.equal('when.words must be true or false');
+    expect(describeWhen({ view: 'screensaver', lyrics: true, words: true })).to.equal('the screensaver, lyrics, word times');
+  });
+
   it('tells music playing from silence, a moment not known yet counting as silent', () => {
     const rules = [
       { when: { view: 'screensaver', music: true }, preset: 'party' },
