@@ -201,7 +201,7 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   (`-persist`, `-control-socket`, Escape as kb-custom-16) and draws a menu of the same shape over the socket, and from
   `LAYOUT_SINCE` (nh.42) one of any shape too (`layout`, `forkLayout`; `keys`, `forkKeys`), opening a new one only for
   another theme or `menu.rofi_args`, closed by `MenuCommand.closeView` before a text prompt, at the end and on SIGTERM/SIGINT/SIGHUP); with i3 it shows an empty workspace while open
-  (`src/utils/workspace.js`, `menu.workspace`); views bind entry keys to `-kb-custom-N` and resolve
+  (`src/utils/workspace.js`, `menu.workspace`; from nh.50 the kept rofi's `-on-menu-closed` restores it should backdrop die, `closedHookArgs`); views bind entry keys to `-kb-custom-N` and resolve
   to an index, `{ key }`, `{ step, index }`, `{ crumb }` or null, which `show` turns into `{ again: true }` (a menu draws
   itself again) after running a step or for a crumb; tests inject a `view` (and `fork: true` for the fork's menus), and
   `BACKDROP_MENU_SHOTS=1` keeps the screenshots of `test/commands/menu.integration.test.js`. `--json` goes through `mediaJson`/`playingJson` (`src/utils/mediaView.js`,

@@ -26,7 +26,8 @@ describe('workspace', () => {
     await leave();
     expect(run.thirdCall.args[1]).to.deep.equal([
       'workspace --no-auto-back-and-forth "1"; workspace --no-auto-back-and-forth "3 \\"web\\""'
-    ]);
+    ]);    // The same command, for the menu's hook that restores without this process
+    expect(leave.command).to.equal(run.thirdCall.args[1][0]);
   });
 
   it('does nothing when disabled, already there, or without i3, and only logs a failed switch', async () => {

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.63.0] - 2026-12-08
+
+### Fixed
+
+- Menu, on the rofi fork's nh.50 or later: a backdrop killed or crashed with the menu open no longer leaves you on
+  the empty menu workspace (`menu.workspace`): rofi brings back the workspaces the menu left once it closes.
+
 ## [3.62.0] - 2026-12-08
 
 ### Added

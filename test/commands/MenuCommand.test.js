@@ -5,8 +5,9 @@ import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import sinon from 'sinon';
+import { execFileSync, spawnSync } from 'child_process';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
-import { askText, colorSwatch, crumbs, FORK_THEME, forkKeys, forkLayout, forkView, keptEvent, LAYOUT_SINCE, MenuCommand, minimalView, NO_SHOT, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
+import { askText, closedHookArgs, colorSwatch, crumbs, FORK_THEME, forkKeys, forkLayout, forkView, keptEvent, LAYOUT_SINCE, MenuCommand, minimalView, NO_SHOT, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
 import { setMode, setModeHold } from '../../src/display/Playlist.js';
 import { readNextFilters } from '../../src/display/nextFilters.js';
 import { stillFor, thumbnailFor } from '../../src/library/thumbnail.js';
@@ -473,9 +474,36 @@ describe('MenuCommand', () => {
       expect(calls[0].args).to.include('mainbox { children: [ "preview", "inputbar", "info", "listview" ]; }');
     });
 
+    describe('the workspace hook (closedHookArgs, nh.50)', () => {
+      // The hook as rofi runs it (GLib splits it as a POSIX shell does), with a stand-in i3-msg recording its argument
+      const runHook = (args, dir) => {
+        const record = path.join(dir, 'i3-msg.out');
+        fs.writeFileSync(path.join(dir, 'i3-msg'), `#!/bin/sh\nprintf '%s' "$1" > '${record}'\n`, { mode: 0o755 });
+        execFileSync('sh', ['-c', args[1]], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } });
+        return fs.existsSync(record) ? fs.readFileSync(record, 'utf8') : null;
+      };
+      const restore = 'workspace --no-auto-back-and-forth "1"; workspace --no-auto-back-and-forth "it\'s \\"web\\""';
+      let dir;
+      beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hook-')); });
+      afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+      it('brings the workspaces back with the command whole once the menu\'s process is gone', () => {
+        const dead = spawnSync('true').pid;
+        const args = closedHookArgs(restore, dead);
+        expect(args[0]).to.equal('-on-menu-closed');
+        expect(runHook(args, dir)).to.equal(restore);
+      });
+
+      it('does nothing while the menu runs (its own closes), and is left out without a workspace to restore', () => {
+        expect(runHook(closedHookArgs(restore, process.pid), dir)).to.equal(null);
+        expect(closedHookArgs(null)).to.deep.equal([]);
+      });
+
+    });
+
     describe('a kept rofi (forkView persist)', () => {
       // rofi left open: what it was started with, its stdin, and lines it writes as events; the socket's writes
-      function keptRofi({ relayout = false } = {}) {
+      function keptRofi({ relayout = false, closedHook } = {}) {
         const runs = [];
         const written = [];
         const spawn = (file, args) => {
@@ -499,9 +527,18 @@ describe('MenuCommand', () => {
         };
         const event = (line, run = runs.at(-1)) => run.child.stdout.emit('data', `${line}\n`);
         const raised = [];
-        return { runs, written, event, raised, view: forkView([], spawn, FORK_THEME, { persist: true, relayout, connect, socketPath: '/run/menu.sock', resignal: signal => raised.push(signal) }) };
+        return { runs, written, event, raised, view: forkView([], spawn, FORK_THEME, { persist: true, relayout, closedHook, connect, socketPath: '/run/menu.sock', resignal: signal => raised.push(signal) }) };
       }
       const stepping = { ...menu, entries: [...menu.entries.slice(0, 3), { label: 'size', caption: 'size 1', step: () => {} }] };
+
+      it('takes the workspace hook when it opens (nh.50), read then', async () => {
+        let command = 'workspace "1"';
+        const { runs, view } = keptRofi({ closedHook: () => closedHookArgs(command, 4242) });
+        view(menu);
+        expect(runs[0].args).to.include('-on-menu-closed');
+        expect(runs[0].args[runs[0].args.indexOf('-on-menu-closed') + 1]).to.include("'workspace \"1\"'");
+        view.close();
+      });
 
       it('starts rofi with -persist and its socket, Escape as an event, and resolves each event as the exits are', async () => {
         const { runs, event, view } = keptRofi();

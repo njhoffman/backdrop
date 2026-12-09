@@ -61,7 +61,7 @@ export async function enterWorkspace(name, output, { run = defaultRun, logger } 
   }
   // The output's own workspace first, then the focused one, which may be on another output
   const restore = [...new Set([shown, focused].filter(Boolean))].map(switchTo).join('; ');
-  return async () => {
+  const leave = async () => {
     if (!restore) return;
     try {
       await run('i3-msg', [restore]);
@@ -69,4 +69,7 @@ export async function enterWorkspace(name, output, { run = defaultRun, logger } 
       logger?.warn('Failed to restore i3 workspace', { error: error.message });
     }
   };
+  // The i3-msg command it runs, for a restore that must happen without this process (the menu's -on-menu-closed hook)
+  leave.command = restore || null;
+  return leave;
 }

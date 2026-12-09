@@ -876,6 +876,9 @@ Reviewed: 2026-12-05
       nh.44: `-on-*` hook arguments keep row text whole (no quoting needed). The contract is the fork's man pages and
       `~/git/rofi/CHANGELOG.md`.
       3.62.0: nh.49's prefix sort in every fork menu (`PREFIX_SORT_SINCE`, in the base arguments, so no new window).
+      3.63.0: nh.50's `-on-menu-closed` (`closedHookArgs`, `CLOSED_HOOK_SINCE`) runs the menu's i3 restore only once the
+      menu's process is gone, since the kept rofi also closes for a new theme or a text prompt; checked on Xvfb with a
+      SIGKILLed reader. Left: nh.47 (typing answered in the open window) and nh.51 (multi-select), questions below.
 
 ## 9. Music visualizer
 
@@ -1096,7 +1099,7 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       now).
       Done (3.34.1): `pipeWrite` waits for `drain` (or `close`/`error`) after a write that returns false; sends meanwhile
       only set the newest colors, which go out once, without a fade.
-- [ ] **A second engine for when GLava breaks.** (p3) [feature] (added 2026-10-31) Deferred 2026-12-05: the fork is kept up, so a GLava break can be fixed there; build it if that stops, or for its looks (showcqt, avectorscope). Upstream GLava has had no commits since 2021 (the
+- [~] **A second engine for when GLava breaks.** (p3) [feature] (added 2026-10-31) Deferred 2026-12-05: the fork is kept up, so a GLava break can be fixed there; build it if that stops, or for its looks (showcqt, avectorscope). Upstream GLava has had no commits since 2021 (the
       fork, njhoffman/glava, is kept up since 2026-12, which makes this less pressing); a Mesa or distro change could
       stop it for good. The adapter seam allows another engine: mpv's lavfi visualizers (`showcqt`,
       `showfreqs`, `avectorscope`) reading the PulseAudio monitor, in an `xwinwrap -argb` window with a colorkey for
@@ -1152,20 +1155,20 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       3.60.0: gated on glava 1.26.0 (`reloadRequests`, which also keeps `#request mod` for the reload), so the module
       switches in place too; layout via `sync`'s `move()`; a bare `--pipe` for instances that pipe nothing. The
       numeric bindings of the next item would make amplify and sizes live without even a reload.
-- [ ] **Pipe every instance from the start.** (p2) [refactor] (added 2026-12-08) every instance reads stdin since 3.60.0; the bindings remain
+- [~] **Pipe every instance from the start.** (p2) [refactor] (added 2026-12-08) every instance reads stdin since 3.60.0; the bindings remain
       glava 1.21.0 (`pipedDefaults`): a piped binding keeps its default until its first value, so `--pipe` no longer
       means drawing nothing (0) until backdrop writes. Turn `--pipe` on for every GLava instance (colors, background,
       and the numeric settings of 1.19.0, `pipedSettings`: `--pipe=amplify:float` and the rest, named after the
       setting in lower case), so fixed colors and the menu's amplify, size and gradient steps change live with no
       reload at all. `glava --list=defines -m MODULE` (1.18.0) lists which settings a module pipes (`@name:` in their
       values).
-- [ ] **Follow GLava through --status-fd.** (p2) [refactor] (added 2026-12-08) in place of --print-window and reading its output
+- [~] **Follow GLava through --status-fd.** (p2) [refactor] (added 2026-12-08) in place of --print-window and reading its output
       glava 1.22.0 (`statusFd`): `--status-fd=3` with a pipe on fd 3 gives JSON lines: `ready` with the window id and
       geometry once mapped (again after each reload), `error` with kind, file, line and message for each shader or
       config error, `audio` (opened, waiting), `reload` and `exit` with the status. Replaces `--print-window` and the
       xdotool fallback, `exitIsConfigError`'s guessing, and lets a failing preset's notification name the file and
       line. `visualizer check` can add `--strict` (`strictCheck`) so a `-D` that matches no `#define` fails.
-- [ ] **GLava's palettes for colors that change.** (p2) [feature] (added 2026-12-08) "many more colors including ones changing over time" (phase 3)
+- [~] **GLava's palettes for colors that change.** (p2) [feature] (added 2026-12-08) "many more colors including ones changing over time" (phase 3)
       glava 1.24.0 (`palettes`): every module takes `COLOR_MODE` (`HEIGHT` gradient, `SPECTRUM` by frequency, `LEVEL`
       by bar height, `CYCLE` through the palette, `HUE` turning the gradient's hue), `PALETTE` (one to eight colors)
       and `PALETTE_PERIOD` (seconds) as `-D` values. `palette.source: cycle` could hand its turning to `HUE` instead of

@@ -57,6 +57,21 @@ export const LAYOUT_SINCE = 42;
 // From nh.49 typing puts the buttons that start with the typed text first, the rest keeping the menu's order
 // (-sort -sorting-method prefix); with nothing typed the order is the menu's, so a grid's buttons stay where they are
 export const PREFIX_SORT_SINCE = 49;
+// From nh.50 rofi runs -on-menu-closed once its window is gone (on any close, the deliberate ones too)
+export const CLOSED_HOOK_SINCE = 50;
+
+// A word as GLib's shell parser (rofi's for hook commands) takes it: single quotes, a ' inside as '\''
+const shellWord = text => `'${String(text).replace(/'/g, "'\\''")}'`;
+
+// The kept rofi's -on-menu-closed hook bringing back the i3 workspaces the menu left (command, enterWorkspace's), only
+// once the menu's process (pid) is gone: a backdrop SIGKILLed or crashed with the menu open, which rofi outlives just
+// long enough (nh.43 closes it then). While the menu runs, a close is one of its own (a new theme, a text prompt, the
+// end), and the menu restores the workspace itself when it ends.
+export function closedHookArgs(command, pid = process.pid) {
+  if (!command) return [];
+  const script = 'kill -0 "$1" 2>/dev/null || exec i3-msg "$2"';
+  return ['-on-menu-closed', ['sh', '-c', shellWord(script), 'backdrop-menu', String(pid), shellWord(command)].join(' ')];
+}
 
 // The fork's build number from `rofi -version` (its version ends in +nh.N), or 0 for any other rofi
 export function rofiFork(output) {
@@ -492,7 +507,7 @@ const DETAILS_MAX = 8;
 // ({ crumb }), the status is a line under it, disabled buttons are rofi's, and buttons with a step change with Left
 // and Right ({ step, index }). A menu whose buttons have pictures of their own (entry.preview, a preset's screenshot)
 // shows the highlighted one's as its banner, the item's for those without; else the banner is the item's picture.
-export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, relayout = false, prefixSort = false, connect, socketPath, resignal } = {}) {
+export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, relayout = false, prefixSort = false, closedHook = () => [], connect, socketPath, resignal } = {}) {
   const kept = persist ? new KeptRofi({ spawnProcess, connect, socketPath, resignal }) : null;
   const view = menu => {
     const lines = Math.ceil(menu.entries.length / (menu.columns ?? PANEL_COLUMNS));
@@ -526,7 +541,7 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
     const status = `textbox-status { content: ${rasiMarkup(menu.status?.join('  ·  ') || ' ')}; }`;
     const picture = bannerKind === 'banner' || bannerKind === 'tall' ? `box-banner { background-image: url(${rasiString(menu.preview)}, width); }` : null;
     // What rofi takes when it opens: the theme and the config's own arguments, and the layout
-    const base = ['-markup-rows', '-sep', '|', ...(prefixSort ? ['-sort', '-sorting-method', 'prefix'] : []), '-theme', theme, ...extraArgs];
+    const base = ['-markup-rows', '-sep', '|', ...(prefixSort ? ['-sort', '-sorting-method', 'prefix'] : []), ...(kept ? closedHook() : []), '-theme', theme, ...extraArgs];
     const fixed = [...base, '-eh', String(height), ...(images ? ['-show-icons'] : []), ...layout.rasi.flatMap(rasi => ['-theme-str', rasi])];
     const live = ['-theme-str', status, ...(picture ? ['-theme-str', picture] : []), '-breadcrumb', path, '-p', menuTitle(menu),
       ...(Number.isInteger(menu.selected) ? ['-selected-row', String(menu.selected)] : [])];
@@ -802,7 +817,11 @@ export class MenuCommand {
     if (style !== 'panel') return minimalView(args);
     // On the fork one rofi stays open while the menus drawn in it keep its shape (forkView's persist)
     return this.fork
-      ? forkView(args, spawn, FORK_THEME, { persist: true, relayout: this.forkBuild >= LAYOUT_SINCE, prefixSort: this.forkBuild >= PREFIX_SORT_SINCE })
+      ? forkView(args, spawn, FORK_THEME, {
+        persist: true, relayout: this.forkBuild >= LAYOUT_SINCE, prefixSort: this.forkBuild >= PREFIX_SORT_SINCE,
+        // The workspace the menu left, read on each new rofi: a monitor change closes it and enters another
+        closedHook: () => (this.forkBuild >= CLOSED_HOOK_SINCE ? closedHookArgs(this.leaving?.command) : [])
+      })
       : panelView(args);
   }
 
@@ -833,6 +852,7 @@ export class MenuCommand {
       const saver = (await readState(this.config.get().paths.runtime).catch(() => null))?.screensaver?.active;
       enter = target => this.workspace(saver ? null : workspace, target, { logger: this.logger });
       leave = await enter(monitor);
+      this.leaving = leave;
     } catch (error) {
       await notifyError(error.message, { logger: this.logger });
       throw error;
@@ -864,6 +884,7 @@ export class MenuCommand {
           // The picked monitor is the one to clear now, and the one it left gets its windows back
           await leave();
           leave = await enter(monitor);
+          this.leaving = leave;
         }
       }
     } finally {
