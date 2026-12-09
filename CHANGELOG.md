@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.77.0] - 2026-12-08
+
 ### Changed
 
 - The log is one file again, `backdrop.log`, which every hint names. Past 5 MB the daemon moves it to `backdrop.log.1`
