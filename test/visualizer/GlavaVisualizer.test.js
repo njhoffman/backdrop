@@ -318,6 +318,24 @@ describe('GlavaVisualizer', () => {
         expect(older.pipesSettings).to.be.false;
       });
 
+      it('binds the glow\'s radius and react only while the glow is on, since glava compiles its stage out at BLOOM 0', async () => {
+        await fs.outputFile(path.join(shaders, 'bars.glsl'), [
+          '#define BAR_WIDTH PX(@bar_width:5)', '#define BLOOM 0', '#define BLOOM_RADIUS PX(@bloom_radius:14)', '#define BLOOM_REACT @bloom_react:60', ''].join('\n'));
+        const bound = async section => {
+          const visualizer = fork('1.38.0', section);
+          await visualizer.prepare();
+          return { visualizer, args: visualizer.command(monitor, geometry, env).args.filter(arg => arg.endsWith(':float')) };
+        };
+        expect((await bound({})).args).to.deep.equal(['--pipe=bar_width:float']);
+        expect((await bound({ bars: { bloom: 40 } })).args).to.have.members(['--pipe=bar_width:float', '--pipe=bloom_radius:float', '--pipe=bloom_react:float']);
+        // Turned on from off: a reload with the define, the radius going with it as a define, not a pipe line
+        const { visualizer } = await bound({});
+        visualizer.defineArgs({ hold: true });
+        const lines = await visualizer.reloadLines(instanceOf({ bars: { bloom: 40, bloom_radius: 20 } }));
+        expect(lines.at(-1)).to.equal('#reload');
+        expect(lines).to.include('#define BLOOM 40').and.include('#define BLOOM_RADIUS PX(@bloom_radius:20.0)');
+      });
+
       it('reads a module\'s numeric bindings, each in its own form', () => {
         const bindings = settingBindings('#define A PX(@a:5)\n#define B @b:-1.5\n#define C @fg:#fff\n#define D @d:(PI / 2)\n#define E PX(@e:3\n#define F 7\n');
         expect(Object.keys(bindings)).to.deep.equal(['A', 'B']);

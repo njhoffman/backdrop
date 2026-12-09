@@ -99,7 +99,9 @@ bare `--pipe` opens it.
 From glava 1.34.0 (`bloom`) every module takes a glow: the module options `bloom` (percent, 0 off; the `BLOOM`
 #define, which glava tests with `#if`, so a change reloads), `bloom_radius` (`BLOOM_RADIUS`, a size in pixels scaled
 like the module's others and piped) and `bloom_react` (`BLOOM_REACT`, the percent that follows the music's level,
-piped). The adapter leaves them out for an older glava. The menu steps `bloom` (g) when `glava --version` has it,
+piped while the glow is on: at `BLOOM 0` glava compiles the stage out and 1.37 warns of a binding no stage reads, so
+`pipedBindings` leaves them unbound and a glow turned on reloads with them as defines). The adapter leaves them out
+for an older glava. The menu steps `bloom` (g) when `glava --version` has it,
 and the built-in `glow-bars` and `glow-ring` presets use it. It costs one more pass a frame, on the GPU.
 
 glava 1.34.0 also has the `vu` module (`vu` in `GLAVA_FEATURES`, `MODULE_FEATURES` in `settings.js`): left and

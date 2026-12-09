@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.79.1] - 2026-12-09
+
+### Fixed
+
+- GLava instances no longer bind the glow's radius and react while the glow is off, which glava 1.38 warned about at
+  each start for every module.
+
 ## [3.79.0] - 2026-12-08
 
 ### Added

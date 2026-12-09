@@ -309,6 +309,7 @@ export class GlavaVisualizer {
         // A module without a settings file has nothing to bind
       }
       this.bindings.set(module, settingBindings(source));
+      (this.bloomDefaults ??= new Map()).set(module, shaderDefines(source).BLOOM);
     }
     return this.bindings.get(module);
   }
@@ -505,9 +506,15 @@ export class GlavaVisualizer {
 
   // The bindings GLava is started with: the module's, except one whose define backdrop replaces with a value of its own
   // (an expression), which leaves the binding out of the shader
+  // Not the glow's while it is off (BLOOM 0, the modules' default): glava compiles its stage out, so nothing reads them
+  // and glava 1.37 warns of the binding at each start. A glow turned on later is a #define BLOOM and a reload, which
+  // sends the radius and react in their defines with it (reloadLines), only their later changes then not live.
   pipedBindings(values = this.defineValues()) {
-    return Object.entries(this.bindingsOf(this.instance.module))
+    const module = this.instance.module;
+    const glows = Number(values.BLOOM ?? this.bloomDefaults?.get(module) ?? 0) !== 0;
+    return Object.entries(this.bindingsOf(module))
       .filter(([define, { name }]) => !(define in values) || String(values[define]).includes(`@${name}:`))
+      .filter(([define]) => glows || !BLOOM_DEFINES.includes(define))
       .map(([, { name }]) => name);
   }
 
