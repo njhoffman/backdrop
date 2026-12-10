@@ -248,6 +248,12 @@ export const SONG_FADE_SINCE = [0, 81];
 export const SONG_FADES = { off: '0', quick: '400ms', normal: '800ms', slow: '1.5s', 'very slow': '2.5s' };
 export const songFadeChanges = value => ({ sleeve: { style: { '--song-fade': value, '--art-fade': value === '0' ? '0ms' : value } } });
 
+// The lyrics as one row moving right to left (sleeve 0.97.0: --lyrics-direction), with the space between its lines and
+// the fade at its sides, which stands in for the top and bottom ones
+export const HORIZONTAL_SINCE = [0, 97];
+export const LYRICS_ROW_GAPS = { tight: '1em', close: '1.75em', normal: '2.5em', wide: '4em', 'very wide': '6em' };
+export const LYRICS_FADES_SIDE = { none: '0%', short: '5%', normal: '10%', long: '20%', longest: '35%' };
+
 // The --style names a sleeve takes only from a version, [name, version] (an older one refuses the whole --style, at
 // start and in ctl display alike): the opacities (0.78), the panel's look (0.80), the song fade (0.81) and the panel's
 // halo (0.82). The soft backings (0.79) are not here: older sleeves take their names and ignore them. The menu offers
@@ -258,7 +264,8 @@ export const SLEEVE_STYLE_SINCE = [
   [/^--song-fade$/, SONG_FADE_SINCE],
   [/^--now-halo(?:-size)?$/, NOW_HALO_SINCE],
   [/^--lyrics-count-in$/, COUNT_IN_SINCE],
-  [/^--lyrics-backing-(?:size|opacity)$/, BACKING_VOCALS_SINCE]
+  [/^--lyrics-backing-(?:size|opacity)$/, BACKING_VOCALS_SINCE],
+  [/^--lyrics-(?:row-gap|fade-side)$/, HORIZONTAL_SINCE]
 ];
 
 // A part's opacity from its style value (a number, or a percentage), 1 when unset or not a number, as sleeve reads it

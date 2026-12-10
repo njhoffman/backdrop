@@ -4,7 +4,7 @@
 // installed sleeve does not take yet carries `needs` (the version) and is shown disabled. The rofi menus build their
 // entries from these fields too (MenuCommand.fieldEntry), so a new option goes here once.
 import { strengthOf, withStrength } from './palette.js';
-import { SLEEVE_WORD_EASES, SLEEVE_WORDS, wordEffectsOf } from './settings.js';
+import { SLEEVE_DIRECTIONS, SLEEVE_WORD_EASES, SLEEVE_WORDS, wordEffectsOf } from './settings.js';
 import { versionAtLeast } from './SleeveVisualizer.js';
 import {
   LYRIC_GRADIENTS_SINCE, LYRICS_BACKGROUNDS, LYRICS_BLURS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES,
@@ -12,7 +12,7 @@ import {
   LYRICS_WORD_GLOWS, LYRICS_WORD_LIFTS, LYRICS_WORD_SCALES, NOW_BACKGROUNDS, NOW_COLORS, NOW_CORNERS, NOW_COVER_SCALES,
   NOW_DIM_COLORS, NOW_EDGES, NOW_GLOWS, NOW_MARGINS, NOW_HALO_SINCE, NOW_PADDINGS, NOW_SIZES, NOW_STYLE_SINCE, NOW_TEXT_SCALES, NOW_WEIGHTS,
   PART_OPACITIES, PART_OPACITIES_SINCE, SOFT_BACKINGS_SINCE, SONG_FADE_SINCE, SONG_FADES, WORD_LOOKS_SINCE, choiceName,
-  partOpacity, songFadeChanges, withGradients, TEXT_STYLE_SINCE, COUNT_IN_SINCE, BACKING_VOCALS_SINCE, LYRICS_WEIGHTS, LYRICS_FADES_TOP,
+  partOpacity, songFadeChanges, withGradients, TEXT_STYLE_SINCE, COUNT_IN_SINCE, BACKING_VOCALS_SINCE, LYRICS_WEIGHTS, LYRICS_FADES_SIDE, LYRICS_FADES_TOP, LYRICS_ROW_GAPS, HORIZONTAL_SINCE,
   LYRICS_FADES_BOTTOM, LYRICS_CLEARS, LYRICS_SCRIM_BLURS, LYRICS_SCRIM_EDGES, LYRICS_COUNT_INS, BACKING_VOCAL_SIZES, BACKING_VOCAL_OPACITIES,
   LYRICS_SWELL_SIZES, LYRICS_PULSE_GLOWS
 } from './slots.js';
@@ -57,12 +57,17 @@ export function styleFields(look, sleeveVersion) {
   const effectOff = name => (effects.includes(name) ? null : `turn the ${name} word effect on first`);
   // A lyrics background stands in for the scrim
   const scrimOff = background === 'none' ? null : 'a lyrics background stands in for the scrim';
+  // A column's fades are at its top and bottom, a row's at its sides
+  const direction = look.sleeve.lyrics_direction ?? 'vertical';
+  const columnOnly = direction === 'horizontal' ? 'a row of lyrics fades at its sides' : null;
+  const rowOnly = direction === 'horizontal' ? null : 'turn the lyrics horizontal first';
   const fields = [
     field('lyrics', 'lyrics_background', 'Background', LYRICS_BACKGROUNDS, background, value => ({ sleeve: { lyrics_background: value } })),
     field('lyrics', 'background_opacity', 'Background opacity', asChoices(BACKGROUND_STRENGTHS), strength,
       value => ({ sleeve: { lyrics_background: withStrength(look.sleeve.lyrics_background, Number(value)) } }), { disabled: noBackground }),
     styleField('lyrics', 'edge', 'Edge', '--lyrics-background-edge', LYRICS_EDGES, look, 'hard', { disabled: noBackground }),
     styleField('lyrics', 'corners', 'Corners', '--lyrics-background-radius', LYRICS_CORNERS, look, 'square', { disabled: noBackground }),
+    field('lyrics', 'direction', 'Direction', asChoices(SLEEVE_DIRECTIONS), direction, value => ({ sleeve: { lyrics_direction: value } }), { since: HORIZONTAL_SINCE }),
     field('lyrics', 'text_size', 'Text size', asChoices(LYRICS_SIZES), String(css['--lyrics-scale'] ?? '1'), value => style('--lyrics-scale', value)),
     styleField('lyrics', 'text_color', 'Text color', '--lyrics-color', textColors, look, 'auto'),
     styleField('lyrics', 'coming_color', 'Coming color', '--lyrics-color-coming', comingColors, look, 'auto'),
@@ -73,10 +78,12 @@ export function styleFields(look, sleeveVersion) {
     field('text', 'weight', 'Weight', asChoices(LYRICS_WEIGHTS), weight, value => style('--lyrics-weight', value), { since: TEXT_STYLE_SINCE }),
     field('text', 'current_weight', 'Current line weight', asChoices(LYRICS_WEIGHTS), String(css['--lyrics-current-weight'] ?? weight),
       value => style('--lyrics-current-weight', value), { since: TEXT_STYLE_SINCE }),
-    styleField('text', 'fade_top', 'Fade at the top', '--lyrics-fade-top', LYRICS_FADES_TOP, look, 'normal', { since: TEXT_STYLE_SINCE }),
-    styleField('text', 'fade_bottom', 'Fade at the bottom', '--lyrics-fade-bottom', LYRICS_FADES_BOTTOM, look, 'normal', { since: TEXT_STYLE_SINCE }),
+    styleField('text', 'fade_top', 'Fade at the top', '--lyrics-fade-top', LYRICS_FADES_TOP, look, 'normal', { since: TEXT_STYLE_SINCE, disabled: columnOnly }),
+    styleField('text', 'fade_bottom', 'Fade at the bottom', '--lyrics-fade-bottom', LYRICS_FADES_BOTTOM, look, 'normal', { since: TEXT_STYLE_SINCE, disabled: columnOnly }),
     styleField('text', 'clear_top', 'Clear above', '--lyrics-clear-top', LYRICS_CLEARS, look, 'normal', { since: TEXT_STYLE_SINCE }),
     styleField('text', 'clear_bottom', 'Clear below', '--lyrics-clear-bottom', LYRICS_CLEARS, look, 'none', { since: TEXT_STYLE_SINCE }),
+    styleField('text', 'row_gap', 'Row gap', '--lyrics-row-gap', LYRICS_ROW_GAPS, look, 'normal', { since: HORIZONTAL_SINCE, disabled: rowOnly }),
+    styleField('text', 'fade_side', 'Fade at the sides', '--lyrics-fade-side', LYRICS_FADES_SIDE, look, 'normal', { since: HORIZONTAL_SINCE, disabled: rowOnly }),
     styleField('text', 'scrim_blur', 'Scrim blur', '--lyrics-scrim-blur', LYRICS_SCRIM_BLURS, look, 'none', { disabled: scrimOff }),
     styleField('text', 'scrim_edge', 'Scrim edge', '--lyrics-scrim-edge', LYRICS_SCRIM_EDGES, look, 'normal', { disabled: scrimOff }),
     styleField('text', 'count_in', 'Count-in', '--lyrics-count-in', LYRICS_COUNT_INS, look, 'normal', { since: COUNT_IN_SINCE }),

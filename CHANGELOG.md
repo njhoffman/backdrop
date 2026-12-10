@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.99.0] - 2026-12-10
+
+### Added
+
+- Horizontal lyrics, with sleeve 0.97.0: `sleeve.lyrics_direction: horizontal` runs the song in one row moving right to
+  left, the word sung held where `lyrics_align` says. `direction` in the lyrics menu and on the web page changes it
+  live, and the lyrics' `text` settings have the gap between lines and the fade at the sides.
+- The `lyrics-ticker` preset: one row of lyrics across a band along the bottom, under a veil of its own worked out from
+  the wallpaper there.
+
 ## [3.98.0] - 2026-12-10
 
 ### Added

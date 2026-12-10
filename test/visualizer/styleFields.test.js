@@ -23,7 +23,7 @@ describe('styleFields', () => {
   it('offers the lyric text\'s settings, each from the sleeve that takes it, sending sleeve\'s own values', () => {
     const fields = byId(styleFields(look({ style: { '--lyrics-weight': '600', '--lyrics-fade-top': '35%', '--lyrics-count-in': 'off' } }), '0.93.0'));
     expect(Object.values(fields).filter(item => item.group === 'text').map(item => item.id)).to.deep.equal([
-      'weight', 'current_weight', 'fade_top', 'fade_bottom', 'clear_top', 'clear_bottom', 'scrim_blur', 'scrim_edge', 'count_in',
+      'weight', 'current_weight', 'fade_top', 'fade_bottom', 'clear_top', 'clear_bottom', 'row_gap', 'fade_side', 'scrim_blur', 'scrim_edge', 'count_in',
       'backing_size', 'backing_opacity', 'swell_size', 'pulse_glow'
     ]);
     // The current line's weight follows the lines' until set; unset ones name sleeve's defaults
@@ -42,6 +42,17 @@ describe('styleFields', () => {
     expect([old.weight.disabled, old.count_in.disabled, old.scrim_edge.disabled]).to.deep.equal([null, null, null]);
     expect(old.backing_size.disabled).to.equal('needs sleeve 0.72.0 or later (found 0.71.0)');
     expect(byId(styleFields(look(), '0.55.0')).fade_top.disabled).to.equal('needs sleeve 0.56.0 or later (found 0.55.0)');
+  });
+
+  it('turns the lyrics into a row from sleeve 0.97.0, with a row\'s settings in place of a column\'s', () => {
+    const column = byId(styleFields(look(), '0.97.0'));
+    expect(column.direction.current).to.equal('vertical');
+    expect(column.direction.choices.find(choice => choice.name === 'horizontal').changes).to.deep.equal({ sleeve: { lyrics_direction: 'horizontal' } });
+    expect([column.fade_top.disabled, column.fade_side.disabled]).to.deep.equal([null, 'turn the lyrics horizontal first']);
+    const row = byId(styleFields(look({ lyrics_direction: 'horizontal', style: { '--lyrics-row-gap': '4em' } }), '0.97.0'));
+    expect([row.row_gap.current, row.row_gap.disabled, row.fade_side.current, row.fade_side.disabled]).to.deep.equal(['wide', null, 'normal', null]);
+    expect([row.fade_top.disabled, row.fade_bottom.disabled]).to.deep.equal(Array(2).fill('a row of lyrics fades at its sides'));
+    expect(byId(styleFields(look(), '0.96.0')).direction.disabled).to.equal('needs sleeve 0.97.0 or later (found 0.96.0)');
   });
 
   it('disables what the installed sleeve lacks, and what waits on another setting, saying why', () => {

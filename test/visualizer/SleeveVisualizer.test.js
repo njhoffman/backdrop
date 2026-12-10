@@ -59,6 +59,26 @@ describe('SleeveVisualizer', () => {
       .to.deep.equal(['--preset', 'full', '--position', 'top-right', '--align', 'left']);
   });
 
+  it('runs the lyrics in a row only with sleeve 0.97.0 here and in sleeved', async () => {
+    const style = { '--lyrics-row-gap': '4em', '--lyrics-fade-side': '20%' };
+    const settings = visualizerSettings({ engine: 'sleeve', sleeve: { lyrics_direction: 'horizontal', style } });
+    const sent = async (version, sleeved) => {
+      const adapter = new SleeveVisualizer(settings, { ...settings.instances[0], name: 'lyrics' }, { exec: async () => version, sleevedVersion: () => sleeved });
+      await adapter.prepare();
+      return { start: adapter.command(monitor, geometry).args.slice(8), live: adapter.displayChange(monitor, { look: settings.instances[0].sleeve }),
+        ctl: adapter.display(monitor, { look: { lyricsDirection: 'vertical' } }).args.slice(4), features: adapter.features };
+    };
+    const taken = await sent('0.97.0', null);
+    expect(taken.start).to.deep.equal(['--lyrics-direction', 'horizontal', '--style=--lyrics-row-gap=4em', '--style=--lyrics-fade-side=20%']);
+    expect(taken.live).to.deep.equal({ instance: 'DP-3-lyrics', direction: 'horizontal', style });
+    expect(taken.ctl).to.deep.equal(['--direction', 'vertical']);
+    for (const [version, sleeved] of [['0.96.0', null], ['0.97.0', '0.95.0']]) {
+      const older = await sent(version, sleeved);
+      expect(older).to.deep.include({ start: [], live: { instance: 'DP-3-lyrics' }, ctl: [] });
+      expect(older.features).to.not.equal(taken.features);
+    }
+  });
+
   it('writes colors as one JSON line, and nothing until there are some', () => {
     const adapter = adapterFor({});
     const colors = { background: '#102030', main: [{ color: '#aabbcc', share: 0.6 }] };

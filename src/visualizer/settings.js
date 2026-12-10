@@ -11,6 +11,8 @@ export const ENGINES = ['glava', 'sleeve', 'projectm', 'lavfi'];
 export const SLEEVE_NOW = ['lyrics', 'minimal', 'full', 'card', 'strip'];
 export const SLEEVE_POSITIONS = ['top-left', 'top-center', 'top-right', 'center-left', 'center', 'center-right', 'bottom-left', 'bottom-center', 'bottom-right'];
 export const SLEEVE_ALIGNS = ['left', 'center', 'right'];
+// Line under line, or the whole song in one row moving right to left (sleeve 0.97.0)
+export const SLEEVE_DIRECTIONS = ['vertical', 'horizontal'];
 // A lyrics area of none leaves the lyrics out (sleeve 0.54.0), for a preset showing only the panel or the cover
 export const SLEEVE_NO_LYRICS = 'none';
 // The lyric text's names in `--style` (sleeve 0.56.0) and the lyrics background's (0.57.0); an older sleeve refuses
@@ -39,8 +41,8 @@ const SLEEVE_STYLE_NAME = new RegExp([
   '^--(?:lyrics(?:-current|-coming|-past|-glow|-background)?|now(?:-cover|-text)?|background)-opacity$',
   // A soft pill behind each row of the lyrics (0.79.0); the background's shape and blur go with its other names
   '^--lyrics-halo(?:-size)?$',
-  // The count-in before a line after a break (0.70.0), and the backing vocals' size and opacity (0.72.0)
-  '^--lyrics-count-in$', '^--lyrics-backing-(?:size|opacity)$',
+  // The count-in before a line after a break (0.70.0), a row of lyrics' gap and side fades (0.97.0), and the backing vocals' size and opacity (0.72.0)
+  '^--lyrics-count-in$', '^--lyrics-row-gap$', '^--lyrics-fade-side$', '^--lyrics-backing-(?:size|opacity)$',
   // The now panel's own styling (0.80.0)
   '^--now-(?:text-scale|cover-scale|color|color-dim|glow|weight|title-weight|halo|halo-size)$', '^--song-fade$', '^--now-background(?:-padding|-radius|-edge|-shape)?$',
   `^(?:${SLEEVE_TEXT_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_BACKGROUND_STYLE.source.slice(1, -1)})$`,
@@ -755,7 +757,7 @@ function sleeveSettings(given, prefix) {
   // A key a live change set to null is unset (the menu's lyrics slot turned back on); only sleeve's own keys, so a
   // null style variable is still refused
   const raw = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== null));
-  knownKeys(key, raw, ['now', 'now_position', 'lyrics_align', 'lyrics_words', 'lyrics_word_ease', 'lyrics_word_effects', 'lyrics_area', 'now_area', 'background', 'lyrics_background', 'cover', 'style', 'map_below', 'no_sandbox', 'command'], 'sleeve settings');
+  knownKeys(key, raw, ['now', 'now_position', 'lyrics_align', 'lyrics_direction', 'lyrics_words', 'lyrics_word_ease', 'lyrics_word_effects', 'lyrics_area', 'now_area', 'background', 'lyrics_background', 'cover', 'style', 'map_below', 'no_sandbox', 'command'], 'sleeve settings');
   const cover = raw.cover === undefined || raw.cover === null ? null : oneOf(`${key}.cover`, raw.cover, Object.keys(SLEEVE_COVERS));
   const style = raw.style === undefined ? null : sleeveStyle(`${key}.style`, raw.style);
   return {
@@ -772,6 +774,7 @@ function sleeveSettings(given, prefix) {
     now: raw.now === undefined ? null : oneOf(`${key}.now`, raw.now, SLEEVE_NOW),
     nowPosition: raw.now_position === undefined ? null : oneOf(`${key}.now_position`, raw.now_position, SLEEVE_POSITIONS),
     lyricsAlign: raw.lyrics_align === undefined ? null : oneOf(`${key}.lyrics_align`, raw.lyrics_align, SLEEVE_ALIGNS),
+    lyricsDirection: raw.lyrics_direction === undefined ? null : oneOf(`${key}.lyrics_direction`, raw.lyrics_direction, SLEEVE_DIRECTIONS),
     lyricsWords: raw.lyrics_words === undefined ? null : oneOf(`${key}.lyrics_words`, raw.lyrics_words, SLEEVE_WORDS),
     lyricsWordEase: raw.lyrics_word_ease === undefined ? null : oneOf(`${key}.lyrics_word_ease`, raw.lyrics_word_ease, SLEEVE_WORD_EASES),
     lyricsWordEffects: raw.lyrics_word_effects === undefined ? null : wordEffects(`${key}.lyrics_word_effects`, raw.lyrics_word_effects),

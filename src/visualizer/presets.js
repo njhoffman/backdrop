@@ -269,6 +269,15 @@ const PRESETS = {
       { name: 'bars', module: 'bars', rect: SIDE_RECTS.bars }
     ]
   },
+  // The song in one row across the bottom (sleeve 0.97.0). The veil is the page's flat window background, so a row
+  // gets a band of it by the page being a band: worked out from the wallpaper under the band alone, as its text colors are
+  'lyrics-ticker': {
+    description: 'The lyrics in one row moving across a veiled band along the bottom, the word sung held in the middle',
+    details: ['Needs sleeve 0.97.0; an older one shows its lines under each other in the band.', 'Seen on a 1440p test display over sleeve\'s demo song, 2026-12-10: the word sung holds in the middle, the next line and a half to its right; 16% tall left the row with more band than it fills.'],
+    instances: [
+      { name: 'lyrics', engine: 'sleeve', opacity: 1, palette: WALLPAPER_COLORS, placement: { anchor: 'bottom', width: '100%', height: '12%' }, sleeve: { now: 'lyrics', lyrics_direction: 'horizontal', lyrics_align: 'center', background: 'auto' } }
+    ]
+  },
   // The wallpaper darkened under a see-through layer tinted from it, solid lyrics on it, a ring beside them with bars below it
   'lyrics-veil': {
     description: 'The wallpaper darkened under a tinted veil, a now-playing strip over lyrics on the left, a ring and bars beside them',

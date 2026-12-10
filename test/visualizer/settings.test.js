@@ -125,7 +125,7 @@ describe('visualizer settings', () => {
     let settings = visualizerSettings(section);
     expect(settings.preset).to.equal('calm');
     expect(settings.instances[0]).to.include({ module: 'wave', opacity: 0.3 });
-    expect(settings.presets).to.deep.equal(['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'wave-mix', 'glow-bars', 'glow-tinted', 'glow-ring', 'halo', 'halo-spectrum', 'halo-drift', 'halo-nova', 'halo-circle-mist', 'halo-scope', 'radial-inferno', 'radial-embers', 'radial-sparks', 'circle-wave', 'bars-bass', 'edge-bars', 'meters', 'meters-stacked', 'dials-stacked', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'calm']);
+    expect(settings.presets).to.deep.equal(['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'wave-mix', 'glow-bars', 'glow-tinted', 'glow-ring', 'halo', 'halo-spectrum', 'halo-drift', 'halo-nova', 'halo-circle-mist', 'halo-scope', 'radial-inferno', 'radial-embers', 'radial-sparks', 'circle-wave', 'bars-bass', 'edge-bars', 'meters', 'meters-stacked', 'dials-stacked', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-ticker', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'calm']);
     // Built-in presets bring their own instances; the section's ring replaces the built-in one
     settings = visualizerSettings(section, { preset: 'party' });
     expect(settings.instances.map(item => [item.name, item.module, item.opacity])).to.deep.equal([['base', 'bars', 0.7], ['ring', 'radial', 0.7]]);
@@ -133,7 +133,7 @@ describe('visualizer settings', () => {
     expect(visualizerSettings(section, { preset: null }).preset).to.be.null;
 
     const fails = (value, message, options) => expect(() => visualizerSettings(value, options)).to.throw(message);
-    fails(section, 'visualizer.preset must be one of the presets (subtle, bars, graph, radials, ring, wave, wave-mix, glow-bars, glow-tinted, glow-ring, halo, halo-spectrum, halo-drift, halo-nova, halo-circle-mist, halo-scope, radial-inferno, radial-embers, radial-sparks, circle-wave, bars-bass, edge-bars, meters, meters-stacked, dials-stacked, party, lyrics, lyrics-only, lyrics-side, lyrics-veil, lyrics-blend, screensaver, screensaver-instrumental, screensaver-projectm, lyrics-stage, lyrics-cover, lyrics-blurred-swirl, lyrics-blurred-swirl-tinted, lyrics-blurred-slow, lyrics-blurred-sunamu, lyrics-blurred-tinted, lyrics-blurred-soft, lyrics-blurred-soft-tinted, lyrics-blurred-soft-tinted-strip, lyrics-blurred-offset, lyrics-blurred-vivid, lyrics-blurred-vivid-strip, lyrics-sharp-tinted, lyrics-sharp-tinted-strip, lyrics-sharp-bright, lyrics-sharp-bright-tinted, lyrics-sharp-duotone, lyrics-sharp-duotone-strip, cover-radials, lyrics-now, calm), not "loud"', { preset: 'loud' });
+    fails(section, 'visualizer.preset must be one of the presets (subtle, bars, graph, radials, ring, wave, wave-mix, glow-bars, glow-tinted, glow-ring, halo, halo-spectrum, halo-drift, halo-nova, halo-circle-mist, halo-scope, radial-inferno, radial-embers, radial-sparks, circle-wave, bars-bass, edge-bars, meters, meters-stacked, dials-stacked, party, lyrics, lyrics-only, lyrics-side, lyrics-ticker, lyrics-veil, lyrics-blend, screensaver, screensaver-instrumental, screensaver-projectm, lyrics-stage, lyrics-cover, lyrics-blurred-swirl, lyrics-blurred-swirl-tinted, lyrics-blurred-slow, lyrics-blurred-sunamu, lyrics-blurred-tinted, lyrics-blurred-soft, lyrics-blurred-soft-tinted, lyrics-blurred-soft-tinted-strip, lyrics-blurred-offset, lyrics-blurred-vivid, lyrics-blurred-vivid-strip, lyrics-sharp-tinted, lyrics-sharp-tinted-strip, lyrics-sharp-bright, lyrics-sharp-bright-tinted, lyrics-sharp-duotone, lyrics-sharp-duotone-strip, cover-radials, lyrics-now, calm), not "loud"', { preset: 'loud' });
     fails({ presets: { bad: { bars: { width: 0 } } } }, 'visualizer.presets.bad.bars.width must be an integer from 1');
     fails({ presets: { bad: { enabled: true } } }, 'visualizer.presets.bad.enabled must be left out of a preset');
   });
@@ -545,12 +545,15 @@ describe('visualizer settings', () => {
     it('takes the sleeve settings, leaving unset ones out', () => {
       const [item] = visualizerSettings({ engine: 'sleeve', sleeve: { now: 'full', lyrics_align: 'center', no_sandbox: true, command: '/opt/sleeve' } }).instances;
       expect(item.sleeve).to.deep.equal({
-        now: 'full', nowPosition: null, lyricsAlign: 'center', lyricsWords: null, lyricsWordEase: null, lyricsWordEffects: null, lyricsArea: null, nowArea: null, background: null, lyricsBackground: null, cover: null, style: null, mapBelow: null, noSandbox: true, command: '/opt/sleeve'
+        now: 'full', nowPosition: null, lyricsAlign: 'center', lyricsDirection: null, lyricsWords: null, lyricsWordEase: null, lyricsWordEffects: null, lyricsArea: null, nowArea: null, background: null, lyricsBackground: null, cover: null, style: null, mapBelow: null, noSandbox: true, command: '/opt/sleeve'
       });
     });
 
     it('rejects sleeve settings that make no sense, naming the key', () => {
       expect(() => visualizerSettings({ engine: 'sleeve', sleeve: { now: 'huge' } })).to.throw('visualizer.sleeve.now must be');
+      const row = { lyrics_direction: 'horizontal', style: { '--lyrics-row-gap': '4em', '--lyrics-fade-side': '20%' } };
+      expect(visualizerSettings({ engine: 'sleeve', sleeve: row }).instances[0].sleeve).to.deep.include({ lyricsDirection: 'horizontal', style: row.style });
+      expect(() => visualizerSettings({ engine: 'sleeve', sleeve: { lyrics_direction: 'sideways' } })).to.throw('visualizer.sleeve.lyrics_direction must be');
       expect(() => visualizerSettings({ engine: 'sleeve', sleeve: { now_position: 'middle' } })).to.throw('visualizer.sleeve.now_position must be');
       // sleeve 0.53.0's card and strip layouts, and its center position
       expect(visualizerSettings({ engine: 'sleeve', sleeve: { now: 'card', now_position: 'center' } }).instances[0].sleeve).to.include({ now: 'card', nowPosition: 'center' });
@@ -603,7 +606,7 @@ describe('visualizer settings', () => {
       };
 
       it('all run sleeve, solid, checking out', () => {
-        for (const name of ['lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-veil', 'lyrics-blend', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now']) {
+        for (const name of ['lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-ticker', 'lyrics-veil', 'lyrics-blend', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now']) {
           expect(lyrics(name).sleeve, name).to.include({ engine: 'sleeve', opacity: 1 });
         }
       });
@@ -617,7 +620,7 @@ describe('visualizer settings', () => {
       });
 
       it('take wallpaper colors only where the wallpaper shows through', () => {
-        for (const name of ['lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-veil', 'lyrics-blend']) expect(lyrics(name).sleeve.palette.source, name).to.equal('wallpaper');
+        for (const name of ['lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-ticker', 'lyrics-veil', 'lyrics-blend']) expect(lyrics(name).sleeve.palette.source, name).to.equal('wallpaper');
         for (const name of ['lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now']) expect(lyrics(name).sleeve.palette.source, name).to.equal('config');
       });
 
@@ -654,6 +657,13 @@ describe('visualizer settings', () => {
         expect(lyrics('lyrics-blurred-swirl').sleeve.sleeve.style).to.include({ '--art-animation': 'sleeve-art-swirl' });
         expect(lyrics('lyrics-blurred-swirl').instances.map(item => item.name)).to.deep.equal(['lyrics', 'wave']);
         for (const name of ['lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl']) expect(visualizerSettings({ preset: name }).wallpaper, name).to.equal(false);
+      });
+
+      it('show a row of lyrics in a band with a veil of its own in lyrics-ticker', () => {
+        const { instances, sleeve } = lyrics('lyrics-ticker');
+        expect(instances).to.have.length(1);
+        expect(sleeve.sleeve).to.include({ now: 'lyrics', lyricsDirection: 'horizontal', lyricsAlign: 'center', lyricsArea: null, background: 'auto' });
+        expect(resolveGeometry({ name: 'DP-3', x: 0, y: 0, width: 2000, height: 1000 }, sleeve.layout)).to.deep.equal({ x: 0, y: 880, width: 2000, height: 120 });
       });
 
       // A line naming the song where the lyrics fill the middle or the cover stands beside them, a card where a corner

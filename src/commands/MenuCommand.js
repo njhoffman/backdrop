@@ -1695,6 +1695,9 @@ export class MenuCommand {
       // No key: the lyrics slot's menu has rofi's 16 already (the arrows and h j k l reach it)
       this.fieldEntry(instance, fields.corners, { icon: VISUALIZER_ICONS.veil, caption: current => `corners ${current}`, what: 'the background\'s corners',
         about: stepIt('how round the background\'s corners are'), pick: 'corners', swatches: true }),
+      // No key, as corners
+      this.fieldEntry(instance, fields.direction, { icon: VISUALIZER_ICONS.position, caption: current => current, what: 'how the lyrics run',
+        about: stepIt('vertical: line under line; horizontal: the whole song in one row moving right to left, the word sung held where align says; best in a low, wide slot'), pick: 'lyrics direction' }),
       this.fieldEntry(instance, fields.text_size, { key: 's', icon: VISUALIZER_ICONS.lyrics, caption: current => `size ${current}`,
         about: stepIt('the size of the lyric text, times what the area gives it'), pick: 'text size' }),
       this.fieldEntry(instance, fields.text_color, { key: 't', icon: VISUALIZER_ICONS.colors, caption: current => `text ${current}`,
@@ -1822,6 +1825,8 @@ export class MenuCommand {
         choice('fade_bottom', 'b', current => `fade bottom ${current}`, 'the same toward the bottom'),
         choice('clear_top', 'a', current => `clear above ${current}`, 'the empty strip above the top fade'),
         choice('clear_bottom', 'e', current => `clear below ${current}`, 'the empty strip below the bottom fade'),
+        choice('row_gap', 'g', current => `row gap ${current}`, 'horizontal lyrics: the space between one line and the next'),
+        choice('fade_side', 'f', current => `fade sides ${current}`, 'horizontal lyrics: how far the row takes to fade out toward its sides'),
         choice('scrim_blur', 's', current => `scrim blur ${current}`, 'frosts the cover behind the scrim over a cover; costly under a moving cover'),
         choice('scrim_edge', 'd', current => `scrim edge ${current}`, 'how far in from each side of the lyrics the scrim fades in'),
         choice('count_in', 'n', current => `count-in ${current}`, 'three dots filling over the last seconds before a line after a break of 5 s or more'),

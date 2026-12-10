@@ -3,7 +3,7 @@ import path from 'path';
 import { run } from '../display/Monitors.js';
 import { DEFAULT_VEIL, scaleVeil, veilStrength } from './palette.js';
 import { SLEEVE_BACKGROUND_STYLE, SLEEVE_NO_LYRICS, SLEEVE_SUNG_STYLE, SLEEVE_TEXT_STYLE, SLEEVE_WORD_STYLE } from './settings.js';
-import { SLEEVE_STYLE_SINCE } from './slots.js';
+import { HORIZONTAL_SINCE, SLEEVE_STYLE_SINCE } from './slots.js';
 
 // The first sleeve with --lyrics-area, --now-area, --background and --map-below
 const LAYER_VERSION = [0, 36];
@@ -119,11 +119,13 @@ export class SleeveVisualizer {
   get sungStyled() { return this.known(SUNG_STYLE_VERSION); }
   get wordEase() { return this.known(WORD_EASE_VERSION); }
   get wordLooks() { return this.known(WORD_LOOKS_VERSION); }
+  // --lyrics-direction: an older sleeve refuses it, so its lyrics stay a column
+  get directs() { return this.known(HORIZONTAL_SINCE); }
   get replaces() { return this.known(REPLACE_VERSION); }
 
   // What the gates give now, to tell whether a version learned later changes what a page was started with
   get features() {
-    return [this.layer, this.styled, this.nowStyled, this.layouts, this.noLyrics, this.textStyled, this.lyricsLayer, this.words, this.sungStyled, this.wordEase, this.wordLooks, this.replaces].join();
+    return [this.layer, this.styled, this.nowStyled, this.layouts, this.noLyrics, this.textStyled, this.lyricsLayer, this.words, this.sungStyled, this.wordEase, this.wordLooks, this.replaces, this.directs].join();
   }
 
   // now, nowPosition and lyricsArea as this sleeve takes them
@@ -190,7 +192,7 @@ export class SleeveVisualizer {
   // geometry is absolute in the root window: { x, y, width, height }
   // veil: what an `auto` background is now at full strength, when known
   command(monitor, { x, y, width, height }, veil = null) {
-    const { lyricsAlign, lyricsWords, lyricsWordEase, lyricsWordEffects, nowArea, style, noSandbox, lyricsBackground } = this.instance.sleeve;
+    const { lyricsAlign, lyricsDirection, lyricsWords, lyricsWordEase, lyricsWordEffects, nowArea, style, noSandbox, lyricsBackground } = this.instance.sleeve;
     const { now, nowPosition, lyricsArea } = this.fitted(this.instance.sleeve);
     const strength = veilStrength(this.instance.sleeve.background);
     const background = strength === null ? this.instance.sleeve.background : scaleVeil(veil ?? DEFAULT_VEIL, strength);
@@ -204,6 +206,7 @@ export class SleeveVisualizer {
         ...(now ? ['--now', now] : []),
         ...(nowPosition ? ['--now-position', nowPosition] : []),
         ...(lyricsAlign ? ['--lyrics-align', lyricsAlign] : []),
+        ...(this.directs && lyricsDirection ? ['--lyrics-direction', lyricsDirection] : []),
         ...(this.words && lyricsWords ? ['--lyrics-words', lyricsWords] : []),
         ...(this.wordEase && lyricsWordEase ? ['--lyrics-word-ease', lyricsWordEase] : []),
         ...(this.wordLooks && lyricsWordEffects ? ['--lyrics-word-effects', lyricsWordEffects] : []),
@@ -247,6 +250,7 @@ export class SleeveVisualizer {
       ...(fitted.now ? { preset: fitted.now } : {}),
       ...(fitted.nowPosition ? { position: fitted.nowPosition } : {}),
       ...(look?.lyricsAlign ? { align: look.lyricsAlign } : {}),
+      ...(this.directs && look?.lyricsDirection ? { direction: look.lyricsDirection } : {}),
       ...(this.words && look?.lyricsWords ? { words: look.lyricsWords } : {}),
       ...(this.wordEase && look?.lyricsWordEase ? { wordEase: look.lyricsWordEase } : {}),
       ...(this.wordLooks && look?.lyricsWordEffects ? { wordEffects: look.lyricsWordEffects } : {}),
@@ -263,7 +267,7 @@ export class SleeveVisualizer {
   display(monitor, options = {}) {
     const change = this.displayChange(monitor, options);
     const socket = this.route()?.socket;
-    const flags = [['preset', '--preset'], ['position', '--position'], ['align', '--align'], ['words', '--words'], ['wordEase', '--word-ease'],
+    const flags = [['preset', '--preset'], ['position', '--position'], ['align', '--align'], ['direction', '--direction'], ['words', '--words'], ['wordEase', '--word-ease'],
       ['wordEffects', '--word-effects'], ['lyricsArea', '--lyrics-area'], ['nowArea', '--now-area'], ['background', '--background'],
       ['lyricsBackground', '--lyrics-background']];
     return {

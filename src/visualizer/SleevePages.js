@@ -12,7 +12,7 @@ const CTL_TIMEOUT_MS = 45000;
 
 // What sleeve can change on a running page; an option set at its start and now unset cannot be, since a
 // reset goes back to the start options
-const SLEEVE_LOOK = ['now', 'nowPosition', 'lyricsAlign', 'lyricsWords', 'lyricsWordEase', 'lyricsWordEffects', 'lyricsArea', 'nowArea', 'background', 'lyricsBackground'];
+const SLEEVE_LOOK = ['now', 'nowPosition', 'lyricsAlign', 'lyricsDirection', 'lyricsWords', 'lyricsWordEase', 'lyricsWordEffects', 'lyricsArea', 'nowArea', 'background', 'lyricsBackground'];
 // style is a map that sleeve merges name by name: compared by its content, and each name a start option of its own
 const sameStyle = (from, to) => JSON.stringify(Object.entries(from ?? {}).sort()) === JSON.stringify(Object.entries(to ?? {}).sort());
 export const changedLook = (from, to) => SLEEVE_LOOK.some(key => from?.[key] !== to?.[key]) || !sameStyle(from?.style, to?.style);
