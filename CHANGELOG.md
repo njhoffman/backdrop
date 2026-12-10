@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.95.0] - 2026-12-10
+
+### Added
+
+- A milkglass that hangs is started again, and state.json has its frame rate.
+- The menu's projectM `looks ▸` takes several looks at a time.
+
 ## [3.94.0] - 2026-12-10
 
 ### Added

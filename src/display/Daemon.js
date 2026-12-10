@@ -663,6 +663,7 @@ export class Daemon {
   // Supervision otherwise only sees process exits; an mpv that stops answering IPC is killed,
   // and handleExit restarts it within the usual restart budget. A healthy mpv is also sampled for CPU use.
   checkHealth() {
+    this.visualizer?.checkFrozen?.();
     return this.health.checkHealth();
   }
 

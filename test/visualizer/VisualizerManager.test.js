@@ -1667,6 +1667,26 @@ describe('VisualizerManager', () => {
           expect(manager.describe(name)[0].projectm).to.not.have.property('problem');
         });
 
+        it('asks how it does, and kills one that stops answering', async () => {
+          await start();
+          const [entry] = manager.entries.values();
+          const [name] = manager.monitors.keys();
+          const killed = [];
+          manager.kill = (pid, signal) => killed.push([pid, signal]);
+          for (let check = 0; check < 5; check++) {
+            manager.checkFrozen();
+            await say({ event: 'stats', fps: 29.5 });
+          }
+          expect(sent).to.deep.equal(Array(5).fill('stats'));
+          expect(manager.describe(name)[0].projectm.fps).to.equal(29.5);
+          manager.checkFrozen();
+          manager.checkFrozen();
+          expect(killed).to.deep.equal([]);
+          await say({ event: 'paused', on: true, why: 'covered' });
+          manager.checkFrozen();
+          expect(killed).to.deep.equal([[-entry.child.pid, 'SIGKILL']]);
+        });
+
         it('draws smaller when asked or under load, from milkglass 0.4', async () => {
           version = '0.4.0';
           await start();

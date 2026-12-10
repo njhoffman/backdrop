@@ -2175,8 +2175,7 @@ export class MenuCommand {
       ...(deals ? [
         { icon: VISUALIZER_ICONS.module, label: 'looks ▸', caption: projectm.traits.join(', ') || 'any look', key: 'd',
           about: escapeMarkup('deals only presets that look so (after milkglass --analyze)'),
-          run: () => this.pickMenu(instance, 'looks', ['any', ...PROJECTM_TRAITS.flatMap(name => (name === 'flashing' ? ['-flashing', name] : [name]))],
-            projectm.traits.length ? projectm.traits.join(', ') : 'any', value => ({ projectm: { traits: value === 'any' ? [] : [value] } })) },
+          run: () => this.projectmTraitsMenu(instance) },
         { icon: VISUALIZER_ICONS.colors, label: 'match colors', caption: projectm.match_colors ? 'matched' : 'any colors', key: 'm', active: projectm.match_colors,
           about: escapeMarkup(`deals only presets with a color near the ${cover ? "song's cover's" : "wallpaper's"}`),
           run: () => this.changeVisualizer(instance, { projectm: { match_colors: !projectm.match_colors } }) },
@@ -2185,6 +2184,31 @@ export class MenuCommand {
           run: () => this.changeVisualizer(instance, { projectm: { pointer: projectm.pointer === 'ripple' ? 'off' : 'ripple' } }) }
       ] : [])
     ];
+  }
+
+  // The looks projectM deals presets by: each pick adds one or takes it back
+  async projectmTraitsMenu(instance) {
+    const opposite = trait => (trait.startsWith('-') ? trait.slice(1) : `-${trait}`);
+    for (;;) {
+      const state = await this.control.state();
+      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const { traits } = instanceLook(this.config.get().visualizer, options, instance).projectm;
+      const names = [...new Set([...PROJECTM_TRAITS.flatMap(name => (name === 'flashing' ? ['-flashing', name] : [name])), ...traits])];
+      const choose = next => this.changeVisualizer(instance, { projectm: { traits: next } });
+      const entries = [
+        { icon: null, label: 'any', active: !traits.length, about: escapeMarkup('deals every preset again'), run: () => (traits.length ? choose([]) : {}) },
+        ...names.map(name => ({ icon: null, label: name, active: traits.includes(name),
+          about: escapeMarkup(traits.includes(name) ? 'takes it back' : name.startsWith('-') ? `leaves out those that are ${name.slice(1)}` : 'deals only those that look so, and as the others picked'),
+          run: () => choose(traits.includes(name) ? traits.filter(trait => trait !== name) : [...traits.filter(trait => trait !== opposite(name)), name]) }))
+      ];
+      const picked = await this.show({ prompt: 'looks', title: crumbs('customize', 'projectM', 'look', 'looks'), message: escapeMarkup(`looks: ${traits.join(', ') || 'any'}`),
+        columns: 5, entries, keys: [QUIT_KEY], filter: true });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again || !entries[picked]) continue;
+      const result = await this.attempt(entries[picked].run);
+      if (result.quit) return result;
+    }
   }
 
   // The projectM presets' folders: picking one lists its presets (projectmPresetMenu)

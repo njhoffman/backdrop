@@ -30,6 +30,8 @@ const OUTPUT_LINES = 20;
 // Polls for an instance's window and the wallpaper's after a start
 // How many projectM ratings can be taken back
 const PROJECTM_UNDOS = 50;
+// The checks in a row (every 30 s, with mpv's) a milkglass leaves unanswered before it is killed, and started again
+const FROZEN_CHECKS = 2;
 const WINDOW_ATTEMPTS = 50;
 const WINDOW_DELAY_MS = 100;
 const SLEEVE_WINDOW_FACTOR = 3;
@@ -1303,6 +1305,12 @@ export class VisualizerManager {
               info: presetInfo(event.file, projectmPresetPath(presetPath)), ...presetAnalysis(event)
             });
           }
+        } else if (event.event === 'stats') {
+          entry.unanswered = 0;
+          if (Number.isFinite(event.fps)) entry.projectm = { ...entry.projectm, fps: event.fps };
+        } else if (event.event === 'paused') {
+          // milkglass (0.8) stops drawing where no one sees it, or goes on
+          this.logger.debug('Visualizer pauses', { monitor: entry.monitor.name, instance: entry.instance.name, on: event.on, why: event.why });
         } else if (event.event === 'lock') {
           entry.projectm = { ...entry.projectm, locked: event.on === true };
           this.keepProjectm(entry);
@@ -1888,6 +1896,22 @@ export class VisualizerManager {
     }
   }
 
+  // Asks each milkglass how it does, and kills one that did not answer before: hung in its driver or a preset, it would
+  // stay on the desktop as a still picture. handleExit starts it again
+  checkFrozen() {
+    if (this.stopping) return;
+    for (const entry of this.entries.values()) {
+      if (!entry.adapter.takesCommands || !this.current(entry)) continue;
+      if ((entry.unanswered ?? 0) >= FROZEN_CHECKS) {
+        this.logger.error('milkglass is not responding, restarting', { monitor: entry.monitor.name, instance: entry.instance.name, file: entry.projectm?.file });
+        this.killGroup(entry.child, 'SIGKILL');
+        continue;
+      }
+      entry.unanswered = (entry.unanswered ?? 0) + 1;
+      this.sendCommands(entry, ['stats']);
+    }
+  }
+
   async stopAll() {
     // sync starts it again if an instance is still wanted
     this.sleeved?.stop();
@@ -1946,6 +1970,7 @@ export class VisualizerManager {
     const file = projectm?.file ?? null;
     return {
       preset: file && path.basename(file).replace(/\.(milk|prjm)$/, ''), file, locked: projectm?.locked ?? false,
+      ...(projectm?.fps === undefined ? {} : { fps: projectm.fps }),
       ...(projectm?.problem ? { problem: projectm.problem } : {}),
       ...(adapter.looks ? { looks: true } : {}), ...(adapter.scales ? { scales: true } : {}), ...(adapter.deals ? { deals: true } : {}),
       ...(adapter.rates ? { rating: projectm?.rating ?? null, undo: this.projectmRated.some(item => item.instance === instance.name) } : {})

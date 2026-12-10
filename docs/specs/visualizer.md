@@ -516,6 +516,7 @@ commands on stdin and writes events to fd 3, as GLava does (`followStatus`). So 
   --analyze` has been over the presets, `projectm.traits` deals only those that look so (`[calm, -flashing]`: calm, and
   not flashing; `PROJECTM_TRAITS`) and `projectm.match_colors` those with a color near the wallpaper's, or with
   `palette.source: cover` the song's cover's. All live, and in the menu's `look ▸`.
+- Every 30 s the daemon asks each milkglass for its `stats`; one that leaves two unanswered is killed and started again.
 - Each preset shown sends a desktop notification (title, rating, author, folder and monitor; `notifyPreset`), in place of
   that monitor's last, unless `projectm.notify: false` or `display.notify: off`, or while the screensaver is on. A
   milkglass that has analyzed its presets adds `traits`, `colors` and `image` (a picture's path) to its `preset` event.
