@@ -842,6 +842,64 @@ describe('VisualizerManager', () => {
       await manager.stop();
     });
 
+    describe('a preset that leaves out what the page was started with', () => {
+      const presets = {
+        swirl: { instances: [{ name: 'main', engine: 'sleeve', sleeve: { background: 'cover', lyrics_align: 'center', style: { '--art-size': '512' } } }] },
+        plain: { instances: [{ name: 'main', engine: 'sleeve', sleeve: { now: 'full' } }] }
+      };
+
+      async function switched(version) {
+        config.set('visualizer.presets', presets);
+        const manager = sleeveManager({
+          exec: async (file, args) => {
+            if (args[0] === '--version') return `${version}\n`;
+            if (args[0] === 'ctl') { ctl.push(args.slice(2)); return ''; }
+            throw new Error('exit 1');
+          }
+        });
+        await manager.configure();
+        await manager.setPreset('swirl');
+        spawned.length = 0;
+        ctl.length = 0;
+        await manager.setPreset('plain');
+        await new Promise(resolve => setTimeout(resolve, 20));
+        return manager;
+      }
+
+      it('replaces the start options of a sleeve that can, keeping the page', async () => {
+        const manager = await switched('0.94.0');
+        expect(spawned).to.deep.equal([]);
+        expect(ctl).to.have.length(1);
+        expect(ctl[0]).to.include.members(['--replace', '--preset', 'full']).and.not.include('--reset');
+        // sleeved forgets on a restart, and a later change of look is whole too
+        ctl.length = 0;
+        await manager.remindSleeved();
+        await manager.setLive({ instance: 'main', changes: { sleeve: { now: 'card' } } });
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(spawned).to.deep.equal([]);
+        expect(ctl.map(args => args.includes('--replace'))).to.deep.equal([true, true]);
+        expect(ctl[1]).to.include('card');
+        await manager.stop();
+      });
+
+      it('keeps a hidden page hidden', async () => {
+        const manager = await switched('0.94.0');
+        ctl.length = 0;
+        manager.entries.values().next().value.shown = false;
+        await manager.setPreset('swirl');
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(ctl.find(args => args.includes('--replace'))).to.include('--hide');
+        await manager.stop();
+      });
+
+      it('starts the page again for an older sleeve', async () => {
+        const manager = await switched('0.93.0');
+        expect(spawned).to.have.length(1);
+        expect(ctl.flat()).to.not.include('--replace');
+        await manager.stop();
+      });
+    });
+
     it('moves its pages and the sleeved watch to the server\'s sleeved and back, leaving other engines running', async () => {
       config.set('visualizer.instances', [{ name: 'main', engine: 'sleeve' }, { name: 'bars', engine: 'glava', module: 'bars' }]);
       const watched = [];

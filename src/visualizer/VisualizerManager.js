@@ -583,7 +583,7 @@ export class VisualizerManager {
     const rates = settings => settings.glava && [settings.glava.framerate, settings.glava.loadFramerate];
     if (JSON.stringify(rates(now)) !== JSON.stringify(rates(next))
       && [...this.adapters.values()].some(adapter => adapter.framerate && !(adapter.instance?.engine === 'projectm') && !adapter.liveFramerate)) return false;
-    return entries.every(entry => !lostStartOption(entry.startedLook, next.instances.find(item => item.name === entry.instance.name)?.sleeve));
+    return entries.every(entry => entry.adapter.replaces || !lostStartOption(entry.startedLook, next.instances.find(item => item.name === entry.instance.name)?.sleeve));
   }
 
   // Takes settings that differ only in what applies live: each running instance gets its new opacity and its
@@ -645,7 +645,8 @@ export class VisualizerManager {
         this.sleeve.relyric(entry, { send: false });
         // A setting undone (the menu's reset, say) is not in the look sent, so sleeved would keep it: back to the
         // start options, then the whole look and the page hidden again if it was
-        if (reset) this.display(entry, { reset: true, look: this.shownLook(instance.sleeve, entry), ...(entry.shown === false ? { visible: false } : {}) });
+        if (entry.replaced || lostStartOption(entry.startedLook, instance.sleeve)) this.sleeve.replace(entry);
+        else if (reset) this.display(entry, { reset: true, look: this.shownLook(instance.sleeve, entry), ...(entry.shown === false ? { visible: false } : {}) });
         else this.display(entry, { look: { ...this.shownLook(instance.sleeve, entry), style: style && this.sleeve.lyricStyle(style, entry) } });
       }
       const told = entry.adapter.takesCommands && this.current(entry) ? entry.adapter.changeLines(entry.instance, instance) : [];

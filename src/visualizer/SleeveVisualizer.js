@@ -33,6 +33,8 @@ const SUNG_STYLE_VERSION = [0, 68];
 const WORD_EASE_VERSION = [0, 69];
 // The first with --lyrics-word-effects and the current line's and the word's own looks in --style (SLEEVE_WORD_STYLE)
 const WORD_LOOKS_VERSION = [0, 77];
+// The first whose display change can stand in for a page's start options (--replace) rather than only add to them
+const REPLACE_VERSION = [0, 94];
 
 // What tells one install of a program from the next: the file the command runs and the package it belongs to (an upgrade
 // of a checkout may change only that), with their times; null when it cannot be told
@@ -117,10 +119,11 @@ export class SleeveVisualizer {
   get sungStyled() { return this.known(SUNG_STYLE_VERSION); }
   get wordEase() { return this.known(WORD_EASE_VERSION); }
   get wordLooks() { return this.known(WORD_LOOKS_VERSION); }
+  get replaces() { return this.known(REPLACE_VERSION); }
 
   // What the gates give now, to tell whether a version learned later changes what a page was started with
   get features() {
-    return [this.layer, this.styled, this.nowStyled, this.layouts, this.noLyrics, this.textStyled, this.lyricsLayer, this.words, this.sungStyled, this.wordEase, this.wordLooks].join();
+    return [this.layer, this.styled, this.nowStyled, this.layouts, this.noLyrics, this.textStyled, this.lyricsLayer, this.words, this.sungStyled, this.wordEase, this.wordLooks, this.replaces].join();
   }
 
   // now, nowPosition and lyricsArea as this sleeve takes them
@@ -233,12 +236,14 @@ export class SleeveVisualizer {
   // visible hides or shows it. look is the instance's sleeve settings to send, for those that changed.
   // A display change for the page on monitor as sleeved's `display` command takes it ({ instance, preset, ... }),
   // with only what this sleeve takes
-  displayChange(monitor, { reset = false, visible, look } = {}) {
+  // replace: the look stands in for the page's start options and any earlier change, until a reset
+  displayChange(monitor, { reset = false, replace = false, visible, look } = {}) {
     const fitted = this.fitted(look);
     const style = this.styled ? styleOf(look?.style, this.styleNames()) : {};
     return {
       instance: this.pageName(monitor),
       ...(reset ? { reset: true } : {}),
+      ...(replace ? { replace: true } : {}),
       ...(fitted.now ? { preset: fitted.now } : {}),
       ...(fitted.nowPosition ? { position: fitted.nowPosition } : {}),
       ...(look?.lyricsAlign ? { align: look.lyricsAlign } : {}),
@@ -266,6 +271,7 @@ export class SleeveVisualizer {
       args: [
         'ctl', ...(socket ? ['--socket', socket] : []), 'display', '--instance', change.instance,
         ...(change.reset ? ['--reset'] : []),
+        ...(change.replace ? ['--replace'] : []),
         ...flags.flatMap(([key, flag]) => (change[key] ? [flag, change[key]] : [])),
         ...Object.entries(change.style ?? {}).map(([name, value]) => `--style=${name}=${value}`),
         ...(change.visible === undefined ? [] : [change.visible ? '--show' : '--hide'])

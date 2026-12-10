@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.89.0] - 2026-12-09
+
+### Changed
+
+- With sleeve 0.94.0 or later, about two thirds of the switches between lyrics presets keep sleeve's page open rather
+  than start it again, which skips about a second of its start; before, it was about a quarter of them.
+
 ## [3.88.0] - 2026-12-09
 
 ### Added

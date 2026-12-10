@@ -115,8 +115,15 @@ export class SleevePages {
   remind() {
     for (const entry of this.sleeveEntries) {
       entry.shown = this.manager.sleeveShown;
-      this.display(entry, { look: this.shownLook(entry.instance.sleeve, entry), ...(entry.shown ? {} : { visible: false }) });
+      this.display(entry, { ...(entry.replaced ? { replace: true } : {}), look: this.shownLook(entry.instance.sleeve, entry), ...(entry.shown ? {} : { visible: false }) });
     }
+  }
+
+  // Gives a running page a look that leaves out what it was started with, for a sleeve that can (replaces): the whole
+  // look, in place of the start options, and the page hidden again if it was. Every later change of the look goes so.
+  replace(entry) {
+    entry.replaced = true;
+    this.display(entry, { replace: true, look: this.shownLook(entry.instance.sleeve, entry), ...(entry.shown === false ? { visible: false } : {}) });
   }
 
   // A page just started: sleeved outlives its pages and remembers changes by their name, which would win over the

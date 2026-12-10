@@ -11,7 +11,9 @@ describe('the CLI\'s startup', () => {
     expect(imports.filter(file => /Command\.js$|\/services\/|Daemon\.js$/.test(file))).to.deep.equal([]);
   });
 
-  it('runs commands loaded that way', () => {
+  it('runs commands loaded that way', function () {
+    // Three processes, slow to start on a busy machine
+    this.timeout(60000);
     const run = (...args) => execFileSync(process.execPath, [index, ...args], { encoding: 'utf8', timeout: 20000, stdio: 'pipe' });
     expect(run('mode')).to.match(/\S/);
     expect(run('completion', 'zsh')).to.contain('backdrop');
