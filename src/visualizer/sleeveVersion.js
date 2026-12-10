@@ -1,5 +1,5 @@
 import { execFile } from 'child_process';
-import { readState } from '../display/Daemon.js';
+import { readState } from '../display/state.js';
 import { olderVersion } from './SleeveVisualizer.js';
 
 // The sleeve the visualizer section runs: the first sleeve instance's (or preset's) `sleeve.command`, a checkout

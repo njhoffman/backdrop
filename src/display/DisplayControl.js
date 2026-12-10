@@ -3,7 +3,7 @@ import { sendControl } from './control.js';
 import { readNextFilters } from './nextFilters.js';
 import { MpvClient } from './MpvClient.js';
 import { pointerMonitor, run } from './Monitors.js';
-import { readState } from './Daemon.js';
+import { readState } from './state.js';
 import { fadeOutBeforeSwitch } from './daemon/WallpaperFade.js';
 import { MODES, MODE_KINDS, appendToPlaylist, contrastFor, displayMode, dropEntries, getChosenMode, getMode, getModeHold, getPlaylistFilter, getWallpaperPreset, loadPlaylist, otherMode, playlistMatch, queueMatching, setMode, setPlaylistFilter } from './Playlist.js';
 

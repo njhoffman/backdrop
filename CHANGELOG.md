@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.88.0] - 2026-12-09
+
+### Added
+
+- Benchmark figures for loading and running each look, in `docs/benchmarks/`, to compare later versions with.
+
+### Changed
+
+- Switching visualizer presets keeps running what both presets have, when it can take the new settings as it runs, and
+  starts only the rest. Some switches between lyrics presets no longer open sleeve's page again.
+- Every command starts in about half the time: 0.23 s rather than 0.48 s for the simplest.
+- Switching to a lyrics preset asks sleeve its version only after an upgrade, about 0.4 s less for each switch.
+
+### Fixed
+
+- Stopping the daemon no longer waits 2 seconds with nothing left to stop.
+
 ## [3.87.0] - 2026-12-09
 
 ### Added

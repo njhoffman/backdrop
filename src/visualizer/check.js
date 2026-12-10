@@ -1,3 +1,4 @@
+import { settlesWithin } from '../utils/wait.js';
 import { execFile, spawn as spawnProcess } from 'child_process';
 import fs from 'fs-extra';
 import os from 'os';
@@ -154,7 +155,7 @@ export async function checkVisualizer(section, {
         }
       };
       killGroup('SIGTERM');
-      if (await Promise.race([exited.then(() => false), sleep(stopGrace).then(() => true)])) killGroup('SIGKILL');
+      if (!await settlesWithin(exited, stopGrace)) killGroup('SIGKILL');
     }));
   } finally {
     for (const [name, handler] of handlers) signals.off(name, handler);

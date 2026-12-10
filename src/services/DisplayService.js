@@ -3,7 +3,7 @@ import { daemonLockPath } from '../display/runtimeFiles.js';
 import { OffloadService } from './OffloadService.js';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
-import { readState } from '../display/Daemon.js';
+import { readState } from '../display/state.js';
 import { run } from '../display/Monitors.js';
 import { reapOrphans } from '../display/children.js';
 import { sendControl } from '../display/control.js';

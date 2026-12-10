@@ -6,38 +6,19 @@ import fs from 'fs-extra';
 import { ConfigManager, legacyInboxPath } from './config/ConfigManager.js';
 import { DatabaseManager } from './database/DatabaseManager.js';
 import { Logger } from './utils/Logger.js';
-import { readState } from './display/Daemon.js';
+import { readState } from './display/state.js';
+import { AUDIO_ACTIONS, ENCODES_ACTIONS, OFFLOAD_ACTIONS, SCREENSAVER_ACTIONS, SHELLS, VISUALIZER_ACTIONS } from './commands/actions.js';
 import { moveLegacyInbox } from './library/inbox.js';
-import { DisplayCommand } from './commands/DisplayCommand.js';
-import { ImportCommand } from './commands/ImportCommand.js';
-import { RemoveCommand } from './commands/RemoveCommand.js';
-import { PurgeCommand } from './commands/PurgeCommand.js';
-import { CopiesCommand } from './commands/CopiesCommand.js';
-import { WorkerCommand } from './commands/WorkerCommand.js';
-import { AUDIO_ACTIONS, AudioCommand } from './commands/AudioCommand.js';
-import { OffloadCommand } from './commands/OffloadCommand.js';
-import { OFFLOAD_ACTIONS } from './services/OffloadService.js';
-import { EncodesCommand } from './commands/EncodesCommand.js';
-import { ENCODES_ACTIONS } from './services/EncodesService.js';
-import { RescanCommand } from './commands/RescanCommand.js';
-import { MenuCommand } from './commands/MenuCommand.js';
-import { RatingCommand } from './commands/RatingCommand.js';
-import { SearchCommand } from './commands/SearchCommand.js';
-import { DownloadCommand } from './commands/DownloadCommand.js';
-import { ListCommand } from './commands/ListCommand.js';
-import { TagsCommand } from './commands/TagsCommand.js';
-import { StatsCommand } from './commands/StatsCommand.js';
-import { CompletionCommand, SHELLS } from './commands/CompletionCommand.js';
-import { SystemdCommand } from './commands/SystemdCommand.js';
-import { DoctorCommand } from './commands/DoctorCommand.js';
-import { VisualizerCommand, VISUALIZER_ACTIONS } from './commands/VisualizerCommand.js';
-import { ScreensaverCommand, SCREENSAVER_ACTIONS } from './commands/ScreensaverCommand.js';
-import { WebCommand } from './commands/WebCommand.js';
 import { configureOutput, ignoreClosedPipes, out, printVersion, setJsonOutput } from './utils/output.js';
-import { printManPage } from './utils/manpage.js';
 import { wantsJson } from './utils/mediaView.js';
 
 const { version, description } = createRequire(import.meta.url)('../package.json');
+
+// An object whose methods wait for load() to give the real one, the first time one is called
+function lazy(load) {
+  let loaded;
+  return new Proxy({}, { get: (_, method) => async (...args) => (await (loaded ??= load()))[method](...args) });
+}
 
 class BackdropApp {
   constructor() {
@@ -113,29 +94,40 @@ class BackdropApp {
 
   // Commands are registered here as they are ported to the new config and database layer
   setupCommands() {
-    const display = new DisplayCommand(this.config, this.database, this.logger, { version });
-    const importer = new ImportCommand(this.config, this.database, this.logger);
-    const remover = new RemoveCommand(this.config, this.database, this.logger);
-    const purger = new PurgeCommand(this.config, this.database, this.logger);
-    const copies = new CopiesCommand(this.config, this.database, this.logger);
-    const worker = new WorkerCommand(this.config, this.database, this.logger, { version });
-    const rescanner = new RescanCommand(this.config, this.database, this.logger);
-    const rating = new RatingCommand(this.config, this.database, this.logger);
-    const menu = new MenuCommand(this.config, this.database, this.logger, { display, rating });
-    const search = new SearchCommand(this.config, this.database, this.logger);
-    const download = new DownloadCommand(this.config, this.database, this.logger);
-    const list = new ListCommand(this.config, this.database, this.logger);
-    const stats = new StatsCommand(this.config, this.database, this.logger);
-    const tags = new TagsCommand(this.config, this.database);
-    const completion = new CompletionCommand(this.config, this.database, this.logger);
-    const systemd = new SystemdCommand(this.config, this.database, this.logger);
-    const doctor = new DoctorCommand(this.config, this.database, this.logger, { version });
-    const visualizer = new VisualizerCommand(this.config, this.database, this.logger);
-    const screensaver = new ScreensaverCommand(this.config, this.database, this.logger);
-    const web = new WebCommand(this.config, this.database, this.logger, { version });
-    const audio = new AudioCommand(this.config, this.database, this.logger);
-    const offload = new OffloadCommand(this.config, this.database, this.logger);
-    const encodes = new EncodesCommand(this.config, this.database, this.logger);
+    // Each command's code is loaded when it runs: loading them all took most of every command's time
+    const command = (name, options) => lazy(async () => {
+      const loaded = await import(`./commands/${name}.js`);
+      return new loaded[name](this.config, this.database, this.logger, options);
+    });
+    const display = command('DisplayCommand', { version });
+    const importer = command('ImportCommand');
+    const remover = command('RemoveCommand');
+    const purger = command('PurgeCommand');
+    const copies = command('CopiesCommand');
+    const worker = command('WorkerCommand', { version });
+    const rescanner = command('RescanCommand');
+    const rating = command('RatingCommand');
+    const menu = lazy(async () => {
+      const [{ MenuCommand }, { DisplayCommand }, { RatingCommand }] = await Promise.all([
+        import('./commands/MenuCommand.js'), import('./commands/DisplayCommand.js'), import('./commands/RatingCommand.js')
+      ]);
+      const context = [this.config, this.database, this.logger];
+      return new MenuCommand(...context, { display: new DisplayCommand(...context, { version }), rating: new RatingCommand(...context) });
+    });
+    const search = command('SearchCommand');
+    const download = command('DownloadCommand');
+    const list = command('ListCommand');
+    const stats = command('StatsCommand');
+    const tags = command('TagsCommand');
+    const completion = command('CompletionCommand');
+    const systemd = command('SystemdCommand');
+    const doctor = command('DoctorCommand', { version });
+    const visualizer = command('VisualizerCommand');
+    const screensaver = command('ScreensaverCommand');
+    const web = command('WebCommand', { version });
+    const audio = command('AudioCommand');
+    const offload = command('OffloadCommand');
+    const encodes = command('EncodesCommand');
     const monitorOption = ['-m, --monitor <name>', 'Target monitor (default: the one under the pointer)'];
     const randomOption = ['-r, --random', 'With filters, pick any matching item still ahead instead of the next one (default: display.order)'];
     const noRandomOption = ['--no-random', 'With filters, play the next matching item in the shuffled order'];
@@ -394,7 +386,7 @@ class BackdropApp {
     // Values for the completion scripts when sqlite3 is not installed; not listed in help or completion
     // man pages, made from this program and the config schema (src/utils/manpage.js); `npm run man` writes share/man
     program.command('man', { hidden: true }).argument('[section]', '1 for backdrop(1), 5 for backdrop-config(5)', '1')
-      .action(this.action(section => printManPage(section, program, version)));
+      .action(this.action(section => import('./utils/manpage.js').then(({ printManPage }) => printManPage(section, program, version))));
     program.command('worker', { hidden: true }).description('Encode one job for a daemon on another machine (offload.hosts), which runs this over SSH')
       .option('--hello', 'Print what this worker can do, as JSON, and exit')
       .action(this.action(options => worker.run(options)));

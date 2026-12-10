@@ -62,7 +62,8 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
 ## Architecture
 
 - **BackdropApp** (`src/index.js`) - loads config, creates directories, opens logger and database, registers
-  commands. Commander's exits go through `exitOverride()` so the database always closes.
+  commands. Each command's module is imported when it runs (`lazy`), so `index.js` and what it imports stay light: shared constants
+  are in `src/commands/actions.js` and `readState` in `src/display/state.js`, never from `Daemon.js` (`test/cliStartup.test.js`). Commander's exits go through `exitOverride()` so the database always closes.
 - **ConfigManager** (`src/config/ConfigManager.js`) - YAML at `$XDG_CONFIG_HOME/backdrop/config.yaml`.
   Sections: `sources`, `library`, `display`, `screensaver`, plus `paths` that default to XDG locations and
   are not written to the file. `set()` changes values in memory only; `setInFile()` is the one way to write an
@@ -148,7 +149,7 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   adapters (`index.js`, `GlavaVisualizer`, `SleeveVisualizer`, `ProjectmVisualizer`, one per instance, `engine` per instance; GLava's use the glava fork's features by the version `glava --version` gives, `GLAVA_FEATURES`) with `prepare()` and `command(monitor, geometry)`, sleeve's also `display()` (`sleeve ctl display`) and `colorLines()`; projectM's runs milkglass when installed (`takesCommands`: presets, frame rate and preset time over stdin, events on fd 3), else projectMSDL;
   the section holds `instances` (defaults from the section itself) and `presets` (`presets.js` ships built-in ones,
   laid over with `deepMerge`); `audio.js` follows `pactl subscribe` for `only_while_playing`; `VisualizerManager`
-  owns the processes and places each window directly above its monitor's wallpaper with its opacity
+  (a preset switch, `switchLook`, keeps the instances `keptBy` finds in both looks running) owns the processes and places each window directly above its monitor's wallpaper with its opacity
   (`src/display/x11.js`, the `x11` package) after every visualizer or wallpaper start, and on the window changes and
   `_BACKDROP_OVERLAY` marks `src/display/X11Watcher.js` reports over one long-lived X connection (tests turn it off
   with `configureX11Watch` in `test/helpers/setup.js`; the stacking test on Xvfb turns it on). SIGHUP (`backdrop visualizer reload`) re-reads only that section. A saved change to the config

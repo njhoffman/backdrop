@@ -1,5 +1,5 @@
 import fs from 'fs';
-import { readState } from '../display/Daemon.js';
+import { readState } from '../display/state.js';
 import { MpvClient } from '../display/MpvClient.js';
 
 // Live updates for the pages (docs/specs/web.md, D4): one server-sent event stream per page, each event the whole

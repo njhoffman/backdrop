@@ -30,6 +30,8 @@ import { sampleMedia } from '../visualizer/palette.js';
 import { ChildRegistry, processStart, reapOrphans } from './children.js';
 import { cpuPercent } from './cpu.js';
 import { readGpuMemory } from './gpu.js';
+import { readState } from './state.js';
+import { settlesWithin } from '../utils/wait.js';
 import { daemonLockPath, statePath, nextFiltersPath } from './runtimeFiles.js';
 import { FileLock } from '../utils/fileLock.js';
 import { Screensaver, IDLE_CHECK_MS, reservedPresets } from './daemon/Screensaver.js';
@@ -87,30 +89,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 
 export { statePath, controlPath, controlRequestPath, nextFiltersPath } from './runtimeFiles.js';
-
-export function isProcessRunning(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code === 'EPERM';
-  }
-}
-
-// The running daemon's state ({ pid, started, monitors: [{ name, width, height, x, y, socket }] }), or null. A file
-// left by a daemon that died without removing it (SIGKILL, the OOM killer) names a pid another process may have
-// since: started, its /proc start time, tells them apart, so no CLI command signals that process. A file without it
-// (a daemon before 3.77.0) is taken by its pid alone.
-export async function readState(runtimeDir, { startOf = processStart } = {}) {
-  try {
-    const state = await fs.readJson(statePath(runtimeDir));
-    if (!isProcessRunning(state.pid)) return null;
-    if (state.started != null && startOf(state.pid) !== state.started) return null;
-    return state;
-  } catch {
-    return null;
-  }
-}
+export { isProcessRunning, readState } from './state.js';
 
 // mpv's hardware decoders, most likely first: NVIDIA's own (nvdec) where its driver is loaded, since a
 // VAAPI probe through nvidia-vaapi-driver can deadlock mpv there (no IPC answers at all; minerva, 2.85.1);
@@ -1388,8 +1367,7 @@ export class Daemon {
 
     // xwinwrap does not always exit with its child, so signal the whole process group
     this.killGroup(child, 'SIGTERM');
-    const timedOut = await Promise.race([exited.then(() => false), sleep(this.stopGrace).then(() => true)]);
-    if (timedOut) {
+    if (!await settlesWithin(exited, this.stopGrace)) {
       this.killGroup(child, 'SIGKILL');
     }
 
@@ -1442,7 +1420,7 @@ export class Daemon {
   // An uncaught error or rejection: stops the children, giving up after a bounded wait, then exits 1
   async crash(error, exit = process.exit) {
     this.logger.error('Daemon crashed, stopping', { error: error?.message ?? String(error), stack: error?.stack });
-    await Promise.race([this.stop().catch(() => {}), sleep(this.stopGrace * 2 + 1000)]);
+    await settlesWithin(this.stop().catch(() => {}), this.stopGrace * 2 + 1000);
     exit(1);
   }
 

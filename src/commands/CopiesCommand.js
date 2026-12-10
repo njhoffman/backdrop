@@ -1,4 +1,4 @@
-import { readState } from '../display/Daemon.js';
+import { readState } from '../display/state.js';
 import { sendControl } from '../display/control.js';
 import { listMonitors, run } from '../display/Monitors.js';
 import { checkCopies } from '../library/copies.js';

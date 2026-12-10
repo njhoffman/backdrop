@@ -25,7 +25,7 @@ import { projectmFolders } from '../visualizer/projectmPresets.js';
 import { projectmPresetPath } from '../visualizer/ProjectmVisualizer.js';
 import { wallpapersOf } from '../display/wallpapers.js';
 import { TEXT_STYLE_SINCE, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
-import { readState } from '../display/Daemon.js';
+import { readState } from '../display/state.js';
 import { GLAVA_FEATURES, glavaAtLeast, readGlavaVersion } from '../visualizer/GlavaVisualizer.js';
 import { pageSleeveVersion } from '../visualizer/sleeveVersion.js';
 import { versionAtLeast } from '../visualizer/SleeveVisualizer.js';

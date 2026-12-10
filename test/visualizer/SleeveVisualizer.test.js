@@ -1,5 +1,8 @@
 import { expect } from 'chai';
-import { SleeveVisualizer, olderVersion } from '../../src/visualizer/SleeveVisualizer.js';
+import fs from 'fs-extra';
+import os from 'os';
+import path from 'path';
+import { SleeveVisualizer, fileStamp, olderVersion } from '../../src/visualizer/SleeveVisualizer.js';
 import { createVisualizer } from '../../src/visualizer/index.js';
 import { visualizerSettings } from '../../src/visualizer/settings.js';
 
@@ -62,6 +65,48 @@ describe('SleeveVisualizer', () => {
     expect(adapter.colorLines(colors)).to.deep.equal([`${JSON.stringify(colors)}\n`]);
     expect(adapter.colorLines({})).to.deep.equal([]);
     expect(adapter.colorLines(null)).to.deep.equal([]);
+  });
+
+  it('asks sleeve its version once, until its files change', async () => {
+    let [asked, stamp] = [0, 'a'];
+    const versions = new Map();
+    const exec = async () => { asked++; return '0.90.0\n'; };
+    const prepared = async () => {
+      const adapter = new SleeveVisualizer({}, { name: 'lyrics', sleeve: {} }, { exec, versions, stamp: async () => stamp });
+      await adapter.prepare();
+      return adapter;
+    };
+    await prepared();
+    expect((await prepared()).version).to.equal('0.90.0');
+    expect(asked).to.equal(1);
+    stamp = 'b';
+    const adapter = await prepared();
+    expect(asked).to.equal(2);
+    // A sleeved of another version asks at once
+    await adapter.readVersion();
+    expect(asked).to.equal(3);
+    // A command whose files are not known is asked each time
+    stamp = null;
+    await prepared();
+    await prepared();
+    expect(asked).to.equal(5);
+  });
+
+  it('stamps a command by its file and package', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'stamp-'));
+    try {
+      await fs.outputFile(path.join(dir, 'bin', 'sleeve'), 'x');
+      await fs.outputFile(path.join(dir, 'package.json'), '{}');
+      const stamp = () => fileStamp('sleeve', { searchPath: `/nowhere:${path.join(dir, 'bin')}` });
+      const first = await stamp();
+      expect(first).to.contain('package.json');
+      expect(await stamp()).to.equal(first);
+      await fs.writeFile(path.join(dir, 'package.json'), '{ }');
+      expect(await stamp()).to.not.equal(first);
+      expect(await fileStamp('sleeve', { searchPath: '/nowhere' })).to.equal(null);
+    } finally {
+      await fs.remove(dir);
+    }
   });
 
   it('has nothing to prepare', async () => {

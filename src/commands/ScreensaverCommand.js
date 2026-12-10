@@ -1,11 +1,11 @@
 import { run as defaultRun } from '../display/Monitors.js';
-import { readState } from '../display/Daemon.js';
+import { readState } from '../display/state.js';
 import { sendControl } from '../display/control.js';
 import { restoreDesktop } from '../display/daemon/Screensaver.js';
 import { out } from '../utils/output.js';
 import { notifyError } from '../utils/notify.js';
+export { SCREENSAVER_ACTIONS } from './actions.js';
 
-export const SCREENSAVER_ACTIONS = ['toggle', 'on', 'off', 'status'];
 
 // `backdrop screensaver`, usually from an i3 binding: asks the daemon, which owns the mode (daemon/Screensaver.js)
 export class ScreensaverCommand {

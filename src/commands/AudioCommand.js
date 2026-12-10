@@ -6,11 +6,11 @@ import { MusicWatcher } from '../audio/MusicWatcher.js';
 import { WATCH_PROTOCOL } from '../audio/PeerLink.js';
 import { audioPath } from '../display/runtimeFiles.js';
 import { setJsonOutput } from '../utils/output.js';
+export { AUDIO_ACTIONS } from './actions.js';
 
 const execFileAsync = promisify(execFile);
 const defaultExec = async (file, args) => (await execFileAsync(file, args, { maxBuffer: 16 * 1024 * 1024 })).stdout;
 
-export const AUDIO_ACTIONS = ['status', 'watch'];
 
 function alive(pid) {
   try {

@@ -263,6 +263,80 @@ describe('VisualizerManager', () => {
     });
   });
 
+  describe('switching presets', () => {
+    const bars = { name: 'main', module: 'bars' };
+    const ring = { name: 'ring', module: 'radial' };
+    const started = () => spawned.map(item => item.args[1]);
+
+    beforeEach(async () => {
+      config.set('visualizer.presets', {
+        one: { instances: [bars] },
+        two: { instances: [bars, ring] },
+        other: { instances: [{ ...bars, module: 'wave' }, ring] }
+      });
+      await manager.configure();
+      await manager.setPreset('one');
+      spawned.length = 0;
+      kills.length = 0;
+    });
+
+    it('keeps the instances both presets have running, and starts only the rest', async () => {
+      const kept = entry().child;
+      const before = manager.generation;
+      await manager.setPreset('two');
+      expect(started()).to.deep.equal(['ring']);
+      expect(kills).to.deep.equal([]);
+      expect(entry().child).to.equal(kept);
+      expect([...manager.adapters.keys()]).to.deep.equal(['main', 'ring']);
+      expect(manager.summary()).to.include({ preset: 'two', generation: before + 1 });
+      // And back: only the one the first does not have stops
+      await manager.setPreset('one');
+      expect(started()).to.deep.equal(['ring']);
+      expect(kills.map(([pid]) => pid)).to.deep.equal([-spawned[0].child.pid]);
+      expect([...manager.entries.keys()]).to.deep.equal(['DP-3\tmain']);
+      expect([...manager.adapters.keys()]).to.deep.equal(['main']);
+    });
+
+    it('gives a kept instance the new preset\'s live settings', async () => {
+      config.set('visualizer.presets.two.instances', [{ ...bars, opacity: 0.25 }, ring]);
+      xcalls = [];
+      await manager.setPreset('two');
+      expect(started()).to.deep.equal(['ring']);
+      expect(entry().instance.opacity).to.equal(0.25);
+    });
+
+    it('restarts one of the same name that differs in what is fixed at the start', async () => {
+      await manager.setPreset('two');
+      spawned.length = 0;
+      await manager.setPreset('other');
+      expect(started()).to.deep.equal(['main']);
+      expect(entry().instance.module).to.equal('wave');
+    });
+
+    it('restarts one that gave up or exited', async () => {
+      entry().failed = true;
+      await manager.setPreset('two');
+      expect(started()).to.deep.equal(['main', 'ring']);
+    });
+
+    it('restarts everything for a setting they share', async () => {
+      config.set('visualizer.presets.two.latency_ms', 99);
+      await manager.setPreset('two');
+      expect(started()).to.deep.equal(['main', 'ring']);
+    });
+
+    it('turns the visualizer off when the new instance cannot be prepared', async () => {
+      const make = manager.create;
+      manager.create = (settings, instance, options) => ({
+        ...make(settings, instance, options),
+        ...(instance.name === 'ring' ? { prepare: async () => { throw new Error('too old'); } } : {})
+      });
+      await manager.setPreset('two');
+      expect(manager.error).to.equal('too old');
+      expect(manager.entries.size).to.equal(0);
+    });
+  });
+
   it('stops and starts one instance the menu hides and shows, restarting no other', async () => {
     config.set('visualizer.instances', [{ name: 'low' }, { name: 'ring', module: 'radial' }]);
     await manager.configure();

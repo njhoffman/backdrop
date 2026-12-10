@@ -12,6 +12,7 @@ import { SleevedWatcher } from './sleeved.js';
 import { SleevePages, changedLook, droppedLook, lostStartOption, styleChange } from './SleevePages.js';
 import { deepMerge, defaultPipe, fileLook, layoutFor, resolveGeometry, visualizerSettings } from './settings.js';
 import { notifyLoad, notifyMode } from '../utils/notify.js';
+import { settlesWithin } from '../utils/wait.js';
 
 // sleeve shell's stderr lines when Chromium composites in software and when it has the GPU again (sleeve 0.55.0)
 export const SOFTWARE_LINE = 'sleeve shell: drawing without the GPU';
@@ -217,6 +218,8 @@ export class VisualizerManager {
     this.error = null;
     // Counts configure() calls, so `backdrop visualizer reload` can tell when its reload has happened
     this.generation = 0;
+    // What the programs last said their versions are (SleeveVisualizer.prepare)
+    this.versions = new Map();
     // From `backdrop start/stop --visualizer` and `backdrop visualizer preset`, over the config until the
     // daemon exits; undefined preset means visualizer.preset
     this.override = null;
@@ -266,14 +269,8 @@ export class VisualizerManager {
     this.look = fileLook(this.config.get().visualizer, this.settingsOptions());
     try {
       const settings = this.relayed(visualizerSettings(this.config.get().visualizer, this.settingsOptions()));
-      const runtimeDir = this.config.get().paths.runtime;
-      // Read again on each configure (a reload), so a glava installed since is used as it is
-      if (settings.instances.some(instance => instance.engine === 'glava')) this.glavaVersion = await this.readGlavaVersion(this.exec);
-      const adapters = new Map(settings.instances.map(instance => [instance.name, this.create(settings, instance, {
-        runtimeDir, exec: this.exec, route: () => this.sleevedRoute, sleevedVersion: () => this.sleevedVersion, glavaVersion: () => this.glavaVersion
-      })]));
       const prepared = this.override ?? settings.enabled;
-      if (prepared) for (const adapter of adapters.values()) await adapter.prepare();
+      const adapters = await this.makeAdapters(settings, settings.instances, prepared);
       Object.assign(this, { settings, adapters, prepared, error: null });
     } catch (error) {
       Object.assign(this, { settings: null, adapters: new Map(), prepared: false, error: error.message });
@@ -282,6 +279,18 @@ export class VisualizerManager {
     await this.watchAudio();
     this.noteWallpaper();
     this.shots.update();
+  }
+
+  // An adapter for each of the instances, by name, prepared to start them
+  async makeAdapters(settings, instances, prepared = true) {
+    // Read again each time, so a glava installed since is used as it is
+    if (instances.some(instance => instance.engine === 'glava')) this.glavaVersion = await this.readGlavaVersion(this.exec);
+    const adapters = new Map(instances.map(instance => [instance.name, this.create(settings, instance, {
+      runtimeDir: this.config.get().paths.runtime, exec: this.exec, versions: this.versions,
+      route: () => this.sleevedRoute, sleevedVersion: () => this.sleevedVersion, glavaVersion: () => this.glavaVersion
+    })]));
+    if (prepared) for (const adapter of adapters.values()) await adapter.prepare();
+    return adapters;
   }
 
   // Whether the look in use leaves no use for the wallpaper (visualizer.wallpaper: false). An instance that cannot run
@@ -565,16 +574,16 @@ export class VisualizerManager {
   }
 
   // Whether the running instances can take these settings without a restart
-  runsWith(next) {
+  runsWith(next, { now = this.settings, entries = [...this.entries.values()] } = {}) {
     const soft = this.softInstances();
     const bound = new Set([...this.adapters].filter(([, adapter]) => adapter.bindsColors).map(([name]) => name));
     const told = new Map([...this.adapters].filter(([, adapter]) => adapter.takesCommands));
-    if (!(this.prepared && this.enabled && this.settings) || startSettings(this.settings, soft, bound, told) !== startSettings(next, soft, bound, told)) return false;
+    if (!(this.prepared && this.enabled && now) || startSettings(now, soft, bound, told) !== startSettings(next, soft, bound, told)) return false;
     // A new frame rate goes to a GLava that takes it live (applyFramerates); an older one starts again with it
     const rates = settings => settings.glava && [settings.glava.framerate, settings.glava.loadFramerate];
-    if (JSON.stringify(rates(this.settings)) !== JSON.stringify(rates(next))
+    if (JSON.stringify(rates(now)) !== JSON.stringify(rates(next))
       && [...this.adapters.values()].some(adapter => adapter.framerate && !(adapter.instance?.engine === 'projectm') && !adapter.liveFramerate)) return false;
-    return [...this.entries.values()].every(entry => !lostStartOption(entry.startedLook, next.instances.find(item => item.name === entry.instance.name)?.sleeve));
+    return entries.every(entry => !lostStartOption(entry.startedLook, next.instances.find(item => item.name === entry.instance.name)?.sleeve));
   }
 
   // Takes settings that differ only in what applies live: each running instance gets its new opacity and its
@@ -758,7 +767,7 @@ export class VisualizerManager {
     }
     this.presetOverride = name;
     try {
-      await this.reload();
+      await this.switchLook();
     } finally {
       this.fadeReloading = false;
       if (fading) {
@@ -773,6 +782,47 @@ export class VisualizerManager {
         for (const entry of this.entries.values()) delete entry.fadeLevel;
       }
     }
+  }
+
+  // Takes the preset just chosen: the instances it shares with the look showing go on running and take its settings live,
+  // the others stop and start. A start is most of a switch's time (over a second for a sleeve page). With none to keep,
+  // or settings that are not valid, it is a reload.
+  async switchLook() {
+    let next = null;
+    try {
+      next = this.relayed(visualizerSettings(this.config.get().visualizer, this.settingsOptions()));
+    } catch {
+      // The reload reports it and turns the visualizer off
+    }
+    const kept = next ? this.keptBy(next) : new Set();
+    if (!kept.size) return this.reload();
+    this.generation++;
+    this.failureNotified.clear();
+    this.look = fileLook(this.config.get().visualizer, this.settingsOptions());
+    const leaving = [...this.entries.values()].filter(entry => !kept.has(entry.instance.name));
+    for (const entry of leaving) this.entries.delete(entry.key);
+    await Promise.all(leaving.map(entry => this.stopEntry(entry)));
+    try {
+      const made = await this.makeAdapters(next, next.instances.filter(instance => !kept.has(instance.name)));
+      this.adapters = new Map(next.instances.map(({ name }) => [name, made.get(name) ?? this.adapters.get(name)]));
+    } catch {
+      return this.reload();
+    }
+    await this.takeLive(next);
+  }
+
+  // The names of the instances running now that can go on as next has them: all their windows run, and everything
+  // fixed at their start is the same
+  keptBy(next) {
+    const now = this.settings;
+    if (!(this.prepared && this.enabled && now)) return new Set();
+    const alone = (settings, name) => ({ ...settings, instances: settings.instances.filter(instance => instance.name === name) });
+    const names = next.instances.map(instance => instance.name).filter(name => now.instances.some(instance => instance.name === name));
+    return new Set(names.filter(name => {
+      const entries = [...this.entries.values()].filter(entry => entry.instance.name === name);
+      const running = entry => !entry.failed && entry.child.exitCode === null && entry.child.signalCode === null;
+      return entries.length > 0 && entries.every(running) && this.runsWith(alone(next, name), { now: alone(now, name), entries });
+    }));
   }
 
   // An instance's opacity as shown: its own, times where a fade has it
@@ -1751,8 +1801,7 @@ export class VisualizerManager {
     if (child.exitCode !== null || child.signalCode !== null) return;
     const exited = new Promise(resolve => child.once('exit', resolve));
     this.killGroup(child, 'SIGTERM');
-    const timedOut = await Promise.race([exited.then(() => false), sleep(this.stopGrace).then(() => true)]);
-    if (timedOut) this.killGroup(child, 'SIGKILL');
+    if (!await settlesWithin(exited, this.stopGrace)) this.killGroup(child, 'SIGKILL');
   }
 
   killGroup(child, signal) {

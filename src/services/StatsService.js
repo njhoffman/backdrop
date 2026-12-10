@@ -1,6 +1,6 @@
 import fs from 'fs-extra';
 import path from 'path';
-import { readState } from '../display/Daemon.js';
+import { readState } from '../display/state.js';
 import { DISPLAY_STATUSES, MODES, eligibleMedia } from '../display/Playlist.js';
 
 // What `backdrop stats` shows, as data, for the CLI (StatsCommand prints it, or --json) and the web interface's Status

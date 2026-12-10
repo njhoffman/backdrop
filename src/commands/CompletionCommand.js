@@ -1,9 +1,10 @@
+import { SHELLS } from './actions.js';
 import fs from 'fs';
 import { SourceRegistry } from '../sources/SourceRegistry.js';
-import { statePath } from '../display/Daemon.js';
+import { statePath } from '../display/runtimeFiles.js';
 import { VISUALIZER_ACTIONS } from './VisualizerCommand.js';
 
-export const SHELLS = ['zsh', 'bash'];
+export { SHELLS };
 
 // Values completed from the library: saved search queries (newest first, one per spelling, since --query
 // ignores case) and tags (most used first). The scripts run these with the sqlite3 CLI, and the hidden

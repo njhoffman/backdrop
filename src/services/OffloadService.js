@@ -1,6 +1,7 @@
+import { OFFLOAD_ACTIONS } from '../commands/actions.js';
 import { execFile } from 'child_process';
 import os from 'os';
-import { readState } from '../display/Daemon.js';
+import { readState } from '../display/state.js';
 import { sendControl } from '../display/control.js';
 import { jobsDir, listJobs, stopJobs } from '../offload/jobs.js';
 import { shellQuote } from '../offload/RemoteEncoder.js';
@@ -12,7 +13,7 @@ import { ACCEPT_SETTING, SEND_SETTING, offloadSwitches, setPaused, setSwitch } f
 
 const REMOTE_TIMEOUT_MS = 30_000;
 const SSH_OPTIONS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10'];
-export const OFFLOAD_ACTIONS = ['status', 'accept', 'send', 'pause', 'resume', 'stop'];
+export { OFFLOAD_ACTIONS };
 
 const defaultExec = (file, args, { timeout }) => new Promise(resolve => {
   execFile(file, args, { timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {

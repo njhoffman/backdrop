@@ -1,10 +1,11 @@
-import { readState } from '../display/Daemon.js';
+import { readState } from '../display/state.js';
 import { sendControl } from '../display/control.js';
 import {
   BOUNCE_IDLE_LOAD, BOUNCE_IDLE_MINUTES, BOUNCE_STOP_LOAD, SMOOTH_IDLE_LOAD, SMOOTH_IDLE_MINUTES, SMOOTH_STOP_LOAD
 } from '../display/IdleGate.js';
 import { offloadSwitches } from '../offload/switches.js';
 import { ConfigService } from './ConfigService.js';
+export { ENCODES_ACTIONS } from '../commands/actions.js';
 
 // `backdrop encodes` as data: when the daemon's background encodes (reversing for bounce, smoothing with RIFE) start,
 // as the idle gate's criteria in the config (display.<kind>_idle_load, _idle_minutes, _stop_load, written with
@@ -12,7 +13,6 @@ import { ConfigService } from './ConfigService.js';
 // start whatever the load until it is empty (a control request; the daemon keeps it in memory).
 
 export const ENCODE_KINDS = ['bounce', 'smooth'];
-export const ENCODES_ACTIONS = ['status', 'gate', 'force'];
 
 const DEFAULTS = {
   bounce: { idle_load: BOUNCE_IDLE_LOAD, idle_minutes: BOUNCE_IDLE_MINUTES, stop_load: BOUNCE_STOP_LOAD },

@@ -1,4 +1,5 @@
-import { readState } from '../display/Daemon.js';
+import { VISUALIZER_ACTIONS } from './actions.js';
+import { readState } from '../display/state.js';
 import { AUTO_SETTING, DEFAULT_PREFER, PREFER_SETTING } from '../display/daemon/AutoPreset.js';
 import { reservedMessage, reservedPresets } from '../display/daemon/Screensaver.js';
 import { DisplayControl } from '../display/DisplayControl.js';
@@ -7,7 +8,7 @@ import { presetsOf, visualizerSettings } from '../visualizer/settings.js';
 import { checkVisualizer, compositorRuns } from '../visualizer/check.js';
 import { displayPath, out, fmt } from '../utils/output.js';
 
-export const VISUALIZER_ACTIONS = ['reload', 'preset', 'check', 'auto', 'prefer', 'projectm'];
+export { VISUALIZER_ACTIONS };
 const PROJECTM_COMMANDS = ['next', 'previous', 'lock', 'unlock', 'skip', '1', '2', '3', 'unrate', 'undo'];
 const AUTO_VALUES = ['on', 'off', 'toggle'];
 const PREFER_VALUES = ['cover', 'wallpaper', 'toggle'];

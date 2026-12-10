@@ -1,5 +1,5 @@
 import { forceLasts } from './EncodesCommand.js';
-import { Daemon, readState } from '../display/Daemon.js';
+import { readState } from '../display/state.js';
 import { readNextFilters } from '../display/nextFilters.js';
 import { getMode, getChosenMode, displayMode, describePlaylistFilter, getPlaylistFilter, getModeHold, getWallpaperPreset, playlistMatch } from '../display/Playlist.js';
 import { DisplayService } from '../services/DisplayService.js';
@@ -49,6 +49,8 @@ export class DisplayCommand {
   // --visualizer/--no-visualizer override visualizer.enabled.
   async daemon(options = {}) {
     this.logger.enableConsole();
+    // The daemon's own code is loaded only to run it
+    const { Daemon } = await import('../display/Daemon.js');
     await new Daemon({ config: this.config, database: this.database, logger: this.logger })
       .run({
         wallpaper: options.wallpaper ?? true, visualizer: options.visualizer ?? null,

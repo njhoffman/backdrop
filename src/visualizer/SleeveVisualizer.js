@@ -1,3 +1,5 @@
+import fs from 'fs/promises';
+import path from 'path';
 import { run } from '../display/Monitors.js';
 import { DEFAULT_VEIL, scaleVeil, veilStrength } from './palette.js';
 import { SLEEVE_BACKGROUND_STYLE, SLEEVE_NO_LYRICS, SLEEVE_SUNG_STYLE, SLEEVE_TEXT_STYLE, SLEEVE_WORD_STYLE } from './settings.js';
@@ -32,6 +34,24 @@ const WORD_EASE_VERSION = [0, 69];
 // The first with --lyrics-word-effects and the current line's and the word's own looks in --style (SLEEVE_WORD_STYLE)
 const WORD_LOOKS_VERSION = [0, 77];
 
+// What tells one install of a program from the next: the file the command runs and the package it belongs to (an upgrade
+// of a checkout may change only that), with their times; null when it cannot be told
+export async function fileStamp(command, { searchPath = process.env.PATH ?? '' } = {}) {
+  const places = command.includes('/') ? [command] : searchPath.split(path.delimiter).filter(Boolean).map(dir => path.join(dir, command));
+  for (const place of places) {
+    const file = await fs.realpath(place).catch(() => null);
+    if (!file) continue;
+    const stamped = [file];
+    for (let dir = path.dirname(file); dir !== path.dirname(dir); dir = path.dirname(dir)) stamped.push(path.join(dir, 'package.json'));
+    const times = await Promise.all(stamped.map(async one => {
+      const stat = await fs.stat(one).catch(() => null);
+      return stat && `${one} ${stat.mtimeMs} ${stat.size}`;
+    }));
+    return times.filter(Boolean).join('\n');
+  }
+  return null;
+}
+
 const parts = version => (/^\d+\.\d+/.test(version ?? '') ? version.split('.').map(Number) : null);
 const atLeast = (version, [major, minor]) => {
   const [a, b] = parts(version);
@@ -57,12 +77,14 @@ export function olderVersion(one, other) {
 // sleeved the page loads from said in its hello (null until it has): with the relay that is the server's, which
 // takes the `ctl display` changes and serves the page, so what is sent is gated on the older of it and the shell here.
 export class SleeveVisualizer {
-  constructor(settings, instance, { exec = run, route = () => null, sleevedVersion = () => null } = {}) {
+  constructor(settings, instance, { exec = run, route = () => null, sleevedVersion = () => null, versions = null, stamp = fileStamp } = {}) {
     this.settings = settings;
     this.instance = instance;
     this.exec = exec;
     this.route = route;
     this.sleevedVersion = sleevedVersion;
+    this.versions = versions;
+    this.stamp = stamp;
     // `sleeve --version` here, from prepare; null until then or without an answer
     this.version = null;
   }
@@ -118,11 +140,24 @@ export class SleeveVisualizer {
   // the options it does not know, so that is reported here by name. Without an answer (not installed) the start
   // reports it.
   async prepare() {
-    const version = await this.readVersion();
+    const version = await this.knownVersion();
     const { lyricsArea, nowArea, background, mapBelow } = this.instance.sleeve;
     if (this.version && !atLeast(this.version, LAYER_VERSION) && (lyricsArea || nowArea || background || mapBelow)) {
       throw new Error(`visualizer.sleeve areas, background and map_below need sleeve ${LAYER_VERSION.join('.')}.0 or later (found ${version})`);
     }
+  }
+
+  // `sleeve --version`, which takes about 0.4 s, or what it said before while its files are as they were then
+  async knownVersion() {
+    const stamp = this.versions ? await this.stamp(this.file) : null;
+    const said = stamp && this.versions.get(this.file);
+    if (said && said.stamp === stamp) {
+      this.version = said.version;
+      return said.version;
+    }
+    const version = await this.readVersion();
+    if (stamp && this.version) this.versions.set(this.file, { stamp, version });
+    return version;
   }
 
   // `sleeve --version` again, kept as this.version when it answers with one: also after an upgrade, which a new
