@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.90.1] - 2026-12-09
+
+### Fixed
+
+- projectMSDL no longer keeps the computer from going idle, which held off the screensaver and the monitor's sleep while
+  it ran. (milkglass never did.)
+
 ## [3.90.0] - 2026-12-09
 
 ### Changed

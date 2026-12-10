@@ -8,7 +8,7 @@ describe('ProjectmVisualizer', () => {
     const { file, args, env } = adapter().command({ name: 'DP-3' }, { x: 10, y: 20, width: 640, height: 360 }, { HOME: '/h' });
     expect(file).to.equal('projectMSDL');
     expect(args).to.include.members(['--left=10', '--top=20', '--width=640', '--height=360', '--fullscreen=0', '--enableSplash=0', '--fps=30']);
-    expect(env).to.deep.equal({ HOME: '/h', SDL_X11_FORCE_OVERRIDE_REDIRECT: '1', SDL_AUDIODRIVER: 'pulseaudio', PULSE_SOURCE: '@DEFAULT_MONITOR@' });
+    expect(env).to.deep.equal({ HOME: '/h', SDL_X11_FORCE_OVERRIDE_REDIRECT: '1', SDL_VIDEO_ALLOW_SCREENSAVER: '1', SDL_AUDIODRIVER: 'pulseaudio', PULSE_SOURCE: '@DEFAULT_MONITOR@' });
   });
 
   it('records the section source, the audio relay\'s or a one-speaker remap source, auto being the default output', () => {

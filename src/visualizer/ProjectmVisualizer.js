@@ -216,6 +216,8 @@ export class ProjectmVisualizer {
       env: {
         ...env,
         SDL_X11_FORCE_OVERRIDE_REDIRECT: '1',
+        // Otherwise SDL resets X's idle clock every 30 s, and neither a screensaver nor the monitor's sleep ever comes
+        SDL_VIDEO_ALLOW_SCREENSAVER: '1',
         // Otherwise it records from the default capture device, a microphone, rather than what is playing
         SDL_AUDIODRIVER: 'pulseaudio',
         PULSE_SOURCE: this.recorded,
