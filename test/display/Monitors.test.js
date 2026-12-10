@@ -14,13 +14,23 @@ describe('Monitors', () => {
     });
 
     it('handles negative offsets and no header', () => {
-      expect(parseMonitors(' 0: +eDP-1 1920/344x1080/193+-1920+-200  eDP-1')).to.deep.equal([
+      expect(parseMonitors('eDP-1 connected 1920x1080+-1920+-200')).to.deep.equal([
         { name: 'eDP-1', width: 1920, height: 1080, x: -1920, y: -200, primary: false }
       ]);
     });
 
+    it('skips outputs that are off, keeps one unplugged but still on, and puts the primary first', () => {
+      const text = 'Screen 0: minimum 320 x 200, current 1920 x 1080, maximum 16384 x 16384\n' +
+        'eDP-1 connected (normal left inverted right x axis y axis)\n   1920x1080     60.02 +  48.00\n' +
+        'DP-1 disconnected (normal left inverted right x axis y axis)\n' +
+        'DP-2 disconnected 1280x1024+1920+0 (normal left inverted right x axis y axis) 0mm x 0mm\n' +
+        'DP-3 connected primary 1920x1080+0+0 (normal left inverted right x axis y axis) 530mm x 290mm\n' +
+        '   1920x1080     60.00*+\n';
+      expect(parseMonitors(text).map(m => m.name)).to.deep.equal(['DP-3', 'DP-2']);
+    });
+
     it('returns nothing for output without monitors', () => {
-      expect(parseMonitors('Monitors: 0\n')).to.deep.equal([]);
+      expect(parseMonitors('Screen 0: minimum 8 x 8\n')).to.deep.equal([]);
     });
   });
 
@@ -52,7 +62,7 @@ describe('Monitors', () => {
       return LISTMONITORS_ONE;
     });
 
-    expect(calls).to.deep.equal([['xrandr', '--current', '--listactivemonitors']]);
+    expect(calls).to.deep.equal([['xrandr', '--current']]);
     expect(monitors.map(m => m.name)).to.deep.equal(['DP-3']);
   });
 

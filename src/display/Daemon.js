@@ -69,7 +69,7 @@ const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 // window manager, i3 restarting)
 const MONITOR_POLL_MS = 5000;
 // With i3's output events live, the layout is read on each event, and otherwise only this often as a fallback:
-// each read has X re-read monitor EDIDs over DDC, which blocks it for a moment
+// a missed event is rare, so there is no need to ask often
 const MONITOR_FALLBACK_MS = 60_000;
 // The load average is read this often when the load section is on
 const LOAD_INTERVAL_MS = 15_000;

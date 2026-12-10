@@ -106,11 +106,11 @@ export const silentLogger = {
   info() {}, warn() {}, error() {}, debug() {}, enableConsole() {}
 };
 
-export const LISTMONITORS_ONE = 'Monitors: 1\n 0: +*DP-3 2304/698x1296/393+0+0  DP-3\n';
+export const LISTMONITORS_ONE = 'Screen 0: minimum 8 x 8\nDP-3 connected primary 2304x1296+0+0\n';
 export const LISTMONITORS_TWO =
-  'Monitors: 2\n' +
-  ' 0: +*DP-1 2560/597x1440/336+0+0  DP-1\n' +
-  ' 1: +HDMI-1 1080/344x1920/193+2560+0  HDMI-1\n';
+  'Screen 0: minimum 8 x 8\n' +
+  'DP-1 connected primary 2560x1440+0+0\n' +
+  'HDMI-1 connected 1080x1920+2560+0\n';
 
 let stateWrites = 0;
 

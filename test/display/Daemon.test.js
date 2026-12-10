@@ -444,7 +444,7 @@ describe('Daemon', () => {
       await daemon.start();
       expect(spawned).to.have.length(0);
       expect((await readState(tempDir)).monitors).to.deep.equal([]);
-      layout = `${LISTMONITORS_TWO} 2: +DP-9 1920/509x1080/286+3640+0  DP-9\n`.replace('Monitors: 2', 'Monitors: 3');
+      layout = `${LISTMONITORS_TWO}DP-9 connected 1920x1080+3640+0\n`;
       await daemon.checkMonitors();
       expect(spawned).to.have.length(1);
       expect((await readState(tempDir)).monitors.map(m => m.name)).to.deep.equal(['DP-9']);
@@ -453,7 +453,7 @@ describe('Daemon', () => {
 
     it('fails without active monitors', async () => {
       try {
-        await makeDaemon({ exec: async () => 'Monitors: 0\n' }).start();
+        await makeDaemon({ exec: async () => 'Screen 0: minimum 8 x 8\n' }).start();
         expect.fail('should have thrown');
       } catch (error) {
         expect(error.message).to.equal('No active monitors found');
@@ -1267,7 +1267,7 @@ describe('Daemon', () => {
       kills.push([pid, signal]);
       spawned.find(({ child }) => child.pid === -pid && child.exitCode === null)?.child.exit(0, signal);
     } };
-    const THREE = LISTMONITORS_TWO.replace('Monitors: 2', 'Monitors: 3') + ' 2: +DP-2 3840/600x2160/340+3640+0  DP-2\n';
+    const THREE = LISTMONITORS_TWO + 'DP-2 connected 3840x2160+3640+0\n';
     const sockets = async () => (await readState(tempDir)).monitors.map(m => m.name);
 
     it('starts a newly attached monitor and records it in the state', async () => {
@@ -1286,7 +1286,7 @@ describe('Daemon', () => {
     it('stops a removed monitor without treating its exit as a crash', async () => {
       const daemon = makeDaemon(exitOnKill);
       await daemon.start();
-      layout = 'Monitors: 1\n 0: +*DP-1 2560/597x1440/336+0+0  DP-1\n';
+      layout = 'Screen 0: minimum 8 x 8\nDP-1 connected primary 2560x1440+0+0\n';
 
       await daemon.checkMonitors();
       await new Promise(resolve => setTimeout(resolve, 20));
@@ -1300,7 +1300,7 @@ describe('Daemon', () => {
     it('respawns a monitor whose resolution or position changed', async () => {
       const daemon = makeDaemon(exitOnKill);
       await daemon.start();
-      layout = LISTMONITORS_TWO.replace('2560/597x1440/336+0+0', '3840/597x2160/336+0+0').replace('+2560+0', '+3840+0');
+      layout = LISTMONITORS_TWO.replace('2560x1440+0+0', '3840x2160+0+0').replace('+2560+0', '+3840+0');
 
       await daemon.checkMonitors();
 
@@ -1315,7 +1315,7 @@ describe('Daemon', () => {
       await daemon.start();
 
       await daemon.checkMonitors();
-      layout = 'Monitors: 0\n';
+      layout = 'Screen 0: minimum 8 x 8\n';
       await daemon.checkMonitors();
       layout = new Error('Can\'t open display');
       await daemon.checkMonitors();
@@ -1330,7 +1330,7 @@ describe('Daemon', () => {
       config.set('display.monitors', ['HDMI-1']);
       const daemon = makeDaemon(exitOnKill);
       await daemon.start();
-      layout = 'Monitors: 1\n 0: +*DP-1 2560/597x1440/336+0+0  DP-1\n';
+      layout = 'Screen 0: minimum 8 x 8\nDP-1 connected primary 2560x1440+0+0\n';
       await daemon.checkMonitors();
       expect(daemon.screens.size).to.equal(0);
 
@@ -1346,7 +1346,7 @@ describe('Daemon', () => {
       const daemon = makeDaemon({ ...exitOnKill, restartDelay: 10 });
       await daemon.start();
       spawned[1].child.exit(1);
-      layout = 'Monitors: 1\n 0: +*DP-1 2560/597x1440/336+0+0  DP-1\n';
+      layout = 'Screen 0: minimum 8 x 8\nDP-1 connected primary 2560x1440+0+0\n';
 
       await daemon.checkMonitors();
       await new Promise(resolve => setTimeout(resolve, 30));
@@ -1363,7 +1363,7 @@ describe('Daemon', () => {
       await Promise.all([daemon.checkMonitors(), daemon.checkMonitors()]);
       expect(spawned).to.have.length(3);
 
-      layout = LISTMONITORS_TWO.replace('Monitors: 2', 'Monitors: 4') + ' 2: +DP-2 3840/600x2160/340+3640+0  DP-2\n 3: +DP-3 1920/1x1080/1+7480+0  DP-3\n';
+      layout = LISTMONITORS_TWO + 'DP-2 connected 3840x2160+3640+0\nDP-3 connected 1920x1080+7480+0\n';
       await new Promise(resolve => setTimeout(resolve, 40));
       expect(spawned).to.have.length(4);
       await daemon.stop();
@@ -1430,8 +1430,9 @@ describe('Daemon', () => {
       const daemon = makeDaemon({ exec: async (file, args) => { calls.push([file, ...args]); return layout; } });
       await daemon.start();
       await daemon.checkMonitors();
-      expect(calls.filter(([file]) => file === 'xrandr')).to.deep.include(['xrandr', '--current', '--listactivemonitors']);
+      expect(calls.filter(([file]) => file === 'xrandr')).to.deep.include(['xrandr', '--current']);
       expect(calls.some(call => call[0] === 'xrandr' && !call.includes('--current'))).to.equal(false);
+      expect(calls.flat().some(arg => /^--list/.test(arg))).to.equal(false);
       await daemon.stop();
     });
   });
@@ -1512,7 +1513,7 @@ describe('Daemon', () => {
       expect(state).to.include({ wallpaper: false, control: 0 });
       expect(state.monitors.map(monitor => [monitor.name, monitor.socket])).to.deep.equal([['DP-1', null], ['HDMI-1', null]]);
       // Hotplug follows monitors without starting wallpapers
-      layout = 'Monitors: 1\n 0: +*DP-1 2560/597x1440/336+0+0  DP-1\n';
+      layout = 'Screen 0: minimum 8 x 8\nDP-1 connected primary 2560x1440+0+0\n';
       await daemon.checkMonitors();
       expect([...daemon.monitors.keys()]).to.deep.equal(['DP-1']);
       expect(spawned).to.have.length(0);
@@ -1658,7 +1659,7 @@ describe('Daemon', () => {
       spawned[1].child.exit(1);
       await new Promise(resolve => setTimeout(resolve, 10));
       expect(calls).to.deep.include(['restack', 'HDMI-1']);
-      layout = 'Monitors: 1\n 0: +*DP-1 2560/597x1440/336+0+0  DP-1\n';
+      layout = 'Screen 0: minimum 8 x 8\nDP-1 connected primary 2560x1440+0+0\n';
       await daemon.checkMonitors();
       expect(calls.filter(call => call === 'sync')).to.have.length(2);
       await daemon.stop();

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.89.1] - 2026-12-09
+
+### Fixed
+
+- The daemon's once-a-minute monitor check, and the monitor and resolution completions, no longer make X probe every
+  monitor again, which held the display up for a moment and grew X's log by hundreds of lines a minute.
+
 ## [3.89.0] - 2026-12-09
 
 ### Changed

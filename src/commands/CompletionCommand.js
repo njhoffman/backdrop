@@ -194,7 +194,7 @@ _backdrop_monitors() {
     fi
   fi
   if (( ! \${#monitors} )) && (( \${+commands[xrandr]} )); then
-    monitors=(\${(f)"$(xrandr --current --listactivemonitors 2>/dev/null | awk 'NR > 1 { print $NF }')"})
+    monitors=(\${(f)"$(xrandr --current 2>/dev/null | awk '/connected (primary )?[0-9]+x[0-9]+[+]/ { print $1 }')"})
   fi
   _wanted monitors expl monitor compadd -a monitors
 }
@@ -203,7 +203,7 @@ _backdrop_monitors() {
 _backdrop_resolutions() {
   local -a sizes
   if (( \${+commands[xrandr]} )); then
-    sizes=(\${(f)"$(xrandr --current --listactivemonitors 2>/dev/null | awk 'NR > 1 { split($3, g, /[x+]/); split(g[1], w, "/"); split(g[2], h, "/"); print w[1] "x" h[1] }' | sort -u)"})
+    sizes=(\${(f)"$(xrandr --current 2>/dev/null | awk '/connected/ && match($0, /[0-9]+x[0-9]+[+]/) { print substr($0, RSTART, RLENGTH - 1) }' | sort -u)"})
   fi
   _wanted resolutions expl 'resolution (WIDTHxHEIGHT)' compadd -a sizes
 }
@@ -326,7 +326,7 @@ _backdrop_monitors() {
     fi
   fi
   if [[ -z $names ]] && command -v xrandr >/dev/null; then
-    names=$(xrandr --current --listactivemonitors 2>/dev/null | awk 'NR > 1 { print $NF }')
+    names=$(xrandr --current 2>/dev/null | awk '/connected (primary )?[0-9]+x[0-9]+[+]/ { print $1 }')
   fi
   printf '%s\\n' "$names"
 }
@@ -334,7 +334,7 @@ _backdrop_monitors() {
 # WIDTHxHEIGHT of the active X monitors
 _backdrop_resolutions() {
   command -v xrandr >/dev/null || return
-  xrandr --current --listactivemonitors 2>/dev/null | awk 'NR > 1 { split($3, g, /[x+]/); split(g[1], w, "/"); split(g[2], h, "/"); print w[1] "x" h[1] }' | sort -u
+  xrandr --current 2>/dev/null | awk '/connected/ && match($0, /[0-9]+x[0-9]+[+]/) { print substr($0, RSTART, RLENGTH - 1) }' | sort -u
 }
 
 # Saved search queries or library tags (_backdrop_library_values queries|tags), from the database

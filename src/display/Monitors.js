@@ -4,27 +4,27 @@ import { promisify } from 'util';
 // options: execFile's (a timeout, say)
 export const run = async (file, args, options = {}) => (await promisify(execFile)(file, args, options)).stdout;
 
-// Parses `xrandr --listactivemonitors`, e.g. " 0: +*DP-3 2304/698x1296/393+0+0  DP-3".
-// Only active monitors are listed, so connected-but-disabled outputs are skipped.
+// Parses `xrandr --current`, e.g. "DP-3 connected primary 2304x1296+0+0 (normal left ...) 698mm x 393mm". Outputs
+// without a geometry are off, so connected-but-disabled ones are skipped. The primary monitor comes first.
 export function parseMonitors(text) {
   const monitors = [];
-  const pattern = /^\s*\d+:\s+\+?(\*?)(\S+)\s+(\d+)\/\d+x(\d+)\/\d+\+(-?\d+)\+(-?\d+)/;
+  const pattern = /^(\S+) (?:dis)?connected (primary )?(\d+)x(\d+)\+(-?\d+)\+(-?\d+)/;
 
   for (const line of text.split('\n')) {
     const match = pattern.exec(line);
     if (match) {
-      const [, primary, name, width, height, x, y] = match;
+      const [, name, primary, width, height, x, y] = match;
       monitors.push({
         name,
         width: Number(width),
         height: Number(height),
         x: Number(x),
         y: Number(y),
-        primary: primary === '*'
+        primary: Boolean(primary)
       });
     }
   }
-  return monitors;
+  return monitors.sort((a, b) => b.primary - a.primary);
 }
 
 // display.monitors is 'auto' (all active) or a list of output names
@@ -43,8 +43,10 @@ export function missingMonitors(monitors, setting) {
   return (configuredNames(setting) ?? []).filter(name => !monitors.some(monitor => monitor.name === name));
 }
 
+// Never --listmonitors or --listactivemonitors here: X answers those by probing every output again (EDID over DDC,
+// with the display held up meanwhile), --current or not
 export async function listMonitors(exec = run) {
-  return parseMonitors(await exec('xrandr', ['--current', '--listactivemonitors']));
+  return parseMonitors(await exec('xrandr', ['--current']));
 }
 
 export function geometry(monitor) {
