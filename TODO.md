@@ -1667,6 +1667,17 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       file gives no default to send back. By version gates: the longer limit, and `#undef NAME` for a dropped
       define.
 
+- [ ] **A projectM complaint stays after it is mended.** (p3) [bug] (added 2026-12-10)
+      `problem` ("no presets to show") is cleared only by the next `preset` event, so after the traits or folders that
+      caused it are set back it stays in the menu, the web page and state.json until the preset changes: for good
+      while locked. Clear it when one of those settings changes.
+- [ ] **`doctor` does not say that flashing presets cannot be left out.** (p3) [feature] (added 2026-12-10)
+      `checkMilkglass` asks for an analysis only for wanted traits, not for unwanted ones such as the default
+      `-flashing`, which does nothing without (charon, unless it has been run there).
+- [ ] **Deal slow projectM presets again from backdrop.** (p3) [feature] (added 2026-12-10)
+      milkglass's `retry-slow` (0.7.0) is reachable only over its stdin: an entry in the menu's `look` and a
+      `visualizer projectm` command.
+
 ## 11. Two machines
 
 minerva (the always-on desktop, NVIDIA) is the source of truth; charon (the laptop) offloads encodes to it and syncs

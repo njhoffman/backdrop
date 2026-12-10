@@ -538,6 +538,14 @@ commands on stdin and writes events to fd 3, as GLava does (`followStatus`). So 
   not flashing; `PROJECTM_TRAITS`; `[-flashing]` unless set, `[]` for every preset) and `projectm.match_colors` those with a color near the wallpaper's, or with
   `palette.source: cover` the song's cover's. All live, and in the menu's `look ▸`.
 - Every 30 s the daemon asks each milkglass for its `stats`; one that leaves two unanswered is killed and started again.
+  milkglass answers while it idles, is paused or has nothing to show. Before 0.9.0 each `stats` with nothing to show
+  also repeated the `no presets to show` error.
+- From milkglass 0.9.0 (no gate; it sends and takes nothing new) a presets folder that went away is looked for every 10 s:
+  after `gave up` or `no presets to show` a `preset` event follows by itself once there is one, and `lock on` holds
+  meanwhile. Before, only `next` or a restart brought presets back. A preset whose file name is not UTF-8 is left out of
+  `ready`'s count, with one `error` event (`N presets left out, ...`), which is no `problem`. Its events are always
+  valid JSON. A skip holds for every copy of a preset not rated itself, and `rate none` takes back that file's rating
+  only.
 - Each preset shown sends a desktop notification (title, rating, author, folder and monitor; `notifyPreset`), in place of
   that monitor's last, unless `projectm.notify: false` or `display.notify: off`, or while the screensaver is on. A
   milkglass that has analyzed its presets adds `traits`, `colors` and `image` (a picture's path) to its `preset` event.
