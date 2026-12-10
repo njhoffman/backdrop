@@ -759,6 +759,21 @@ describe('Daemon', () => {
       expect(notifications[0].at(-1)).to.include('DP-1');
     });
 
+    it('notifies of a projectM preset unless display.notify is off or the screensaver is on', async () => {
+      notifications.length = 0;
+      const show = () => daemon.notifyPreset({ monitor: { name: 'DP-1' }, info: { title: 'Swirl', author: 'Geiss', category: null } });
+      config.set('display.notify', 'commands');
+      await show();
+      expect(notifications).to.have.length(1);
+      expect(notifications[0].slice(-2)).to.deep.equal(['Swirl', '<span alpha="70%">Geiss · DP-1</span>']);
+      daemon.screensaver.active = { since: 0 };
+      await show();
+      daemon.screensaver.active = null;
+      config.set('display.notify', 'off');
+      await show();
+      expect(notifications).to.have.length(1);
+    });
+
     it('loops videos forever when display.video_duration is 0', async () => {
       config.set('display.video_duration', 0);
       db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/short.mp4', duration: 20 });

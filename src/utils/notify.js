@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { checkSetting } from '../config/schema.js';
@@ -70,6 +71,9 @@ const TAG_COLORS = ['#7aa2f7', '#9ece6a', '#e0af68', '#bb9af7', '#7dcfff'];
 // More tags wrap a narrow notification over several lines
 const RICH_TAGS = 8;
 
+const richTags = tags => tags.slice(0, RICH_TAGS)
+  .map((tag, index) => `<span foreground="${TAG_COLORS[index % TAG_COLORS.length]}">${escapeMarkup(tag)}</span>`).join('  ');
+
 function richNotification({ monitor, media, rating, tags }) {
   const details = [];
   if (media.kind !== 'image' && media.fps) details.push(`${Math.round(media.fps * 100) / 100} fps`);
@@ -79,7 +83,7 @@ function richNotification({ monitor, media, rating, tags }) {
     : '';
   const body = [`${time}<span alpha="70%">${escapeMarkup(details.join(' · '))}</span>`];
   if (tags.length) {
-    body.push(tags.slice(0, RICH_TAGS).map((tag, index) => `<span foreground="${TAG_COLORS[index % TAG_COLORS.length]}">${escapeMarkup(tag)}</span>`).join('  '));
+    body.push(richTags(tags));
   }
   return {
     summary: `#${media.id}  ${media.kind}  ${formatResolution(media.width, media.height)}`,
@@ -104,22 +108,48 @@ async function closeNotification(id) {
 // icon as before: the image itself, or for a video the app's icon.
 export async function notifyPlaying(database, { monitor, media, rating }, { logger, thumbnails } = {}) {
   if (!media) return;
-  const key = `notify_id:${monitor.name}`;
   const { summary, body, titleEnd } = describeNotification({
     monitor, media, rating, tags: database.getTags(media.id)
   }, { rich: true });
-  const previous = database.getSetting(key);
   const still = thumbnails ? await Promise.resolve(settings.still(media, thumbnails, logger)).catch(() => null) : null;
   const picture = still
     ? `--hint=string:image-path:${pathToFileURL(still).href}`
     : `--icon=${media.kind === 'image' ? media.path : APP_ICON}`;
+  await sendReplacing(database, monitor.name, { summary, body, titleEnd, picture }, logger);
+}
+
+// A preset's name, and under it its author, kind of preset and monitor, then what analyzing it found: its colors as
+// dots and its traits
+export function describePreset({ monitor, rating = null, info, traits = [], colors = [] }) {
+  const details = [info.author, info.category, monitor.name].filter(Boolean).join(' · ');
+  const dots = colors.map(color => `<span foreground="${escapeMarkup(color)}">●</span>`).join(' ');
+  const tags = richTags(traits);
+  const found = [dots, tags].filter(Boolean).join('  ');
+  return {
+    summary: info.title,
+    body: [`<span alpha="70%">${escapeMarkup(details)}</span>`, ...(found ? [found] : [])].join('\n'),
+    titleEnd: ratingEnd(Number.isInteger(rating) ? { rating } : null)
+  };
+}
+
+// Sends a desktop notification for the projectM preset a monitor now shows, replacing its one before, apart from the
+// wallpaper's. image is a picture of the preset.
+export async function notifyPreset(database, { image, ...preset }, { logger } = {}) {
+  const picture = image && fs.existsSync(image) ? `--hint=string:image-path:${pathToFileURL(image).href}` : `--icon=${APP_ICON}`;
+  await sendReplacing(database, `projectm-${preset.monitor.name}`, { ...describePreset(preset), picture }, logger);
+}
+
+// A low-urgency notification in place of the last one sent under this name
+async function sendReplacing(database, name, { summary, body, titleEnd, picture }, logger) {
+  const key = `notify_id:${name}`;
+  const previous = database.getSetting(key);
   const args = [
     '--print-id', '--app-name=backdrop', '--urgency=low',
-    `--hint=string:x-dunst-stack-tag:backdrop-${monitor.name}`,
+    `--hint=string:x-dunst-stack-tag:backdrop-${name}`,
     `--hint=string:x-notifyd-title-end:${titleEnd}`,
     picture,
     ...(previous ? [`--replace-id=${previous}`] : []),
-    summary, body
+    '--', summary, body
   ];
   try {
     const id = Number.parseInt(await settings.exec('notify-send', args), 10);

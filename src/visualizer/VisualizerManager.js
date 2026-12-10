@@ -8,6 +8,8 @@ import { PresetShots } from './PresetShots.js';
 import { ChannelSources, channelSource } from './channels.js';
 import { createVisualizer } from './index.js';
 import { DEFAULT_VEIL, scaleVeil, turnHue, veilKind, veilStrength, wallpaperLyrics } from './palette.js';
+import { presetAnalysis, presetInfo } from './presetInfo.js';
+import { projectmPresetPath } from './ProjectmVisualizer.js';
 import { SleevedWatcher } from './sleeved.js';
 import { SleevePages, changedLook, droppedLook, lostStartOption, styleChange } from './SleevePages.js';
 import { deepMerge, defaultPipe, fileLook, layoutFor, resolveGeometry, visualizerSettings } from './settings.js';
@@ -179,7 +181,7 @@ export class VisualizerManager {
     restartDelay = 1000, stopGrace = 2000, softwareDelay = SOFTWARE_DELAY_MS, windowAttempts = WINDOW_ATTEMPTS, windowDelay = WINDOW_DELAY_MS,
     settleDelay = SETTLE_MS, now = Date.now, create = createVisualizer,
     colorsFor = () => null, veilFor = () => null, lyricColorsFor = () => null, pipeGap = PIPE_GAP_MS, onMusicDim = () => {}, onOverlays = () => {},
-    sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onState = () => {}, onWallpaperPreset = () => {}, onCoverColors = () => {}, onSongs = () => {}, onSoftware = () => {}, cycleStep = CYCLE_STEP_MS, pulseSeconds = PULSE_SECONDS,
+    sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onState = () => {}, onWallpaperPreset = () => {}, onCoverColors = () => {}, onSongs = () => {}, onPreset = () => {}, onSoftware = () => {}, cycleStep = CYCLE_STEP_MS, pulseSeconds = PULSE_SECONDS,
     channelSources = options => new ChannelSources(options), presetShots = options => new PresetShots(options),
     windowWatcher = options => new X11Watcher(options), watchDebounce = WATCH_DEBOUNCE_MS, fadeStep = FADE_STEP_MS,
     glavaVersion = readGlavaVersion,
@@ -192,7 +194,7 @@ export class VisualizerManager {
     Object.assign(this, {
       config, logger, monitors, screens, spawn, kill, exec, x11, audioWatcher,
       restartDelay, stopGrace, softwareDelay, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, lyricColorsFor, pipeGap, onMusicDim, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset, onCoverColors,
-      onSongs, onSoftware, cycleStep, pulseSeconds, onState
+      onSongs, onPreset, onSoftware, cycleStep, pulseSeconds, onState
     });
     // The one-speaker remap sources for instances with channel: left or right, and whether any were made
     this.channelSources = channelSources({ exec, logger });
@@ -1279,6 +1281,13 @@ export class VisualizerManager {
           entry.projectm = { ...entry.projectm, file: event.file, rating: event.rating ?? null };
           this.logger.debug('projectM preset', { monitor: entry.monitor.name, instance: entry.instance.name, file: event.file, loadMs: event.load_ms });
           this.onState();
+          const { notify, presetPath } = entry.instance.projectm ?? {};
+          if (notify) {
+            this.onPreset({
+              monitor: entry.monitor, rating: event.rating ?? null,
+              info: presetInfo(event.file, projectmPresetPath(presetPath)), ...presetAnalysis(event)
+            });
+          }
         } else if (event.event === 'lock') {
           entry.projectm = { ...entry.projectm, locked: event.on === true };
           this.onState();

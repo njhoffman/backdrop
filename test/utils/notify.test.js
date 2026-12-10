@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import fs from 'fs';
 import {
-  APP_ICON, configureNotify, describeNotification, notifyError, notifyLoad, notifyMode, notifyPlaying, notifyCommand
+  APP_ICON, configureNotify, describeNotification, describePreset, notifyError, notifyLoad, notifyMode, notifyPlaying, notifyPreset, notifyCommand
 } from '../../src/utils/notify.js';
 import { notifications, closedNotifications } from '../helpers/setup.js';
 import { makeConfig } from '../helpers/fakes.js';
@@ -63,6 +63,30 @@ describe('notify', () => {
     await notifyPlaying(db, { monitor, media, rating: { rating: 3 } });
     expect(recorded[2]).to.include('--hint=string:x-notifyd-title-end:★★★');
     expect(db.getSetting('notify_id:DP-1')).to.equal(3);
+  });
+
+  it('describes a projectM preset, with what analyzing it found', () => {
+    const info = { title: 'Swirl', author: 'Geiss & Co', category: 'Fractal / Deep' };
+    expect(describePreset({ monitor, info })).to.deep.equal({
+      summary: 'Swirl', body: '<span alpha="70%">Geiss &amp; Co · Fractal / Deep · DP-1</span>', titleEnd: '<span alpha="70%">none</span>'
+    });
+    const found = describePreset({ monitor, info: { title: '--help', author: null, category: null }, rating: 2, traits: ['calm', 'dark'], colors: ['#102030'] });
+    expect(found.titleEnd).to.equal('★★☆');
+    expect(found.body.split('\n')).to.deep.equal(['<span alpha="70%">DP-1</span>',
+      '<span foreground="#102030">●</span>  <span foreground="#7aa2f7">calm</span>  <span foreground="#9ece6a">dark</span>']);
+    expect(describePreset({ monitor, info, rating: 0 }).titleEnd).to.equal('<span alpha="70%">skip</span>');
+  });
+
+  it('replaces a preset\'s notification apart from the wallpaper\'s, with its picture if there is one', async () => {
+    const preset = { monitor, info: { title: '--help', author: null, category: null } };
+    await notifyPlaying(db, { monitor, media: video(), rating: null });
+    await notifyPreset(db, { ...preset, image: '/nowhere.jpg' });
+    await notifyPreset(db, { ...preset, image: APP_ICON });
+    expect(recorded[1]).to.include(`--icon=${APP_ICON}`).and.include('--hint=string:x-dunst-stack-tag:backdrop-projectm-DP-1');
+    expect(recorded[1].some(arg => arg.startsWith('--replace-id'))).to.equal(false);
+    // A name is never taken for an option
+    expect(recorded[1].slice(-3, -1)).to.deep.equal(['--', '--help']);
+    expect(recorded[2]).to.include('--replace-id=2').and.include(`--hint=string:image-path:file://${APP_ICON}`);
   });
 
   it('uses the image itself as the icon and skips files outside the library', async () => {

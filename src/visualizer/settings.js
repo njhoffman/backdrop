@@ -749,7 +749,7 @@ function folderNames(key, value) {
 
 function projectmSettings(raw, prefix) {
   const key = `${prefix}projectm`;
-  knownKeys(key, raw, ['fps', 'preset_duration', 'preset_path', 'next_on_song', 'min_rating', 'transparency', 'tint', 'blend', 'folders', 'scale', 'args', 'command'], 'projectm settings');
+  knownKeys(key, raw, ['fps', 'preset_duration', 'preset_path', 'next_on_song', 'min_rating', 'transparency', 'tint', 'blend', 'folders', 'scale', 'notify', 'args', 'command'], 'projectm settings');
   return {
     fps: integer(`${key}.fps`, raw.fps ?? 30, { min: 1 }),
     presetDuration: integer(`${key}.preset_duration`, raw.preset_duration ?? 30, { min: 2 }),
@@ -766,6 +766,8 @@ function projectmSettings(raw, prefix) {
     folders: folderNames(`${key}.folders`, raw.folders ?? []),
     // milkglass 0.4.0: the share of its window it draws at, stretched over it: cheaper and softer
     scale: number(`${key}.scale`, raw.scale ?? 1, { min: 0.1, max: 1 }),
+    // A desktop notification for each preset shown (milkglass)
+    notify: boolean(`${key}.notify`, raw.notify ?? true),
     args: stringList(`${key}.args`, raw.args ?? []),
     command: raw.command === undefined ? null : text(`${key}.command`, raw.command, 'a path')
   };

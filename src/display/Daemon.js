@@ -23,7 +23,7 @@ import { Bounce, UNAVAILABLE } from './daemon/Bounce.js';
 import { WallpaperFade, FADE_STEP_MS as WALLPAPER_FADE_STEP_MS } from './daemon/WallpaperFade.js';
 import { Smooth } from './daemon/Smooth.js';
 import { WallpaperPresets } from './daemon/WallpaperPresets.js';
-import { notifyMode, notifyPlaying, notifyError, notifyLoad } from '../utils/notify.js';
+import { notifyMode, notifyPlaying, notifyPreset, notifyError, notifyLoad } from '../utils/notify.js';
 import { outputTail } from './outputTail.js';
 import { VisualizerManager, formatGeometry } from '../visualizer/VisualizerManager.js';
 import { sampleMedia } from '../visualizer/palette.js';
@@ -303,6 +303,7 @@ export class Daemon {
         return wanted ? this.nowPlaying.use('pulse') : this.nowPlaying.release('pulse');
       },
       onState: () => { this.writeState().catch(error => this.logger.warn('Failed to write the state', { error: error.message })); },
+      onPreset: preset => this.notifyPreset(preset).catch(error => this.logger.warn('Notification failed', { error: error.message })),
       onSoftware: () => { this.writeState().catch(error => this.logger.warn('Failed to write the state', { error: error.message })); },
       ...(createVisualizer ? { create: createVisualizer } : {})
     });
@@ -1079,6 +1080,13 @@ export class Daemon {
     }
     const rating = this.database.getLatestRating(media.id);
     await notifyPlaying(this.database, { monitor: screen.monitor, media, rating }, { logger: this.logger, thumbnails: this.config.get().paths.thumbnails });
+  }
+
+  // milkglass shows another projectM preset (projectm.notify). display.notify: off silences it too, and the screensaver
+  // is left to itself
+  async notifyPreset(preset) {
+    if (this.stopping || this.screensaver.active || notifyMode(this.config.get().display) === 'off') return;
+    await notifyPreset(this.database, preset, { logger: this.logger });
   }
 
   // The playing video's speed changed (`backdrop speed`, or mpv's own keys): the limit is counted again from

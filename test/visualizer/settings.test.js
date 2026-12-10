@@ -733,7 +733,7 @@ describe('visualizer settings', () => {
     it('takes projectm settings, and refuses unknown ones', () => {
       const projectm = visualizerSettings({ instances: [{ name: 'p', engine: 'projectm', projectm: { fps: 20, preset_duration: 60, args: ['--beatSensitivity=1'] } }] }).instances[0];
       expect(projectm).to.include({ engine: 'projectm', module: 'projectm', opacity: 1, pipe: null });
-      expect(projectm.projectm).to.deep.equal({ fps: 20, presetDuration: 60, presetPath: null, args: ['--beatSensitivity=1'], command: null, nextOnSong: true, minRating: 0, transparency: 0, tint: 0, blend: 3, folders: [], scale: 1 });
+      expect(projectm.projectm).to.deep.equal({ fps: 20, presetDuration: 60, presetPath: null, args: ['--beatSensitivity=1'], command: null, nextOnSong: true, minRating: 0, transparency: 0, tint: 0, blend: 3, folders: [], scale: 1, notify: true });
       expect(() => visualizerSettings({ instances: [{ name: 'p', engine: 'projectm', projectm: { scale: 0 } }] })).to.throw('scale');
       // A tint is of the wallpaper's colors, or the cover's when the palette is from there
       const tinted = (projectm, palette) => visualizerSettings({ instances: [{ name: 'p', engine: 'projectm', projectm, ...(palette ? { palette } : {}) }] }).instances[0];

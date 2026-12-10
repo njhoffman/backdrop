@@ -108,7 +108,7 @@ export class ProjectmVisualizer {
 
   // The projectm settings a running one takes by changeLines, its frame rate or the next song: no restart for them
   get liveKeys() {
-    return ['fps', 'presetDuration', 'nextOnSong', 'minRating', ...(this.looks ? ['transparency', 'tint', 'blend', 'folders'] : []), ...(this.scales ? ['scale'] : [])];
+    return ['fps', 'presetDuration', 'nextOnSong', 'minRating', 'notify', ...(this.looks ? ['transparency', 'tint', 'blend', 'folders'] : []), ...(this.scales ? ['scale'] : [])];
   }
 
   // The stdin lines that tint the presets toward the colors sampled, the darker for their dark parts

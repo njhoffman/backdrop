@@ -1469,16 +1469,18 @@ describe('VisualizerManager', () => {
       describe('with milkglass', () => {
         let manager;
         let songs;
+        let shown;
         let states;
         let status;
         let sent;
         let version;
         const start = async () => {
           songs = [];
+          shown = [];
           states = 0;
           sent = [];
           manager = makeManager({
-            windowAttempts: 1, windowDelay: 0, settleDelay: 0, onSongs: wanted => songs.push(wanted), onState: () => { states++; },
+            windowAttempts: 1, windowDelay: 0, settleDelay: 0, onSongs: wanted => songs.push(wanted), onPreset: preset => shown.push(preset), onState: () => { states++; },
             exec: async file => (file === 'milkglass' ? `milkglass ${version}\n` : '')
           });
           // The real adapter (the fakes' create is GLava's)
@@ -1538,6 +1540,22 @@ describe('VisualizerManager', () => {
           await say({ event: 'lock', on: true });
           expect(manager.describe(name)[0].projectm).to.deep.equal({ preset: 'Geiss - Swirl', file: '/p/Geiss - Swirl.milk', locked: true });
           expect(states).to.equal(2);
+        });
+
+        it('reports each preset it shows, unless projectm.notify is off', async () => {
+          config.set('visualizer.instances', [{ name: 'pm', engine: 'projectm', placement: { anchor: 'fill' }, projectm: { preset_path: '/p' } }]);
+          await start();
+          await say({ event: 'preset', file: '/p/pack/Fractal/Geiss - Swirl.milk', rating: 2, traits: ['calm'], colors: ['#102030', 'red'], image: 'x.jpg' });
+          await say({ event: 'preset' });
+          expect(shown).to.have.length(1);
+          expect(shown[0]).to.deep.include({
+            rating: 2, info: { title: 'Swirl', author: 'Geiss', category: 'Fractal' }, traits: ['calm'], colors: ['#102030'], image: null
+          });
+          expect(shown[0].monitor.name).to.equal([...manager.monitors.keys()][0]);
+          await manager.setLive({ instance: 'pm', changes: { projectm: { notify: false } } });
+          await say({ event: 'preset', file: '/p/a.milk' });
+          expect(shown).to.have.length(1);
+          expect(spawned).to.have.length(1);
         });
 
         it('rates and skips the preset showing, by its file, and takes it back', async () => {

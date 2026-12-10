@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.91.0] - 2026-12-09
+
+### Added
+
+- A desktop notification for each projectM preset milkglass shows, with its name, rating, author, kind and monitor. It
+  replaces the monitor's last one. Off with `projectm.notify: false` on the instance, or `display.notify: off`.
+
 ## [3.90.1] - 2026-12-09
 
 ### Fixed
