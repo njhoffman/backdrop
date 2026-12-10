@@ -167,11 +167,36 @@ describe('NowPlaying', () => {
       await onMessage({ type: 'cover', key: 'track:1', colors: BLUE });
       expect(now.coverColors).to.deep.equal([{ color: [32, 64, 224], share: 0.6 }, { color: [16, 16, 16], share: 0.3 }]);
       expect(heard).to.deep.equal(['cover', 'lyrics', 'cover']);
-      // Once the song has colors, or for another song, a late message changes nothing
-      await onMessage({ type: 'cover', key: 'track:1', colors: { main: [{ color: '#ff0000', share: 1 }] } });
-      await onMessage({ type: 'cover', key: 'track:7', colors: BLUE });
-      expect(now.coverColors[0].color).to.deep.equal([32, 64, 224]);
+      // The same colors again, or another song's, change nothing
+      await onMessage({ type: 'cover', key: 'track:1', colors: BLUE });
       expect(heard).to.have.length(3);
+      // Other colors for the song are its cover's, come late or changed (sleeve 0.99.0)
+      await onMessage({ type: 'cover', key: 'track:1', colors: { main: [{ color: '#ff0000', share: 1 }] } });
+      expect(now.coverColors[0].color).to.deep.equal([255, 0, 0]);
+      await onMessage({ type: 'cover', key: 'track:7', colors: BLUE });
+      expect(now.coverColors[0].color).to.deep.equal([255, 0, 0]);
+      expect(heard).to.have.length(4);
+    });
+
+    it('samples the cover again when its address comes or changes during the song', async () => {
+      const now = make({ coverWait: 20 });
+      now.use('auto');
+      hello('0.99.0');
+      const { onMessage } = watchers[0].options;
+      const playing = (key, artUrl) => onMessage({ type: 'playback', playback: { state: 'playing', track: { key, artUrl } } });
+      await playing('track:1', null);
+      await onMessage(song('spotify:track:1', null));
+      expect(sampled).to.have.length(1);
+      const covers = () => heard.filter(kind => kind === 'cover').length;
+      await playing('track:1', 'https://a/1.jpg');
+      await new Promise(setImmediate);
+      expect([sampled.length, covers()]).to.deep.equal([2, 2]);
+      // The same one, another song's first, and none at all change nothing
+      await playing('track:1', 'https://a/1.jpg');
+      await playing('track:1', null);
+      await playing('track:2', 'https://a/2.jpg');
+      await new Promise(setImmediate);
+      expect([sampled.length, covers()]).to.deep.equal([2, 2]);
     });
 
     it('samples a late cover here again for the automatic preset, which needs what it is like', async () => {

@@ -57,6 +57,8 @@ export class NowPlaying {
 
   reset() {
     this.track = undefined;
+    // The playing track's key and cover address, from playback messages (artMessage)
+    this.art = null;
     this.givenTrackKey = null;
     // true, false, or null while sleeved is looking or has not said
     this.lyrics = null;
@@ -130,7 +132,10 @@ export class NowPlaying {
       onMessage: message => {
         // Outside the daemon's queue: a new song waits in it for these
         if (message?.type === 'cover') return this.coverMessage(message);
-        if (message?.type === 'playback') return daemon.enqueue(() => this.musicMessage(message.playback?.state === 'playing'));
+        if (message?.type === 'playback') {
+          this.artMessage(message.playback?.track);
+          return daemon.enqueue(() => this.musicMessage(message.playback?.state === 'playing'));
+        }
         if (message?.type !== 'lyrics') return undefined;
         const lyrics = hasLyrics(message);
         // trackKey (sleeve 0.59.1) is the track's own key, else cut from key
@@ -184,26 +189,46 @@ export class NowPlaying {
   coverMessage(message) {
     const clusters = sleeveClusters(message.colors);
     if (typeof message.key !== 'string' || !clusters) return;
+    const before = this.sleeveCover;
     this.sleeveCover = { key: message.key, clusters };
+    // Other colors for the same song: its cover came late or changed (sleeve 0.99.0)
+    const changed = before?.key === message.key && JSON.stringify(before.clusters) !== JSON.stringify(clusters);
     if (this.coverWaiter?.key === message.key) {
       this.coverWaiter.resolve(clusters);
       return undefined;
     }
     // Late (sleeve 0.85.0 retries a cover that failed to load, and sends its colors once it loads): for the song playing,
     // still without colors, after any sample under way in the daemon's queue
-    return this.daemon.enqueue(() => this.lateCover(message.key, clusters));
+    return this.daemon.enqueue(() => this.lateCover(message.key, clusters, changed));
   }
 
   // The cover's colors after the song's wait for them ran out: taken when the song plays on with none (the colors alone
   // wanted), or the cover sampled here again, now that it loads (the automatic preset needs what it is like)
-  async lateCover(track, clusters) {
-    if (!this.running || this.coverColors || !this.track || this.trackKeyOf(this.track) !== track) return;
+  // changed: they are another cover's, in place of those it had.
+  async lateCover(track, clusters, changed = false) {
+    if (!this.running || (this.coverColors && !changed) || !this.track || this.trackKeyOf(this.track) !== track) return;
     const key = this.track;
     if (this.users.has('auto')) await this.sampleHere(key);
     else this.coverColors = clusters;
     if (!this.coverColors || key !== this.track) return;
     this.daemon.logger.info('Late cover colors', { song: key });
     await this.tell('cover');
+  }
+
+  // The cover's address from a playback message, which a player may give or change after the song started (MPRIS names
+  // it late): the song's cover is sampled again then. Where a sleeve page gives the colors, its `cover` message does.
+  artMessage(track) {
+    if (typeof track?.key !== 'string') return undefined;
+    const before = this.art;
+    this.art = { key: track.key, url: track.artUrl ?? null };
+    if (before?.key !== this.art.key || before.url === this.art.url || !this.art.url) return undefined;
+    return this.daemon.enqueue(async () => {
+      const key = this.track;
+      if (!this.running || !key || this.trackKeyOf(key) !== track.key) return;
+      if (!this.users.has('auto') && this.runsSleevePage() && versionAtLeast(this.sleevedVersion, COVER_COLORS_VERSION)) return;
+      await this.sampleHere(key);
+      if (key === this.track) await this.tell('cover');
+    });
   }
 
   // sleeve's colors of the song's cover: those it sent already, else those it sends within coverWait; null when none

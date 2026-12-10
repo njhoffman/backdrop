@@ -546,6 +546,48 @@ describe('GlavaVisualizer', () => {
         expect(again).to.include('#define SPIN abc');
       });
 
+      it('names each reload for glava 1.49, and takes one event as all sent before it for an older one', async () => {
+        const change = async (visualizer, spin) => {
+          const next = instanceOf({ defines: { SPIN: spin } });
+          const lines = await visualizer.reloadLines(next);
+          visualizer.instance = next;
+          return lines;
+        };
+        const named = fork('1.49.0', { defines: { SPIN: 1 } });
+        named.command(monitor, geometry, env);
+        expect((await change(named, 2)).at(-1)).to.equal('#reload 1');
+        expect((await change(named, 3)).at(-1)).to.equal('#reload 2');
+        expect((await change(named, 4)).at(-1)).to.equal('#reload 3');
+        // Both in one frame: one event, for the last; another monitor's says it again
+        named.reloadConfirmed(2);
+        named.reloadConfirmed(2);
+        named.reloadFailed();
+        expect(named.held.SPIN).to.equal('3');
+
+        const older = fork('1.48.0', { defines: { SPIN: 1 } });
+        older.command(monitor, geometry, env);
+        await change(older, 2);
+        await change(older, 3);
+        older.reloadConfirmed();
+        await change(older, 4);
+        older.reloadFailed();
+        expect(older.held.SPIN).to.equal('3');
+      });
+
+      it('drops a define sent since the start with glava 1.49, and takes its longer lines', async () => {
+        const visualizer = fork('1.49.0');
+        visualizer.command(monitor, geometry, env);
+        const long = 'x'.repeat(200);
+        const odd = instanceOf({ defines: { ODD: long } });
+        expect(await visualizer.reloadLines(odd)).to.include(`#define ODD ${long}`);
+        visualizer.instance = odd;
+        expect(await visualizer.reloadLines(instanceOf())).to.deep.equal(['#undef ODD', '#reload 2']);
+        expect(visualizer.held).to.not.have.property('ODD');
+        const older = fork('1.48.0');
+        older.command(monitor, geometry, env);
+        expect(await older.reloadLines(odd)).to.equal(null);
+      });
+
       it('gives a resized window its new reference height', async () => {
         const lines = await fork('1.26.0').reloadLines(instanceOf({ placement: { anchor: 'bottom', height: '50%' } }));
         expect(lines).to.deep.equal(['#request setreference 720', '#reload']);

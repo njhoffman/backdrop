@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.102.0] - 2026-12-10
+
+### Added
+- `backdrop visualizer projectm retry-slow` shows projectM presets again that were too slow (milkglass 0.7.0); also in
+  the menu's projectM look and on the web page.
+- `backdrop doctor` says when projectM presets left out by their look, such as flashing ones, show all the same because
+  they are not analyzed.
+
+### Changed
+- The menu's playlist tags open in the same window as the other menus (rofi fork nh.57).
+- With glava 1.49 more visualizer changes apply without a restart: long settings, and dropped ones.
+
+### Fixed
+- A cover that comes late or changes during a song gives its colors to the visualizer (sleeve 0.99).
+- A look changed in silence could leave GLava invisible.
+- After several quick changes, a setting GLava refused could be taken for one it had.
+- The projectM message `no presets to show` stayed after the setting that caused it was changed back.
+
 ## [3.101.1] - 2026-12-10
 
 ### Fixed

@@ -92,6 +92,15 @@ describe('VisualizerCommand', () => {
       expect(lines).to.deep.equal(['projectM: next', 'projectM: lock', 'Rated Swirl 2', 'Skipped Swirl', 'Took back the rating of Swirl', 'projectM: undo']);
     });
 
+    it('deals slow presets again, with a milkglass that can', async () => {
+      const at = projectm => daemon([{ name: 'DP-3', visualizers: shown(projectm) }]);
+      const { requests, run } = at({ ...swirl, retries: true });
+      await run('retry-slow');
+      expect(requests).to.deep.equal([{ instance: 'main', command: 'retry-slow' }]);
+      expect(lines).to.deep.equal(['projectM deals its slow presets again']);
+      expect(await at(swirl).message('retry-slow')).to.include('needs 0.7.0');
+    });
+
     it('takes the one on another monitor when the pointer\'s has none', async () => {
       const { requests, run } = daemon([{ name: 'DP-3', visualizers: [] }, { name: 'HDMI-1', visualizers: shown(swirl) }]);
       await run('previous');

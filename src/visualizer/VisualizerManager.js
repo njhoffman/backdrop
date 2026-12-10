@@ -9,7 +9,7 @@ import { ChannelSources, channelSource } from './channels.js';
 import { createVisualizer } from './index.js';
 import { DEFAULT_VEIL, scaleVeil, turnHue, veilKind, veilStrength, wallpaperLyrics } from './palette.js';
 import { presetAnalysis, presetInfo } from './presetInfo.js';
-import { projectmPresetPath } from './ProjectmVisualizer.js';
+import { projectmPresetPath, REDEALS } from './ProjectmVisualizer.js';
 import { SleevedWatcher } from './sleeved.js';
 import { SleevePages, changedLook, droppedLook, lostStartOption, styleChange } from './SleevePages.js';
 import { deepMerge, defaultPipe, fileLook, layoutFor, lookInstances, resolveGeometry, visualizerSettings } from './settings.js';
@@ -740,7 +740,7 @@ export class VisualizerManager {
         this.entries.delete(entry.key);
         await this.stopEntry(entry);
       } else if (lines?.length) {
-        this.logger.info(lines.includes('#reload') ? 'Visualizer reloads in its window' : 'Visualizer settings change live',
+        this.logger.info(lines.some(line => line.startsWith('#reload')) ? 'Visualizer reloads in its window' : 'Visualizer settings change live',
           { monitor: entry.monitor.name, instance: instance.name, module: instance.module });
         this.sendCommands(entry, lines);
       }
@@ -1243,6 +1243,11 @@ export class VisualizerManager {
 
   // Writes pipe commands, one line each, together after any earlier writes; resolves once written
   sendCommands(entry, lines) {
+    // What it deals changes: milkglass says again when it still has none to show
+    if (entry.projectm?.problem && lines.some(line => REDEALS.test(line))) {
+      entry.projectm = { ...entry.projectm, problem: null };
+      this.onState();
+    }
     entry.writing = entry.writing.then(async () => {
       if (!entry.child.stdin || entry.child.stdin.destroyed) return;
       await this.pipeWrite(entry, lines.map(line => `${line}\n`).join(''));
@@ -1430,7 +1435,12 @@ export class VisualizerManager {
             { monitor: entry.monitor.name, instance: entry.instance.name, file: event.file, frameMs: event.frame_ms });
         } else if (event.event === 'reload') {
           errors.length = 0;
-          entry.adapter.reloadConfirmed?.();
+          entry.adapter.reloadConfirmed?.(event.id);
+          // Before glava 1.49 a reload forgot that it was idle: no `idle off` follows, and an `on` does if it still is
+          if (entry.idle && !entry.adapter.has?.('idleKept')) {
+            entry.idle = false;
+            this.placeMonitor(entry.monitor.name).catch(error => this.logger.warn('Cannot place the visualizer window', { instance: entry.instance.name, error: error.message }));
+          }
         } else if (event.event === 'reload_failed') {
           const running = entry.adapter.reloadFailed?.();
           entry.reloadFailed = { errors: [...errors], module: running?.module };
@@ -2090,6 +2100,7 @@ export class VisualizerManager {
       ...(projectm?.fps === undefined ? {} : { fps: projectm.fps }),
       ...(projectm?.problem ? { problem: projectm.problem } : {}),
       ...(adapter.looks ? { looks: true } : {}), ...(adapter.scales ? { scales: true } : {}), ...(adapter.deals ? { deals: true } : {}),
+      ...(adapter.retries ? { retries: true } : {}),
       ...(adapter.rates ? { rating: projectm?.rating ?? null, undo: this.projectmRated.some(item => item.instance === instance.name) } : {})
     };
   }

@@ -551,7 +551,7 @@ describe('MenuCommand', () => {
 
     describe('a kept rofi (forkView persist)', () => {
       // rofi left open: what it was started with, its stdin, and lines it writes as events; the socket's writes
-      function keptRofi({ relayout = false, closedHook, inputEvents = false, multiSelect = false, flash = false } = {}) {
+      function keptRofi({ relayout = false, closedHook, inputEvents = false, multiSelect = false, multiKept = false, flash = false } = {}) {
         const runs = [];
         const written = [];
         const spawn = (file, args) => {
@@ -575,7 +575,7 @@ describe('MenuCommand', () => {
         };
         const event = (line, run = runs.at(-1)) => run.child.stdout.emit('data', `${line}\n`);
         const raised = [];
-        return { runs, written, event, raised, view: forkView([], spawn, FORK_THEME, { persist: true, relayout, closedHook, inputEvents, multiSelect, flash, connect, socketPath: '/run/menu.sock', resignal: signal => raised.push(signal) }) };
+        return { runs, written, event, raised, view: forkView([], spawn, FORK_THEME, { persist: true, relayout, closedHook, inputEvents, multiSelect, multiKept, flash, connect, socketPath: '/run/menu.sock', resignal: signal => raised.push(signal) }) };
       }
 
       it('opens a rofi of its own for a menu taking several rows (nh.51), the checked ones its answer, then keeps one again', async () => {
@@ -613,6 +613,42 @@ describe('MenuCommand', () => {
         view.close();
         plain.view.close();
       });
+
+      it('takes several rows in the kept rofi from nh.57, the rows up to its accepted event the answer', async () => {
+        const { runs, written, event, view } = keptRofi({ relayout: true, multiSelect: true, multiKept: true });
+        const first = view(menu);
+        event('accept\t1 ');
+        await first;
+        const several = view({ ...menu, multi: true, entries: menu.entries.map((entry, index) => ({ ...entry, checked: index === 2 })) });
+        expect(runs).to.have.length(1);
+        expect(runs[0].killed).to.equal(null);
+        expect(written).to.include('multi on');
+        expect(written.indexOf('multi on')).to.be.below(written.findIndex(line => line.startsWith('rows ')));
+        expect(written.filter(line => line.includes('selected\x1ftrue'))).to.have.length(1);
+        event('accept\t0 ');
+        event('accept\t2 ');
+        event('accepted\t2');
+        expect(await several).to.deep.equal({ checked: [0, 2] });
+        // Off again for the next menu, where a pick is one row
+        const after = view(menu);
+        expect(written.filter(line => line.startsWith('multi '))).to.deep.equal(['multi on', 'multi off']);
+        event('accept\t0 ');
+        expect(await after).to.equal(0);
+        // Escape in one goes back
+        const again = view({ ...menu, multi: true });
+        event('kb-custom-16\t0 ');
+        expect(await again).to.equal(null);
+        view.close();
+        // Opened first it starts so
+        const opened = keptRofi({ relayout: true, multiSelect: true, multiKept: true });
+        const only = opened.view({ ...menu, multi: true });
+        expect(opened.runs[0].args).to.include.members(['-persist', '-multi-select']);
+        opened.event('accept\t1 ');
+        opened.event('accepted\t1');
+        expect(await only).to.deep.equal({ checked: [1] });
+        opened.view.close();
+      });
+
       const stepping = { ...menu, entries: [...menu.entries.slice(0, 3), { label: 'size', caption: 'size 1', step: () => {} }] };
 
       it('answers typing in the open window (nh.47): rows again for the text, letters free of moves and steps', async () => {
@@ -1752,7 +1788,7 @@ describe('MenuCommand', () => {
       config.set('visualizer', { enabled: true, instances: [{ name: 'main', engine: 'projectm', projectm: { preset_path: root } }] });
       const menu = open();
       const state = menu.control.state.bind(menu.control);
-      const projectm = { preset: 'Blob', file, locked: false, rating: 2, undo: true, looks: true, scales: true, deals: true };
+      const projectm = { preset: 'Blob', file, locked: false, rating: 2, undo: true, looks: true, scales: true, deals: true, retries: true };
       let live;
       menu.control.state = async () => {
         const now = await state();
@@ -1761,7 +1797,7 @@ describe('MenuCommand', () => {
       const changes = [];
       menu.changeVisualizer = async (instance, change) => { changes.push(change); return {}; };
       try {
-        picks = ['customize ▸', 'projectM ▸', 'look ▸', 'tint from', 'see-through ▸', '0.5', null, 'scale ▸', '0.75', null, 'rated ▸', '2', 'looks ▸', 'any', '-flashing', 'calm', () => { live = { main: { projectm: { traits: ['-flashing'] } } }; return null; }, 'looks ▸', 'calm', 'flashing', '-flashing', 'any', null, 'match colors', 'ripples', null,
+        picks = ['customize ▸', 'projectM ▸', 'look ▸', 'tint from', 'see-through ▸', '0.5', null, 'scale ▸', '0.75', null, 'rated ▸', '2', 'looks ▸', 'any', '-flashing', 'calm', () => { live = { main: { projectm: { traits: ['-flashing'] } } }; return null; }, 'looks ▸', 'calm', 'flashing', '-flashing', 'any', null, 'match colors', 'ripples', 'deal slow ones again', null,
           'pick preset ▸', 'Dancer', 'Blob', 'only this folder', null, null, null, null, null];
         await menu.open({ page: 'visualizer' });
         expect(changes).to.deep.equal([
@@ -1769,7 +1805,7 @@ describe('MenuCommand', () => {
           { projectm: { traits: [] } }, { projectm: { traits: [] } }, { projectm: { traits: ['-flashing', 'calm'] } }, { projectm: { traits: ['-flashing', 'calm'] } },
           { projectm: { traits: ['flashing'] } }, { projectm: { traits: [] } }, { projectm: { traits: [] } }, { projectm: { match_colors: true } }, { projectm: { pointer: 'off' } }, { projectm: { folders: ['Dancer'] } }
         ]);
-        expect(requests.filter(request => request.projectm).map(request => request.projectm)).to.deep.equal([{ instance: 'main', command: 'preset', file, monitor: 'DP-1' }]);
+        expect(requests.filter(request => request.projectm).map(request => request.projectm)).to.deep.equal([{ instance: 'main', command: 'retry-slow' }, { instance: 'main', command: 'preset', file, monitor: 'DP-1' }]);
         const slot = shown.find(item => item.prompt === 'projectM');
         const keys = slot.entries.map(entry => entry.key);
         expect(new Set(keys).size).to.equal(keys.length);

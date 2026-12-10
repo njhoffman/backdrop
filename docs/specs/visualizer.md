@@ -75,8 +75,14 @@ its last settings: the adapter starts it with `--status-fd=3` on a fourth pipe, 
 reload sent, and `reload_failed` takes the adapter back to the last confirmed defines and module (so the next change
 sends the failing setting again) and is logged as an error with the compiler's messages (the `error` events before it). GLava keeps every define it was given for the life of the process, so the adapter
 diffs against what it holds (`held`: its `-D` values and every define sent since), not the settings before, and a
-define an earlier module left set is reset on coming back. A line longer than GLava's pipe reads (127 bytes) means a
+define an earlier module left set is reset on coming back. A line longer than GLava's pipe reads (127 bytes; 4095 from 1.49.0, `longLines`) means a
 restart instead. A move never waits on the pipe: an instance whose pipe is full (not reading) restarts.
+
+From glava 1.49.0 each reload is sent as `#reload ID` (`reloadIds`) and its `reload` event names it, so the settings
+taken are the ones that reload brought; several asked for at once are one reload, whose event has the last ID, and an
+older glava's event confirms every one sent. A define sent since the start and then dropped goes with `#undef`
+(`pipeUndef`), with no restart. A soft reload keeps the idle state (`idleKept`); an older glava forgets it, so the
+manager shows the instance again on its `reload` event until an `idle on` follows.
 
 From glava 1.22.0 (`statusFd`, 3.64.0) every GLava instance runs with `--status-fd=3` (`followsStatus`): the `ready`
 event gives the window id in place of `--print-window` (the xdotool search by title stays the fallback when none comes
@@ -550,7 +556,11 @@ commands on stdin and writes events to fd 3, as GLava does (`followStatus`). So 
   that monitor's last, unless `projectm.notify: false` or `display.notify: off`, or while the screensaver is on. A
   milkglass that has analyzed its presets adds `traits`, `colors` and `image` (a picture's path) to its `preset` event.
 - Each monitor's milkglass shows its own presets, on purpose: matching them would take one leading the other.
-- `backdrop visualizer projectm next|previous|lock|unlock|skip|1|2|3|unrate|undo` does all this from a key binding, for
+- A `problem` (`no presets to show`) ends with the next `preset` event, or when backdrop changes what is dealt (`REDEALS`:
+  traits, folders, ratings, `retry-slow`): milkglass says it again if it still has none.
+- From milkglass 0.7.0 (`retries`) `retry-slow` deals the presets that were too slow again: in `look ▸`, on the web page
+  and as `visualizer projectm retry-slow`.
+- `backdrop visualizer projectm next|previous|lock|unlock|skip|1|2|3|unrate|undo|retry-slow` does all this from a key binding, for
   the monitor under the pointer.
 - Each new song brings another preset, unless `projectm.next_on_song: false`. The daemon follows sleeved for it
   (`wantsSongs`).

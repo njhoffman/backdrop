@@ -958,9 +958,9 @@ Categories: risk cleanup contract security
       `lavfi.args` through `POST /api/visualizer/live`. It takes a leaked token (Host, Origin and token checks
       are sound). Mark the first read-only, refuse the rest from the web, and test against one list of every key
       that runs something. Done (3.101.1).
-- [ ] **Pick several playlist tags in the kept rofi.** (p3) [feature] (added 2026-12-10)
+- [x] **Pick several playlist tags in the kept rofi.** (p3) [feature] (added 2026-12-10) (done 2026-12-10 15:27)
       The tags menu closes the kept rofi and opens one of its own for `-multi-select`. With rofi nh.57's `multi
-      on|off` and its event for the end of an accept, it can stay.
+      on|off` and its event for the end of an accept, it can stay. Done (3.102.0).
 
 ## 9. Music visualizer
 
@@ -1654,29 +1654,34 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [x] **A frozen milkglass is not noticed.** (p3) [bug] (added 2026-12-10 00:35) (done 2026-12-10 01:10) Done (3.95.0). It may hang in the driver or a preset and stay on the desktop; the `stats` command, which nothing uses, would tell, and give `backdrop status` its frame rate.
 - [x] **Several looks at a time in the menu.** (p3) [feature] (added 2026-12-10 00:35) (done 2026-12-10 01:10) Done (3.95.0). `looks ▸` sets one trait; `projectm.traits` takes a list.
 - [x] **No flashing presets by default.** (p3) [feature] (added 2026-12-10 00:35) (done 2026-12-10 02:05) Done (3.96.0). Some presets flash twice a second and more; `traits: [-flashing]` leaves them out, but takes knowing of it.
-- [ ] **A look changed in silence can leave GLava invisible.** (p2) [bug] (added 2026-12-10)
+- [x] **A look changed in silence can leave GLava invisible.** (p2) [bug] (added 2026-12-10) (done 2026-12-10 15:27)
       A soft reload while GLava idles forgets the idle state, so `idle off` never comes when sound returns within
       `silence_grace`, and `entry.idle` keeps the window at opacity 0 until the next silence (glava 1.39 to 1.48).
-      Clear it on `reload` or `ready` and place the window again.
-- [ ] **A failed reload can be matched to the wrong settings.** (p2) [bug] (added 2026-12-10)
+      Clear it on `reload` or `ready` and place the window again. Done (3.102.0).
+- [x] **A failed reload can be matched to the wrong settings.** (p2) [bug] (added 2026-12-10) (done 2026-12-10 15:27)
       `GlavaVisualizer.reloadLines` expects one event per `#reload`, but two in one frame give one event, and one
       adapter serves a process on each monitor, so `confirmed` goes out of step. Match by glava 1.49's `#reload ID`;
-      before it, take one event as confirming all written to that process.
-- [ ] **Use glava 1.49's longer pipe lines and `#undef`.** (p3) [feature] (added 2026-12-10)
+      before it, take one event as confirming all written to that process. Done (3.102.0).
+- [x] **Use glava 1.49's longer pipe lines and `#undef`.** (p3) [feature] (added 2026-12-10) (done 2026-12-10 15:27)
       A reload line over `GLAVA_PIPE_LINE_MAX` restarts GLava in a new window, and so does a dropped define whose
       file gives no default to send back. By version gates: the longer limit, and `#undef NAME` for a dropped
-      define.
+      define. Done (3.102.0).
+- [x] **Take a cover's colors again when the cover changes.** (p2) [bug] (added 2026-12-10) (done 2026-12-10 15:27)
+      From sleeve 0.99.0 a song's cover may come or change after its title: a second `cover` message for the same
+      key, and `playback.track.artUrl`. `NowPlaying` took the first colors only, and sampled the cover once a song. Done (3.102.0).
+- [ ] **Check the automatic preset and the song pulse on radio.** (p3) [chore] (added 2026-12-10)
+      From sleeve 0.99.0 each song of a radio stream or one-page web player has its own key.
 
-- [ ] **A projectM complaint stays after it is mended.** (p3) [bug] (added 2026-12-10)
+- [x] **A projectM complaint stays after it is mended.** (p3) [bug] (added 2026-12-10) (done 2026-12-10 15:27)
       `problem` ("no presets to show") is cleared only by the next `preset` event, so after the traits or folders that
       caused it are set back it stays in the menu, the web page and state.json until the preset changes: for good
-      while locked. Clear it when one of those settings changes.
-- [ ] **`doctor` does not say that flashing presets cannot be left out.** (p3) [feature] (added 2026-12-10)
+      while locked. Clear it when one of those settings changes. Done (3.102.0).
+- [x] **`doctor` does not say that flashing presets cannot be left out.** (p3) [feature] (added 2026-12-10) (done 2026-12-10 15:27)
       `checkMilkglass` asks for an analysis only for wanted traits, not for unwanted ones such as the default
-      `-flashing`, which does nothing without (charon, unless it has been run there).
-- [ ] **Deal slow projectM presets again from backdrop.** (p3) [feature] (added 2026-12-10)
+      `-flashing`, which does nothing without (charon, unless it has been run there). Done (3.102.0).
+- [x] **Deal slow projectM presets again from backdrop.** (p3) [feature] (added 2026-12-10) (done 2026-12-10 15:27)
       milkglass's `retry-slow` (0.7.0) is reachable only over its stdin: an entry in the menu's `look` and a
-      `visualizer projectm` command.
+      `visualizer projectm` command. Done (3.102.0).
 
 ## 11. Two machines
 

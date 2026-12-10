@@ -69,6 +69,9 @@ export const CLOSED_HOOK_SINCE = 50;
 // is a flag rofi takes when it starts and would mark the rows of every menu a kept rofi draws, so a menu marked multi
 // opens a rofi of its own, the kept one closed first and opened again for the next menu
 export const MULTI_SELECT_SINCE = 51;
+// From nh.57 the socket's multi command turns that on and off in an open rofi, and an accepted event ends the rows an
+// Enter took, so such a menu is drawn in the kept rofi too
+export const MULTI_KEPT_SINCE = 57;
 // From nh.47 the kept rofi writes what is typed (-persist-events input), so a menu can answer it with rows of its own
 // in the open window: a preset's name is typed there rather than in a text prompt of its own
 export const INPUT_SINCE = 47;
@@ -571,13 +574,15 @@ const DETAILS_MAX = 8;
 // ({ crumb }), the status is a line under it, disabled buttons are rofi's, and buttons with a step change with Left
 // and Right ({ step, index }). A menu whose buttons have pictures of their own (entry.preview, a preset's screenshot)
 // shows the highlighted one's as its banner, the item's for those without; else the banner is the item's picture.
-export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, relayout = false, prefixSort = false, inputEvents = false, multiSelect = false, flash = false, closedHook = () => [], connect, socketPath, resignal } = {}) {
+export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, relayout = false, prefixSort = false, inputEvents = false, multiSelect = false, multiKept = false, flash = false, closedHook = () => [], connect, socketPath, resignal } = {}) {
   const keptRofi = persist ? new KeptRofi({ spawnProcess, connect, socketPath, resignal }) : null;
   const view = menu => {
-    // A menu taking several rows opens a rofi of its own (MULTI_SELECT_SINCE), drawn as one not kept
+    // A menu taking several rows opens a rofi of its own (MULTI_SELECT_SINCE), drawn as one not kept, unless the kept
+    // one can take them (MULTI_KEPT_SINCE)
     const multi = Boolean(multiSelect && menu.multi);
-    if (multi) keptRofi?.close();
-    const kept = multi ? null : keptRofi;
+    const ownRofi = multi && !(multiKept && relayout);
+    if (ownRofi) keptRofi?.close();
+    const kept = ownRofi ? null : keptRofi;
     const { lines, columns } = gridOf(menu);
     const images = menu.entries.some(entry => entry.image);
     // Lines a button takes: its glyph (unless every one leaves it out), key and caption, and its detail line
@@ -631,7 +636,7 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
     const onInput = inputEvents && menu.input ? text => ({ selected: menu.input(text), rows: rowsOf() }) : null;
     // The button a key of its own picks, which rofi cannot know: none for a key of the menu's, or a disabled button's
     const buttonOf = flashes ? key => menu.entries.findIndex(entry => entry.key === key && !entry.disabled) : null;
-    return kept.draw({ fixed, live, rows, keys, base: relayout ? base : null, layout, onInput, typing, buttonOf,
+    return kept.draw({ fixed, live, rows, keys, base: relayout ? base : null, layout, onInput, typing, buttonOf, multi,
       update: { prompt: menuTitle(menu), path, status, picture, selected: menu.selected } });
   };
   // Whether menus can take typed text in the open window (menu.input), and be filtered by it (menu.typing)
@@ -698,17 +703,22 @@ export class KeptRofi {
 
   // base: with the fork's layout and keys commands (LAYOUT_SINCE), what only a new rofi can change (the theme and the
   // config's arguments), so a menu of another layout or keys is drawn in the open one too; null without them
+  // multi: Enter takes every row checked ({ checked }), turned on and off over the socket (MULTI_KEPT_SINCE)
   // buttonOf: the index of the button a key picks (-1 for none), flashed as it is picked (FLASH_SINCE); null without
-  draw({ fixed, live, rows, keys, update, base = null, layout = null, onInput = null, typing = Boolean(onInput), buttonOf = null }) {
+  draw({ fixed, live, rows, keys, update, base = null, layout = null, onInput = null, typing = Boolean(onInput), buttonOf = null, multi = false }) {
     const shape = JSON.stringify(base ? [base] : [fixed, keys, typing]);
     const reuse = this.run && this.run.shape === shape;
     keyArgsFor(keys, { fork: true, most: BACK_KEY - 1 });
     if (!reuse) {
       this.close();
-      this.start(shape, [...fixed, ...live], rows.join('|'), keys, typing);
+      this.start(shape, [...fixed, ...live, ...(multi ? ['-multi-select'] : [])], rows.join('|'), keys, typing);
       this.run.layout = JSON.stringify(layout);
+      this.run.multi = multi;
     }
     const { run } = this;
+    const multiChanged = multi !== run.multi;
+    run.multi = multi;
+    run.checked = [];
     // What is typed from now on is this menu's
     run.onInput = onInput;
     run.buttonOf = buttonOf;
@@ -727,6 +737,7 @@ export class KeptRofi {
         ...(update.picture ? [`theme ${update.picture}`] : []),
         ...(rekeyed ? [forkKeys(keys, { typing })] : []),
         ...(changed ? [`layout ${forkLayout(layout)}`] : []),
+        ...(multiChanged ? [`multi ${multi ? 'on' : 'off'}`] : []),
         `rows ${rows.length}`, ...rows.map(socketRow),
         ...(Number.isInteger(update.selected) ? [`select ${update.selected}`] : [])
       ]);
@@ -757,8 +768,18 @@ export class KeptRofi {
           this.answerInput(run, line.slice('input\t'.length));
           continue;
         }
+        // The rows an Enter took, then how many they were
+        if (run.multi && line.startsWith('accepted\t')) {
+          settle('resolve', { checked: run.checked });
+          run.checked = [];
+          continue;
+        }
         const picked = keptEvent(line, run.keys);
         if (picked === undefined) continue;
+        if (run.multi && Number.isInteger(picked)) {
+          run.checked.push(picked);
+          continue;
+        }
         const button = run.waiting && picked?.key ? run.buttonOf?.(picked.key) ?? -1 : -1;
         if (button >= 0) this.send(run, [`flash ${button}`]);
         settle('resolve', picked);
@@ -940,7 +961,7 @@ export class MenuCommand {
     return this.fork
       ? forkView(args, spawn, FORK_THEME, {
         persist: true, relayout: this.forkBuild >= LAYOUT_SINCE, prefixSort: this.forkBuild >= PREFIX_SORT_SINCE, inputEvents: this.forkBuild >= INPUT_SINCE,
-        multiSelect: this.forkBuild >= MULTI_SELECT_SINCE, flash: this.forkBuild >= FLASH_SINCE,
+        multiSelect: this.forkBuild >= MULTI_SELECT_SINCE, multiKept: this.forkBuild >= MULTI_KEPT_SINCE, flash: this.forkBuild >= FLASH_SINCE,
         // The workspace the menu left, read on each new rofi: a monitor change closes it and enters another
         closedHook: () => (this.forkBuild >= CLOSED_HOOK_SINCE ? closedHookArgs(this.leaving?.command) : [])
       })
@@ -2112,7 +2133,7 @@ export class MenuCommand {
       const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const shown = this.projectmShown(state, instance, null);
-      const entries = this.projectmLookEntries(instance, look, shown?.scales, shown?.deals);
+      const entries = this.projectmLookEntries(instance, look, shown?.scales, shown?.deals, shown?.retries ? () => this.sendVisualizer(state, { projectm: { instance, command: 'retry-slow' } }) : null);
       const picked = await this.show({ prompt: 'look', title: crumbs('customize', 'projectM', 'look'), message: escapeMarkup('how projectM draws, and which presets it deals'),
         columns: entries.length, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
@@ -2125,7 +2146,7 @@ export class MenuCommand {
     }
   }
 
-  projectmLookEntries(instance, look, scales = false, deals = false) {
+  projectmLookEntries(instance, look, scales = false, deals = false, retry = null) {
     const { projectm } = look;
     const step = (name, label, icon, key, about, values, limits, by) => ({
       icon, label: `${label} ▸`, caption: `${label} ${projectm[name] || 'off'}`, key,
@@ -2158,7 +2179,8 @@ export class MenuCommand {
         { icon: VISUALIZER_ICONS.position, label: 'ripples', caption: projectm.pointer === 'ripple' ? 'ripples' : 'no ripples', key: 'p', active: projectm.pointer === 'ripple',
           about: escapeMarkup('the pointer leaves ripples where it moves over the picture'),
           run: () => this.changeVisualizer(instance, { projectm: { pointer: projectm.pointer === 'ripple' ? 'off' : 'ripple' } }) }
-      ] : [])
+      ] : []),
+      ...(retry ? [{ icon: ICONS.undo, label: 'deal slow ones again', caption: 'slow ones', key: 'w', about: escapeMarkup('deals the presets again that were too slow for this machine'), run: retry }] : [])
     ];
   }
 

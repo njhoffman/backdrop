@@ -121,6 +121,12 @@ describe('DoctorCommand', () => {
     expect(await check()).to.equal(undefined);
     projectm({});
     expect(await check()).to.include({ status: 'ok', detail: 'version 0.5.0' });
+    // The default leaves out flashing ones, which takes their analysis
+    version = 'milkglass 0.9.0 (projectM 4.2.0)\n';
+    expect((await check())).to.include({ status: 'warn', detail: 'its presets are not analyzed, so the ones projectm.traits leaves out show all the same (flashing)' });
+    projectm({ traits: [] });
+    expect((await check()).status).to.equal('ok');
+    version = 'milkglass 0.5.0 (projectM 4.2.0)\n';
     projectm({ traits: ['calm'] });
     expect(await check()).to.include({ status: 'warn', hint: 'update milkglass' });
     version = 'milkglass 0.6.0 (projectM 4.2.0)\n';

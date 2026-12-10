@@ -14,6 +14,13 @@ const BASE_REQUESTS = [
 // What each feature of the glava fork (njhoffman/glava) needs; an older glava, or upstream's 1.6, keeps backdrop's
 // own way of doing the same. Read once per configure from `glava --version` (readGlavaVersion).
 export const GLAVA_FEATURES = {
+  // A soft reload keeps the idle state (before, it was forgotten, and no `idle off` came)
+  idleKept: [1, 49, 0],
+  // `#reload ID` on the pipe, the ID of the last one taken in its reload or reload_failed event
+  reloadIds: [1, 49, 0],
+  // A pipe line of up to GLAVA_LONG_LINE_MAX bytes, and `#undef NAME`, dropping a define sent before
+  longLines: [1, 49, 0],
+  pipeUndef: [1, 49, 0],
   // Every line written to --pipe together is applied in the frame it arrives
   batchedPipe: [1, 12, 1],
   // setchannel left|right|mono|both, and --check (compile offscreen and exit 0 or 1)
@@ -112,6 +119,8 @@ const FROM_START = { MIRROR_YX: ['bars'], DISABLE_MONO: ['bars'] };
 
 // The longest line glava's --pipe reads (its buffer is 128 bytes); a longer one is dropped with a warning
 export const GLAVA_PIPE_LINE_MAX = 127;
+// The same from 1.49
+export const GLAVA_LONG_LINE_MAX = 4095;
 
 // The binding that opens GLava's pipe for commands alone before glava 1.33 (see command), where a bare --pipe's
 // default binding broke the shaders on NVIDIA
@@ -556,6 +565,7 @@ export class GlavaVisualizer {
       // What GLava runs, as far as its reload events have said: a start is the first, the reloads sent since wait
       this.confirmed = { held: this.held, instance: this.instance };
       this.pendingReloads = [];
+      this.startDefines = this.held;
     }
     return Object.entries(values).flatMap(([name, value]) => ['-D', `${name}=${value}`]);
   }
@@ -641,7 +651,7 @@ export class GlavaVisualizer {
   // diffed against what GLava holds (this.held: its -D values and every define sent since, which it keeps for the
   // life of the process), not against this.instance, so one an earlier module left set is reset on coming back. A
   // define next drops goes back to the module's installed default; one the new module does not have stays as it was
-  // (glava warns that it matches nothing). null for a restart: a dropped define the same module's settings file lacks
+  // (glava warns that it matches nothing; from 1.49 one sent since the start is dropped with #undef). null for a restart: a dropped define the same module's settings file lacks
   // (set in another file), or a line longer than glava's pipe reads. The piped colors' define (pipeDefine) holds
   // only their defaults, so a change to it alone sends nothing while the module stays.
   // Sending the lines is the caller's: this.held is updated to them.
@@ -662,7 +672,9 @@ export class GlavaVisualizer {
     if (next.module === before.module && next.pipeDefine && next.pipeDefine === before.pipeDefine && next.pipeDefine in old) {
       now[next.pipeDefine] = old[next.pipeDefine];
     }
-    const dropped = Object.keys(old).filter(name => !(name in now));
+    // One sent since the start is dropped by name (glava 1.49); one given at the start would come back to that value
+    const undone = Object.keys(old).filter(name => !(name in now) && this.has('pipeUndef') && this.startDefines && !(name in this.startDefines));
+    const dropped = Object.keys(old).filter(name => !(name in now) && !undone.includes(name));
     let defaults = {};
     if (dropped.length) {
       try {
@@ -673,6 +685,10 @@ export class GlavaVisualizer {
       if (next.module === before.module && dropped.some(name => !(name in defaults))) return null;
     }
     const held = { ...old, ...now };
+    for (const name of undone) {
+      lines.push(`#undef ${name}`);
+      delete held[name];
+    }
     for (const name of dropped.filter(item => item in defaults)) {
       lines.push(`#define ${name} ${defaults[name]}`);
       held[name] = defaults[name];
@@ -689,10 +705,12 @@ export class GlavaVisualizer {
       }
       lines.push(`#define ${name} ${value}`);
     }
-    if ([...lines, ...live].some(line => Buffer.byteLength(line) > GLAVA_PIPE_LINE_MAX)) return null;
+    if ([...lines, ...live].some(line => Buffer.byteLength(line) > (this.has('longLines') ? GLAVA_LONG_LINE_MAX : GLAVA_PIPE_LINE_MAX))) return null;
     this.held = held;
-    if (lines.length && this.followsReloads) this.pendingReloads?.push({ held, instance: next });
-    return lines.length ? [...live, ...lines, '#reload'] : live;
+    if (!lines.length) return live;
+    const id = this.reloadId = (this.reloadId ?? 0) + 1;
+    if (this.followsReloads) this.pendingReloads?.push({ id, held, instance: next });
+    return [...live, ...lines, this.has('reloadIds') ? `#reload ${id}` : '#reload'];
   }
 
   // A GLava that says whether each reload took (--status-fd, glava 1.29): only with pipe commands to reload by
@@ -700,10 +718,15 @@ export class GlavaVisualizer {
     return Boolean(this.softReloads && this.has('reloadUndo'));
   }
 
-  // GLava's reload event: the oldest reload sent took
-  reloadConfirmed() {
-    const next = this.pendingReloads?.shift();
-    if (next) this.confirmed = next;
+  // GLava's reload event: the reload with this id took, and with it those sent before. Without ids (before glava 1.49)
+  // every one sent did: several in a frame are one reload, with one event
+  reloadConfirmed(id = null) {
+    const pending = this.pendingReloads ?? [];
+    const at = id === null ? pending.length - 1 : pending.findIndex(item => String(item.id) === String(id));
+    // One of another monitor's GLava, or from before a failed one
+    if (at < 0) return;
+    this.confirmed = pending[at];
+    this.pendingReloads = pending.slice(at + 1);
   }
 
   // GLava's reload_failed event: a shader did not compile, and GLava undid the reload and dropped every command sent
@@ -722,9 +745,9 @@ export class GlavaVisualizer {
   checkCommand(monitor, geometry, env = process.env) {
     if (!this.has('check')) return null;
     // A check starts no GLava of its own instance, so what the running one holds stays as it was
-    const { held, confirmed, pendingReloads, started } = this;
+    const { held, confirmed, pendingReloads, started, startDefines } = this;
     const command = this.command(monitor, geometry, env);
-    Object.assign(this, { held, confirmed, pendingReloads, started });
+    Object.assign(this, { held, confirmed, pendingReloads, started, startDefines });
     // --strict (1.22): a -D that matches no #define of the module fails the check, as a mistyped setting
     return { ...command, args: ['--check', ...(this.has('strictCheck') ? ['--strict'] : []),
       ...command.args.filter(arg => arg !== '--print-window' && !arg.startsWith('--status-fd='))] };

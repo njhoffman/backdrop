@@ -142,7 +142,7 @@ works without it and picks up when it appears, showing nothing until then on the
 ### The cover's colors
 
 Since 0.58.0 sleeved sends the colors of the playing track's cover (sleeve's docs/protocol.md): a `cover` message
-`{ type: 'cover', key, colors }` at most once per track, when a sleeve page (a window, an overlay, a browser tab) has
+`{ type: 'cover', key, colors }` once per track (and again when its cover changes, below), when a sleeve page (a window, an overlay, a browser tab) has
 sampled the cover, and in the greeting while they are known, and `GET /art/colors?key=` on its HTTP port. `key` is the
 track key (`playback.track.key`; a lyrics message's `trackKey` from sleeve 0.59.1, which backdrop reads, else its `key` after
 `player:`, wrong for a player whose name holds a colon); `colors` is `{ background, main, darkVibrant }`,
@@ -155,6 +155,13 @@ Since 0.85.0 a page whose cover failed to load (Spotify's server busy, the netwo
 2, 10 and 30 seconds, and the `cover` message for the track comes when it loads: possibly well after the song began,
 and after backdrop's own sample here failed the same way. A `cover` message for the track playing is good whenever it
 comes; one for another track is stale.
+
+Since 0.99.0 a cover may come or change after the song's title (`mpris:artUrl` late, or another):
+`playback.track.artUrl` changes for the same key, `/art/current` then serves the new one (a 404 is not final), and
+once a page has sampled it a second `cover` message comes for the key. backdrop takes those colors in place of the
+first, or samples the cover again itself where it did (`NowPlaying.artMessage`). Each song of a radio stream or a
+one-page web player has a key of its own from then on, so the automatic preset and the song pulse follow them.
+`playback.track.isrc` (Spotify, from musicman) is not read.
 
 Since 0.85.0 sleeved also answers `{ "type": "ping" }` at once with an empty reply, for a client that wants to know a
 connection still works; an older one answers `Unknown command`, which says as much. backdrop's watcher needs none: a

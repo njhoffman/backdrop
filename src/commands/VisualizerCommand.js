@@ -9,7 +9,7 @@ import { checkVisualizer, compositorRuns } from '../visualizer/check.js';
 import { displayPath, out, fmt } from '../utils/output.js';
 
 export { VISUALIZER_ACTIONS };
-const PROJECTM_COMMANDS = ['next', 'previous', 'lock', 'unlock', 'skip', '1', '2', '3', 'unrate', 'undo'];
+const PROJECTM_COMMANDS = ['next', 'previous', 'lock', 'unlock', 'skip', '1', '2', '3', 'unrate', 'undo', 'retry-slow'];
 const AUTO_VALUES = ['on', 'off', 'toggle'];
 const PREFER_VALUES = ['cover', 'wallpaper', 'toggle'];
 const RELOAD_TIMEOUT_MS = 5000;
@@ -180,6 +180,7 @@ export class VisualizerCommand {
     if (rates && rating === undefined) throw new Error('This milkglass keeps no ratings; it needs 0.2.0 or later');
     if (rates && command !== 'undo' && !file) throw new Error('No projectM preset shows yet');
     if (command === 'undo' && !item.projectm.undo) throw new Error('No projectM rating to take back');
+    if (command === 'retry-slow' && !item.projectm.retries) throw new Error('This milkglass cannot deal slow presets again; it needs 0.7.0 or later');
     const change = !rates || command === 'undo' ? { command }
       : { command: 'rate', rating: command === 'skip' ? 0 : command === 'unrate' ? null : Number(command), file };
     const current = await this.send(state, { projectm: { instance: item.instance, ...change } });
@@ -187,6 +188,7 @@ export class VisualizerCommand {
     if (command === 'skip') out.success(`Skipped ${preset}`);
     else if (command === 'unrate') out.success(`Took back the rating of ${preset}`);
     else if (rates && command !== 'undo') out.success(`Rated ${preset} ${command}`);
+    else if (command === 'retry-slow') out.success('projectM deals its slow presets again');
     else out.success(`projectM: ${command}`);
   }
 

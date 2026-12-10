@@ -536,6 +536,40 @@ async function startXvfb(attempts = 3) {
       cleanStderr();
     });
 
+    it('takes several rows in the kept rofi (nh.57): one checked from the start, one with Shift+Return, then one again', async function () {
+      if (build < 57) return this.skip();
+      const socketPath = path.join(dir, 'multi-kept.sock');
+      const view = forkView([], spawnRofi, FORK_THEME, { persist: true, relayout: true, multiSelect: true, multiKept: true, socketPath });
+      try {
+        const names = ['everything', 'ocean', 'night', 'forest'];
+        const plain = { prompt: 'main', entries: names.map(label => ({ label, icon: null })), keys: ['q'] };
+        const first = view(plain);
+        await waitForRofi();
+        await sleep(300);
+        xdotool(['key', 'Return']);
+        expect(await Promise.race([first, sleep(5000).then(() => 'no answer')])).to.equal(0);
+        const id = rofiWindow();
+        const several = view({ prompt: 'playlist', multi: true, keys: ['q'], selected: 0,
+          entries: names.map(label => ({ label, icon: null, checked: label === 'ocean' })) });
+        await sleep(400);
+        expect(rofiWindow()).to.equal(id);
+        xdotool(['key', 'Right', 'Right']);
+        await sleep(200);
+        xdotool(['key', 'shift+Return']);
+        await sleep(300);
+        xdotool(['key', 'Return']);
+        expect(await Promise.race([several, sleep(5000).then(() => 'no answer')])).to.deep.equal({ checked: [1, 2] });
+        const next = view({ ...plain, selected: 3 });
+        await sleep(400);
+        xdotool(['key', 'Return']);
+        expect(await Promise.race([next, sleep(5000).then(() => 'no answer')])).to.equal(3);
+      } finally {
+        view.close();
+      }
+      for (let waited = 0; rofiWindow() && waited < 5000; waited += 50) await sleep(50);
+      cleanStderr();
+    });
+
     it('runs the visualizer menus in a kept rofi: into customize and back out with Escape, closed at the end', async () => {
       const runtime = path.join(dir, 'run-kept');
       await fs.ensureDir(runtime);

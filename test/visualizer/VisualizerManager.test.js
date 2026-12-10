@@ -460,6 +460,16 @@ describe('VisualizerManager', () => {
     status.emit('data', '{"event":"idle","state":"off"}\n');
     await manager.placing.get('DP-3');
     expect(opacities().at(-1)).to.equal(entry.instance.opacity);
+    // A reload while it idles is forgotten by one before 1.49, which then never says it draws again
+    status.emit('data', '{"event":"idle","state":"on"}\n');
+    status.emit('data', '{"event":"reload"}\n');
+    await manager.placing.get('DP-3');
+    expect(opacities().at(-1)).to.equal(entry.instance.opacity);
+    status.emit('data', '{"event":"idle","state":"on"}\n');
+    entry.adapter.has = feature => feature === 'idleKept';
+    status.emit('data', '{"event":"reload","id":"3"}\n');
+    await manager.placing.get('DP-3');
+    expect(opacities().at(-1)).to.equal(0);
     // Sound again starts nothing new
     await watchers[0].onChange(true);
     expect(spawned).to.have.length(1);
@@ -1795,6 +1805,13 @@ describe('VisualizerManager', () => {
           await start();
           const [name] = manager.monitors.keys();
           await say({ event: 'error', message: 'unknown command' });
+          expect(manager.describe(name)[0].projectm).to.not.have.property('problem');
+          await say({ event: 'error', message: 'no presets to show' });
+          expect(manager.describe(name)[0].projectm.problem).to.equal('no presets to show');
+          // Until what it deals changes, too: it says so again when that left it with none
+          await manager.setLive({ instance: 'pm', changes: { projectm: { fps: 20 } } });
+          expect(manager.describe(name)[0].projectm.problem).to.equal('no presets to show');
+          await manager.setLive({ instance: 'pm', changes: { projectm: { traits: [] } } });
           expect(manager.describe(name)[0].projectm).to.not.have.property('problem');
           await say({ event: 'error', message: 'no presets to show' });
           expect(manager.describe(name)[0].projectm.problem).to.equal('no presets to show');

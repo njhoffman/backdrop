@@ -15,6 +15,8 @@ const LOOK_VERSION = [0, 3, 0];
 const SCALE_VERSION = [0, 4, 0];
 // It deals presets by their traits and colors, and ripples under the pointer
 const DEAL_VERSION = [0, 6, 0];
+// It deals the presets that were too slow again (retry-slow)
+const RETRY_VERSION = [0, 7, 0];
 // The share of its window milkglass draws at most while the system is busy
 export const LOAD_SCALE = 0.5;
 
@@ -29,7 +31,10 @@ export function projectmPresetPath(presetPath, home = os.homedir()) {
 }
 
 // What a running milkglass is told, by what the menu asks for
-const COMMANDS = { next: 'next', previous: 'previous', lock: 'lock on', unlock: 'lock off' };
+const COMMANDS = { next: 'next', previous: 'previous', lock: 'lock on', unlock: 'lock off', 'retry-slow': 'retry-slow' };
+
+// The lines after which one with no preset to show may have some: they change which it deals
+export const REDEALS = /^(traits|folders|min-rating|rate|retry-slow)\b|^colors$/;
 
 // Whether an instance's settings leave it to milkglass: it is named as the command, or nothing is asked of projectMSDL
 // (its own arguments would mean nothing to milkglass)
@@ -53,6 +58,7 @@ export class ProjectmVisualizer {
     this.looks = false;
     this.scales = false;
     this.deals = false;
+    this.retries = false;
     // Under load (VisualizerManager.setLightened)
     this.lowered = false;
   }
@@ -150,8 +156,9 @@ export class ProjectmVisualizer {
     return this.looks ? [`idle ${this.idleSeconds}`] : [];
   }
 
-  // The stdin line for next, previous, lock or unlock; undefined for anything else
+  // The stdin line for next, previous, lock, unlock or retry-slow; undefined for anything else
   commandLine(name) {
+    if (name === 'retry-slow' && !this.retries) return undefined;
     return Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
   }
 
@@ -174,6 +181,7 @@ export class ProjectmVisualizer {
     this.looks = false;
     this.scales = false;
     this.deals = false;
+    this.retries = false;
     const { projectm } = this.instance;
     if (!this.exec || !mayUseMilkglass(projectm)) return;
     try {
@@ -183,6 +191,7 @@ export class ProjectmVisualizer {
       this.looks = this.takesCommands && atLeast(version, LOOK_VERSION);
       this.scales = this.takesCommands && atLeast(version, SCALE_VERSION);
       this.deals = this.takesCommands && atLeast(version, DEAL_VERSION);
+      this.retries = this.takesCommands && atLeast(version, RETRY_VERSION);
     } catch {
       // Not installed
     }

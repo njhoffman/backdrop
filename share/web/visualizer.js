@@ -213,7 +213,8 @@ function renderProjectm(card, shown) {
   box.replaceChildren(...(shown ? [
     row(button('Previous preset', { command: 'previous' }), button('Next preset', { command: 'next' }),
       button('Stay on preset', { command: shown[0].locked ? 'unlock' : 'lock' }, { pressed: shown[0].locked }),
-      ...(shown[0].undo ? [button('Undo rating', { command: 'undo' })] : [])),
+      ...(shown[0].undo ? [button('Undo rating', { command: 'undo' })] : []),
+      ...(shown.some(item => item.retries) ? [button('Deal slow ones again', { command: 'retry-slow' })] : [])),
     ...shown.map(({ monitor, preset, file, rating, problem }) => {
       const name = document.createElement('span');
       name.className = 'projectm-name';

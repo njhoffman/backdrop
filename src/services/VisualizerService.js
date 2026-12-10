@@ -216,7 +216,8 @@ export class VisualizerService {
     const state = await this.state();
     const shown = projectmOf(state, instance);
     if (!shown?.length) throw Object.assign(new Error(`${instance} shows no projectM presets that take commands (it needs milkglass)`), { status: 409 });
-    if (!['next', 'previous', 'lock', 'unlock', 'rate', 'undo'].includes(command)) throw new Error(`Unknown projectM command ${command}`);
+    if (!['next', 'previous', 'lock', 'unlock', 'rate', 'undo', 'retry-slow'].includes(command)) throw new Error(`Unknown projectM command ${command}`);
+    if (command === 'retry-slow' && !shown.some(item => item.retries)) throw Object.assign(new Error('This milkglass cannot deal slow presets again; it needs 0.7.0 or later'), { status: 409 });
     if (command !== 'rate') return this.send(state, { projectm: { instance, command } });
     if (!(rating === null || [0, 1, 2, 3].includes(rating))) throw new Error('A rating is 0 (skip) to 3, or null for none');
     if (!shown.some(item => item.monitor === monitor && item.file && item.file === file && item.rating !== undefined)) {

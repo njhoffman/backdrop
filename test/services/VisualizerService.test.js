@@ -58,6 +58,7 @@ describe('VisualizerService', () => {
     const projectm = { preset: 'a', file: '/p/a.milk', locked: false, rating: null, undo: false };
     state.monitors[0].visualizers[0] = { instance: 'main', running: true, projectm };
     expect((await service.describe()).instances[0].projectm).to.deep.equal([{ monitor: 'DP-1', ...projectm }]);
+    expect(await error('main', { command: 'retry-slow' })).to.include(409);
     await service.projectm('main', { command: 'next' });
     await service.projectm('main', { command: 'rate', rating: 0, monitor: 'DP-1', file: '/p/a.milk' });
     await service.projectm('main', { command: 'rate', monitor: 'DP-1', file: '/p/a.milk' });

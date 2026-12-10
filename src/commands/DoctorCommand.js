@@ -375,10 +375,13 @@ export class DoctorCommand {
       return;
     }
     const dealt = instances.some(({ projectm }) => projectm.traits.some(trait => !trait.startsWith('-')) || projectm.matchColors);
+    const left = [...new Set(instances.flatMap(({ projectm }) => projectm.traits.filter(trait => trait.startsWith('-')).map(trait => trait.slice(1))))];
     const [major, minor] = version.split('.').map(Number);
     if (dealt && !major && minor < 6) add('visualizer', 'milkglass', 'warn', `version ${version}; projectm.traits and match_colors need 0.6.0 or later`, 'update milkglass');
     else if (dealt && !await this.pathExists(path.join(milkglassData(), 'analysis'))) add('visualizer', 'milkglass', 'warn', 'its presets are not analyzed, so projectm.traits and match_colors find none', 'milkglass --analyze ~/.projectM/presets');
-    else add('visualizer', 'milkglass', 'ok', `version ${version}`);
+    else if (left.length && (major || minor >= 6) && !await this.pathExists(path.join(milkglassData(), 'analysis'))) {
+      add('visualizer', 'milkglass', 'warn', `its presets are not analyzed, so the ones projectm.traits leaves out show all the same (${left.join(', ')})`, 'milkglass --analyze ~/.projectM/presets');
+    } else add('visualizer', 'milkglass', 'ok', `version ${version}`);
   }
 
   // What `backdrop screensaver` relies on: the i3 mode that holds Escape, the tools its hooks run, xprintidle for

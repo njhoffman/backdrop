@@ -394,7 +394,7 @@ class BackdropApp {
       .action(this.action(kind => completion.printValues(kind)));
     program.command('visualizer').description('Apply the visualizer section to the running daemon (reload), list and switch presets (preset), try every instance and preset briefly (check), pick the preset automatically (auto, and prefer for the image it follows), or step through and rate the projectM presets (projectm)')
       .argument('<action>', VISUALIZER_ACTIONS.join(' or '))
-      .argument('[name]', 'Preset to switch to, until the daemon restarts; with auto, on, off or toggle; with prefer, cover, wallpaper or toggle; with projectm, next, previous, lock, unlock, skip, 1, 2, 3, unrate or undo')
+      .argument('[name]', 'Preset to switch to, until the daemon restarts; with auto, on, off or toggle; with prefer, cover, wallpaper or toggle; with projectm, next, previous, lock, unlock, skip, 1, 2, 3, unrate, undo or retry-slow')
       .option('--next', 'Switch to the preset after the active one')
       .option('--clear', 'Go back to visualizer.preset')
       .option('--check', 'With reload: check every instance and preset first, and reload only if all run')
