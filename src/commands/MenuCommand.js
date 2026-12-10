@@ -2252,7 +2252,7 @@ export class MenuCommand {
   projectmEntries(state, instance, monitor) {
     const shown = this.projectmShown(state, instance, monitor);
     if (!shown) return [];
-    const now = escapeMarkup(shown.preset ? `now ${shown.preset}` : 'no preset yet');
+    const now = escapeMarkup([shown.preset ? `now ${shown.preset}` : 'no preset yet', shown.problem].filter(Boolean).join('  ·  '));
     const tell = request => this.sendVisualizer(state, { projectm: { instance, ...request } });
     const rate = rating => tell({ command: 'rate', rating, file: shown.file });
     const rated = shown.rating !== undefined && shown.file ? [

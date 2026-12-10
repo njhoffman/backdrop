@@ -147,13 +147,13 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
         instances: [{ name: 'main', changed: false, sent: null, yaml: { settings: 'opacity: 0.8\n', live: '' },
           look: { module: 'bars', opacity: 0.8, anchor: 'bottom', palette: { source: 'config', pick: 'vivid' }, amplify: 200, colors: ['#000000', '#33aacc'], colorOption: 'colors' } },
         { name: 'milk', changed: false, sent: null, yaml: { settings: '', live: '' },
-          projectm: [{ monitor: 'DP-1', preset: 'Swirl', file: '/p/Swirl.milk', locked: false, rating: 2, undo: true, looks: true, scales: true }],
+          projectm: [{ monitor: 'DP-1', preset: 'Swirl', file: '/p/Swirl.milk', locked: false, rating: 2, undo: true, looks: true, scales: true, deals: true }],
           look: { engine: 'projectm', module: 'projectm', opacity: 1, anchor: 'bottom', palette: { source: 'config', pick: 'vivid' }, colors: [], colorOption: null,
-            projectm: { fps: 30, preset_duration: 30, transparency: 0, tint: 0.5, blend: 3, scale: 0.5 } } },
+            projectm: { fps: 30, preset_duration: 30, transparency: 0, tint: 0.5, blend: 3, scale: 0.5, traits: ['calm', 'dark'], match_colors: false, pointer: 'ripple' } } },
         // A sleeve page with its fields, on a sleeve before the song fade
         { name: 'page', changed: false, sent: null, yaml: { settings: '', live: '' }, fields: styleFields(SLEEVE_LOOK, '0.80.0'),
           look: { ...SLEEVE_LOOK, opacity: 1, anchor: 'bottom', palette: { source: 'config', pick: 'vivid' }, colors: ['#ffffff'], colorOption: 'colors' } }],
-        choices: { modules: ['bars', 'radial'], anchors: ['bottom', 'top'], picks: ['vivid'], swatches: { ocean: ['#003a5c', '#33aacc'] }, sleeve: { now: ['full', 'lyrics'], positions: ['top-left'], aligns: ['left'], covers: [], groups: ['lyrics', 'words', 'backing', 'opacity', 'now panel'] } }
+        choices: { modules: ['bars', 'radial'], anchors: ['bottom', 'top'], picks: ['vivid'], swatches: { ocean: ['#003a5c', '#33aacc'] }, traits: ['calm', 'flashing'], sleeve: { now: ['full', 'lyrics'], positions: ['top-left'], aligns: ['left'], covers: [], groups: ['lyrics', 'words', 'backing', 'opacity', 'now panel'] } }
       }),
       setPreset: sinon.stub().resolves(),
       change: sinon.stub().resolves(),
@@ -256,6 +256,13 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     expect(await page.$$eval(`${milk} .projectm-presets button[aria-pressed="true"]`, buttons => buttons.map(button => button.textContent))).to.deep.equal(['\u2605\u2605']);
     expect(await page.$eval(`${milk} [name="scale"]`, input => [input.value, input.closest('label').hidden])).to.deep.equal(['0.5', false]);
     expect(await page.$eval(`${milk} [name="tint"]`, input => [input.value, input.closest('label').hidden])).to.deep.equal(['0.5', false]);
+    expect(await page.$eval(`${milk} [name="traits"]`, select => [select.value, [...select.options].map(option => option.value)]))
+      .to.deep.equal(['calm, dark', ['any', 'calm', '-calm', 'flashing', '-flashing', 'calm, dark']]);
+    for (const [name, value, changes] of [['traits', '-flashing', { traits: ['-flashing'] }], ['match_colors', 'matching', { match_colors: true }], ['pointer', 'off', { pointer: 'off' }]]) {
+      await page.selectOption(`${milk} [name="${name}"]`, value);
+      await page.waitForFunction(() => !document.querySelector('.instance.busy'));
+      expect(visualizer.change.lastCall.args).to.deep.equal(['milk', { projectm: changes }]);
+    }
     await page.click(`${milk} [aria-label="Rate 3"]`);
     await page.waitForFunction(() => !document.querySelector('.instance.busy'));
     expect(visualizer.projectm.lastCall.args).to.deep.equal(['milk', { command: 'rate', rating: 3, monitor: 'DP-1', file: '/p/Swirl.milk' }]);

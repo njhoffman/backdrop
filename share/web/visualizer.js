@@ -23,6 +23,9 @@ function changesFor(setting, value, look) {
     case 'tint':
     case 'scale':
     case 'blend': return { projectm: { [setting]: Number(value) } };
+    case 'traits': return { projectm: { traits: value === 'any' ? [] : value.split(', ') } };
+    case 'match_colors': return { projectm: { match_colors: value === 'matching' } };
+    case 'pointer': return { projectm: { pointer: value } };
     case 'source': return { palette: value === 'wallpaper' ? { source: 'wallpaper', pick: look.palette.pick } : { source: 'config' } };
     case 'pick': return { palette: { source: 'wallpaper', pick: value } };
     default: throw new Error(`Unknown setting ${setting}`);
@@ -39,7 +42,7 @@ function inputColor(value) {
 }
 
 function options(select, values, current) {
-  if (select.options.length !== values.length) select.replaceChildren(...values.map(value => new Option(value, value)));
+  if ([...select.options].map(option => option.value).join('\n') !== values.join('\n')) select.replaceChildren(...values.map(value => new Option(value, value)));
   select.value = current;
 }
 
@@ -122,6 +125,12 @@ function renderCard(card, { name, look, changed, sent, yaml, fields = null, proj
     // milkglass 0.4's
     field('scale').value = String(look.projectm.scale);
     field('scale').closest('label').hidden = !shown?.[0]?.scales;
+    // milkglass 0.6's
+    const traits = look.projectm.traits.join(', ') || 'any';
+    options(field('traits'), [...new Set(['any', ...choices.traits.flatMap(trait => [trait, `-${trait}`]), traits])], traits);
+    options(field('match_colors'), ['any', 'matching'], look.projectm.match_colors ? 'matching' : 'any');
+    options(field('pointer'), ['ripple', 'off'], look.projectm.pointer);
+    for (const setting of ['traits', 'match_colors', 'pointer']) field(setting).closest('label').hidden = !shown?.[0]?.deals;
   }
   if (sleeve) {
     options(field('now'), choices.sleeve.now, look.sleeve.now);
@@ -201,10 +210,10 @@ function renderProjectm(card, shown) {
     row(button('Previous preset', { command: 'previous' }), button('Next preset', { command: 'next' }),
       button('Stay on preset', { command: shown[0].locked ? 'unlock' : 'lock' }, { pressed: shown[0].locked }),
       ...(shown[0].undo ? [button('Undo rating', { command: 'undo' })] : [])),
-    ...shown.map(({ monitor, preset, file, rating }) => {
+    ...shown.map(({ monitor, preset, file, rating, problem }) => {
       const name = document.createElement('span');
       name.className = 'projectm-name';
-      name.textContent = `${monitor}: ${preset ?? 'no preset yet'}`;
+      name.textContent = `${monitor}: ${preset ?? 'no preset yet'}${problem ? ` (${problem})` : ''}`;
       return row(name, ...(file && rating !== undefined ? [
         ...[1, 2, 3].map(stars => button('\u2605'.repeat(stars), { command: 'rate', rating: rating === stars ? null : stars, monitor, file }, { pressed: rating === stars, label: `Rate ${stars}` })),
         button('Skip for good', { command: 'rate', rating: 0, monitor, file })

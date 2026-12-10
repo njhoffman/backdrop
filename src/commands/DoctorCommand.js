@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import { sleeveCommand } from '../visualizer/sleeveVersion.js';
 import { readSleevedHello, SLEEVED_PROTOCOL } from '../visualizer/sleeved.js';
 import { SleeveVisualizer, olderVersion } from '../visualizer/SleeveVisualizer.js';
+import os from 'os';
 import path from 'path';
 import { statePath } from '../display/runtimeFiles.js';
 import { readState } from '../display/state.js';
@@ -28,6 +29,9 @@ const MAX_SOCKET_PATH = 107;
 // A long xrandr output name, for the socket path estimate
 const LONG_MONITOR_NAME = 'HDMI-A-1-10';
 const MISSING_SHOWN = 3;
+
+// What `milkglass --analyze` keeps
+const milkglassAnalysis = () => path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local/share'), 'milkglass/analysis');
 
 // Tools by what needs them; required ones fail, the others warn when the feature that needs them is on
 const TOOLS = [
@@ -122,6 +126,7 @@ export class DoctorCommand {
     await this.checkDisplay(settings, add);
     await this.checkGpu(add);
     await this.checkSleeve(settings, add);
+    await this.checkMilkglass(settings, add);
     await this.checkScreensaver(settings, add);
     this.checkConfig(settings, add);
     await this.checkDaemon(settings, add);
@@ -354,6 +359,30 @@ export class DoctorCommand {
   }
 
   // What the sleeve engine needs that shows without starting it; a shell not installed or a blocked sandbox only
+  // What the projectM instances in use ask of milkglass: the version, and the analysis to deal presets by their look
+  async checkMilkglass(settings, add) {
+    if (!settings.visualizer?.enabled) return;
+    let instances;
+    try {
+      instances = visualizerSettings(settings.visualizer).instances.filter(({ engine }) => engine === 'projectm');
+    } catch {
+      // checkConfig says what is wrong with it
+      return;
+    }
+    if (!instances.length) return;
+    const command = instances.map(({ projectm }) => projectm.command).find(Boolean) ?? 'milkglass';
+    const version = await this.exec(command, ['--version']).then(text => /^milkglass (\d+\.\d+\.\d+)/.exec(text)?.[1] ?? null, () => null);
+    if (!version) {
+      if (command === 'milkglass' && !await this.which('projectMSDL')) add('visualizer', 'milkglass', 'warn', 'neither it nor projectMSDL is installed; an instance uses projectM', 'install milkglass');
+      return;
+    }
+    const dealt = instances.some(({ projectm }) => projectm.traits.length || projectm.matchColors);
+    const [major, minor] = version.split('.').map(Number);
+    if (dealt && !major && minor < 6) add('visualizer', 'milkglass', 'warn', `version ${version}; projectm.traits and match_colors need 0.6.0 or later`, 'update milkglass');
+    else if (dealt && !await this.pathExists(milkglassAnalysis())) add('visualizer', 'milkglass', 'warn', 'its presets are not analyzed, so projectm.traits and match_colors find none', 'milkglass --analyze ~/.projectM/presets');
+    else add('visualizer', 'milkglass', 'ok', `version ${version}`);
+  }
+
   // What `backdrop screensaver` relies on: the i3 mode that holds Escape, the tools its hooks run, xprintidle for
   // the idle start and projectMSDL for a screensaver look that uses projectM. Only warnings: the mode still works
   // without any of them, less well.

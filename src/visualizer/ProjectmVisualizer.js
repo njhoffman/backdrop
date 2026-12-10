@@ -194,6 +194,11 @@ export class ProjectmVisualizer {
     return this.channelSource ?? (!this.settings.source || this.settings.source === 'auto' ? '@DEFAULT_MONITOR@' : this.settings.source);
   }
 
+  // What more it is started with, to show what the one before it did
+  resumeArgs({ file, locked }) {
+    return this.takesCommands ? [`--preset=${file}`, ...(locked ? ['--lock'] : [])] : [];
+  }
+
   milkglassCommand(monitor, { x, y, width, height }, env) {
     const { command, presetDuration, presetPath, minRating, transparency, blend, folders, traits, pointer, args } = this.instance.projectm;
     const home = env.HOME ?? os.homedir();

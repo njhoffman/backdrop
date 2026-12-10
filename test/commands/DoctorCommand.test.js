@@ -106,6 +106,33 @@ describe('DoctorCommand', () => {
     expect(byName(checks, 'i3 mode').hint).to.include('mode "screensaver"');
   });
 
+  it('checks milkglass for what the projectM instances ask of it', async () => {
+    const projectm = settings => config.set('visualizer.instances', [{ name: 'p', engine: 'projectm', projectm: settings }]);
+    let version = 'milkglass 0.5.0 (projectM 4.2.0)\n';
+    let analyzed = false;
+    const check = async () => byName(await doctor({
+      exec: async (file, args) => {
+        if (file === 'i3-msg') return JSON.stringify(modes);
+        if (args[0] !== '--version' || !version) throw new Error(`no ${file}`);
+        return version;
+      },
+      pathExists: async file => (file.endsWith('milkglass/analysis') ? analyzed : files.has(file))
+    }).run(), 'milkglass');
+    expect(await check()).to.equal(undefined);
+    projectm({});
+    expect(await check()).to.include({ status: 'ok', detail: 'version 0.5.0' });
+    projectm({ traits: ['calm'] });
+    expect(await check()).to.include({ status: 'warn', hint: 'update milkglass' });
+    version = 'milkglass 0.6.0 (projectM 4.2.0)\n';
+    expect((await check()).hint).to.include('--analyze');
+    analyzed = true;
+    expect((await check()).status).to.equal('ok');
+    version = null;
+    expect(await check()).to.include({ status: 'warn', hint: 'install milkglass' });
+    installed.add('projectMSDL');
+    expect(await check()).to.equal(undefined);
+  });
+
   it('checks the display and the compositor', async () => {
     let checks = await doctor({ x11: async fn => fn({ hasCompositor: async () => false }) }).run();
     expect(byName(checks, 'compositor')).to.include({ status: 'warn', hint: 'start picom or another compositor' });

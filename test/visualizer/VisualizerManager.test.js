@@ -1619,6 +1619,54 @@ describe('VisualizerManager', () => {
           expect(spawned).to.have.length(1);
         });
 
+        it('sends the colors again to match them, though a tint has sent them already', async () => {
+          version = '0.6.0';
+          await start();
+          manager.colorsFor = () => ({ fg: '#112233', fg2: '#445566' });
+          manager.sendColors = (entry, colors) => { entry.colors = colors; sent.push(...entry.adapter.colorLines(colors, entry.instance).map(line => line.trim())); };
+          await manager.setLive({ instance: 'pm', changes: { projectm: { tint: 0.5 } } });
+          sent.length = 0;
+          await manager.setLive({ instance: 'pm', changes: { projectm: { match_colors: true } } });
+          expect(sent).to.include('colors #112233 #445566');
+        });
+
+        it('starts again on the preset it showed, but not after it exited over it', async () => {
+          version = '0.6.0';
+          config.set('visualizer.instances', [{ name: 'pm', engine: 'projectm', placement: { anchor: 'fill' }, projectm: { preset_path: '/p' } }]);
+          await start();
+          expect(spawned[0].args.join(' ')).to.not.include('--preset=');
+          await say({ event: 'preset', file: '/p/a.milk' });
+          await say({ event: 'lock', on: true });
+          await manager.reload();
+          expect(spawned[1].args).to.include.members(['--preset=/p/a.milk', '--lock']);
+          // Elsewhere it means nothing
+          await manager.setLive({ instance: 'pm', changes: { projectm: { preset_path: '/q' } } });
+          expect(spawned[2].args.join(' ')).to.not.include('--preset=');
+          await say({ event: 'preset', file: '/q/b.milk' });
+          const [entry] = manager.entries.values();
+          manager.restartDelay = 0;
+          entry.child.exitCode = 1;
+          await manager.handleExit(entry, 1, null);
+          expect(spawned[3].args.join(' ')).to.not.include('--preset=');
+        });
+
+        it('says when it has no preset to show, until it has one, and reads names cut mid-character', async () => {
+          await start();
+          const [name] = manager.monitors.keys();
+          await say({ event: 'error', message: 'unknown command' });
+          expect(manager.describe(name)[0].projectm).to.not.have.property('problem');
+          await say({ event: 'error', message: 'no presets to show' });
+          expect(manager.describe(name)[0].projectm.problem).to.equal('no presets to show');
+          const line = Buffer.from(`${JSON.stringify({ event: 'preset', file: '/p/Grün.milk' })}\n`);
+          const cut = line.indexOf(0xc3) + 1;
+          status.write(line.subarray(0, cut));
+          await new Promise(resolve => setImmediate(resolve));
+          status.write(line.subarray(cut));
+          await new Promise(resolve => setImmediate(resolve));
+          expect(manager.describe(name)[0].projectm).to.include({ preset: 'Grün' });
+          expect(manager.describe(name)[0].projectm).to.not.have.property('problem');
+        });
+
         it('draws smaller when asked or under load, from milkglass 0.4', async () => {
           version = '0.4.0';
           await start();

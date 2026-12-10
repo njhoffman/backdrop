@@ -205,6 +205,8 @@ export class VisualizerManager {
     this.channelsMade = false;
     // The ratings given to projectM presets, for undo
     this.projectmRated = [];
+    // What each milkglass last showed, by entry key as { file, locked, presetPath }, for the one started next in its place
+    this.projectmKept = new Map();
     // Sends the turned colors of palette.source: cycle while an instance with it runs, turning from when the first
     // of them started, so a look that cycles starts at its configured colors
     this.cycleTimer = null;
@@ -682,8 +684,8 @@ export class VisualizerManager {
       }
       const told = entry.adapter.takesCommands && this.current(entry) ? entry.adapter.changeLines(entry.instance, instance) : [];
       if (told.length) this.sendCommands(entry, told);
-      // A new tint sends the colors again with it (recolor)
-      if (entry.instance.projectm?.tint !== instance.projectm?.tint) entry.colors = null;
+      // A new tint, or matching the colors, sends them again with it (recolor)
+      if (['tint', 'matchColors'].some(key => entry.instance.projectm?.[key] !== instance.projectm?.[key])) entry.colors = null;
       entry.instance = instance;
       entry.adapter.instance = instance;
     }
@@ -1155,6 +1157,8 @@ export class VisualizerManager {
     const piped = Boolean(instance.pipe || adapter.bindsColors || adapter.softReloads || adapter.takesCommands || instance.engine === 'sleeve');
     // GLava 1.22 writes its events to one more pipe (GlavaVisualizer STATUS_FD)
     const stdio = [piped ? 'pipe' : 'ignore', 'pipe', 'pipe', ...(adapter.followsStatus ? ['pipe'] : [])];
+    const kept = this.projectmKept.get(entryKey(monitor.name, instance.name));
+    if (kept && kept.presetPath === instance.projectm?.presetPath) args.push(...(adapter.resumeArgs?.(kept) ?? []));
     const child = this.spawn(file, args, { detached: true, stdio, env });
     const entry = {
       key: entryKey(monitor.name, instance.name), monitor, instance, adapter, geometry, child, restarts, output: [], failed: false, window: null,
@@ -1231,6 +1235,8 @@ export class VisualizerManager {
   // survives, so it is reported here with the compiler's errors (the error events before it)
   followStatus(entry, stream) {
     if (!stream) return;
+    // A read can end in the middle of a character
+    stream.setEncoding?.('utf8');
     let rest = '';
     const errors = [];
     entry.statusErrors = [];
@@ -1248,6 +1254,14 @@ export class VisualizerManager {
           errors.push(statusError(event));
           errors.splice(0, Math.max(0, errors.length - OUTPUT_LINES));
           entry.statusErrors.push(statusError(event));
+          // milkglass goes on after one; with no preset to show it is stuck on the one it has, or on nothing
+          if (entry.adapter.takesCommands) {
+            this.logger.warn('milkglass', { monitor: entry.monitor.name, instance: entry.instance.name, error: statusError(event) });
+            if (/^(no presets to show|gave up)/.test(String(event.message ?? ''))) {
+              entry.projectm = { ...entry.projectm, problem: event.message };
+              this.onState();
+            }
+          }
           entry.statusErrors.splice(0, Math.max(0, entry.statusErrors.length - OUTPUT_LINES));
         } else if (event.event === 'placed') {
           // GLava (1.33, setmonitor) moved its window itself after a monitor change: that is where it is now, so the
@@ -1278,7 +1292,8 @@ export class VisualizerManager {
           });
         } else if (event.event === 'preset' && typeof event.file === 'string') {
           // milkglass shows another projectM preset
-          entry.projectm = { ...entry.projectm, file: event.file, rating: event.rating ?? null };
+          entry.projectm = { ...entry.projectm, file: event.file, rating: event.rating ?? null, problem: null };
+          this.keepProjectm(entry);
           this.logger.debug('projectM preset', { monitor: entry.monitor.name, instance: entry.instance.name, file: event.file, loadMs: event.load_ms });
           this.onState();
           const { notify, presetPath } = entry.instance.projectm ?? {};
@@ -1290,6 +1305,7 @@ export class VisualizerManager {
           }
         } else if (event.event === 'lock') {
           entry.projectm = { ...entry.projectm, locked: event.on === true };
+          this.keepProjectm(entry);
           this.onState();
         } else if (event.event === 'rating' && typeof event.file === 'string') {
           if (entry.projectm?.file === event.file) {
@@ -1312,6 +1328,10 @@ export class VisualizerManager {
         }
       }
     });
+  }
+
+  keepProjectm({ key, projectm, instance }) {
+    if (projectm.file) this.projectmKept.set(key, { file: projectm.file, locked: projectm.locked ?? false, presetPath: instance.projectm?.presetPath });
   }
 
   // Tells a running sleeve page about a change (SleevePages)
@@ -1822,6 +1842,8 @@ export class VisualizerManager {
       return;
     }
     entry.restarts.push(now);
+    // Its preset may be what it exits over
+    this.projectmKept.delete(entry.key);
     this.logger.warn('Visualizer exited, restarting', { monitor: name, instance, code, signal, output });
     await sleep(this.restartDelay);
     if (this.stopping || this.entries.get(entry.key) !== entry) return;
@@ -1924,6 +1946,7 @@ export class VisualizerManager {
     const file = projectm?.file ?? null;
     return {
       preset: file && path.basename(file).replace(/\.(milk|prjm)$/, ''), file, locked: projectm?.locked ?? false,
+      ...(projectm?.problem ? { problem: projectm.problem } : {}),
       ...(adapter.looks ? { looks: true } : {}), ...(adapter.scales ? { scales: true } : {}), ...(adapter.deals ? { deals: true } : {}),
       ...(adapter.rates ? { rating: projectm?.rating ?? null, undo: this.projectmRated.some(item => item.instance === instance.name) } : {})
     };

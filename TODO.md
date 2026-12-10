@@ -1586,6 +1586,20 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [x] **Stopping the daemon takes 2 s.** (p3) [perf] (added 2026-12-09) (done 2026-12-09 18:17) 2.0 to 2.1 s every time in the benchmark, so it looks like a fixed wait.
 - [x] **milkglass's `scale`.** (p2) [perf] (added 2026-12-09) (done 2026-12-09 15:52) milkglass 0.4.0 draws at a share of the window's size and stretches it (`--scale`, `scale N`): a `projectm.scale` setting, and a lower one under load beside the 15 fps. The benchmark's half-scale run says what it saves.
 - [x] **Run milkglass through the real daemon.** (p2) [test] (added 2026-12-09) (done 2026-12-09 15:45) Tried alone on the GPU and with stand-ins in the tests; not yet stacked over a wallpaper by a running daemon.
+- [x] **Matching the wallpaper's colors does nothing after a tint.** (p2) [bug] (added 2026-12-10 00:35) (done 2026-12-10 00:43) The colors had been sent for the tint, so turning `projectm.match_colors` on sent none.
+      Done (3.93.0).
+- [x] **projectM preset names break on an accent.** (p3) [bug] (added 2026-12-10 00:35) (done 2026-12-10 00:43) `followStatus` made text of each read by itself, so a letter cut by a read's end came out wrong, and ratings then missed the file.
+      Done (3.93.0).
+- [x] **What milkglass complains of is not seen.** (p2) [bug] (added 2026-12-10 00:35) (done 2026-12-10 00:43) Its errors were kept for an exit that gives up. No preset fitting the traits looked like nothing happening.
+      Done (3.93.0): logged, and having no preset to show is in the menu, the web page and state.json (`problem`).
+- [x] **A restart loses the projectM preset.** (p3) [feature] (added 2026-12-10 00:35) (done 2026-12-10 00:43) A reload began on another one, unlocked.
+      Done (3.93.0): it starts on the preset it showed, locked if it was, unless it exited over it.
+- [x] **milkglass 0.6's settings on the web page.** (p3) [feature] (added 2026-12-10 00:35) (done 2026-12-10 00:43) Done (3.93.0): the presets' look and colors, and the pointer.
+- [x] **`doctor` does not check milkglass.** (p3) [feature] (added 2026-12-10 00:35) (done 2026-12-10 00:43) Done (3.93.0): its version and its analysis, as the projectM instances in use need them.
+- [ ] **Pictures in the projectM preset menu.** (p3) [feature] (added 2026-12-10 00:35) `milkglass --analyze` keeps one of each in `~/.local/share/milkglass/pictures`, named by the file's hash (FNV-1a 64); the `analysis` file there maps files to hashes.
+- [ ] **A frozen milkglass is not noticed.** (p3) [bug] (added 2026-12-10 00:35) It may hang in the driver or a preset and stay on the desktop; the `stats` command, which nothing uses, would tell, and give `backdrop status` its frame rate.
+- [ ] **Several looks at a time in the menu.** (p3) [feature] (added 2026-12-10 00:35) `looks ▸` sets one trait; `projectm.traits` takes a list.
+- [ ] **No flashing presets by default?** (p3) [feature] (added 2026-12-10 00:35) Some presets flash twice a second and more; `traits: [-flashing]` leaves them out, but takes knowing of it.
 
 ## 11. Two machines
 

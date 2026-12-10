@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.93.0] - 2026-12-10
+
+### Added
+
+- projectM starts on the preset it showed last, and stays on it if it was locked, after a reload.
+- The Visualizer web page picks which projectM presets are dealt by their look and colors, and the pointer's ripples.
+- `backdrop doctor` checks milkglass's version and that its presets are analyzed, when the config needs them.
+
+### Fixed
+
+- Turning on `projectm.match_colors` beside a tint takes effect at once.
+- The menu and the web page say when projectM has no preset that fits, and milkglass's errors are in the log.
+- projectM presets with an accent in their name are named right.
+
 ## [3.92.0] - 2026-12-10
 
 ### Added
