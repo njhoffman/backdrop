@@ -110,7 +110,7 @@ const entryKey = (monitorName, instanceName) => `${monitorName}\t${instanceName}
 
 // What GLava reads when it starts, so a change to it needs a restart. Left out: each instance's opacity (a
 // window property), how colors are picked from the wallpaper (palette.pick and min_contrast, sent over the
-// pipe), wallpaper_dim and screenshots, which running instances take as they are, and the preset names. The
+// pipe), wallpaper, wallpaper_dim, fade_ms and screenshots, which running instances take as they are, and the preset names. The
 // instances named in soft (a glava with reloadRequests) also change module, defines and layout over the pipe
 // (takeLive, and sync for the size).
 // The instances in bound (glava 1.35, GlavaVisualizer.bindsColors) bind their colors and background whatever the
@@ -120,7 +120,7 @@ const entryKey = (monitorName, instanceName) => `${monitorName}\t${instanceName}
 function startSettings(settings, soft = new Set(), bound = new Set(), told = new Map()) {
   // only_while_playing and an instance's visible start and stop instances (sync), restarting none; silence_grace is the
   // audio watcher's, started again for it (watchAudio), and a GLava pausing itself takes it live (takeLive)
-  const { preset, presets, instances, wallpaperDim, wallpaper, onlyWhilePlaying, silenceGrace, screenshots, glava, ...shared } = settings;
+  const { preset, presets, instances, wallpaperDim, wallpaper, wallpaperPreset, fadeMs, onlyWhilePlaying, silenceGrace, screenshots, glava, ...shared } = settings;
   return JSON.stringify({
     ...shared,
     // The frame rates go live, or decide a restart themselves (runsWith)
@@ -130,11 +130,13 @@ function startSettings(settings, soft = new Set(), bound = new Set(), told = new
     // A background's value goes over the pipe too; only whether there is one is fixed (--pipe=background)
     // The configured colors as a palette are a define (GLava 1.24, palettePlan), the piped ones go over stdin
     instances: instances.map(({ opacity, visible, palette, sleeve, pipe, pipeDefine, defines, background, paletteColors, ...rest }) => ({
-      ...(soft.has(rest.name) ? withoutKeys(rest, ['module', 'scaled', 'layout']) : told.get(rest.name)?.looks ? withoutKeys(rest, ['layout']) : rest),
+      // sleeve's window is moved for it (move)
+      ...(sleeve ? withoutKeys(rest, ['layout']) : soft.has(rest.name) ? withoutKeys(rest, ['module', 'scaled', 'layout']) : told.get(rest.name)?.looks ? withoutKeys(rest, ['layout']) : rest),
       // A palette mode, or a tint or pulse beside cycle, decides whether GLava draws the colors (palettePlan) and so
       // what is bound; the palette's colors and period are defines
-      palette: told.get(rest.name)?.looks ? null : { source: palette.source, mode: palette.mode ?? null, shifts: Boolean(palette.tint?.length || palette.songPulse > 0) },
-      ...(bound.has(rest.name) || told.get(rest.name)?.looks ? {} : {
+      // sleeve's pipe is always there, and what was sent on it matters only behind a see-through page (staleColors)
+      palette: sleeve || told.get(rest.name)?.looks ? null : { source: palette.source, mode: palette.mode ?? null, shifts: Boolean(palette.tint?.length || palette.songPulse > 0) },
+      ...(sleeve || bound.has(rest.name) || told.get(rest.name)?.looks ? {} : {
         pipe: pipe && Object.keys(pipe),
         ...(background && background !== 'transparent' ? { background: true } : {})
       }),
@@ -145,6 +147,13 @@ function startSettings(settings, soft = new Set(), bound = new Set(), told = new
       ...(sleeve ? { sleeve: { command: sleeve.command, noSandbox: sleeve.noSandbox, mapBelow: sleeve.mapBelow } } : {})
     }))
   });
+}
+
+// Whether a sleeve page would pick its text for colors no longer sent: told some behind its window, which it cannot be
+// made to forget, it goes on taking them for what a see-through page lies on. One with its own background ignores them.
+function staleColors(entry, instance) {
+  if (!entry.told || !instance?.sleeve || instance.pipe) return false;
+  return !/^(cover|#[0-9a-f]{6}(ff)?)$/i.test(instance.sleeve.background ?? '');
 }
 
 function withoutKeys(object, keys) {
@@ -600,7 +609,10 @@ export class VisualizerManager {
     const rates = settings => settings.glava && [settings.glava.framerate, settings.glava.loadFramerate];
     if (JSON.stringify(rates(now)) !== JSON.stringify(rates(next))
       && [...this.adapters.values()].some(adapter => adapter.framerate && !(adapter.instance?.engine === 'projectm') && !adapter.liveFramerate)) return false;
-    return entries.every(entry => entry.adapter.replaces || !lostStartOption(entry.startedLook, next.instances.find(item => item.name === entry.instance.name)?.sleeve));
+    return entries.every(entry => {
+      const instance = next.instances.find(item => item.name === entry.instance.name);
+      return (entry.adapter.replaces || !lostStartOption(entry.startedLook, instance?.sleeve)) && !staleColors(entry, instance);
+    });
   }
 
   // Takes settings that differ only in what applies live: each running instance gets its new opacity and its
@@ -1040,7 +1052,7 @@ export class VisualizerManager {
       if (geometry && this.movesLive(entry)) {
         // The monitor object is replaced when it changes, and colors and veils are sampled through it
         entry.monitor = monitor;
-        this.move(entry, geometry);
+        await this.move(entry, geometry);
         continue;
       }
       this.entries.delete(key);
@@ -1088,9 +1100,11 @@ export class VisualizerManager {
 
   // A running GLava that takes pipe commands moves and resizes its window itself (setgeometry), rather than restarting.
   // Not one whose pipe is full: it is not reading, so the move would wait behind it; a restart is sure.
+  // sleeve's window, which no window manager has, is moved for it, once it is found.
   movesLive(entry) {
-    return Boolean((entry.adapter.softReloads || entry.adapter.looks) && entry.child.stdin && !entry.blocked && !entry.failed
-      && entry.child.exitCode === null && entry.child.signalCode === null);
+    const runs = !entry.failed && entry.child.exitCode === null && entry.child.signalCode === null;
+    if (entry.instance.engine === 'sleeve') return Boolean(entry.window && runs);
+    return Boolean((entry.adapter.softReloads || entry.adapter.looks) && entry.child.stdin && !entry.blocked && runs);
   }
 
   // Sends the move and the colors for the new place without waiting for them, so sync (and the daemon's queue
@@ -1098,9 +1112,21 @@ export class VisualizerManager {
   move(entry, geometry) {
     this.logger.info('Visualizer moves', { monitor: entry.monitor.name, instance: entry.instance.name, geometry: formatGeometry(geometry) });
     entry.geometry = geometry;
+    if (entry.instance.engine === 'sleeve') return this.moveWindow(entry);
     void this.sendCommands(entry, entry.adapter.placeLines?.(entry.monitor, geometry)
       ?? entry.adapter.placeRequests(entry.monitor, geometry).map(request => `#request ${request}`));
     // A background from the wallpaper under the window is worked out for where it is now
+    void this.recolor(entry.monitor.name);
+  }
+
+  // Moves a sleeve page's window to entry.geometry through X; what its page shows and its colors go by the new place
+  async moveWindow(entry) {
+    try {
+      await this.x11(x => x.moveResize(entry.window, entry.geometry));
+    } catch (error) {
+      // Its window went as it exits, say, which starts it again in the new place
+      this.logger.warn('Cannot move the visualizer window', { monitor: entry.monitor.name, instance: entry.instance.name, error: error.message });
+    }
     void this.recolor(entry.monitor.name);
   }
 
@@ -1295,6 +1321,7 @@ export class VisualizerManager {
       return entry.writing;
     }
     const own = entry.adapter.colorLines?.(colors, entry.instance);
+    if (own?.length) entry.told = true;
     const lines = own ?? Object.entries(colors).map(([name, value]) => `${name} = ${value}\n`);
     // A glava that takes lines written together (batchesLines) gets them in one write
     const paced = !own && !entry.adapter.batchesLines;

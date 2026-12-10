@@ -113,6 +113,12 @@ export class X11 {
     await this.check('restack');
   }
 
+  // Moves and sizes a window that no window manager has (its parent is the root)
+  async moveResize(id, { x, y, width, height }) {
+    this.client.ConfigureWindow(id, { x, y, width, height });
+    await this.check('move');
+  }
+
   // To the bottom of the stack, below every other window
   async lower(id) {
     this.client.ConfigureWindow(id, { stackMode: STACK_BELOW });

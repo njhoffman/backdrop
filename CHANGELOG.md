@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.90.0] - 2026-12-09
+
+### Changed
+
+- Nearly every switch between lyrics presets keeps sleeve's page open, with sleeve 0.94.0 or later: also between ones
+  that place it differently, whose window now moves, and between a wallpaper look and a cover look.
+- A preset that names its own wallpapers, or its own `fade_ms`, no longer restarts the visualizer for it.
+- A sleeve page moves rather than starts again when its placement changes in the menu or the monitor's resolution does.
+
 ## [3.89.2] - 2026-12-09
 
 ### Fixed

@@ -3,7 +3,7 @@ import { PassThrough } from 'stream';
 import { expect } from 'chai';
 import { EventEmitter } from 'events';
 import { createVisualizer } from '../../src/visualizer/index.js';
-import { VisualizerManager } from '../../src/visualizer/VisualizerManager.js';
+import { VisualizerManager, formatGeometry } from '../../src/visualizer/VisualizerManager.js';
 import { SLEEVE_COVERS, glavaFramerate } from '../../src/visualizer/settings.js';
 import { FakeChild, FakeMpvClient, makeConfig, silentLogger } from '../helpers/fakes.js';
 import { notifications } from '../helpers/setup.js';
@@ -54,6 +54,7 @@ describe('VisualizerManager', () => {
           topLevel: async id => { xcalls.push(['topLevel', id]); return 0x1200001; },
           stackAbove: async (id, sibling) => { xcalls.push(['stackAbove', id, sibling]); },
           lower: async id => { xcalls.push(['lower', id]); },
+          moveResize: async (id, place) => { xcalls.push(['moveResize', id, formatGeometry(place)]); },
           isAbove: async () => above.shift() ?? true,
           hasCompositor: async () => compositor
         });
@@ -317,6 +318,14 @@ describe('VisualizerManager', () => {
       entry().failed = true;
       await manager.setPreset('two');
       expect(started()).to.deep.equal(['main', 'ring']);
+    });
+
+    it('restarts nothing for the wallpapers a preset names, or its fade', async () => {
+      config.set('visualizer.presets.two.wallpaper', 'some videos');
+      config.set('visualizer.presets.two.fade_ms', 10);
+      await manager.setPreset('two');
+      expect(started()).to.deep.equal(['ring']);
+      expect(manager.wallpaperPreset).to.equal('some videos');
     });
 
     it('restarts everything for a setting they share', async () => {
@@ -840,6 +849,98 @@ describe('VisualizerManager', () => {
       expect(spawned[0].args.slice(0, 4)).to.deep.equal(['shell', '--managed', '--geometry', '2560x360+0+1080']);
       expect(ctl).to.deep.equal([['--instance', 'DP-3-main', '--reset']]);
       await manager.stop();
+    });
+
+    describe('a preset whose page stands elsewhere or takes other colors', () => {
+      const page = (extra = {}) => ({ instances: [{ name: 'main', engine: 'sleeve', ...extra }] });
+      const colors = { background: '#102030', main: [] };
+      const piped = { palette: { source: 'wallpaper' } };
+      const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+
+      async function showing(presets, first) {
+        config.set('visualizer.presets', presets);
+        config.set('visualizer.fade_ms', 0);
+        const manager = sleeveManager({
+          colorsFor: () => colors,
+          exec: async (file, args) => {
+            if (file === 'xdotool' && windows.has(args[2])) return `${windows.get(args[2])}\n`;
+            if (args[0] === '--version') return '0.94.0\n';
+            if (args[0] === 'ctl') { ctl.push(args.slice(2)); return ''; }
+            throw new Error('exit 1');
+          }
+        });
+        await manager.configure();
+        await manager.setPreset(first);
+        await manager.entries.values().next().value.placed;
+        await settle();
+        spawned.length = 0;
+        xcalls = [];
+        return manager;
+      }
+
+      it('moves the window, starting nothing', async () => {
+        const manager = await showing({
+          full: page({ placement: { anchor: 'fill' } }), side: page({ placement: { anchor: 'left', width: '50%', height: '100%' } })
+        }, 'full');
+        await manager.setPreset('side');
+        expect(spawned).to.deep.equal([]);
+        expect(xcalls).to.deep.include(['moveResize', 0x3400002, '1280x1440+0+0']);
+        expect(formatGeometry(manager.entries.values().next().value.geometry)).to.equal('1280x1440+0+0');
+        // Back again, and nothing more is moved once it is there
+        await manager.setPreset('full');
+        expect(xcalls).to.deep.include(['moveResize', 0x3400002, '2560x1440+0+0']);
+        xcalls = [];
+        await manager.sync();
+        expect(xcalls.filter(([call]) => call === 'moveResize')).to.deep.equal([]);
+        await manager.stop();
+      });
+
+      it('starts it again in the new place while its window is not found', async () => {
+        const manager = await showing({
+          full: page({ placement: { anchor: 'fill' } }), side: page({ placement: { anchor: 'left', width: '50%', height: '100%' } })
+        }, 'full');
+        manager.entries.values().next().value.window = null;
+        await manager.setPreset('side');
+        expect(spawned).to.have.length(1);
+        await manager.stop();
+      });
+
+      it('goes on when the window cannot be moved', async () => {
+        const manager = await showing({
+          full: page({ placement: { anchor: 'fill' } }), side: page({ placement: { anchor: 'left', width: '50%', height: '100%' } })
+        }, 'full');
+        manager.x11 = async () => { throw new Error('Bad window'); };
+        await manager.setPreset('side');
+        expect(logs.some(([level, message]) => level === 'warn' && message === 'Cannot move the visualizer window')).to.equal(true);
+        await manager.stop();
+      });
+
+      it('keeps a page told the wallpaper\'s colors for a look with its own background, and takes them up again', async () => {
+        const presets = { clear: page(piped), cover: page({ sleeve: { background: 'cover' } }), solid: page({ sleeve: { background: '#112233' } }) };
+        const manager = await showing(presets, 'cover');
+        await manager.setPreset('clear');
+        await settle();
+        const entry = manager.entries.values().next().value;
+        expect(entry.told).to.equal(true);
+        await manager.setPreset('solid');
+        await manager.setPreset('cover');
+        expect(spawned).to.deep.equal([]);
+        await manager.stop();
+      });
+
+      it('starts it again for a see-through look that takes no colors', async () => {
+        const manager = await showing({ clear: page(piped), bare: page({ sleeve: { background: 'cover@0.5' } }), cover: page({ sleeve: { background: 'cover' } }) }, 'clear');
+        await manager.setPreset('cover');
+        expect(spawned).to.deep.equal([]);
+        await manager.setPreset('bare');
+        expect(spawned).to.have.length(1);
+        // Started for it, so it was told nothing
+        spawned.length = 0;
+        await manager.setPreset('cover');
+        await manager.setPreset('bare');
+        expect(spawned).to.deep.equal([]);
+        await manager.stop();
+      });
     });
 
     describe('a preset that leaves out what the page was started with', () => {
