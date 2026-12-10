@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.94.0] - 2026-12-10
+
+### Added
+
+- The menu's list of projectM presets shows a picture of each, on the rofi fork, once `milkglass --analyze` has been run.
+
 ## [3.93.0] - 2026-12-10
 
 ### Added

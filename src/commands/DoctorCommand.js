@@ -2,7 +2,6 @@ import fs from 'fs-extra';
 import { sleeveCommand } from '../visualizer/sleeveVersion.js';
 import { readSleevedHello, SLEEVED_PROTOCOL } from '../visualizer/sleeved.js';
 import { SleeveVisualizer, olderVersion } from '../visualizer/SleeveVisualizer.js';
-import os from 'os';
 import path from 'path';
 import { statePath } from '../display/runtimeFiles.js';
 import { readState } from '../display/state.js';
@@ -10,6 +9,7 @@ import { findOrphans } from '../display/children.js';
 import { I3_MODE } from '../display/daemon/Screensaver.js';
 import { withX11 } from '../display/x11.js';
 import { run } from '../display/Monitors.js';
+import { milkglassData } from '../visualizer/projectmPresets.js';
 import { checkVisualizer } from '../visualizer/check.js';
 import { enginesOf, followsOneSpeaker, visualizerSettings } from '../visualizer/settings.js';
 import { ANIMATED_WEBP } from '../library/probe.js';
@@ -29,9 +29,6 @@ const MAX_SOCKET_PATH = 107;
 // A long xrandr output name, for the socket path estimate
 const LONG_MONITOR_NAME = 'HDMI-A-1-10';
 const MISSING_SHOWN = 3;
-
-// What `milkglass --analyze` keeps
-const milkglassAnalysis = () => path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local/share'), 'milkglass/analysis');
 
 // Tools by what needs them; required ones fail, the others warn when the feature that needs them is on
 const TOOLS = [
@@ -379,7 +376,7 @@ export class DoctorCommand {
     const dealt = instances.some(({ projectm }) => projectm.traits.length || projectm.matchColors);
     const [major, minor] = version.split('.').map(Number);
     if (dealt && !major && minor < 6) add('visualizer', 'milkglass', 'warn', `version ${version}; projectm.traits and match_colors need 0.6.0 or later`, 'update milkglass');
-    else if (dealt && !await this.pathExists(milkglassAnalysis())) add('visualizer', 'milkglass', 'warn', 'its presets are not analyzed, so projectm.traits and match_colors find none', 'milkglass --analyze ~/.projectM/presets');
+    else if (dealt && !await this.pathExists(path.join(milkglassData(), 'analysis'))) add('visualizer', 'milkglass', 'warn', 'its presets are not analyzed, so projectm.traits and match_colors find none', 'milkglass --analyze ~/.projectM/presets');
     else add('visualizer', 'milkglass', 'ok', `version ${version}`);
   }
 

@@ -1596,7 +1596,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       Done (3.93.0): it starts on the preset it showed, locked if it was, unless it exited over it.
 - [x] **milkglass 0.6's settings on the web page.** (p3) [feature] (added 2026-12-10 00:35) (done 2026-12-10 00:43) Done (3.93.0): the presets' look and colors, and the pointer.
 - [x] **`doctor` does not check milkglass.** (p3) [feature] (added 2026-12-10 00:35) (done 2026-12-10 00:43) Done (3.93.0): its version and its analysis, as the projectM instances in use need them.
-- [ ] **Pictures in the projectM preset menu.** (p3) [feature] (added 2026-12-10 00:35) `milkglass --analyze` keeps one of each in `~/.local/share/milkglass/pictures`, named by the file's hash (FNV-1a 64); the `analysis` file there maps files to hashes.
+- [x] **Pictures in the projectM preset menu.** (p3) [feature] (added 2026-12-10 00:35) (done 2026-12-10 00:58) Done (3.94.0). `milkglass --analyze` keeps one of each in `~/.local/share/milkglass/pictures`, named by the file's hash (FNV-1a 64); the `analysis` file there maps files to hashes.
 - [ ] **A frozen milkglass is not noticed.** (p3) [bug] (added 2026-12-10 00:35) It may hang in the driver or a preset and stay on the desktop; the `stats` command, which nothing uses, would tell, and give `backdrop status` its frame rate.
 - [ ] **Several looks at a time in the menu.** (p3) [feature] (added 2026-12-10 00:35) `looks ▸` sets one trait; `projectm.traits` takes a list.
 - [ ] **No flashing presets by default?** (p3) [feature] (added 2026-12-10 00:35) Some presets flash twice a second and more; `traits: [-flashing]` leaves them out, but takes knowing of it.

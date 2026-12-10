@@ -1667,6 +1667,12 @@ describe('MenuCommand', () => {
         // Escape and q take the last of rofi's 16
         expect(keys.length).to.be.below(15);
         expect(entryOf(shown.find(item => item.prompt === 'preset'), 'Blob').active).to.equal(true);
+        // On the fork, with the picture milkglass took of it, or the stand-in
+        menu.forkOption = true;
+        picks = ['customize ▸', 'projectM ▸', 'pick preset ▸', 'Dancer', null, null, null, null, null];
+        shown.length = 0;
+        await menu.open({ page: 'visualizer' });
+        expect(entryOf(shown.find(item => item.prompt === 'preset'), 'Blob').preview).to.equal(NO_SHOT);
       } finally {
         await fs.remove(root);
       }

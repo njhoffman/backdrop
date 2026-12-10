@@ -21,7 +21,7 @@ import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { styleFields } from '../visualizer/styleFields.js';
 import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_MODES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
-import { projectmFolders } from '../visualizer/projectmPresets.js';
+import { presetPictures, projectmFolders } from '../visualizer/projectmPresets.js';
 import { projectmPresetPath } from '../visualizer/ProjectmVisualizer.js';
 import { wallpapersOf } from '../display/wallpapers.js';
 import { TEXT_STYLE_SINCE, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
@@ -2218,6 +2218,8 @@ export class MenuCommand {
 
   // One folder's presets: each pick shows one on the menu's monitor and the list stays, to try another
   async projectmPresetMenu(instance, monitor, folder) {
+    // The rofi fork shows a button's picture as the banner
+    const pictures = this.fork ? await presetPictures(folder.files) : null;
     for (;;) {
       const state = await this.control.state();
       const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
@@ -2230,6 +2232,7 @@ export class MenuCommand {
           about: escapeMarkup(only ? 'deals presets from every folder again' : 'deals only the presets here, until changed'),
           run: () => this.changeVisualizer(instance, { projectm: { folders: only ? [] : [folder.name] } }) }] : []),
         ...folder.files.map(file => ({ icon: null, label: name(file), active: file === shown?.file, about: escapeMarkup('shows it'),
+          ...(pictures ? { preview: pictures.get(file) ?? NO_SHOT } : {}),
           run: () => this.sendVisualizer(state, { projectm: { instance, command: 'preset', file, monitor: this.projectmOn(state, instance, monitor) } }) }))
       ];
       const picked = await this.show({ prompt: 'preset', title: crumbs('customize', 'projectM', folder.name), message: escapeMarkup(`${folder.path}: ${folder.files.length} presets; / filters`),

@@ -1,4 +1,5 @@
 import fs from 'fs-extra';
+import os from 'os';
 import path from 'path';
 
 const PRESET_FILE = /\.(milk|prjm)$/i;
@@ -21,4 +22,43 @@ export async function projectmFolders(root) {
   }
   return [...folders].map(([dir, files]) => ({ name: path.basename(dir), path: path.relative(root, dir) || path.basename(dir), files: files.sort() }))
     .sort((a, b) => a.path.localeCompare(b.path));
+}
+
+// Where milkglass keeps what it found (milkglass --analyze): the file analysis, and pictures/HASH.jpg
+export function milkglassData(env = process.env) {
+  return path.join(env.XDG_DATA_HOME || path.join(env.HOME || os.homedir(), '.local/share'), 'milkglass');
+}
+
+// What milkglass knows a preset by: FNV-1a (64 bits) of its file's contents
+export function presetHash(contents) {
+  let hash = 14695981039346656037n;
+  for (const byte of contents) hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 1099511628211n);
+  return hash.toString(16).padStart(16, '0');
+}
+
+// The pictures milkglass took of these presets, as a Map from file to picture; those without one are left out
+export async function presetPictures(files, dir = milkglassData()) {
+  const pictures = new Map();
+  let analysis;
+  try {
+    analysis = await fs.readFile(path.join(dir, 'analysis'), 'utf8');
+  } catch {
+    return pictures;
+  }
+  const wanted = new Set(files);
+  const hashes = new Map();
+  for (const line of analysis.split('\n')) {
+    const at = line.indexOf('\tfile=');
+    if (at !== -1 && wanted.has(line.slice(at + 6))) hashes.set(line.slice(at + 6), line.slice(0, 16));
+  }
+  await Promise.all(files.map(async file => {
+    try {
+      // One of several copies is named in it; the others are known by what is in them
+      const picture = path.join(dir, 'pictures', `${hashes.get(file) ?? presetHash(await fs.readFile(file))}.jpg`);
+      if (await fs.pathExists(picture)) pictures.set(file, picture);
+    } catch {
+      // It cannot be read
+    }
+  }));
+  return pictures;
 }
