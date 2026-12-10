@@ -244,13 +244,14 @@ export class DatabaseManager {
       this.transactionDepth--;
       try {
         if (outermost) {
-          if (this.db.isTransaction) this.db.exec('ROLLBACK');
+          // A failed COMMIT can end it by itself. Node before 22.16 does not say (undefined): then SQLite does
+          if (this.db.isTransaction !== false) this.db.exec('ROLLBACK');
         } else {
           this.db.exec(`ROLLBACK TO ${savepoint}; RELEASE ${savepoint}`);
         }
       } catch (rollback) {
         // The first error is the one that says what went wrong
-        error.rollback = rollback.message;
+        if (!/no transaction is active/.test(rollback.message)) error.rollback = rollback.message;
       }
       throw error;
     }

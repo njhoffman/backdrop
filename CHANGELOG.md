@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.96.1] - 2026-12-10
+
+### Fixed
+
+- A change to the library that fails partway is undone on Node 22.13 to 22.15 too, where it was left half done.
+
 ## [3.96.0] - 2026-12-10
 
 ### Changed

@@ -1432,12 +1432,17 @@ describe('Daemon', () => {
         watchOutputs: () => fakeWatcher(false)
       });
       await daemon.start();
-      const atStart = reads;
-      layout = THREE;
-      await new Promise(resolve => setTimeout(resolve, 40));
-      expect(reads).to.be.at.least(atStart + 3);
-      expect(spawned).to.have.length(3);
-      await daemon.stop();
+      try {
+        const atStart = reads;
+        layout = THREE;
+        // A busy machine may be slow to come round
+        for (let wait = 0; wait < 300 && (reads < atStart + 3 || spawned.length < 3); wait++) await new Promise(resolve => setTimeout(resolve, 10));
+        expect(reads).to.be.at.least(atStart + 3);
+        expect(spawned).to.have.length(3);
+      } finally {
+        // Left running it would go on starting players in the tests after it
+        await daemon.stop();
+      }
     });
 
     it('asks xrandr for the current layout, without a probe', async () => {
@@ -1969,7 +1974,7 @@ describe('Daemon', () => {
       });
       await daemon.start();
       expect(purges).to.equal(1);
-      await new Promise(resolve => setTimeout(resolve, 30));
+      for (let wait = 0; wait < 300 && purges < 3; wait++) await new Promise(resolve => setTimeout(resolve, 10));
       await daemon.stop();
 
       expect(purges).to.be.greaterThan(2);

@@ -613,12 +613,41 @@ describe('DatabaseManager', () => {
       };
       try {
         expect(() => db.transaction(() => db.addMedia(video({ source_id: 1 })))).to.throw('database or disk is full');
-        expect(db.db.isTransaction).to.equal(false);
+        expect(db.db.isTransaction ?? false).to.equal(false);
         expect(db.transactionDepth).to.equal(0);
         db.transaction(() => db.addMedia(video({ source_id: 2 })));
         expect(db.findMedia().map(m => m.source_id)).to.deep.equal(['2']);
       } finally {
         db.db.exec = exec;
+      }
+    });
+
+    it('rolls back on a Node that does not say whether a transaction is open (before 22.16)', () => {
+      const real = db.db;
+      db.db = new Proxy(real, {
+        get: (target, key) => {
+          if (key === 'isTransaction') return undefined;
+          return typeof target[key] === 'function' ? target[key].bind(target) : target[key];
+        }
+      });
+      try {
+        expect(() => db.transaction(() => {
+          db.addMedia(video({ source_id: 1 }));
+          throw new Error('outer');
+        })).to.throw('outer');
+        expect(db.findMedia()).to.have.length(0);
+        // One SQLite has ended already is no trouble of its own
+        let thrown;
+        try {
+          db.transaction(() => { db.db.exec('ROLLBACK'); throw new Error('ended'); });
+        } catch (error) {
+          thrown = error;
+        }
+        expect([thrown.message, thrown.rollback]).to.deep.equal(['ended', undefined]);
+        db.transaction(() => db.addMedia(video({ source_id: 2 })));
+        expect(db.findMedia().map(m => m.source_id)).to.deep.equal(['2']);
+      } finally {
+        db.db = real;
       }
     });
 
