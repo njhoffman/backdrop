@@ -373,7 +373,7 @@ export class DoctorCommand {
       if (command === 'milkglass' && !await this.which('projectMSDL')) add('visualizer', 'milkglass', 'warn', 'neither it nor projectMSDL is installed; an instance uses projectM', 'install milkglass');
       return;
     }
-    const dealt = instances.some(({ projectm }) => projectm.traits.length || projectm.matchColors);
+    const dealt = instances.some(({ projectm }) => projectm.traits.some(trait => !trait.startsWith('-')) || projectm.matchColors);
     const [major, minor] = version.split('.').map(Number);
     if (dealt && !major && minor < 6) add('visualizer', 'milkglass', 'warn', `version ${version}; projectm.traits and match_colors need 0.6.0 or later`, 'update milkglass');
     else if (dealt && !await this.pathExists(path.join(milkglassData(), 'analysis'))) add('visualizer', 'milkglass', 'warn', 'its presets are not analyzed, so projectm.traits and match_colors find none', 'milkglass --analyze ~/.projectM/presets');

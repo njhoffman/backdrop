@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.96.0] - 2026-12-10
+
+### Changed
+
+- projectM no longer deals presets that flash (twice a second or more), where `milkglass --analyze` has found them.
+  `projectm.traits: []`, or `any` in the menu's `looks ▸`, deals them again.
+
 ## [3.95.0] - 2026-12-10
 
 ### Added

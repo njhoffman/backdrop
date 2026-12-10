@@ -1657,12 +1657,12 @@ describe('MenuCommand', () => {
       const changes = [];
       menu.changeVisualizer = async (instance, change) => { changes.push(change); return {}; };
       try {
-        picks = ['customize ▸', 'projectM ▸', 'look ▸', 'tint from', 'see-through ▸', '0.5', null, 'scale ▸', '0.75', null, 'rated ▸', '2', 'looks ▸', 'any', '-flashing', () => { live = { main: { projectm: { traits: ['-flashing'] } } }; return null; }, 'looks ▸', 'calm', 'flashing', '-flashing', 'any', null, 'match colors', 'ripples', null,
+        picks = ['customize ▸', 'projectM ▸', 'look ▸', 'tint from', 'see-through ▸', '0.5', null, 'scale ▸', '0.75', null, 'rated ▸', '2', 'looks ▸', 'any', '-flashing', 'calm', () => { live = { main: { projectm: { traits: ['-flashing'] } } }; return null; }, 'looks ▸', 'calm', 'flashing', '-flashing', 'any', null, 'match colors', 'ripples', null,
           'pick preset ▸', 'Dancer', 'Blob', 'only this folder', null, null, null, null, null];
         await menu.open({ page: 'visualizer' });
         expect(changes).to.deep.equal([
           { palette: { source: 'cover' } }, { projectm: { transparency: 0.5 } }, { projectm: { scale: 0.75 } }, { projectm: { min_rating: 2 } },
-          { projectm: { traits: ['-flashing'] } }, { projectm: { traits: ['-flashing', 'calm'] } },
+          { projectm: { traits: [] } }, { projectm: { traits: [] } }, { projectm: { traits: ['-flashing', 'calm'] } }, { projectm: { traits: ['-flashing', 'calm'] } },
           { projectm: { traits: ['flashing'] } }, { projectm: { traits: [] } }, { projectm: { traits: [] } }, { projectm: { match_colors: true } }, { projectm: { pointer: 'off' } }, { projectm: { folders: ['Dancer'] } }
         ]);
         expect(requests.filter(request => request.projectm).map(request => request.projectm)).to.deep.equal([{ instance: 'main', command: 'preset', file, monitor: 'DP-1' }]);

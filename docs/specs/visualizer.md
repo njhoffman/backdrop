@@ -514,7 +514,7 @@ commands on stdin and writes events to fd 3, as GLava does (`followStatus`). So 
   softer. Under load it draws at 0.5 at most (`LOAD_SCALE`), beside 15 frames a second.
 - From milkglass 0.6.0 (`deals`) the pointer leaves ripples on it, unless `projectm.pointer: off`, and once `milkglass
   --analyze` has been over the presets, `projectm.traits` deals only those that look so (`[calm, -flashing]`: calm, and
-  not flashing; `PROJECTM_TRAITS`) and `projectm.match_colors` those with a color near the wallpaper's, or with
+  not flashing; `PROJECTM_TRAITS`; `[-flashing]` unless set, `[]` for every preset) and `projectm.match_colors` those with a color near the wallpaper's, or with
   `palette.source: cover` the song's cover's. All live, and in the menu's `look ▸`.
 - Every 30 s the daemon asks each milkglass for its `stats`; one that leaves two unanswered is killed and started again.
 - Each preset shown sends a desktop notification (title, rating, author, folder and monitor; `notifyPreset`), in place of

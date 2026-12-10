@@ -742,6 +742,8 @@ function sleeveSettings(given, prefix) {
 
 // What a milkglass that analyzed its presets (--analyze) says of them; a - in front is for those without it
 export const PROJECTM_TRAITS = ['calm', 'frantic', 'smooth', 'jerky', 'flashing', 'follows the sound', 'dark', 'bright', 'gray', 'colorful', 'sparse', 'busy', 'symmetric', 'popular pick'];
+// The presets dealt unless traits says otherwise: none that flash
+const PROJECTM_DEFAULT_TRAITS = ['-flashing'];
 export const PROJECTM_POINTERS = ['ripple', 'off'];
 
 function projectmTraits(key, value) {
@@ -775,7 +777,7 @@ function projectmSettings(raw, prefix) {
     blend: number(`${key}.blend`, raw.blend ?? 3, { min: 0, max: 60 }),
     folders: folderNames(`${key}.folders`, raw.folders ?? []),
     // milkglass 0.6.0: only presets that look so, or near the colors the tint is of, and whether the pointer leaves ripples
-    traits: projectmTraits(`${key}.traits`, raw.traits ?? []),
+    traits: projectmTraits(`${key}.traits`, raw.traits ?? PROJECTM_DEFAULT_TRAITS),
     matchColors: boolean(`${key}.match_colors`, raw.match_colors ?? false),
     pointer: oneOf(`${key}.pointer`, raw.pointer ?? 'ripple', PROJECTM_POINTERS),
     // milkglass 0.4.0: the share of its window it draws at, stretched over it: cheaper and softer
@@ -1234,7 +1236,7 @@ export function instanceLook(section = {}, options = {}, name = 'main') {
       projectm: {
         fps: item.projectm?.fps ?? 30, preset_duration: item.projectm?.preset_duration ?? 30, min_rating: item.projectm?.min_rating ?? 0,
         transparency: item.projectm?.transparency ?? 0, tint: item.projectm?.tint ?? 0, blend: item.projectm?.blend ?? 3,
-        folders: item.projectm?.folders ?? [], traits: item.projectm?.traits ?? [], match_colors: item.projectm?.match_colors ?? false,
+        folders: item.projectm?.folders ?? [], traits: item.projectm?.traits ?? PROJECTM_DEFAULT_TRAITS, match_colors: item.projectm?.match_colors ?? false,
         pointer: item.projectm?.pointer ?? 'ripple', scale: item.projectm?.scale ?? 1, preset_path: item.projectm?.preset_path ?? null
       },
       opacity: item.opacity ?? 1,

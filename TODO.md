@@ -1599,7 +1599,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [x] **Pictures in the projectM preset menu.** (p3) [feature] (added 2026-12-10 00:35) (done 2026-12-10 00:58) Done (3.94.0). `milkglass --analyze` keeps one of each in `~/.local/share/milkglass/pictures`, named by the file's hash (FNV-1a 64); the `analysis` file there maps files to hashes.
 - [x] **A frozen milkglass is not noticed.** (p3) [bug] (added 2026-12-10 00:35) (done 2026-12-10 01:10) Done (3.95.0). It may hang in the driver or a preset and stay on the desktop; the `stats` command, which nothing uses, would tell, and give `backdrop status` its frame rate.
 - [x] **Several looks at a time in the menu.** (p3) [feature] (added 2026-12-10 00:35) (done 2026-12-10 01:10) Done (3.95.0). `looks ▸` sets one trait; `projectm.traits` takes a list.
-- [ ] **No flashing presets by default?** (p3) [feature] (added 2026-12-10 00:35) Some presets flash twice a second and more; `traits: [-flashing]` leaves them out, but takes knowing of it.
+- [x] **No flashing presets by default.** (p3) [feature] (added 2026-12-10 00:35) (done 2026-12-10 02:05) Done (3.96.0). Some presets flash twice a second and more; `traits: [-flashing]` leaves them out, but takes knowing of it.
 
 ## 11. Two machines
 
