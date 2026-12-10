@@ -468,6 +468,23 @@ Categories: risk cleanup contract security
 - [x] **Playlist edits by a stale index can remove the wrong entry.** (p3) [risk] (added 2026-12-08) (done 2026-12-08 22:59) `refreshEntries`, `removeFailedEntry`, `dropEntries` and `syncPlaylist` read `playlist` once and remove by position, while `onLoadFailed` (end-file, outside the queue) and other processes change it. Re-read and resolve the index by entry id before each remove.
 - [x] **A given-up monitor cannot come back without a full restart.** (p3) [feature] (added 2026-12-08) (done 2026-12-08 22:59) After MAX_RESTARTS the dead screen stays in `screens`, so state.json keeps its socket (CLI gets ECONNREFUSED) and `start --wallpaper` / `startWallpapers` skip it. Drop it from `screens` so a hotplug check, `start --wallpaper` or a cooldown retry can start it.
 - [x] **Misplaced comment in runtimeFiles.js.** (p3) [cleanup] (added 2026-12-08) (done 2026-12-08 22:59) runtimeFiles.js:15-24: `controlPath`'s comment sits above `screensaverPath`, run into the screensaver's.
+- [ ] **A stop during startup leaves wallpapers running.** (p3) [bug] (added 2026-12-10)
+      `Daemon.run()` registers SIGTERM and SIGINT only after `await this.start()`, which takes seconds with
+      detached xwinwrap and mpv already up; a logout or Ctrl-C then kills only the daemon. Register first, and
+      stop once the start settles.
+- [ ] **`dim` ignores the night dim.** (p3) [bug] (added 2026-12-10)
+      `DisplayControl` and `LibraryService` take max(item, music dim) while `Dims.shownDim` also takes
+      `display.night_dim`, so `backdrop dim 0` at night goes to full brightness until the next load. Publish the
+      combined floor in `state.json` for both.
+- [ ] **Commands the daemon waits for have no timeout, and monitor changes skip its queue.** (p3) [risk] (added 2026-12-10)
+      `run` (`Monitors.js`) sets no `timeout` for xrandr, pactl, xprintidle or playerctl, so one that hangs
+      holds the queue, `stop()` or the start. `reconcileMonitors` also runs outside the queue, so it can race a
+      control request's `startWallpapers`. A default of 5-10 s, and the reconcile through `enqueue`. Traced, not
+      reproduced.
+- [ ] **Two processes migrating the database at once: one fails.** (p3) [risk] (added 2026-12-10)
+      `migrate()` reads `user_version` once, outside the transaction; the daemon and a polybar `backdrop status`
+      starting right after an upgrade give "duplicate column name" (reproduced from v9). Read it again inside
+      each transaction and skip the steps done.
 
 ## 4. Media sources
       Since 2.24.0 `Daemon.applyLimits(screen, media, { elapsed })` recomputes limits mid-play for duration changes;
@@ -935,6 +952,12 @@ Categories: risk cleanup contract security
 - [x] **events.test.js waits a fixed 20 ms for a file read.** (p3) [test] (added 2026-12-08) (done 2026-12-08 23:09) test/web/events.test.js:95 asserts the new sockets after `wait(20)`; under load the threadpool read finishes later. Poll with `until`.
 - [x] **docs/specs/web.md's API table is out of date.** (p3) [docs] (added 2026-12-08) (done 2026-12-08 23:09) Missing `DELETE /api/visualizer/presets/:name`, `reset` for `/api/durations`, `yaml` for `/api/visualizer/live`, `host` in `GET /api/config`; thumbnails are made two at a time; D4 names `playing`/`state` events where only `state` with the whole snapshot is sent.
 - [x] **visualizer.md names `styleArgs`, which is gone.** (p3) [docs] (added 2026-12-08) (done 2026-12-08 23:09) docs/specs/visualizer.md:481; it is `styleOf` with `styleNames()` now.
+- [ ] **The web interface can still set commands to run.** (p2) [security] (added 2026-12-10)
+      The command keys were made read-only (section 8, done), but not `screensaver.on_enter`, `on_leave` and
+      `display.smooth_rife`, nor `sleeve.command`, `projectm.command`, `lavfi.command`, `lavfi.xwinwrap` and
+      `lavfi.args` through `POST /api/visualizer/live`. It takes a leaked token (Host, Origin and token checks
+      are sound). Mark the first read-only, refuse the rest from the web, and test against one list of every key
+      that runs something.
 
 ## 9. Music visualizer
 
@@ -1287,6 +1310,22 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       `palette.period` for an instance with source config (3.66.0), as the web Config page already can as keys.
 - [x] **Retire the old GLava setup.** (p3) [chore] (done 2026-10-30 18:40) The i3 `exec glava` is gone, the `glava.*` aliases were removed in
       `~/.shell` 0.23.1 and `~/.config/glava` was deleted (2026-10-30; still in the dotbare history).
+- [ ] **The frozen-milkglass check never runs.** (p2) [bug] (added 2026-12-10)
+      `Daemon.js:674` calls `this.visualizer?.checkFrozen?.()`; the field is `visualizers`, so 3.95.0's check
+      does nothing. Correct it with a daemon-level test, once sure every milkglass with `takesCommands` answers
+      `stats`, or an older one would be killed.
+- [ ] **A restart during a song on another device keeps that look.** (p2) [bug] (added 2026-12-10)
+      `state.visualizer.preset` is the `preset_elsewhere` look while it shows, and `backdrop restart` (every
+      `just install`) passes it as `--preset`, so it becomes the chosen preset (3.101.0). Publish the chosen one
+      apart, and restart with that.
+- [ ] **The web Visualizer card goes stale while a button in it has focus.** (p3) [bug] (added 2026-12-10)
+      `visualizer.js` `render()` skips the card being edited, and a clicked button counts: "Stay on preset"
+      stays unpressed and locks again, "Next preset" keeps the old name, so a rating gets a 409. Skip only for
+      an input, select or textarea.
+- [ ] **One closed window stops a fade or placement for the rest.** (p3) [bug] (added 2026-12-10)
+      A "Bad window" error on one entry leaves the shared X11 callback in `fade()` and `place()`, so the others
+      keep the opacity they had reached, perhaps 0 (in the log on 2026-12-10; 19 placements on 2026-12-04/05).
+      Catch it per window.
 
 ### sleeve as an engine
 
@@ -1692,6 +1731,12 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [x] **Local fallback inside a smoothing job skips the load gates.** (p3) [risk] (added 2026-12-08) (done 2026-12-08 23:18) Smooth.js:316: a job begun offloaded has `remote = true`; its reversal calls `reverseAnywhere` with `local: true`, and if the host goes the reversal runs here with neither `pause()` nor the gate able to stop it. Pass `local: !this.remote` and requeue on UNAVAILABLE, as Bounce does.
 - [x] **Stopped smoothing jobs keep their PNG frame folders.** (p3) [perf] (added 2026-12-08) (done 2026-12-08 23:18) smooth.js:253: a job stopped by load or pause keeps `work/in` and `work/out` (lossless PNGs, GBs at 4K) while it waits, uncounted by `smooth_cache_gb`. Only the `p*.mp4` parts are needed to resume; remove the folders.
 - [x] **Any failed upload drops the offload host.** (p3) [risk] (added 2026-12-08) (done 2026-12-08 23:18) RemoteEncoder.js:212: every rsync failure calls `lost()`, including exit 23/24 when a rating moves the file mid-upload, so every queued encode runs here for up to 5 min. Re-stat the source and requeue it; keep `lost()` for connection exits (255, 12, 30, 35).
+- [ ] **Saving an `audio_relay` setting can freeze the daemon.** (p1) [bug] (added 2026-12-10)
+      `ConfigChanges` applies the change inside the daemon's queue, where `AudioRelay.reconfigure` awaits
+      `useSleeved(null)` and `useSource(null)`, which queue again: on the relay's client the queue waits for
+      itself and every control request times out until the daemon is killed (reproduced).
+      `ControlRequests.apply` calling `daemon.stop()` with an encode running may do the same. Run these outside
+      the queue, and make the test fakes' `enqueue` serial, which hid it.
 
 ## Completed
 
