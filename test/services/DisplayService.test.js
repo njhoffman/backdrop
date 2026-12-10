@@ -125,7 +125,7 @@ describe('DisplayService', () => {
   });
 
   describe('restart', () => {
-    it('restarts a daemon on another version with what it had on, its live preset, and a stale web server', async () => {
+    it('restarts a daemon on another version with what it had on, the preset chosen under one laid over it, and a stale web server', async () => {
       config.set('visualizer.enabled', true);
       const sent = [];
       const service = make({
@@ -137,7 +137,7 @@ describe('DisplayService', () => {
       service.start = sinon.stub().callsFake(async options => { calls.push(['start', options]); return { action: 'started', state: { pid: 78 } }; });
       const spawned = [];
       service.spawnProcess = (file, args) => { spawned.push(args.slice(1)); return { unref() {}, on() {} }; };
-      await writeDaemonState(dir, { pid: process.pid, version: '2.94.0', wallpaper: false, visualizer: { enabled: true, preset: 'ring' } });
+      await writeDaemonState(dir, { pid: process.pid, version: '2.94.0', wallpaper: false, visualizer: { enabled: true, preset: 'lyrics-only', chosen: 'ring' } });
       // A web.json from before versions were recorded counts as another version
       await fs.writeJson(path.join(dir, 'web.json'), { pid: process.ppid, port: 7737, token: 't' });
 

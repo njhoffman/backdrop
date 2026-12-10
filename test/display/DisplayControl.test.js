@@ -355,6 +355,9 @@ describe('DisplayControl', () => {
         expect(await control.dim('10')).to.include({ dim: 10, shown: 30 });
         expect(db.getMedia(image).dim).to.equal(10);
         expect(clientFor('DP-1').properties.contrast).to.equal(-30);
+        // The night dim too, in the daemon's floor
+        await writeDaemonState(tempDir, { ...state, dim_floor: 40, visualizer: { musicDim: 30 } });
+        expect(await control.dim('10')).to.include({ dim: 10, shown: 40 });
         expect(await control.dim('45')).to.include({ dim: 45, shown: 45 });
         expect(clientFor('DP-1').properties.contrast).to.equal(-45);
       });

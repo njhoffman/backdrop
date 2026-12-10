@@ -120,7 +120,7 @@ const SECTIONS = {
     smooth_fps: field(integer(24, 240), { kind: 'integer', min: 24, max: 240, help: 'Frames a second a slowed video shows once smoothed' }),
     smooth_below: field(integer(1, 240), { kind: 'integer', min: 1, max: 240, help: 'Smooth only slowed videos that show fewer frames a second than this; copies made before stay' }),
     smooth_blend: field(boolean, { kind: 'boolean', help: 'Blend frames (mpv interpolation) while a slowed video has no smoothed copy yet' }),
-    smooth_rife: field(text, { kind: 'text', help: 'The rife-ncnn-vulkan binary; its rife-v4.6 model folder sits beside it' }),
+    smooth_rife: field(text, { readOnly: true, kind: 'text', help: 'The rife-ncnn-vulkan binary; its rife-v4.6 model folder sits beside it' }),
     smooth_cache_gb: field(value => (typeof value === 'number' && value >= 0 ? value : fail('a number of gigabytes, 0 for no limit')), {
       kind: 'number', min: 0, step: 1, help: 'Room for smoothed copies of slowed videos, in GB; 0 for no limit'
     }),
@@ -207,8 +207,8 @@ const SECTIONS = {
     hide_pointer: field(boolean, { kind: 'boolean', help: 'Hide the mouse pointer while it runs' }),
     hint: field(boolean, { kind: 'boolean', help: 'Say how to leave on entering and when a key or the mouse is used (needs xprintidle)' }),
     workspace: field(value => (typeof value === 'string' && value.trim() ? value : fail('a workspace name')), { kind: 'text', help: 'i3 workspace it shows on' }),
-    on_enter: field(strings, { kind: 'strings', help: 'Command run on entering, one argument per line' }),
-    on_leave: field(strings, { kind: 'strings', help: 'Command run on leaving, one argument per line' }),
+    on_enter: field(strings, { readOnly: true, kind: 'strings', help: 'Command run on entering, one argument per line' }),
+    on_leave: field(strings, { readOnly: true, kind: 'strings', help: 'Command run on leaving, one argument per line' }),
   },
   output: {
     symbols: field(oneOf(SYMBOL_MODES), { kind: 'choice', choices: SYMBOL_MODES, help: 'Symbols in the CLI\'s output: auto picks by terminal' }),

@@ -95,8 +95,9 @@ The token is kept in `$XDG_RUNTIME_DIR/backdrop/web.json` (mode 0600) with the p
 
 "Full control" stops short of running commands. The Config page shows the keys that run commands or pass arguments to
 them (`display.mpv_args`, whose `--script=` loads code into mpv, `display.xwinwrap_args`, `menu.rofi_args`,
-`offload.worker_command`, `audio_relay.watch_command`; `readOnly` in `src/config/schema.js`) but never changes or resets
-them (403), so a leaked token cannot become a shell. Cookies are scoped by host, not port: the session cookie is sent to
+`offload.worker_command`, `audio_relay.watch_command`, `screensaver.on_enter` and `on_leave`, `display.smooth_rife`;
+`readOnly` in `src/config/schema.js`) but never changes or resets them (403), and a live change to a visualizer instance
+is refused its `command`, `xwinwrap` and `args` (`COMMAND_SETTINGS` in `src/visualizer/settings.js`), so a leaked token cannot become a shell. Cookies are scoped by host, not port: the session cookie is sent to
 every `127.0.0.1` port, so any other local server sees it. The cookie alone changes nothing, since changes also need the
 token header, but a local process can already read `web.json` anyway.
 

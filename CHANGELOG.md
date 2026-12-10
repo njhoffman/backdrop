@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.101.1] - 2026-12-10
+
+### Fixed
+
+- Saving an `audio_relay` setting on the machine playing the other's music no longer freezes the daemon.
+- A milkglass that stops responding is really killed and started again; the check of 3.95.0 never ran.
+- `backdrop restart` during a song on another device no longer makes `visualizer.preset_elsewhere`'s look the chosen one.
+- The web interface can no longer change settings that run a command: `screensaver.on_enter` and `on_leave`,
+  `display.smooth_rife`, and a visualizer instance's `command`, `xwinwrap` and `args`.
+- A visualizer card on the web page follows changes while one of its buttons has the focus.
+- A visualizer window that closes during a preset switch no longer leaves the others faded or out of place.
+- Stopping the daemon while it starts leaves no wallpaper running.
+- `backdrop dim` keeps to `display.night_dim` in its hours.
+- A hung `xrandr`, `pactl`, `xprintidle` or `playerctl` no longer holds the daemon up, and a monitor change no longer
+  runs beside a preset switch.
+- Two backdrop processes started right after an upgrade no longer fail over the database's migration.
+
 ## [3.101.0] - 2026-12-10
 
 ### Added

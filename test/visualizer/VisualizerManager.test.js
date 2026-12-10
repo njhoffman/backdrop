@@ -106,7 +106,7 @@ describe('VisualizerManager', () => {
     expect(spawned).to.have.length(0);
     expect(prepared).to.deep.equal([]);
     expect(manager.summary()).to.deep.equal({
-      enabled: false, error: null, generation: 1, preset: null, presets: ['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'wave-mix', 'glow-bars', 'glow-tinted', 'glow-ring', 'halo', 'halo-spectrum', 'halo-drift', 'halo-nova', 'halo-circle-mist', 'halo-scope', 'radial-inferno', 'radial-embers', 'radial-sparks', 'circle-wave', 'bars-bass', 'edge-bars', 'meters', 'meters-stacked', 'dials-stacked', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-ticker', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now'], instances: ['main'], silenced: false, suspended: false, hidesWallpaper: false, compositor: null, software: [], musicDim: 0, live: {}, sleevedVersion: null, sleevedSocket: null
+      enabled: false, error: null, generation: 1, preset: null, chosen: null, presets: ['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'wave-mix', 'glow-bars', 'glow-tinted', 'glow-ring', 'halo', 'halo-spectrum', 'halo-drift', 'halo-nova', 'halo-circle-mist', 'halo-scope', 'radial-inferno', 'radial-embers', 'radial-sparks', 'circle-wave', 'bars-bass', 'edge-bars', 'meters', 'meters-stacked', 'dials-stacked', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-ticker', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now'], instances: ['main'], silenced: false, suspended: false, hidesWallpaper: false, compositor: null, software: [], musicDim: 0, live: {}, sleevedVersion: null, sleevedSocket: null
     });
 
     config.set('visualizer.enabled', true);
@@ -217,6 +217,26 @@ describe('VisualizerManager', () => {
     expect(manager.helloWaiters).to.have.length(1);
     manager.helloWaiters.splice(0).forEach(resolve => resolve());
     await waiting;
+  });
+
+  it('places the other windows when one has closed', async () => {
+    config.set('visualizer.instances', [{ name: 'gone' }, { name: 'ring', module: 'radial', opacity: 1, placement: { anchor: 'center', width: 400, height: 400 } }]);
+    windows = new Map([['^backdrop-visualizer-DP-3-gone$', 0x3400002], ['^backdrop-visualizer-DP-3-ring$', 0x3800002]]);
+    const manager = makeManager();
+    const { x11 } = manager;
+    manager.x11 = fn => x11(x => fn({
+      ...x, setOpacity: async (id, value) => {
+        if (id === 0x3400002) throw new Error('Failed: Bad window');
+        return x.setOpacity(id, value);
+      }
+    }));
+    await manager.configure();
+    await manager.sync();
+    await Promise.all([...manager.entries.values()].map(item => item.placed));
+    expect(xcalls).to.deep.include(['opacity', 0x3800002, 1]);
+    expect(xcalls).to.deep.include(['stackAbove', 0x3800002, 0x1200001]);
+    expect(logs.some(([, message]) => message === 'Failed to place the visualizer above the wallpaper')).to.equal(false);
+    await manager.stop();
   });
 
   describe('fading between presets', () => {
@@ -1240,7 +1260,8 @@ describe('VisualizerManager', () => {
         await settled();
         expect(shown()).to.equal('roomy');
         expect([...manager.entries.keys()]).to.deep.equal(['DP-3\tlyrics']);
-        // The choice under it stands
+        // The choice under it stands, for a restart too
+        expect(manager.summary().chosen).to.equal('both');
         expect(manager.presetOverride).to.equal(undefined);
         await watchers.at(-1).onChange(true);
         await settled();

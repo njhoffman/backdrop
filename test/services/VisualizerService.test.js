@@ -158,6 +158,10 @@ describe('VisualizerService', () => {
     // Everything that applies, defaults included; the changes alone apart
     expect(view.instances[0].yaml.live).to.equal('opacity: 0.5\n');
     expect(view.instances[0].yaml.settings).to.include('opacity: 0.5\n').and.include('placement:\n  anchor: top\n');
+    for (const text of ['sleeve: { command: /tmp/x }', 'projectm: { args: [--x] }', 'lavfi: { args: [--script=/tmp/x.lua] }', 'lavfi: { xwinwrap: /tmp/x }']) {
+      const refused = await service.changeYaml('main', text, { restricted: true }).then(() => null, error => error);
+      expect(refused?.status, text).to.equal(403);
+    }
     await service.changeYaml('main', 'placement: { size: 0.3 }');
     expect(sent.at(-1)).to.deep.equal({ visualizer_set: { instance: 'main', changes: { placement: { size: 0.3 } } } });
     let caught;

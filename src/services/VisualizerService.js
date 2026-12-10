@@ -13,7 +13,7 @@ import { paletteFields, readStyles } from '../visualizer/paletteStyles.js';
 import { pageSleeveVersion } from '../visualizer/sleeveVersion.js';
 import { STYLE_GROUPS, styleFields } from '../visualizer/styleFields.js';
 import {
-  ANCHORS, MODULES, PALETTE_PICKS, PROJECTM_TRAITS, deepMerge, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, instanceLook, instanceRaw, lookAsPreset, presetInfo, presetsOf, presetSummary, visualizerSettings
+  ANCHORS, MODULES, PALETTE_PICKS, PROJECTM_TRAITS, commandSetting, deepMerge, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, instanceLook, instanceRaw, lookAsPreset, presetInfo, presetsOf, presetSummary, visualizerSettings
 } from '../visualizer/settings.js';
 
 // The running visualizer's look, its presets and live changes, for the rofi menu and the web interface's Visualizer page
@@ -166,7 +166,10 @@ export class VisualizerService {
 
   // Changes one instance's look until the daemon restarts, checked against the section, preset and earlier changes
   // first, e.g. { module: 'radial' }, { opacity: 0.6 }, { placement: { anchor: 'top' } }, { palette: { source: 'wallpaper' } }
-  async change(instance, changes) {
+  // restricted (the web page): a change that would run a program of its choosing is refused
+  async change(instance, changes, { restricted = false } = {}) {
+    const command = restricted && commandSetting(changes);
+    if (command) throw Object.assign(new Error(`${command} runs a command; change it in the config file`), { status: 403 });
     await this.refresh();
     const state = await this.state();
     const visualizer = state.visualizer ?? {};
@@ -179,7 +182,7 @@ export class VisualizerService {
 
   // The Advanced box's changes: YAML of visualizer settings for one instance (`placement: { size: 0.3 }`), parsed and
   // applied as change() applies the page's controls
-  async changeYaml(instance, text) {
+  async changeYaml(instance, text, options = {}) {
     let changes;
     try {
       changes = YAML.parse(String(text ?? ''));
@@ -189,7 +192,7 @@ export class VisualizerService {
     if (changes === null || typeof changes !== 'object' || Array.isArray(changes) || !Object.keys(changes).length) {
       throw new Error('Give the changes as a mapping of visualizer settings, such as `opacity: 0.6`');
     }
-    return this.change(instance, changes);
+    return this.change(instance, changes, options);
   }
 
   // The presets kept for the screensaver while it is off

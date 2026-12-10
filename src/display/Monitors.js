@@ -4,6 +4,10 @@ import { promisify } from 'util';
 // options: execFile's (a timeout, say)
 export const run = async (file, args, options = {}) => (await promisify(execFile)(file, args, options)).stdout;
 
+// The daemon's: a program that hangs (an X server or sound server not answering) is ended rather than waited for
+const RUN_TIMEOUT_MS = 10_000;
+export const runBounded = (file, args, options = {}) => run(file, args, { timeout: RUN_TIMEOUT_MS, ...options });
+
 // Parses `xrandr --current`, e.g. "DP-3 connected primary 2304x1296+0+0 (normal left ...) 698mm x 393mm". Outputs
 // without a geometry are off, so connected-but-disabled ones are skipped. The primary monitor comes first.
 export function parseMonitors(text) {

@@ -3,7 +3,7 @@ import { sendControl } from './control.js';
 import { readNextFilters } from './nextFilters.js';
 import { MpvClient } from './MpvClient.js';
 import { pointerMonitor, run } from './Monitors.js';
-import { readState } from './state.js';
+import { dimFloor, readState } from './state.js';
 import { fadeOutBeforeSwitch } from './daemon/WallpaperFade.js';
 import { MODES, MODE_KINDS, appendToPlaylist, contrastFor, displayMode, dropEntries, getChosenMode, getMode, getModeHold, getPlaylistFilter, getWallpaperPreset, loadPlaylist, otherMode, playlistMatch, queueMatching, setMode, setPlaylistFilter } from './Playlist.js';
 
@@ -246,7 +246,8 @@ export class DisplayControl {
   }
 
   // Dims the playing item now and stores it for future plays; images and videos alike. While music plays with
-  // visualizer.wallpaper_dim the wallpaper shows the stronger of the two (shown), as the daemon does.
+  // visualizer.wallpaper_dim, or in display.night_dim's hours, the wallpaper shows the strongest (shown), as the
+  // daemon does.
   async dim(spec, monitorName, { expect } = {}) {
     const { monitor, media } = await this.current(monitorName);
     if (!media) {
@@ -256,8 +257,8 @@ export class DisplayControl {
 
     const dim = parseDim(spec, media.dim);
     this.database.setDim(media.id, dim);
-    const musicDim = (await this.state({ required: false }))?.visualizer?.musicDim ?? 0;
-    const shown = Math.max(dim, musicDim);
+    const state = await this.state({ required: false });
+    const shown = Math.max(dim, dimFloor(state));
     await this.withClient(monitor, client => client.setProperty('contrast', contrastFor(shown)));
     return { monitor, media, dim, shown };
   }

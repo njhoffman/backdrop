@@ -143,13 +143,13 @@ export class WebServer {
         const { instance, changes, yaml } = await this.body(request);
         // The Advanced box sends YAML text, which the service parses
         if (yaml !== undefined) {
-          await this.visualizer.changeYaml(this.text(instance, 'instance'), yaml);
+          await this.visualizer.changeYaml(this.text(instance, 'instance'), yaml, { restricted: true });
           return this.visualizerChanged();
         }
         if (changes === null || typeof changes !== 'object' || Array.isArray(changes) || !Object.keys(changes).length) {
           throw new HttpError(400, 'Give changes as a mapping of visualizer settings');
         }
-        await this.visualizer.change(this.text(instance, 'instance'), changes);
+        await this.visualizer.change(this.text(instance, 'instance'), changes, { restricted: true });
         return this.visualizerChanged();
       }],
       ['DELETE', /^\/api\/visualizer\/live$/, async () => {

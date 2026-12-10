@@ -106,7 +106,8 @@ export class ConfigChanges {
     if (JSON.stringify(settings.audio_relay) !== JSON.stringify(next.audio_relay)) {
       settings.audio_relay = next.audio_relay;
       this.daemon.logger.info('Audio relay settings changed', next.audio_relay);
-      await this.daemon.audioRelay.reconfigure();
+      // Not awaited: it waits for the queue this runs in
+      void this.daemon.audioRelay.reconfigure();
     }
     if (JSON.stringify(settings.load) !== JSON.stringify(next.load)) {
       const wasEnabled = Boolean(settings.load?.enabled);
@@ -144,7 +145,7 @@ export class ConfigChanges {
     if (kinds.has('wallpapers')) await this.daemon.wallpaperPresets?.apply();
     if (kinds.has('bounce')) await this.daemon.bounce.reconfigure();
     if (kinds.has('smooth')) await this.daemon.smoothing.reconfigure();
-    if (kinds.has('monitors')) await this.daemon.checkMonitors();
+    if (kinds.has('monitors')) await this.daemon.reconcileMonitors();
     if (kinds.has('imports')) {
       this.daemon.importWatcher.start();
       this.daemon.importing = this.daemon.importing.then(() => this.daemon.importDirs(this.daemon.firstMonitor()));

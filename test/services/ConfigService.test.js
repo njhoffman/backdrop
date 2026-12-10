@@ -99,7 +99,8 @@ describe('ConfigService', () => {
 
   it('refuses to change or reset a key that runs commands, marking it read-only', async () => {
     const before = await fs.readFile(file, 'utf8');
-    for (const key of ['display.mpv_args', 'display.xwinwrap_args', 'menu.rofi_args', 'offload.worker_command', 'audio_relay.watch_command']) {
+    for (const key of ['display.mpv_args', 'display.xwinwrap_args', 'menu.rofi_args', 'offload.worker_command', 'audio_relay.watch_command',
+      'screensaver.on_enter', 'screensaver.on_leave', 'display.smooth_rife']) {
       expect(field(await service.describe(), key).readOnly).to.equal(true);
       const changed = await service.update({ [key]: key.endsWith('command') ? 'touch /tmp/owned' : ['--script=/tmp/x.lua'] }).then(() => null, error => error);
       expect(changed.status).to.equal(403);

@@ -44,7 +44,8 @@ export class ControlRequests {
     if (!pending.length) this.daemon.controlGeneration++;
     if (!this.daemon.wallpaper && !this.daemon.visualizers.active) {
       this.daemon.logger.info('Wallpaper and visualizer are off, stopping');
-      await this.daemon.stop();
+      // Not awaited: an encode it ends may finish through the queue this runs in
+      this.daemon.stop().catch(error => this.daemon.logger.error('Failed to stop', { error: error.message }));
       return;
     }
     await this.daemon.writeState();

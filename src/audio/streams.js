@@ -61,7 +61,7 @@ export async function readActivity(exec, { players }) {
     exec('pactl', ['-f', 'json', 'list', 'sink-inputs']),
     exec('pactl', ['-f', 'json', 'list', 'sinks']),
     exec('pactl', ['get-default-sink']),
-    Promise.resolve().then(() => exec('playerctl', ['--all-players', 'status', '--format', STATUS_FORMAT])).catch(() => '')
+    Promise.resolve().then(() => exec('playerctl', ['--all-players', 'status', '--format', STATUS_FORMAT], { timeout: 2000 })).catch(() => '')
   ]);
   return activity(JSON.parse(inputs || '[]'), JSON.parse(sinks || '[]'), { players, paused: pausedPlayers(String(statuses ?? ''), players), defaultSink: defaultSink.trim() || null });
 }

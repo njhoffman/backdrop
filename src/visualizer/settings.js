@@ -980,6 +980,18 @@ function instance(raw, prefix) {
   };
 }
 
+// The instance settings that run a program or pass one arguments, which the web page may not change
+export const COMMAND_SETTINGS = { sleeve: ['command', 'no_sandbox'], projectm: ['command', 'args'], lavfi: ['command', 'xwinwrap', 'args'] };
+
+// The first of those in an instance's changes, as `lavfi.args`, or null
+export function commandSetting(changes = {}) {
+  for (const [engine, keys] of Object.entries(COMMAND_SETTINGS)) {
+    const key = keys.find(name => isObject(changes?.[engine]) && changes[engine][name] !== undefined);
+    if (key) return `${engine}.${key}`;
+  }
+  return null;
+}
+
 // visualizer.auto: { rules, song_grace }, the automatic preset's own rules (autoRules.js), each { when, preset, reason },
 // checked against the presets there are and tried before the built-in rules, and the seconds a pick waits between songs
 function autoRules(auto, presets) {

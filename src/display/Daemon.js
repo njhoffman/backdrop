@@ -5,7 +5,7 @@ import { createRequire } from 'module';
 import fs from 'fs-extra';
 import path from 'path';
 import { MpvClient } from './MpvClient.js';
-import { listMonitors, selectMonitors, missingMonitors, geometry, run } from './Monitors.js';
+import { listMonitors, selectMonitors, missingMonitors, geometry, runBounded } from './Monitors.js';
 import {
   getMode, displayMode, lastMediaKey, loadPlaylist, syncPlaylist, appendToPlaylist, modeOfKind, removeFailedEntry, contrastFor, reshuffleOnWrap,
   playbackLimits, plannedPlay, dropEntries, playlistMatch, describePlaylistFilter, loadStreams, streamFor, streamLimits
@@ -152,7 +152,7 @@ export function buildCommand(monitor, socketPath, display, { hwdec = defaultHwde
 export class Daemon {
   constructor({
     config, database, logger,
-    spawn = spawnProcess, exec = run, connect = MpvClient.connect, kill = process.kill,
+    spawn = spawnProcess, exec = runBounded, connect = MpvClient.connect, kill = process.kill,
     restartDelay = RESTART_DELAY_MS, giveUpRetry = GIVE_UP_RETRY_MS, firstFileTimeout = FIRST_FILE_TIMEOUT_MS, stopGrace = STOP_GRACE_MS, dimFade = DIM_FADE_MS, wallpaperFadeStep = WALLPAPER_FADE_STEP_MS,
     healthInterval = HEALTH_INTERVAL_MS, purgeInterval = PURGE_INTERVAL_MS, importProgressInterval = IMPORT_PROGRESS_MS,
     monitorInterval = MONITOR_POLL_MS, now = Date.now, readFile,
@@ -472,8 +472,9 @@ export class Daemon {
   checkMonitors() {
     if (this.stopping) return Promise.resolve();
     // A failure is logged: unhandled, it would reach crash() and stop every wallpaper over one monitor check
-    this.reconciling ??= this.reconcileMonitors()
-      .catch(error => this.logger.error('Failed to follow the monitor layout', { error: error.message }))
+    // In the queue: it starts and stops what control requests and preset switches do
+    this.reconciling ??= this.enqueue(() => this.reconcileMonitors()
+      .catch(error => this.logger.error('Failed to follow the monitor layout', { error: error.message })))
       .finally(() => { this.reconciling = null; });
     return this.reconciling;
   }
@@ -485,6 +486,7 @@ export class Daemon {
   }
 
   async reconcileMonitors() {
+    if (this.stopping) return;
     this.lastMonitorCheck = this.now();
     let reported;
     try {
@@ -671,7 +673,7 @@ export class Daemon {
   // Supervision otherwise only sees process exits; an mpv that stops answering IPC is killed,
   // and handleExit restarts it within the usual restart budget. A healthy mpv is also sampled for CPU use.
   checkHealth() {
-    this.visualizer?.checkFrozen?.();
+    this.visualizers.checkFrozen?.();
     return this.health.checkHealth();
   }
 
@@ -1309,6 +1311,8 @@ export class Daemon {
     // control requests on SIGUSR1, rather than dying from either signal; handled that it reads one file per request
     await fs.writeJson(temporary, {
       pid: process.pid, started: this.processStarted ??= processStart(process.pid), version, wallpaper: this.wallpaper, wallpaper_preset: this.wallpaperPreset?.name ?? null, load: this.load.summary(), control: this.controlGeneration, handled: this.handledRequests, monitors,
+      // The least a wallpaper is dimmed now (the music and night dims), for `backdrop dim`
+      dim_floor: this.dims.shownDim(null),
       visualizer: this.visualizers.summary(), auto: this.autoPreset.summary(), screensaver: this.screensaver.summary(), smoothing: this.smoothing.summary(), bounce: this.bounce.summary(),
       offload: this.offload.summary(), offload_status: { ...this.offload.hostsSummary?.(), paused: this.encodesPaused },
       audio: this.audioRelay.summary(), dropped: [...this.dropped]
@@ -1475,9 +1479,21 @@ export class Daemon {
     };
     process.on('uncaughtException', crash);
     process.on('unhandledRejection', crash);
+    // Taken from before the start too, once each (a second one ends the process at once): one that comes while the
+    // daemon starts stops it when it has started, so no wallpaper is left running
+    let stopEarly = false;
+    const shutdown = () => {
+      if (started) return this.stop();
+      stopEarly = true;
+      return undefined;
+    };
+    process.once('SIGINT', shutdown);
+    process.once('SIGTERM', shutdown);
     try {
       await this.start(options);
     } catch (error) {
+      process.off('SIGINT', shutdown);
+      process.off('SIGTERM', shutdown);
       process.off('SIGHUP', reload);
       process.off('SIGUSR1', control);
       process.off('uncaughtException', crash);
@@ -1485,12 +1501,12 @@ export class Daemon {
       throw error;
     }
     started = true;
+    if (stopEarly) this.stop().catch(error => this.logger.error('Failed to stop', { error: error.message }));
     if (early.has('reload')) reload();
     if (early.has('control')) control();
-    const shutdown = () => this.stop();
-    process.once('SIGINT', shutdown);
-    process.once('SIGTERM', shutdown);
     await this.stopped;
+    process.off('SIGINT', shutdown);
+    process.off('SIGTERM', shutdown);
     process.off('SIGHUP', reload);
     process.off('SIGUSR1', control);
     process.off('uncaughtException', crash);

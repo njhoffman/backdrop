@@ -31,7 +31,8 @@ export const reservedMessage = name => `${name} is the screensaver's look and sh
 const runHooks = async (commands, run, logger) => {
   for (const command of commands ?? []) {
     try {
-      await run('sh', ['-c', command]);
+      // The user's own command takes as long as it takes
+      await run('sh', ['-c', command], { timeout: 0 });
     } catch (error) {
       logger?.warn('Screensaver command failed', { command, error: error.message });
     }

@@ -138,7 +138,8 @@ describe('AudioRelay', () => {
     await make().begin();
     await relay.onPeer({ host: 'minerva', ...PLAYING });
     daemon.config.config.audio_relay.peer = 'nyx';
-    await relay.reconfigure();
+    // Two saves in a row run one after the other
+    await Promise.all([relay.reconfigure(), relay.reconfigure()]);
     expect(sources).to.deep.equal(['backdrop_relay.monitor', null]);
     expect(link.options.host).to.equal('nyx');
     expect(status()).to.include({ role: 'local', peer: 'nyx' });

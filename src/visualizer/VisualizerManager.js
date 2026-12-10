@@ -52,6 +52,8 @@ const WATCH_PAUSE_MS = 30000;
 const PIPE_GAP_MS = 100;
 // A fade's step for a glava that takes every line at once: each step sends all the values together, 25 a second
 const FADE_STEP_MS = 40;
+// Whether an X request failed for a window that is no longer there
+const windowGone = error => /bad window/i.test(error?.message ?? '');
 // What glava's --print-window prints
 const WINDOW_ID = /^0x[0-9a-f]+$/i;
 // The engines that record the visualizer's audio source
@@ -982,7 +984,8 @@ export class VisualizerManager {
           for (const entry of withWindow) {
             if (!entry.window) continue;
             entry.fadeLevel = from.get(entry) + (level - from.get(entry)) * (step / steps);
-            await x.setOpacity(entry.window, this.opacityOf(entry));
+            // A window that closed meanwhile holds up no other
+            await x.setOpacity(entry.window, this.opacityOf(entry)).catch(error => { if (!windowGone(error)) throw error; });
           }
           if (step < steps) await sleep(ms / steps);
         }
@@ -1729,10 +1732,18 @@ export class VisualizerManager {
           entry.fadedIn = true;
           entry.fadeLevel = 0;
         }
-        for (const entry of placed) {
-          await x.setOpacity(entry.window, this.opacityOf(entry));
-          // A compositor's shadow would outline the window's whole rectangle, not what it draws
-          await x.setNoShadow(entry.window);
+        for (const entry of [...placed]) {
+          try {
+            await x.setOpacity(entry.window, this.opacityOf(entry));
+            // A compositor's shadow would outline the window's whole rectangle, not what it draws
+            await x.setNoShadow(entry.window);
+          } catch (error) {
+            // One that closed meanwhile is left out, and looked for again at the next placement
+            if (!windowGone(error)) throw error;
+            placed.splice(placed.indexOf(entry), 1);
+            missing.push(entry);
+            entry.window = null;
+          }
         }
         // One appearing after the switch's own fade-in began fades in by itself
         if (arriving.length && !this.fadeReloading) this.fade(arriving, 1, (this.settings?.fadeMs ?? 0) / 2, this.fadeRun).catch(() => {});
@@ -2088,7 +2099,10 @@ export class VisualizerManager {
   summary() {
     return {
       enabled: this.enabled, error: this.error, generation: this.generation,
-      preset: this.settings?.preset ?? null, presets: this.settings?.presets ?? [],
+      preset: this.settings?.preset ?? null,
+      // The preset chosen, under visualizer.preset_elsewhere's while that shows
+      chosen: this.elsewhere ? (this.presetOverride === undefined ? this.config.get().visualizer?.preset ?? null : this.presetOverride) : this.settings?.preset ?? null,
+      presets: this.settings?.presets ?? [],
       instances: (this.settings?.instances ?? []).map(instance => instance.name),
       silenced: this.silenced,
       suspended: this.suspended,

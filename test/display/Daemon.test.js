@@ -1124,7 +1124,10 @@ describe('Daemon', () => {
         asked.push([name, propertyOptions]);
         return getProperty(name);
       };
+      const frozen = [];
+      daemon.visualizers.checkFrozen = () => frozen.push(true);
       await daemon.checkHealth();
+      expect(frozen).to.have.length(1);
       expect(asked[0]).to.deep.equal(['pid', { timeout: 5000 }]);
       await daemon.stop();
     });
@@ -1384,6 +1387,28 @@ describe('Daemon', () => {
       await daemon.stop();
     });
 
+    it('stops once started when a signal comes during the start, and forgets its handlers when that fails', async () => {
+      const before = process.listenerCount('SIGTERM');
+      const daemon = makeDaemon();
+      const stop = daemon.stop.bind(daemon);
+      const start = daemon.start.bind(daemon);
+      let stops = 0;
+      daemon.stop = () => { stops++; return stop(); };
+      daemon.start = async options => {
+        for (const listener of process.listeners('SIGTERM').slice(before)) listener();
+        expect(stops).to.equal(0);
+        return start(options);
+      };
+      await daemon.run();
+      expect(stops).to.equal(1);
+      expect(process.listenerCount('SIGTERM')).to.equal(before);
+
+      const failing = makeDaemon();
+      failing.start = async () => { throw new Error('no X'); };
+      expect((await failing.run().then(() => null, error => error)).message).to.equal('no X');
+      expect(process.listenerCount('SIGTERM')).to.equal(before);
+    });
+
     it('shares one reconciliation between overlapping checks and polls on a timer', async () => {
       const daemon = makeDaemon({ monitorInterval: 5 });
       await daemon.start();
@@ -1589,6 +1614,7 @@ describe('Daemon', () => {
       expect(calls).to.deep.include(['visualizer', false]);
       await control(daemon, { wallpaper: false });
       // Neither part is left on, so the daemon stopped
+      await daemon.stopped;
       expect(await readState(tempDir)).to.be.null;
       expect(daemon.stopping).to.be.true;
     });
@@ -1607,6 +1633,7 @@ describe('Daemon', () => {
 
       // control.json first, then by name: the visualizer turned on, the wallpaper off, then the visualizer off
       // would leave nothing, so the stop check waits until all were applied; 3-c failed and is not listed
+      await daemon.stopped;
       expect(calls.filter(call => Array.isArray(call) && call[0] === 'visualizer')).to.deep.equal([['visualizer', true], ['visualizer', false]]);
       expect(await readState(tempDir)).to.be.null;
       expect(daemon.handledRequests).to.deep.equal(['1-a', '2-b']);

@@ -3,7 +3,7 @@ import { daemonLockPath } from '../display/runtimeFiles.js';
 import { OffloadService } from './OffloadService.js';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
-import { readState } from '../display/state.js';
+import { chosenPreset, readState } from '../display/state.js';
 import { run } from '../display/Monitors.js';
 import { reapOrphans } from '../display/children.js';
 import { sendControl } from '../display/control.js';
@@ -136,7 +136,8 @@ export class DisplayService {
     const { visualizer: section = {} } = this.config.get();
     const wallpaper = state.wallpaper !== false;
     const visualizer = Boolean(state.visualizer?.enabled);
-    const preset = state.visualizer?.preset ?? null;
+    // The chosen preset, not one laid over it (preset_elsewhere)
+    const preset = chosenPreset(state);
     if (await this.unitActive(DAEMON_UNIT)) return this.restartUnit(state, { wallpaper, visualizer, preset, section });
     await this.stop({});
     // Without parts the start gives the wallpaper and visualizer.enabled; others are named. The preset in force goes to
@@ -165,7 +166,7 @@ export class DisplayService {
     if ((current.wallpaper !== false) !== wallpaper) parts.wallpaper = wallpaper;
     if (Boolean(current.visualizer?.enabled) !== visualizer) parts.visualizer = visualizer;
     if (Object.keys(parts).length) current = await this.setParts(current, parts);
-    if (current && visualizer && preset !== (current.visualizer?.preset ?? section.preset ?? null)) current = await this.send(current, { preset });
+    if (current && visualizer && preset !== (chosenPreset(current) ?? section.preset ?? null)) current = await this.send(current, { preset });
     return { from: state.version ?? null, unit: DAEMON_UNIT };
   }
 

@@ -252,7 +252,7 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     await page.$eval('[data-instance="main"] details[data-group="module settings"]', details => { details.open = true; });
     await page.selectOption('[data-instance="main"] [data-field="bass_swell"]', '1');
     await page.waitForFunction(() => !document.querySelector('.instance.busy'));
-    expect(visualizer.change.lastCall.args).to.deep.equal(['main', { bars: { bass_swell: 1 } }]);
+    expect(visualizer.change.lastCall.args).to.deep.equal(['main', { bars: { bass_swell: 1 } }, { restricted: true }]);
     // The sleeve page's fields in their groups: one the installed sleeve lacks is disabled, saying why; a pick sends
     // the changes the service gave for it
     expect(await page.$$eval('.instance[data-instance="page"] .style-fields summary', items => items.map(item => item.textContent)))
@@ -262,7 +262,7 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     await page.$eval('[data-instance="page"] details[data-group="opacity"]', details => { details.open = true; });
     await page.selectOption('[data-instance="page"] [data-field="opacity_lyrics_past_opacity"]', '0.5');
     await page.waitForFunction(() => !document.querySelector('.instance.busy'));
-    expect(visualizer.change.lastCall.args).to.deep.equal(['page', { sleeve: { style: { '--lyrics-past-opacity': '0.5' } } }]);
+    expect(visualizer.change.lastCall.args).to.deep.equal(['page', { sleeve: { style: { '--lyrics-past-opacity': '0.5' } } }, { restricted: true }]);
     // A milkglass's presets: its rating pressed, and a button sends what it says for the preset that shows
     const milk = '[data-instance="milk"]';
     expect(await page.$$eval(`${milk} .projectm-presets button[aria-pressed="true"]`, buttons => buttons.map(button => button.textContent))).to.deep.equal(['\u2605\u2605']);
@@ -273,7 +273,7 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     for (const [name, value, changes] of [['traits', '-flashing', { traits: ['-flashing'] }], ['match_colors', 'matching', { match_colors: true }], ['pointer', 'off', { pointer: 'off' }]]) {
       await page.selectOption(`${milk} [name="${name}"]`, value);
       await page.waitForFunction(() => !document.querySelector('.instance.busy'));
-      expect(visualizer.change.lastCall.args).to.deep.equal(['milk', { projectm: changes }]);
+      expect(visualizer.change.lastCall.args).to.deep.equal(['milk', { projectm: changes }, { restricted: true }]);
     }
     await page.click(`${milk} [aria-label="Rate 3"]`);
     await page.waitForFunction(() => !document.querySelector('.instance.busy'));

@@ -13,6 +13,13 @@ export function isProcessRunning(pid) {
   }
 }
 
+// The least every wallpaper is dimmed now, whatever its own dim: the music and night dims (only the music's from a
+// daemon before 3.101.1)
+export const dimFloor = state => state?.dim_floor ?? state?.visualizer?.musicDim ?? 0;
+
+// The visualizer preset chosen, whatever one is laid over it now (visualizer.preset_elsewhere)
+export const chosenPreset = state => (state?.visualizer?.chosen === undefined ? state?.visualizer?.preset : state.visualizer.chosen) ?? null;
+
 // The running daemon's state ({ pid, started, monitors: [{ name, width, height, x, y, socket }] }), or null. A file
 // left by a daemon that died without removing it (SIGKILL, the OOM killer) names a pid another process may have
 // since: started, its /proc start time, tells them apart, so no CLI command signals that process. A file without it

@@ -219,6 +219,8 @@ export class DatabaseManager {
     }
     for (let next = version; next < SCHEMA_VERSION; next++) {
       this.transaction(() => {
+        // Another process may have migrated it while this one waited for the write lock
+        if (this.db.prepare('PRAGMA user_version').get().user_version > next) return;
         const step = MIGRATIONS[next];
         if (typeof step === 'function') step(this);
         else this.db.exec(step);

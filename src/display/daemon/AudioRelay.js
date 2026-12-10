@@ -89,13 +89,21 @@ export class AudioRelay {
   }
 
   // A saved change to audio_relay: everything starts again with the new settings
-  async reconfigure() {
+  // One at a time, and never awaited in the daemon's queue: what it moves back goes through that queue itself
+  reconfigure() {
+    this.reconfiguring = (this.reconfiguring ?? Promise.resolve()).then(() => this.beginAgain())
+      .catch(error => this.daemon.logger.error('Audio relay failed', { error: error.message }));
+    return this.reconfiguring;
+  }
+
+  async beginAgain() {
+    if (this.daemon.stopping) return;
     const wasClient = this.role === 'client';
     // Back to the sleeved here before stop() forgets where the pages are
     if (this.sleevedRoute) await this.useSleeved(null);
     await this.stop();
     if (wasClient) await this.useSource(null);
-    await this.begin();
+    if (!this.daemon.stopping) await this.begin();
   }
 
   onLocal(snapshot) {

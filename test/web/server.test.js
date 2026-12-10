@@ -298,10 +298,10 @@ describe('WebServer', () => {
       expect(visualizer.setEnabled.firstCall.args).to.deep.equal([false]);
       expect((await post('/api/visualizer/enabled', { on: 'no' })).status).to.equal(400);
       await post('/api/visualizer/live', { instance: 'main', changes: { opacity: 0.5 } });
-      expect(visualizer.change.firstCall.args).to.deep.equal(['main', { opacity: 0.5 }]);
+      expect(visualizer.change.firstCall.args).to.deep.equal(['main', { opacity: 0.5 }, { restricted: true }]);
       expect((await post('/api/visualizer/live', { instance: 'main', changes: {} })).status).to.equal(400);
       await post('/api/visualizer/live', { instance: 'main', yaml: 'opacity: 0.4' });
-      expect(visualizer.changeYaml.firstCall.args).to.deep.equal(['main', 'opacity: 0.4']);
+      expect(visualizer.changeYaml.firstCall.args).to.deep.equal(['main', 'opacity: 0.4', { restricted: true }]);
       expect((await post('/api/visualizer/live', { changes: { opacity: 1 } })).status).to.equal(400);
       const reset = await fetch(`${base}/api/visualizer/live`, { method: 'DELETE', headers: { cookie, 'x-backdrop-token': token } });
       expect(reset.status).to.equal(200);

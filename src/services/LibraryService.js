@@ -3,6 +3,7 @@ import { parseBounce, parseDim, parseSpeed } from '../display/DisplayControl.js'
 import { matchFilters } from '../library/match.js';
 import { mediaJson } from '../utils/mediaView.js';
 import { notifyCommand } from '../utils/notify.js';
+import { dimFloor } from '../display/state.js';
 import { RatingService } from './RatingService.js';
 
 // The library as the web interface's Library page sees it (docs/specs/web.md): pages of downloaded items with the
@@ -111,7 +112,7 @@ export class LibraryService {
         await this.control.withClient(current.monitor, async client => {
           if (changes.speed !== undefined) await client.setProperty('speed', changes.speed);
           if (changes.dim !== undefined) {
-            await client.setProperty('contrast', contrastFor(Math.max(changes.dim, state.visualizer?.musicDim ?? 0)));
+            await client.setProperty('contrast', contrastFor(Math.max(changes.dim, dimFloor(state))));
           }
         });
       } catch (error) {

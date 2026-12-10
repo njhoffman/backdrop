@@ -79,8 +79,10 @@ function render(next) {
   $('#save').querySelector('button').disabled = !next.running;
   $('#changed').textContent = next.changed ? 'Changed here or in the menu until the daemon restarts' : '';
 
-  // A control being changed is left alone, so a drag is not reset under the pointer
-  const editing = document.activeElement?.closest?.('.instance');
+  // A control being changed is left alone, so a drag is not reset under the pointer; a clicked button, which keeps
+  // the focus too, is not
+  const focused = document.activeElement;
+  const editing = focused?.matches?.('input, select, textarea') ? focused.closest('.instance') : null;
   const seen = new Set();
   for (const instance of next.instances) {
     seen.add(instance.name);

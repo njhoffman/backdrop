@@ -45,6 +45,24 @@ describe('ConfigChanges.applySettings', () => {
   });
 });
 
+describe('ConfigChanges and the audio relay', () => {
+  it('does not wait in the queue for a relay that needs the queue', async () => {
+    const config = makeConfig();
+    let queue = Promise.resolve();
+    const enqueue = task => (queue = queue.then(task));
+    let moved = false;
+    const daemon = {
+      config, logger: silentLogger,
+      audioRelay: { reconfigure: () => enqueue(async () => { moved = true; }) }
+    };
+    const next = structuredClone(config.get());
+    next.audio_relay.peer = 'charon';
+    await enqueue(() => new ConfigChanges(daemon).applySettings(next));
+    await queue;
+    expect(moved).to.equal(true);
+  });
+});
+
 describe('ConfigChanges.apply', () => {
   it('has the automatic preset pick again when its rules change, without restarting for the rest', async () => {
     const config = makeConfig();

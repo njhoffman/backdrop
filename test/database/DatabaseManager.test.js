@@ -128,6 +128,23 @@ describe('DatabaseManager', () => {
         second.close();
       });
 
+      it('skips the steps another process took while it waited for the write lock', () => {
+        const db = new DatabaseManager();
+        db.initialize(path.join(tempDir, 'raced.db'));
+        const prepare = db.db.prepare.bind(db.db);
+        let first = true;
+        // The version read before the other process migrated
+        db.db.prepare = sql => {
+          if (!first || sql !== 'PRAGMA user_version') return prepare(sql);
+          first = false;
+          return { get: () => ({ user_version: 9 }) };
+        };
+        db.migrate();
+        db.db.prepare = prepare;
+        expect(prepare('PRAGMA user_version').get().user_version).to.equal(SCHEMA_VERSION);
+        db.close();
+      });
+
       it('refuses a database from a newer schema version', () => {
         const dbPath = path.join(tempDir, 'backdrop.db');
         const first = new DatabaseManager();
