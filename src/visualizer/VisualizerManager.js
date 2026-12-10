@@ -1924,7 +1924,7 @@ export class VisualizerManager {
     const file = projectm?.file ?? null;
     return {
       preset: file && path.basename(file).replace(/\.(milk|prjm)$/, ''), file, locked: projectm?.locked ?? false,
-      ...(adapter.looks ? { looks: true } : {}), ...(adapter.scales ? { scales: true } : {}),
+      ...(adapter.looks ? { looks: true } : {}), ...(adapter.scales ? { scales: true } : {}), ...(adapter.deals ? { deals: true } : {}),
       ...(adapter.rates ? { rating: projectm?.rating ?? null, undo: this.projectmRated.some(item => item.instance === instance.name) } : {})
     };
   }

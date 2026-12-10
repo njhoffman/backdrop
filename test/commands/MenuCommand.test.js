@@ -1648,16 +1648,17 @@ describe('MenuCommand', () => {
       config.set('visualizer', { enabled: true, instances: [{ name: 'main', engine: 'projectm', projectm: { preset_path: root } }] });
       const menu = open();
       const state = menu.control.state.bind(menu.control);
-      const projectm = { preset: 'Blob', file, locked: false, rating: 2, undo: true, looks: true, scales: true };
+      const projectm = { preset: 'Blob', file, locked: false, rating: 2, undo: true, looks: true, scales: true, deals: true };
       menu.control.state = async () => ({ ...await state(), monitors: [{ name: 'DP-1', visualizers: [{ instance: 'main', running: true, projectm }] }] });
       const changes = [];
       menu.changeVisualizer = async (instance, change) => { changes.push(change); return {}; };
       try {
-        picks = ['customize ▸', 'projectM ▸', 'look ▸', 'tint from', 'see-through ▸', '0.5', null, 'scale ▸', '0.75', null, 'rated ▸', '2', null,
+        picks = ['customize ▸', 'projectM ▸', 'look ▸', 'tint from', 'see-through ▸', '0.5', null, 'scale ▸', '0.75', null, 'rated ▸', '2', 'looks ▸', '-flashing', 'match colors', 'ripples', null,
           'pick preset ▸', 'Dancer', 'Blob', 'only this folder', null, null, null, null, null];
         await menu.open({ page: 'visualizer' });
         expect(changes).to.deep.equal([
-          { palette: { source: 'cover' } }, { projectm: { transparency: 0.5 } }, { projectm: { scale: 0.75 } }, { projectm: { min_rating: 2 } }, { projectm: { folders: ['Dancer'] } }
+          { palette: { source: 'cover' } }, { projectm: { transparency: 0.5 } }, { projectm: { scale: 0.75 } }, { projectm: { min_rating: 2 } },
+          { projectm: { traits: ['-flashing'] } }, { projectm: { match_colors: true } }, { projectm: { pointer: 'off' } }, { projectm: { folders: ['Dancer'] } }
         ]);
         expect(requests.filter(request => request.projectm).map(request => request.projectm)).to.deep.equal([{ instance: 'main', command: 'preset', file, monitor: 'DP-1' }]);
         const slot = shown.find(item => item.prompt === 'projectM');

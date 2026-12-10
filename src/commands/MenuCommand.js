@@ -20,7 +20,7 @@ import { enterWorkspace, workspaceName } from '../utils/workspace.js';
 import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { styleFields } from '../visualizer/styleFields.js';
-import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_MODES, PALETTE_PICKS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
+import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_MODES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { projectmFolders } from '../visualizer/projectmPresets.js';
 import { projectmPresetPath } from '../visualizer/ProjectmVisualizer.js';
 import { wallpapersOf } from '../display/wallpapers.js';
@@ -2135,7 +2135,8 @@ export class MenuCommand {
       const state = await this.control.state();
       const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
       const look = instanceLook(this.config.get().visualizer, options, instance);
-      const entries = this.projectmLookEntries(instance, look, this.projectmShown(state, instance, null)?.scales);
+      const shown = this.projectmShown(state, instance, null);
+      const entries = this.projectmLookEntries(instance, look, shown?.scales, shown?.deals);
       const picked = await this.show({ prompt: 'look', title: crumbs('customize', 'projectM', 'look'), message: escapeMarkup('how projectM draws, and which presets it deals'),
         columns: entries.length, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
@@ -2148,7 +2149,7 @@ export class MenuCommand {
     }
   }
 
-  projectmLookEntries(instance, look, scales = false) {
+  projectmLookEntries(instance, look, scales = false, deals = false) {
     const { projectm } = look;
     const step = (name, label, icon, key, about, values, limits, by) => ({
       icon, label: `${label} ▸`, caption: `${label} ${projectm[name] || 'off'}`, key,
@@ -2170,7 +2171,19 @@ export class MenuCommand {
       ...(scales ? [step('scale', 'scale', VISUALIZER_ICONS.module, 'a', 'the share of its size it draws at, stretched over the rest: smaller is cheaper and softer', SCALE_STEPS, { min: 0.1, max: 1 }, 0.1)] : []),
       { icon: ICONS.keep, label: 'rated ▸', caption: projectm.min_rating ? `${projectm.min_rating} or more` : 'any rating', key: 's',
         about: escapeMarkup('deals only presets rated this or higher; 0 for all but the skipped'),
-        run: () => this.pickMenu(instance, 'rated', [0, 1, 2, 3].map(String), String(projectm.min_rating), value => ({ projectm: { min_rating: Number(value) } })) }
+        run: () => this.pickMenu(instance, 'rated', [0, 1, 2, 3].map(String), String(projectm.min_rating), value => ({ projectm: { min_rating: Number(value) } })) },
+      ...(deals ? [
+        { icon: VISUALIZER_ICONS.module, label: 'looks ▸', caption: projectm.traits.join(', ') || 'any look', key: 'd',
+          about: escapeMarkup('deals only presets that look so (after milkglass --analyze)'),
+          run: () => this.pickMenu(instance, 'looks', ['any', ...PROJECTM_TRAITS.flatMap(name => (name === 'flashing' ? ['-flashing', name] : [name]))],
+            projectm.traits.length ? projectm.traits.join(', ') : 'any', value => ({ projectm: { traits: value === 'any' ? [] : [value] } })) },
+        { icon: VISUALIZER_ICONS.colors, label: 'match colors', caption: projectm.match_colors ? 'matched' : 'any colors', key: 'm', active: projectm.match_colors,
+          about: escapeMarkup(`deals only presets with a color near the ${cover ? "song's cover's" : "wallpaper's"}`),
+          run: () => this.changeVisualizer(instance, { projectm: { match_colors: !projectm.match_colors } }) },
+        { icon: VISUALIZER_ICONS.position, label: 'ripples', caption: projectm.pointer === 'ripple' ? 'ripples' : 'no ripples', key: 'p', active: projectm.pointer === 'ripple',
+          about: escapeMarkup('the pointer leaves ripples where it moves over the picture'),
+          run: () => this.changeVisualizer(instance, { projectm: { pointer: projectm.pointer === 'ripple' ? 'off' : 'ripple' } }) }
+      ] : [])
     ];
   }
 

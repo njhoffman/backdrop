@@ -1607,6 +1607,18 @@ describe('VisualizerManager', () => {
           expect(spawned).to.have.length(1);
         });
 
+        it('deals presets near the colors, live, from milkglass 0.6', async () => {
+          version = '0.6.0';
+          await start();
+          manager.colorsFor = () => ({ fg: '#112233', fg2: '#445566' });
+          manager.sendColors = (entry, colors) => { entry.colors = colors; sent.push(...entry.adapter.colorLines(colors, entry.instance).map(line => line.trim())); };
+          await manager.setLive({ instance: 'pm', changes: { projectm: { match_colors: true, traits: ['calm'] } } });
+          await manager.setLive({ instance: 'pm', changes: { projectm: { match_colors: false, traits: [], pointer: 'off' } } });
+          expect(sent).to.deep.equal(['traits calm', 'colors #112233 #445566', 'traits', 'pointer off', 'colors']);
+          expect(manager.describe([...manager.monitors.keys()][0])[0].projectm.deals).to.equal(true);
+          expect(spawned).to.have.length(1);
+        });
+
         it('draws smaller when asked or under load, from milkglass 0.4', async () => {
           version = '0.4.0';
           await start();

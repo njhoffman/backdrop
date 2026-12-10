@@ -132,6 +132,23 @@ describe('ProjectmVisualizer', () => {
       for (const one of [full, older]) expect(at(one).args.join(' ')).to.not.include('--scale');
     });
 
+    it('deals presets by how they look and ripples from milkglass 0.6.0', async () => {
+      const projectm = { traits: ['calm', '-flashing'], matchColors: true, pointer: 'ripple', tint: 0, folders: [] };
+      const off = { ...projectm, traits: [], matchColors: false, pointer: 'off' };
+      const { visualizer } = await make({ says: 'milkglass 0.6.0 (projectM 4.2.0)', projectm });
+      expect(at(visualizer).args).to.include.members(['--traits=calm|-flashing', '--pointer=ripple']);
+      expect(visualizer.changeLines({ projectm }, { projectm: off })).to.deep.equal(['traits', 'pointer off', 'colors']);
+      expect(visualizer.changeLines({ projectm: off }, { projectm })).to.deep.equal(['traits calm|-flashing', 'pointer ripple']);
+      const colors = { fg: '#ffeecc', fg2: '#102030' };
+      expect(visualizer.colorLines(colors)).to.deep.equal(['colors #102030 #ffeecc\n']);
+      expect(visualizer.colorLines(colors, { projectm: { ...projectm, tint: 0.5 } })).to.deep.equal(['tint #102030 #ffeecc 0.5\n', 'colors #102030 #ffeecc\n']);
+      expect(visualizer.colorLines(colors, { projectm: off })).to.deep.equal([]);
+      expect(visualizer.liveKeys).to.include.members(['traits', 'matchColors', 'pointer']);
+      const { visualizer: older } = await make({ says: 'milkglass 0.5.0 (projectM 4.2.0)', projectm });
+      expect(at(older).args.join(' ')).to.not.match(/traits|pointer/);
+      expect([older.changeLines({ projectm }, { projectm: off }), older.colorLines(colors)]).to.deep.equal([[], []]);
+    });
+
     it('slows down under load, and words what changes as it runs', async () => {
       const { visualizer } = await make();
       expect(visualizer.framerateLine()).to.equal('fps 30');

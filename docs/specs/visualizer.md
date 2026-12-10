@@ -512,6 +512,10 @@ commands on stdin and writes events to fd 3, as GLava does (`followStatus`). So 
   `monitor`). The web page has next, previous, staying, the ratings and the numbers.
 - From milkglass 0.4.0 (`scales`) `projectm.scale` (0.1 to 1) draws at that share of the window and stretches it, cheaper and
   softer. Under load it draws at 0.5 at most (`LOAD_SCALE`), beside 15 frames a second.
+- From milkglass 0.6.0 (`deals`) the pointer leaves ripples on it, unless `projectm.pointer: off`, and once `milkglass
+  --analyze` has been over the presets, `projectm.traits` deals only those that look so (`[calm, -flashing]`: calm, and
+  not flashing; `PROJECTM_TRAITS`) and `projectm.match_colors` those with a color near the wallpaper's, or with
+  `palette.source: cover` the song's cover's. All live, and in the menu's `look ▸`.
 - Each preset shown sends a desktop notification (title, rating, author, folder and monitor; `notifyPreset`), in place of
   that monitor's last, unless `projectm.notify: false` or `display.notify: off`, or while the screensaver is on. A
   milkglass that has analyzed its presets adds `traits`, `colors` and `image` (a picture's path) to its `preset` event.

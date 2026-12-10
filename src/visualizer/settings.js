@@ -740,6 +740,16 @@ function sleeveSettings(given, prefix) {
   };
 }
 
+// What a milkglass that analyzed its presets (--analyze) says of them; a - in front is for those without it
+export const PROJECTM_TRAITS = ['calm', 'frantic', 'smooth', 'jerky', 'flashing', 'follows the sound', 'dark', 'bright', 'gray', 'colorful', 'sparse', 'busy', 'symmetric', 'popular pick'];
+export const PROJECTM_POINTERS = ['ripple', 'off'];
+
+function projectmTraits(key, value) {
+  const names = stringList(key, value);
+  for (const name of names) if (!PROJECTM_TRAITS.includes(name.replace(/^-/, ''))) fail(key, `traits (${PROJECTM_TRAITS.join(', ')}), with a - in front for presets without one`, name);
+  return names;
+}
+
 // Names for milkglass's folders, which it takes joined by | on one line
 function folderNames(key, value) {
   const names = stringList(key, value);
@@ -749,7 +759,7 @@ function folderNames(key, value) {
 
 function projectmSettings(raw, prefix) {
   const key = `${prefix}projectm`;
-  knownKeys(key, raw, ['fps', 'preset_duration', 'preset_path', 'next_on_song', 'min_rating', 'transparency', 'tint', 'blend', 'folders', 'scale', 'notify', 'args', 'command'], 'projectm settings');
+  knownKeys(key, raw, ['fps', 'preset_duration', 'preset_path', 'next_on_song', 'min_rating', 'transparency', 'tint', 'blend', 'folders', 'traits', 'match_colors', 'pointer', 'scale', 'notify', 'args', 'command'], 'projectm settings');
   return {
     fps: integer(`${key}.fps`, raw.fps ?? 30, { min: 1 }),
     presetDuration: integer(`${key}.preset_duration`, raw.preset_duration ?? 30, { min: 2 }),
@@ -764,6 +774,10 @@ function projectmSettings(raw, prefix) {
     tint: fraction(`${key}.tint`, raw.tint ?? 0),
     blend: number(`${key}.blend`, raw.blend ?? 3, { min: 0, max: 60 }),
     folders: folderNames(`${key}.folders`, raw.folders ?? []),
+    // milkglass 0.6.0: only presets that look so, or near the colors the tint is of, and whether the pointer leaves ripples
+    traits: projectmTraits(`${key}.traits`, raw.traits ?? []),
+    matchColors: boolean(`${key}.match_colors`, raw.match_colors ?? false),
+    pointer: oneOf(`${key}.pointer`, raw.pointer ?? 'ripple', PROJECTM_POINTERS),
     // milkglass 0.4.0: the share of its window it draws at, stretched over it: cheaper and softer
     scale: number(`${key}.scale`, raw.scale ?? 1, { min: 0.1, max: 1 }),
     // A desktop notification for each preset shown (milkglass)
@@ -856,9 +870,9 @@ function instance(raw, prefix) {
       opacity: fraction(`${prefix}opacity`, raw.opacity ?? 1),
       layout,
       monitors: monitors(raw.monitors ?? 'all', layout, prefix),
-      // A tint is of sampled colors: the cover's when that is the source, else the wallpaper's
-      palette: { ...palette, source: !projectm.tint ? 'config' : palette.source === 'cover' ? 'cover' : 'wallpaper' },
-      pipe: projectm.tint ? { fg: '', fg2: '' } : null,
+      // A tint is of sampled colors, and so is what presets match: the cover's when that is the source, else the wallpaper's
+      palette: { ...palette, source: !projectm.tint && !projectm.matchColors ? 'config' : palette.source === 'cover' ? 'cover' : 'wallpaper' },
+      pipe: projectm.tint || projectm.matchColors ? { fg: '', fg2: '' } : null,
       defines: {},
       requests: [],
       projectm
@@ -1220,7 +1234,8 @@ export function instanceLook(section = {}, options = {}, name = 'main') {
       projectm: {
         fps: item.projectm?.fps ?? 30, preset_duration: item.projectm?.preset_duration ?? 30, min_rating: item.projectm?.min_rating ?? 0,
         transparency: item.projectm?.transparency ?? 0, tint: item.projectm?.tint ?? 0, blend: item.projectm?.blend ?? 3,
-        folders: item.projectm?.folders ?? [], scale: item.projectm?.scale ?? 1, preset_path: item.projectm?.preset_path ?? null
+        folders: item.projectm?.folders ?? [], traits: item.projectm?.traits ?? [], match_colors: item.projectm?.match_colors ?? false,
+        pointer: item.projectm?.pointer ?? 'ripple', scale: item.projectm?.scale ?? 1, preset_path: item.projectm?.preset_path ?? null
       },
       opacity: item.opacity ?? 1,
       anchor: item.placement?.anchor ?? 'bottom',

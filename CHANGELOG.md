@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.92.0] - 2026-12-10
+
+### Added
+
+- With milkglass 0.6.0, the pointer leaves ripples on projectM (`projectm.pointer: off` for none).
+- `projectm.traits` deals only projectM presets that look so (calm, colorful, not flashing), and `projectm.match_colors`
+  those near the colors of the wallpaper or the song's cover, once `milkglass --analyze` has been run. Both are in the
+  menu's projectM `look ▸`.
+
 ## [3.91.0] - 2026-12-09
 
 ### Added

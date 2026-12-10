@@ -13,6 +13,8 @@ const RATING_VERSION = [0, 2, 0];
 const LOOK_VERSION = [0, 3, 0];
 // It draws smaller than its window and stretches that (scale)
 const SCALE_VERSION = [0, 4, 0];
+// It deals presets by their traits and colors, and ripples under the pointer
+const DEAL_VERSION = [0, 6, 0];
 // The share of its window milkglass draws at most while the system is busy
 export const LOAD_SCALE = 0.5;
 
@@ -50,6 +52,7 @@ export class ProjectmVisualizer {
     this.rates = false;
     this.looks = false;
     this.scales = false;
+    this.deals = false;
     // Under load (VisualizerManager.setLightened)
     this.lowered = false;
   }
@@ -102,22 +105,31 @@ export class ProjectmVisualizer {
         ...(JSON.stringify(after.projectm.folders) === JSON.stringify(before.projectm.folders) ? [] : [`folders ${after.projectm.folders.join('|')}`.trim()]),
         // Turned on, the colors come after it (colorLines)
         ...(changed('tint') && !after.projectm.tint ? ['tint off'] : [])
+      ] : []),
+      ...(this.deals ? [
+        ...(JSON.stringify(after.projectm.traits) === JSON.stringify(before.projectm.traits) ? [] : [`traits ${after.projectm.traits.join('|')}`.trim()]),
+        ...(changed('pointer') ? [`pointer ${after.projectm.pointer}`] : []),
+        ...(changed('matchColors') && !after.projectm.matchColors ? ['colors'] : [])
       ] : [])
     ];
   }
 
   // The projectm settings a running one takes by changeLines, its frame rate or the next song: no restart for them
   get liveKeys() {
-    return ['fps', 'presetDuration', 'nextOnSong', 'minRating', 'notify', ...(this.looks ? ['transparency', 'tint', 'blend', 'folders'] : []), ...(this.scales ? ['scale'] : [])];
+    return ['fps', 'presetDuration', 'nextOnSong', 'minRating', 'notify', ...(this.looks ? ['transparency', 'tint', 'blend', 'folders'] : []), ...(this.scales ? ['scale'] : []), ...(this.deals ? ['traits', 'matchColors', 'pointer'] : [])];
   }
 
-  // The stdin lines that tint the presets toward the colors sampled, the darker for their dark parts
+  // The stdin lines that tint the presets toward the colors sampled, the darker for their dark parts, and deal those near them
   colorLines(colors, instance = this.instance) {
-    const { tint } = instance.projectm;
+    const { tint, matchColors } = instance.projectm;
     const found = [colors?.fg, colors?.fg2 ?? colors?.fg].filter(color => /^#[0-9a-f]{6}$/i.test(color ?? ''));
-    if (!this.looks || !tint || found.length < 2) return [];
+    if (!this.looks || found.length < 2) return [];
     const light = color => [0.299, 0.587, 0.114].reduce((sum, weight, index) => sum + weight * parseInt(color.slice(1 + index * 2, 3 + index * 2), 16), 0);
-    return [`tint ${found.sort((a, b) => light(a) - light(b)).join(' ')} ${tint}\n`];
+    found.sort((a, b) => light(a) - light(b));
+    return [
+      ...(tint ? [`tint ${found.join(' ')} ${tint}\n`] : []),
+      ...(this.deals && matchColors ? [`colors ${found.join(' ')}\n`] : [])
+    ];
   }
 
   // The stdin lines that move its window
@@ -161,6 +173,7 @@ export class ProjectmVisualizer {
     this.rates = false;
     this.looks = false;
     this.scales = false;
+    this.deals = false;
     const { projectm } = this.instance;
     if (!this.exec || !mayUseMilkglass(projectm)) return;
     try {
@@ -169,6 +182,7 @@ export class ProjectmVisualizer {
       this.rates = this.takesCommands && atLeast(version, RATING_VERSION);
       this.looks = this.takesCommands && atLeast(version, LOOK_VERSION);
       this.scales = this.takesCommands && atLeast(version, SCALE_VERSION);
+      this.deals = this.takesCommands && atLeast(version, DEAL_VERSION);
     } catch {
       // Not installed
     }
@@ -181,7 +195,7 @@ export class ProjectmVisualizer {
   }
 
   milkglassCommand(monitor, { x, y, width, height }, env) {
-    const { command, presetDuration, presetPath, minRating, transparency, blend, folders, args } = this.instance.projectm;
+    const { command, presetDuration, presetPath, minRating, transparency, blend, folders, traits, pointer, args } = this.instance.projectm;
     const home = env.HOME ?? os.homedir();
     return {
       file: command ?? 'milkglass',
@@ -193,6 +207,7 @@ export class ProjectmVisualizer {
         // Transparency even when 0, since the window must be made for it
         ...(this.looks ? [`--transparency=${transparency ?? 0}`, ...(blend === undefined ? [] : [`--blend=${blend}`]),
           ...(folders?.length ? [`--folders=${folders.join('|')}`] : []), ...(this.idleSeconds ? [`--idle=${this.idleSeconds}`] : [])] : []),
+        ...(this.deals ? [...(traits?.length ? [`--traits=${traits.join('|')}`] : []), ...(pointer === 'ripple' ? ['--pointer=ripple'] : [])] : []),
         ...(this.scales && this.scale() !== 1 ? [`--scale=${this.scale()}`] : []),
         ...args, projectmPresetPath(presetPath, home)
       ],
