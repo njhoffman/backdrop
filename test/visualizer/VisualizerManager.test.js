@@ -1201,6 +1201,104 @@ describe('VisualizerManager', () => {
       await manager.stop();
     });
 
+    describe('preset_elsewhere, for a song on another device', () => {
+      let sleeved, manager, queue;
+      const song = state => sleeved.onMessage({ type: 'playback', playback: { state } });
+      const shown = () => manager.summary().preset;
+      const settled = async () => { await pause(5); };
+
+      beforeEach(async () => {
+        queue = Promise.resolve();
+        config.set('visualizer.presets', {
+          both: { instances: [{ name: 'lyrics', engine: 'sleeve' }, { name: 'bars', engine: 'glava', module: 'bars' }] },
+          roomy: { instances: [{ name: 'lyrics', engine: 'sleeve', placement: { anchor: 'center', width: '90%', height: '90%' } }] },
+          bars: { instances: [{ name: 'bars', engine: 'glava', module: 'bars' }] }
+        });
+        config.set('visualizer.preset', 'both');
+        config.set('visualizer.preset_elsewhere', 'roomy');
+        config.set('visualizer.fade_ms', 0);
+        manager = sleeveManager({
+          elsewhereGrace: 40,
+          // One at a time, as the daemon's queue
+          enqueue: fn => (queue = queue.then(fn)),
+          sleevedWatcher: options => { sleeved = options; return { start() {}, stop() {} }; },
+          create: (settings, instance, options) => (instance.engine === 'sleeve' ? createVisualizer(settings, instance, options) : {
+            instance, prepare: async () => {}, title: target => `${target.name}-${instance.name}`, command: () => ({ file: 'glava', args: [] })
+          })
+        });
+        await manager.configure();
+        await manager.sync();
+      });
+
+      afterEach(() => manager.stop());
+
+      it('switches while a song plays and the output is silent, and back at once with sound', async () => {
+        song('playing');
+        await settled();
+        expect(shown()).to.equal('both');
+        await watchers[0].onChange(false);
+        await settled();
+        expect(shown()).to.equal('roomy');
+        expect([...manager.entries.keys()]).to.deep.equal(['DP-3\tlyrics']);
+        // The choice under it stands
+        expect(manager.presetOverride).to.equal(undefined);
+        await watchers.at(-1).onChange(true);
+        await settled();
+        expect(shown()).to.equal('both');
+      });
+
+      it('holds between songs, and goes back once none has played for the grace', async () => {
+        await watchers[0].onChange(false);
+        await settled();
+        expect(shown()).to.equal('both');
+        song('playing');
+        await settled();
+        expect(shown()).to.equal('roomy');
+        song('paused');
+        await settled();
+        song('playing');
+        await pause(60);
+        expect(shown()).to.equal('roomy');
+        song('paused');
+        await pause(60);
+        expect(shown()).to.equal('both');
+      });
+
+      it('leaves a look without lyrics alone, and goes under one chosen meanwhile', async () => {
+        await manager.setPreset('bars');
+        await manager.sync();
+        sleeved.onMessage({ type: 'playback', playback: { state: 'playing' } });
+        manager.audio.playing = false;
+        await manager.followElsewhere();
+        expect(shown()).to.equal('bars');
+        await manager.setPreset('both');
+        await settled();
+        song('playing');
+        await watchers.at(-1).onChange(false);
+        await settled();
+        expect(shown()).to.equal('roomy');
+        await manager.setPreset('bars');
+        expect(shown()).to.equal('bars');
+      });
+
+      it('gives way to a preset picked by hand until the song is over', async () => {
+        song('playing');
+        await watchers[0].onChange(false);
+        await settled();
+        // The automatic preset's pick goes under it
+        await manager.setPreset('both');
+        expect(shown()).to.equal('roomy');
+        manager.pickedByHand();
+        await manager.setPreset('both');
+        await settled();
+        expect(shown()).to.equal('both');
+        await watchers.at(-1).onChange(true);
+        await watchers.at(-1).onChange(false);
+        await settled();
+        expect(shown()).to.equal('roomy');
+      });
+    });
+
     it('hands sleeve ctl one change at a time, so the hide at hello cannot land after the show for the song', async () => {
       config.set('visualizer.only_while_playing', true);
       let sleeved;

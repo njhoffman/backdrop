@@ -133,6 +133,7 @@ visualizer:                # see docs/specs/visualizer.md; checked at daemon sta
   wallpaper_dim: 0         # dim the wallpaper at least this far (0-100) while the visualizer has sound; 0 is off
   screenshots: true        # a screenshot of each preset after 30 s of it with sound, on a monitor no window covers (menu, web page)
   preset: null             # active preset at start; `backdrop visualizer preset` switches until the daemon restarts
+  preset_elsewhere: null   # preset in place of a look with lyrics while a song plays on another device (silent here); see visualizer.md
   auto:
     rules: []              # the automatic preset's own rules, tried before the built-in ones (src/visualizer/autoRules.js):
                            #   - when: { view: screensaver, lyrics: true, prefer: cover, image: [grayscale] }

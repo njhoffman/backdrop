@@ -106,6 +106,7 @@ export class ControlRequests {
       && reservedPresets(this.daemon.config.get(), Boolean(this.daemon.screensaver.active)).includes(request.preset)) {
       this.daemon.logger.warn('Visualizer preset refused', { preset: request.preset, reason: reservedMessage(request.preset) });
     } else if (request.preset !== undefined) {
+      this.daemon.visualizers.pickedByHand?.();
       await this.daemon.visualizers.setPreset(request.preset);
       this.daemon.logger.info('Visualizer preset', this.daemon.visualizers.summary());
     }

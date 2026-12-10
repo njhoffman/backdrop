@@ -73,10 +73,12 @@ export class SleevePages {
     }
   }
 
-  // Watches sleeved while a sleeve instance can run: when it restarts it has forgotten what it was told
+  // Watches sleeved while a sleeve instance can run, or the look for a song on another device shows (which need not
+  // have one, and ends with the song): when it restarts it has forgotten what it was told
   watch() {
     const manager = this.manager;
-    const wanted = manager.active && !manager.stopping && (manager.settings?.instances ?? []).some(instance => instance.engine === 'sleeve');
+    const wanted = manager.active && !manager.stopping
+      && ((manager.settings?.instances ?? []).some(instance => instance.engine === 'sleeve') || manager.elsewhere);
     if (!wanted) {
       manager.sleeved?.stop();
       manager.songPlaying = false;
@@ -98,6 +100,7 @@ export class SleevePages {
     if (playing === this.manager.songPlaying) return;
     this.manager.songPlaying = playing;
     if (this.manager.silenced) this.show();
+    void this.manager.followElsewhere();
   }
 
   // Shows or hides every running sleeve page for sleeveShown, when that changed since it was last told

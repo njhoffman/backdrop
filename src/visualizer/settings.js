@@ -131,11 +131,11 @@ export const DEFAULT_TINT_AMOUNT = 0.25;
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // Settings shared by every instance, which an instance cannot set for itself
-const SHARED_KEYS = ['enabled', 'wallpaper', 'reference_height', 'audio', 'source', 'glava', 'preset', 'presets', 'instances', 'only_while_playing', 'silence_grace', 'fade_ms', 'wallpaper_dim', 'latency_ms', 'screenshots', 'auto'];
+const SHARED_KEYS = ['enabled', 'wallpaper', 'reference_height', 'audio', 'source', 'glava', 'preset', 'presets', 'instances', 'only_while_playing', 'silence_grace', 'fade_ms', 'wallpaper_dim', 'latency_ms', 'screenshots', 'auto', 'preset_elsewhere'];
 // Settings of one visualizer; at the top of the section they are the defaults every instance inherits
 const INSTANCE_KEYS = ['name', 'engine', 'visible', 'sleeve', 'projectm', 'lavfi', 'module', 'monitors', 'placement', 'rect', 'opacity', 'background', 'palette', 'channel', 'defines', 'requests', ...MODULES];
 // What a preset cannot change
-const PRESET_EXCLUDED = ['enabled', 'preset', 'presets', 'screenshots', 'auto'];
+const PRESET_EXCLUDED = ['enabled', 'preset', 'presets', 'screenshots', 'auto', 'preset_elsewhere'];
 
 // Objects merge recursively; lists and scalars from the override replace the base
 export function deepMerge(base, override) {
@@ -994,6 +994,13 @@ function autoRules(auto, presets) {
   });
 }
 
+// visualizer.preset_elsewhere: the preset in place of a look with lyrics while a song plays on another device
+function elsewherePreset({ preset_elsewhere: preset = null, audio }, presets) {
+  if (preset === null) return;
+  if (!presets.includes(preset)) fail('preset_elsewhere', `one of the presets (${presets.join(', ')}), or null`, preset);
+  if (audio === 'fifo') fail('preset_elsewhere', 'null with audio: fifo (only PulseAudio or PipeWire output can be watched)', preset);
+}
+
 // The section with any preset laid over it, normalized; prefix leads every key in an error
 function normalize(raw, prefix) {
   knownKeys(prefix.replace(/\.$/, ''), raw, [...SHARED_KEYS, ...INSTANCE_KEYS.filter(key => key !== 'name')], 'visualizer settings');
@@ -1350,6 +1357,7 @@ export function visualizerSettings(section = {}, { preset, live } = {}) {
     normalize(deepMerge(base, presets[name]), `presets.${name}.`);
   }
   autoRules(section.auto, Object.keys(presets));
+  elsewherePreset(section, Object.keys(presets));
   const active = preset !== undefined ? preset : section.preset ?? null;
   if (active === null) {
     const current = live && Object.keys(live).length ? normalize(applyLive(base, live), '') : settings;

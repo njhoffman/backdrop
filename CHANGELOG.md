@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.101.0] - 2026-12-10
+
+### Added
+
+- `visualizer.preset_elsewhere` names a preset that takes the place of a look with lyrics while a song plays on another
+  device (a phone over Spotify Connect) and nothing sounds here, for a layout that gives the lyrics the room the bars
+  had. The chosen look returns with sound here, or 10 s after the song stops; a preset picked by hand meanwhile stays.
+
 ## [3.100.0] - 2026-12-10
 
 ### Added

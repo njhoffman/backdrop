@@ -12,7 +12,7 @@ import { presetAnalysis, presetInfo } from './presetInfo.js';
 import { projectmPresetPath } from './ProjectmVisualizer.js';
 import { SleevedWatcher } from './sleeved.js';
 import { SleevePages, changedLook, droppedLook, lostStartOption, styleChange } from './SleevePages.js';
-import { deepMerge, defaultPipe, fileLook, layoutFor, resolveGeometry, visualizerSettings } from './settings.js';
+import { deepMerge, defaultPipe, fileLook, layoutFor, lookInstances, resolveGeometry, visualizerSettings } from './settings.js';
 import { notifyLoad, notifyMode } from '../utils/notify.js';
 import { settlesWithin } from '../utils/wait.js';
 
@@ -57,6 +57,8 @@ const WINDOW_ID = /^0x[0-9a-f]+$/i;
 // The engines that record the visualizer's audio source
 // How long a route to another sleeved waits for its hello before starting the pages under the local gates
 const HELLO_WAIT_MS = 2000;
+// How long the look for a song on another device (preset_elsewhere) outlasts the song: the next one starts within it
+const ELSEWHERE_GRACE_MS = 10_000;
 const SOURCE_ENGINES = ['glava', 'projectm', 'lavfi'];
 
 // How often palette.source: cycle sends the turned colors: a 90-second turn moves 1 degree a step, too little to
@@ -188,10 +190,11 @@ export class VisualizerManager {
     windowWatcher = options => new X11Watcher(options), watchDebounce = WATCH_DEBOUNCE_MS, fadeStep = FADE_STEP_MS,
     glavaVersion = readGlavaVersion,
     // The daemon's queue, which sleeved's hello goes through (helloFrom); how long a route change waits for that hello
-    enqueue = fn => fn(), helloWait = HELLO_WAIT_MS
+    enqueue = fn => fn(), helloWait = HELLO_WAIT_MS, elsewhereGrace = ELSEWHERE_GRACE_MS
   }) {
     this.enqueue = enqueue;
     this.helloWait = helloWait;
+    this.elsewhereGrace = elsewhereGrace;
     this.helloWaiters = [];
     Object.assign(this, {
       config, logger, monitors, screens, spawn, kill, exec, x11, audioWatcher,
@@ -265,6 +268,12 @@ export class VisualizerManager {
     // Whether sleeved says a song plays, from its playback messages: in silence (only_while_playing) sleeve stays
     // shown while one does, since a song on another device plays nothing here for GLava but has lyrics
     this.songPlaying = false;
+    // The look for a song on another device (visualizer.preset_elsewhere) is laid over the chosen one (elsewhere), or
+    // is about to be (elsewhereNext); skipped by a preset picked meanwhile, until that song is over
+    this.elsewhere = false;
+    this.elsewhereNext = false;
+    this.elsewhereSkipped = false;
+    this.elsewhereTimer = null;
     // One placement at a time per monitor, so instances starting together stack in order
     this.placing = new Map();
     this.stopping = false;
@@ -597,7 +606,73 @@ export class VisualizerManager {
 
   // The options for visualizerSettings: the menu's changes and a preset switched from the command line
   settingsOptions(live = this.live) {
+    const elsewhere = this.elsewhere ? this.config.get().visualizer?.preset_elsewhere : null;
+    return { ...this.chosenOptions(live), ...(elsewhere ? { preset: elsewhere } : {}) };
+  }
+
+  // The same for the look chosen, without the one for a song on another device over it
+  chosenOptions(live = this.live) {
     return { live, ...(this.presetOverride === undefined ? {} : { preset: this.presetOverride }) };
+  }
+
+  // Whether the chosen look gives way to visualizer.preset_elsewhere: it has a sleeve page to follow songs with, so
+  // the desktop's bars stay. The section is checked where it is taken in; one that is not right has no such look.
+  get elsewhereApplies() {
+    const section = this.config.get().visualizer;
+    if (!section?.preset_elsewhere || !this.active || this.stopping) return false;
+    try {
+      return lookInstances(section, this.chosenOptions()).some(instance => instance.engine === 'sleeve' && instance.visible);
+    } catch {
+      return false;
+    }
+  }
+
+  // Switches to visualizer.preset_elsewhere while sleeved says a song plays and the output here is silent (a song on
+  // another device), and back at once when sound comes back, or once no song has played for elsewhereGrace
+  followElsewhere() {
+    const fits = this.elsewhereApplies && this.audio.playing === false;
+    if (!fits || this.songPlaying) {
+      clearTimeout(this.elsewhereTimer);
+      this.elsewhereTimer = null;
+    }
+    if (!fits) {
+      this.elsewhereSkipped = false;
+      return this.setElsewhere(false);
+    }
+    if (this.songPlaying) return this.setElsewhere(!this.elsewhereSkipped);
+    if (!(this.elsewhereNext || this.elsewhereSkipped) || this.elsewhereTimer) return undefined;
+    this.elsewhereTimer = setTimeout(() => {
+      this.elsewhereTimer = null;
+      this.elsewhereSkipped = false;
+      this.setElsewhere(false);
+    }, this.elsewhereGrace);
+    this.elsewhereTimer.unref?.();
+    return undefined;
+  }
+
+  // Through the daemon's queue, as onAudio; a change taken back before its turn does nothing
+  async setElsewhere(on) {
+    if (on === this.elsewhereNext) return;
+    this.elsewhereNext = on;
+    await this.enqueue(async () => {
+      if (this.stopping || this.elsewhere === this.elsewhereNext) return;
+      this.logger.info(on ? 'A song plays on another device' : 'No song on another device', { preset: on ? this.config.get().visualizer?.preset_elsewhere : undefined });
+      try {
+        await this.changePreset(() => { this.elsewhere = this.elsewhereNext; });
+        this.onState();
+      } catch (error) {
+        this.logger.error('Visualizer failed to follow a song on another device', { error: error.message });
+      }
+    });
+  }
+
+  // A preset picked by hand (backdrop visualizer preset, the menu, the web page) wins over the look for a song on
+  // another device until that song is over; setPreset follows
+  pickedByHand() {
+    if (!this.elsewhereNext) return;
+    this.elsewhereSkipped = true;
+    this.elsewhereNext = false;
+    this.elsewhere = false;
   }
 
   // The instances whose GLava changes module, defines and size over the pipe (GlavaVisualizer.softReloads)
@@ -774,6 +849,7 @@ export class VisualizerManager {
     this.sleeved?.stop();
     this.sleeved = null;
     this.songPlaying = false;
+    void this.followElsewhere();
     const pages = [...this.entries].filter(([, entry]) => (entry.instance.engine ?? this.settings?.engine) === 'sleeve');
     for (const [key, entry] of pages) {
       this.entries.delete(key);
@@ -792,7 +868,22 @@ export class VisualizerManager {
   // Lays a preset over the section until the daemon exits (null: none, whatever visualizer.preset says). With
   // visualizer.fade_ms the windows showing fade out first, and those of the new look fade in, ones that appear later
   // (a starting GLava or sleeve) as they are placed; without a compositor opacity does nothing and it is a cut
+  // visualizer.preset_elsewhere over the look, the preset only goes under it while it still applies (the automatic
+  // preset deciding meanwhile).
   async setPreset(name) {
+    if (this.elsewhere) {
+      const before = this.presetOverride;
+      this.presetOverride = name;
+      if (this.elsewhereNext && this.elsewhereApplies && this.audio.playing === false) return;
+      this.presetOverride = before;
+      this.elsewhere = false;
+      this.elsewhereNext = false;
+    }
+    await this.changePreset(() => { this.presetOverride = name; });
+  }
+
+  // Makes a change of preset, fading the windows out before it and in after (visualizer.fade_ms)
+  async changePreset(change) {
     const fadeMs = this.settings?.fadeMs ?? 0;
     const fading = fadeMs > 0 && this.compositor !== false;
     const run = ++this.fadeRun;
@@ -802,7 +893,7 @@ export class VisualizerManager {
       this.fadeInUntil = this.now() + FADE_IN_WINDOW_MS;
       this.fadeReloading = true;
     }
-    this.presetOverride = name;
+    change();
     try {
       await this.switchLook();
     } finally {
@@ -905,11 +996,17 @@ export class VisualizerManager {
   // Watches the audio source while only_while_playing or wallpaper_dim applies, or while an instance follows one
   // speaker of the default output (its source has to move with that output), and stops watching otherwise
   async watchAudio() {
+    await this.watchAudioSource();
+    // Not awaited: the switch goes through the daemon's queue, which a caller here can be holding up
+    void this.followElsewhere();
+  }
+
+  async watchAudioSource() {
     const followsOutput = this.settings?.audio === 'pulseaudio' && (this.settings?.source ?? 'auto') === 'auto' &&
       this.oneSpeakerInstances(this.settings?.instances ?? []).length > 0;
     // A preset's screenshot waits for sound, so the visualizer has something to draw
     const shots = Boolean(this.settings?.screenshots && this.settings?.preset) && this.settings?.audio === 'pulseaudio';
-    const wanted = Boolean(this.settings?.onlyWhilePlaying || this.settings?.wallpaperDim || followsOutput || shots) && this.active && !this.stopping;
+    const wanted = Boolean(this.settings?.onlyWhilePlaying || this.settings?.wallpaperDim || followsOutput || shots || (this.elsewhereApplies && this.settings?.audio === 'pulseaudio')) && this.active && !this.stopping;
     const { source, silenceGrace } = this.settings ?? {};
     const current = this.audio.watcher;
     if (current && wanted && current.source === source && current.grace === silenceGrace * 1000) {
@@ -937,6 +1034,8 @@ export class VisualizerManager {
     if (this.audio.watcher !== watcher || this.stopping) return;
     this.audio.playing = playing;
     this.noteMusicDim();
+    // First, so a look that comes or goes with the sound is not stopped and started for it as well
+    await this.followElsewhere();
     if (!this.settings?.onlyWhilePlaying) return;
     // Through the daemon's queue, as sleeved's hello: a sync beside a reload or preset switch would start the old
     // look's instances with the old adapters, which the reload's own sync then keeps
@@ -1945,6 +2044,7 @@ export class VisualizerManager {
     this.watchTimer = null;
     this.shots.stop();
     this.audio.watcher?.stop();
+    clearTimeout(this.elsewhereTimer);
     this.noteMusicDim();
     await this.stopAll();
     this.resetCycle();

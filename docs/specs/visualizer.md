@@ -559,6 +559,18 @@ no empty bars beside them. In silence sleeve's pages stay shown while sleeved sa
 messages, followed by the manager's `SleevedWatcher`) and hide when it says none does or goes away; GLava and
 projectM stop as before.
 
+`preset_elsewhere` names a preset for that: while sleeved says a song plays and the output here is silent past
+`silence_grace`, it takes the place of a chosen look with a sleeve page (the automatic preset's and the screensaver's
+too), for a layout that gives the lyrics the room the bars had. A look without lyrics stays, so the desktop's bars are
+left alone. The chosen look returns at once when sound plays here, or 10 s after the song stops, so it holds between songs. It
+is laid over the choice (`VisualizerManager.elsewhere`, `followElsewhere`), which can change under it; a preset picked
+by hand meanwhile wins until that song is over.
+
+```yaml
+visualizer:
+  preset_elsewhere: lyrics-only
+```
+
 With `only_while_playing`, `AudioWatcher` (`src/visualizer/audio.js`) runs `pactl subscribe` and, on sink,
 source or server events, reads the state of the output the visualizer listens to (`pactl get-default-sink` for
 `auto`, else the named sink or source). RUNNING starts the instances at once; anything else stops them after

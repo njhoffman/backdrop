@@ -84,6 +84,9 @@ describe('visualizer settings', () => {
     fails({ fade_ms: 40000 }, 'visualizer.fade_ms must be a number from 0 to 10000');
     fails({ silence_grace: 3e6 }, 'visualizer.silence_grace must be a number from 0 to 86400');
     fails({ auto: { song_grace: 3e6 } }, 'visualizer.auto.song_grace must be a number from 0 to 86400');
+    fails({ preset_elsewhere: 'nope' }, 'visualizer.preset_elsewhere must be one of the presets');
+    fails({ preset_elsewhere: 'lyrics-only', audio: 'fifo' }, 'visualizer.preset_elsewhere must be null with audio: fifo');
+    fails({ presets: { calm: { preset_elsewhere: 'bars' } } }, 'visualizer.presets.calm.preset_elsewhere must be left out of a preset');
     fails({ only_while_playing: true, audio: 'fifo' }, 'visualizer.only_while_playing must be false with audio: fifo');
     fails({ wallpaper_dim: 101 }, 'visualizer.wallpaper_dim must be an integer from 0 to 100');
     fails({ glava: { framerate: 30.5 } }, 'visualizer.glava.framerate must be an integer from 0 to 1000');

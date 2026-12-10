@@ -588,7 +588,7 @@ Categories: risk cleanup contract security
       Done (2.76.0): a `Screensaver` row in plain `status`; `--json` already had `screensaver`.
 - [x] **`doctor` does not know the screensaver's needs.** (p3) [feature] (done 2026-11-10 17:01) Nothing checks for the i3 `screensaver` mode (without it Escape cannot end the mode; `i3-msg -t get_binding_modes` tells), `polybar-msg`, `xprintidle` with `screensaver.idle` on, or `projectMSDL` with a preset using it.
       Done (2.76.0): a `screensaver` group: the i3 mode, hook tools (first word of each), xprintidle with idle, projectMSDL for a projectM look.
-- [ ] **Empty ring when the music is elsewhere.** (p3) [feature] (added 2026-11-05) With sound on a phone, sleeve follows Spotify but nothing reaches the desktop's sink, so the bars are empty and the ring is a bare circle. Hide it in silence with the bars, or leave it. Decided so far: leave it, no fake motion.
+- [x] **Empty ring when the music is elsewhere.** (p3) [feature] (added 2026-11-05) (done 2026-12-10 14:45) With sound on a phone, sleeve follows Spotify but nothing reaches the desktop's sink, so the bars are empty and the ring is a bare circle. Hide it in silence with the bars, or leave it. Decided so far: leave it, no fake motion. Done (2.91.0): every look with lyrics hides GLava in silence (`only_while_playing`); checked 2026-12-10.
 - [x] **Hide the pointer in the screensaver.** (p2) [feature] (done 2026-11-10 17:39) Nothing hides it yet; `on_enter` could run `unclutter`, or backdrop could do it itself.
       Raised from p3 after 2026-11-10: with the wallpaper black (see the mpv hotplug item), a lone moving pointer over a black
       screen that ignores every key looked exactly like a frozen desktop, and the machine was hard-reset.
@@ -1381,9 +1381,10 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       leaves sleeved with a song and lyrics but nothing in the local output, so GLava drew nothing. Done (2.91.0):
       the built-in lyrics presets set `only_while_playing`, and in silence sleeve stays up while sleeved says a song
       plays, so only GLava and projectM stop.
-- [ ] **A look of its own for a song on another device.** (p3) [feature] (added 2026-11-21) Beyond stopping the bars (2.91.0): a
+- [x] **A look of its own for a song on another device.** (p3) [feature] (added 2026-11-21) (done 2026-12-10 14:45) Beyond stopping the bars (2.91.0): a
       setting naming a preset to switch to while sleeved says a song plays and the output is silent, as the
       screensaver switches to `preset_without_lyrics`, for a layout that gives the lyrics the room the bars had.
+      Done (3.101.0): `visualizer.preset_elsewhere`, laid over a look with a sleeve page.
 
 - [x] **Preset pictures and descriptions.** (p2) [feature] (done 2026-11-21 21:07) The load menu shows each preset's screenshot and
       description, `i` shows one in full; the daemon takes screenshots after 30 s of a preset with sound on an
