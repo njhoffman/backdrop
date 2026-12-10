@@ -632,6 +632,7 @@ Categories: risk cleanup contract security
 
 ## 8. CLI experience and packaging
 
+- [ ] **Flash the menu button that was picked.** (p3) [feature] (added 2026-12-10) The rofi fork from nh.55 fades a color over the row picked in a `-persist` menu (not nh.54, which can flash a button of the submenu drawn over it). Wanted: a `flash-color` in the themes, since the default is the selected row's dark text color; `flash N` over the control socket for entries picked by their own key; an `info` id for each row, different between menus, so a submenu ends the flash. Needs nh.55 installed to test (minerva has nh.53).
 - [x] **The man page tests time out under load.** (p3) [test] (done 2026-12-04 19:59) Each spawns `node src/index.js man N` (about 1.7 s alone),
       close to mocha's 2 s default, and both timed out in two full runs in a row on 2026-11-27 while passing on their own.
       `test/utils/manpage.test.js`: give the two `share/man has the current page` tests `this.timeout(10000)`, or
