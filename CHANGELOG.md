@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A sleeve page no longer warns that it draws without the GPU each time it starts, nor sends the notification that the GL
+  driver is broken: only once it has gone 3 seconds without the GPU.
+
+## [3.89.1] - 2026-12-09
+
+### Fixed
+
 - The daemon's once-a-minute monitor check, and the monitor and resolution completions, no longer make X probe every
   monitor again, which held the display up for a moment and grew X's log by hundreds of lines a minute.
 

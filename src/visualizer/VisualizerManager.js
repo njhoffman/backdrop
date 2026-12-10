@@ -14,6 +14,9 @@ import { deepMerge, defaultPipe, fileLook, layoutFor, resolveGeometry, visualize
 import { notifyLoad, notifyMode } from '../utils/notify.js';
 import { settlesWithin } from '../utils/wait.js';
 
+// How long sleeve's shell goes on drawing without the GPU before it is believed: Chromium says so as each page starts,
+// and has the GPU within a second
+const SOFTWARE_DELAY_MS = 3000;
 // sleeve shell's stderr lines when Chromium composites in software and when it has the GPU again (sleeve 0.55.0)
 export const SOFTWARE_LINE = 'sleeve shell: drawing without the GPU';
 export const GPU_AGAIN_LINE = 'sleeve shell: drawing with the GPU again';
@@ -164,7 +167,7 @@ export class VisualizerManager {
   constructor({
     config, logger, monitors, screens = new Map(), spawn, kill, exec, x11 = withX11,
     audioWatcher = options => new AudioWatcher(options),
-    restartDelay = 1000, stopGrace = 2000, windowAttempts = WINDOW_ATTEMPTS, windowDelay = WINDOW_DELAY_MS,
+    restartDelay = 1000, stopGrace = 2000, softwareDelay = SOFTWARE_DELAY_MS, windowAttempts = WINDOW_ATTEMPTS, windowDelay = WINDOW_DELAY_MS,
     settleDelay = SETTLE_MS, now = Date.now, create = createVisualizer,
     colorsFor = () => null, veilFor = () => null, lyricColorsFor = () => null, pipeGap = PIPE_GAP_MS, onMusicDim = () => {}, onOverlays = () => {},
     sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onState = () => {}, onWallpaperPreset = () => {}, onCoverColors = () => {}, onSongs = () => {}, onSoftware = () => {}, cycleStep = CYCLE_STEP_MS, pulseSeconds = PULSE_SECONDS,
@@ -179,7 +182,7 @@ export class VisualizerManager {
     this.helloWaiters = [];
     Object.assign(this, {
       config, logger, monitors, screens, spawn, kill, exec, x11, audioWatcher,
-      restartDelay, stopGrace, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, lyricColorsFor, pipeGap, onMusicDim, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset, onCoverColors,
+      restartDelay, stopGrace, softwareDelay, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, lyricColorsFor, pipeGap, onMusicDim, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset, onCoverColors,
       onSongs, onSoftware, cycleStep, pulseSeconds, onState
     });
     // The one-speaker remap sources for instances with channel: left or right, and whether any were made
@@ -524,9 +527,23 @@ export class VisualizerManager {
   noteOutput(entry, lines) {
     if (entry.instance.engine !== 'sleeve') return;
     for (const line of lines) {
-      if (line.includes(SOFTWARE_LINE)) this.noteSoftware(entry, true, line);
-      else if (line.includes(GPU_AGAIN_LINE)) this.noteSoftware(entry, false, line);
+      if (line.includes(SOFTWARE_LINE)) this.awaitGpu(entry, line);
+      else if (line.includes(GPU_AGAIN_LINE)) {
+        clearTimeout(entry.softwareTimer);
+        entry.softwareTimer = null;
+        this.noteSoftware(entry, false, line);
+      }
     }
+  }
+
+  // Takes a shell at its word that it draws without the GPU once it has not said otherwise for softwareDelay
+  awaitGpu(entry, line) {
+    if (entry.software || entry.softwareTimer) return;
+    entry.softwareTimer = setTimeout(() => {
+      entry.softwareTimer = null;
+      if (!this.stopping) this.noteSoftware(entry, true, line);
+    }, this.softwareDelay);
+    entry.softwareTimer.unref?.();
   }
 
   noteSoftware(entry, on, line) {

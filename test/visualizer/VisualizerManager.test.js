@@ -1158,7 +1158,7 @@ describe('VisualizerManager', () => {
       async function started(overrides = {}) {
         config.set('visualizer.sleeve', { background: 'cover' });
         reported = 0;
-        const manager = sleeveManager({ onSoftware: () => { reported++; }, ...overrides });
+        const manager = sleeveManager({ onSoftware: () => { reported++; }, softwareDelay: 5, ...overrides });
         await manager.configure();
         await manager.sync();
         await tick();
@@ -1170,7 +1170,7 @@ describe('VisualizerManager', () => {
       it('keeps covers still, notifies once and reports it until sleeve has the GPU again', async () => {
         const manager = await started();
         spawned[0].child.stderr.emit('data', `sleeve shell: managed overlay at 2560x1440+0+0\n${software}`);
-        await tick();
+          await pause(20);
         expect(ctl).to.deep.equal([['--instance', 'DP-3-main', '--background', '#0a0f1a']]);
         expect(manager.summary().software).to.deep.equal(['DP-3/main']);
         expect(reported).to.equal(1);
@@ -1195,17 +1195,36 @@ describe('VisualizerManager', () => {
         await manager.stop();
       });
 
+      it('ignores a page that has the GPU soon after its start, or is gone by then', async () => {
+        const manager = await started({ softwareDelay: 30 });
+        spawned[0].child.stderr.emit('data', software);
+        await tick();
+        spawned[0].child.stderr.emit('data', 'sleeve shell: drawing with the GPU again\n');
+        await pause(60);
+        expect(manager.lightened).to.equal(false);
+
+        spawned[0].child.stderr.emit('data', software);
+        config.set('visualizer.enabled', false);
+        await manager.reload();
+        await pause(60);
+        expect(ctl).to.deep.equal([]);
+        expect(reported).to.equal(0);
+        expect(notifications).to.deep.equal([]);
+        expect(logs.filter(([, message]) => /GPU/.test(message))).to.deep.equal([]);
+        await manager.stop();
+      });
+
       it('tells a restarted instance again, notifying only once a run', async () => {
         const manager = await started();
         spawned[0].child.stderr.emit('data', software);
-        await tick();
+          await pause(20);
         spawned[0].child.exit(1, null);
         await pause(5);
         expect(spawned).to.have.length(2);
         // The new shell starts moving until it says so too, then is told to stay still
         ctl.length = 0;
         spawned[1].child.stderr.emit('data', software);
-        await tick();
+          await pause(20);
         expect(ctl).to.deep.equal([['--instance', 'DP-3-main', '--background', '#0a0f1a']]);
         expect(notifications).to.have.length(1);
         await manager.stop();
@@ -1214,14 +1233,14 @@ describe('VisualizerManager', () => {
       it('lets the covers move again once the instance is gone, and leaves GLava\'s output alone', async () => {
         const manager = await started();
         spawned[0].child.stderr.emit('data', software);
-        await tick();
+          await pause(20);
         config.set('visualizer.enabled', false);
         await manager.reload();
         expect(manager.lightened).to.equal(false);
         await manager.stop();
 
         notifications.length = 0;
-        const glava = makeManager({ onSoftware: () => { reported++; } });
+        const glava = makeManager({ onSoftware: () => { reported++; }, softwareDelay: 5 });
         config.set('visualizer.enabled', true);
         config.set('visualizer.engine', 'glava');
         config.set('visualizer.sleeve', undefined);
@@ -1230,7 +1249,7 @@ describe('VisualizerManager', () => {
         await tick();
         expect(spawned.at(-1).file).to.equal('glava');
         spawned.at(-1).child.stderr.emit('data', software);
-        await tick();
+          await pause(20);
         expect(glava.lightened).to.equal(false);
         expect(notifications).to.have.length(0);
         await glava.stop();
@@ -1240,7 +1259,7 @@ describe('VisualizerManager', () => {
         config.set('display.notify', 'off');
         const manager = await started();
         spawned[0].child.stderr.emit('data', software);
-        await tick();
+          await pause(20);
         expect(manager.lightened).to.equal(true);
         expect(notifications).to.have.length(0);
         await manager.stop();
