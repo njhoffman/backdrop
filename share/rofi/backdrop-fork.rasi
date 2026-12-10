@@ -82,6 +82,9 @@ details {
     vertical-align: 0;
 }
 
+/* A picked button flashes (rofi-theme(5), nh.55): white, since its text's color would darken the highlighted one */
+element { flash-color: #ffffff; }
+
 element normal.disabled,
 element alternate.disabled { text-color: @muted; }
 element selected.disabled  { background-color: @background; text-color: @muted; border: 1px solid; border-color: @selected; }

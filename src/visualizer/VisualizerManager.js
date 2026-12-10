@@ -623,7 +623,8 @@ export class VisualizerManager {
 
   // Takes settings that differ only in what applies live: each running instance gets its new opacity and its
   // colors picked again
-  async takeLive(next) {
+  // fade goes to recolor: how the colors change (fadeColors)
+  async takeLive(next, fade = {}) {
     const idling = settings => [settings?.onlyWhilePlaying, settings?.silenceGrace];
     const idleChanged = JSON.stringify(idling(this.settings)) !== JSON.stringify(idling(next));
     this.settings = next;
@@ -703,7 +704,7 @@ export class VisualizerManager {
         this.logger.warn('Failed to set visualizer opacity', { error: error.message });
       }
     }
-    await Promise.all([...this.monitors.keys()].map(name => this.recolor(name)));
+    await Promise.all([...this.monitors.keys()].map(name => this.recolor(name, fade)));
     // wallpaper_dim or only_while_playing may have turned the audio watch on or off, or changed the dim
     await this.watchAudio();
     this.noteWallpaper();
@@ -844,7 +845,9 @@ export class VisualizerManager {
     } catch {
       return this.reload();
     }
-    await this.takeLive(next);
+    // A look's colors come with it at once: it is unseen for now, or changes shape anyway, and blending into them
+    // (palette.transition) would hold up the rest of the switch
+    await this.takeLive(next, { seconds: 0 });
   }
 
   // The names of the instances running now that can go on as next has them: all their windows run, and everything
@@ -1821,6 +1824,10 @@ export class VisualizerManager {
     for (let attempt = 0; attempt < this.windowAttempts; attempt++) {
       const client = this.screens.get(name)?.client;
       if (!client) return null;
+      // xwinwrap's window, known from the start, while mpv opens its own in it with the first frame, a second later.
+      // One inside another program's window is to be moved out of it (Daemon.placeWallpaper), so mpv's is waited for.
+      const outer = await client.getProperty('wid').catch(() => null);
+      if (outer > 0 && await x.topLevel(outer).catch(() => null) === outer) return outer;
       const id = await client.getProperty('window-id').catch(() => null);
       if (id) return x.topLevel(id);
       await sleep(this.windowDelay);

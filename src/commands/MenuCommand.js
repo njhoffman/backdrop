@@ -70,6 +70,9 @@ export const MULTI_SELECT_SINCE = 51;
 // From nh.47 the kept rofi writes what is typed (-persist-events input), so a menu can answer it with rows of its own
 // in the open window: a preset's name is typed there rather than in a text prompt of its own
 export const INPUT_SINCE = 47;
+// From nh.55 a kept rofi flashes the row picked with Enter or the mouse, and any other on its socket's flash command.
+// nh.54 flashed too, but could carry it over to a button of the menu drawn next
+export const FLASH_SINCE = 55;
 // rofi's name for /, which starts filtering a list menu (menu.filter)
 const FILTER_KEY = 'slash';
 
@@ -598,11 +601,15 @@ function defaultAbout(entry) {
 // A button as the fork's row: its markup, then its details, the picture to show while it is highlighted, and whether
 // it is disabled. No \0step: rofi gives a row with one Left, Right and the wheel, which stay for moving through the grid
 // (with multi, entry.checked starts it checked)
-function forkRow(entry, { details, preview, multi = false }) {
-  const options = [['details', details], ...(preview ? [['preview', preview]] : []), ...(entry.image ? [['icon', entry.image]] : []),
+function forkRow(entry, { details, preview, multi = false, info = null }) {
+  const options = [['details', details], ...(info ? [['info', info]] : []), ...(preview ? [['preview', preview]] : []), ...(entry.image ? [['icon', entry.image]] : []),
     ...(entry.disabled ? [['disabled', 'true']] : []), ...(entry.active ? [['active', 'true']] : []), ...(multi && entry.checked ? [['selected', 'true']] : [])];
   return `${buttonMarkup(entry, { faded: false })}\0${options.map(([name, value]) => `${name}\x1f${rowText(value)}`).join('\x1f')}`;
 }
+
+// What rofi knows a button by across draws (its info): its menu and its key, or its label without one, so a flash goes
+// on when the button's caption changes and ends when another menu is drawn
+const rowInfo = (menu, entry) => `${(menu.ids ?? menu.path ?? [menuTitle(menu)]).join('/')}/${entry.key ?? entry.label}`;
 
 // How many lines the details take at least, to fit most buttons without the window growing
 const DETAILS_LINES = 4;
@@ -613,7 +620,7 @@ const DETAILS_MAX = 8;
 // ({ crumb }), the status is a line under it, disabled buttons are rofi's, and buttons with a step change with Left
 // and Right ({ step, index }). A menu whose buttons have pictures of their own (entry.preview, a preset's screenshot)
 // shows the highlighted one's as its banner, the item's for those without; else the banner is the item's picture.
-export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, relayout = false, prefixSort = false, inputEvents = false, multiSelect = false, closedHook = () => [], connect, socketPath, resignal } = {}) {
+export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, relayout = false, prefixSort = false, inputEvents = false, multiSelect = false, flash = false, closedHook = () => [], connect, socketPath, resignal } = {}) {
   const keptRofi = persist ? new KeptRofi({ spawnProcess, connect, socketPath, resignal }) : null;
   const view = menu => {
     // A menu taking several rows opens a rofi of its own (MULTI_SELECT_SINCE), drawn as one not kept
@@ -632,8 +639,10 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
     // Typed text reaches rofi only through an entry, which a kept rofi adds by its layout (nh.42): for a menu that
     // answers it (menu.input, nh.47's input events) or one rofi filters (menu.typing)
     const typing = Boolean(kept && ((inputEvents && menu.input) || (relayout && menu.typing)));
+    const flashes = Boolean(kept && flash);
     const rowsOf = () => menu.entries.map(entry => forkRow(entry, {
       multi,
+      info: flashes ? rowInfo(menu, entry) : null,
       details: detailsMarkup(entry, message, detailLines),
       preview: pictures ? entry.preview ?? menu.preview ?? null : null
     }));
@@ -669,7 +678,9 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
     if (!kept) return runRofi([...fixed, ...live, ...(multi ? ['-multi-select'] : [])], rows.join('|'), spawnProcess, keys, { fork: true, multi });
     // A menu that answers typing (menu.input) changes its entries in place for the typed text, and is drawn again
     const onInput = inputEvents && menu.input ? text => ({ selected: menu.input(text), rows: rowsOf() }) : null;
-    return kept.draw({ fixed, live, rows, keys, base: relayout ? base : null, layout, onInput, typing,
+    // The button a key of its own picks, which rofi cannot know: none for a key of the menu's, or a disabled button's
+    const buttonOf = flashes ? key => menu.entries.findIndex(entry => entry.key === key && !entry.disabled) : null;
+    return kept.draw({ fixed, live, rows, keys, base: relayout ? base : null, layout, onInput, typing, buttonOf,
       update: { prompt: menuTitle(menu), path, status, picture, selected: menu.selected } });
   };
   // Whether menus can take typed text in the open window (menu.input), and be filtered by it (menu.typing)
@@ -736,7 +747,8 @@ export class KeptRofi {
 
   // base: with the fork's layout and keys commands (LAYOUT_SINCE), what only a new rofi can change (the theme and the
   // config's arguments), so a menu of another layout or keys is drawn in the open one too; null without them
-  draw({ fixed, live, rows, keys, update, base = null, layout = null, onInput = null, typing = Boolean(onInput) }) {
+  // buttonOf: the index of the button a key picks (-1 for none), flashed as it is picked (FLASH_SINCE); null without
+  draw({ fixed, live, rows, keys, update, base = null, layout = null, onInput = null, typing = Boolean(onInput), buttonOf = null }) {
     const shape = JSON.stringify(base ? [base] : [fixed, keys, typing]);
     const reuse = this.run && this.run.shape === shape;
     keyArgsFor(keys, { fork: true, most: BACK_KEY - 1 });
@@ -748,6 +760,7 @@ export class KeptRofi {
     const { run } = this;
     // What is typed from now on is this menu's
     run.onInput = onInput;
+    run.buttonOf = buttonOf;
     const drawn = new Promise((resolve, reject) => { run.waiting = { resolve, reject }; });
     if (reuse) {
       const changed = base && JSON.stringify(layout) !== run.layout;
@@ -794,7 +807,10 @@ export class KeptRofi {
           continue;
         }
         const picked = keptEvent(line, run.keys);
-        if (picked !== undefined) settle('resolve', picked);
+        if (picked === undefined) continue;
+        const button = run.waiting && picked?.key ? run.buttonOf?.(picked.key) ?? -1 : -1;
+        if (button >= 0) this.send(run, [`flash ${button}`]);
+        settle('resolve', picked);
       }
     });
     child.on('error', error => settle('reject', error.code === 'ENOENT' ? new Error('rofi is not installed') : error));
@@ -970,7 +986,7 @@ export class MenuCommand {
     return this.fork
       ? forkView(args, spawn, FORK_THEME, {
         persist: true, relayout: this.forkBuild >= LAYOUT_SINCE, prefixSort: this.forkBuild >= PREFIX_SORT_SINCE, inputEvents: this.forkBuild >= INPUT_SINCE,
-        multiSelect: this.forkBuild >= MULTI_SELECT_SINCE,
+        multiSelect: this.forkBuild >= MULTI_SELECT_SINCE, flash: this.forkBuild >= FLASH_SINCE,
         // The workspace the menu left, read on each new rofi: a monitor change closes it and enters another
         closedHook: () => (this.forkBuild >= CLOSED_HOOK_SINCE ? closedHookArgs(this.leaving?.command) : [])
       })
@@ -1155,14 +1171,15 @@ export class MenuCommand {
     const remembered = this.selection.get(id);
     const selected = Number.isInteger(menu.selected) || !Number.isInteger(remembered) || remembered >= menu.entries.length ? menu.selected : remembered;
     const path = this.stack.map(level => level.crumb);
+    const ids = this.stack.map(level => level.id);
     // A list menu (menu.filter) on a kept rofi that rebuilds its layout: / shows an entry and rofi filters by what is
     // typed (buttons starting with it first), letters typing rather than acting; Escape leaves the filter
     const filters = Boolean(menu.filter && this.current?.show?.filters);
     let picked;
     for (let filtering = false; ;) {
       picked = await this.current.show(filtering
-        ? { ...menu, selected, path, typing: true, keys: [], placeholder: 'filter', entries: menu.entries.map(({ key, step, ...entry }) => entry) }
-        : { ...menu, selected, path, ...(filters ? { keys: [...(menu.keys ?? []), FILTER_KEY], message: `${menu.message ?? ''}${menu.message ? '  ·  ' : ''}/ filters` } : {}) });
+        ? { ...menu, selected, path, ids, typing: true, keys: [], placeholder: 'filter', entries: menu.entries.map(({ key, step, ...entry }) => entry) }
+        : { ...menu, selected, path, ids, ...(filters ? { keys: [...(menu.keys ?? []), FILTER_KEY], message: `${menu.message ?? ''}${menu.message ? '  ·  ' : ''}/ filters` } : {}) });
       if (filters && !filtering && picked?.key === FILTER_KEY) {
         filtering = true;
         continue;

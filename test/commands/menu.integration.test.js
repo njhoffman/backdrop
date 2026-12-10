@@ -5,7 +5,7 @@ import os from 'os';
 import path from 'path';
 import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
-import { FORK_SINCE, FORK_THEME, forkView, LAYOUT_SINCE, MenuCommand, minimalView, panelView, rofiFork } from '../../src/commands/MenuCommand.js';
+import { FLASH_SINCE, FORK_SINCE, FORK_THEME, forkView, LAYOUT_SINCE, MenuCommand, minimalView, panelView, rofiFork } from '../../src/commands/MenuCommand.js';
 import { makeConfig, silentLogger, writeDaemonState } from '../helpers/fakes.js';
 
 // The menus drawn by real rofi on a virtual X server: rofi's theme parser and key bindings, which the unit
@@ -426,6 +426,47 @@ async function startXvfb(attempts = 3) {
         screenshots.push(shot2);
         xdotool(['key', 'Right', 'Return']);
         expect(await Promise.race([after, sleep(5000).then(() => 'no answer')])).to.equal(1);
+      } finally {
+        view.close();
+      }
+      for (let waited = 0; rofiWindow() && waited < 5000; waited += 50) await sleep(50);
+      cleanStderr();
+    });
+
+    (build >= FLASH_SINCE ? it : it.skip)('flashes a button picked by its key (nh.55), which goes on over a redraw and ends in a submenu', async () => {
+      const socketPath = path.join(dir, 'flash.sock');
+      const view = forkView(['-theme-str', 'listview { flash-duration: 30000; }'], spawnRofi, FORK_THEME, { persist: true, relayout: true, flash: true, socketPath });
+      const base = menu({ ids: ['main'], path: ['ocean-waves.mp4'], preview: null, selected: 0 });
+      const capture = async () => {
+        await sleep(500);
+        const shot = path.join(dir, `flash-${screenshots.length}.png`);
+        execFileSync('import', ['-window', 'root', shot], { env, timeout: 10000 });
+        screenshots.push(shot);
+        return shot;
+      };
+      // How many pixels differ between two screenshots
+      const differing = (a, b) => {
+        try {
+          return Number(execFileSync('compare', ['-metric', 'AE', a, b, 'null:'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) || 0);
+        } catch (error) {
+          return Number.parseFloat(error.stderr);
+        }
+      };
+      try {
+        const first = view(base);
+        await waitForRofi();
+        const rest = await capture();
+        expect(differing(rest, await capture())).to.equal(0);
+        xdotool(['key', 'u']);
+        expect(await Promise.race([first, sleep(5000).then(() => 'no answer')])).to.deep.equal({ key: 'u', index: 0 });
+        // The same menu again: its button flashes still, over the redraw
+        const second = view(base);
+        expect(differing(rest, await capture())).to.be.above(1000);
+        // A submenu with as many buttons, drawn the same but for what rofi knows its buttons by
+        xdotool(['key', 'u']);
+        await second;
+        view({ ...base, ids: ['main', 'sub'] });
+        expect(differing(rest, await capture())).to.equal(0);
       } finally {
         view.close();
       }

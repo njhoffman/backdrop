@@ -147,6 +147,28 @@ describe('VisualizerManager', () => {
     expect(await manager.restack('HDMI-1')).to.be.false;
   });
 
+  describe('the wallpaper a visualizer is stacked on', () => {
+    const on = (properties, topLevel) => {
+      screens.get('DP-3').client = new FakeMpvClient(properties);
+      return manager.wallpaperWindow('DP-3', { topLevel });
+    };
+
+    it('is xwinwrap\'s window before mpv has opened its own in it', async () => {
+      expect(await on({ wid: 0x1200001 }, async id => id)).to.equal(0x1200001);
+    });
+
+    it('is the one over mpv\'s while xwinwrap\'s is inside another program\'s, is gone or is unknown', async () => {
+      const tops = { [0x1200001]: 0x900000, [0x3600002]: 0x1200001 };
+      expect(await on({ wid: 0x1200001, 'window-id': 0x3600002 }, async id => tops[id])).to.equal(0x1200001);
+      expect(await on({ wid: 0x1200001 }, async id => tops[id])).to.equal(null);
+      expect(await on({ wid: 0x1200001, 'window-id': 0x3600002 }, async id => {
+        if (id === 0x1200001) throw new Error('Bad window');
+        return 0x1300001;
+      })).to.equal(0x1300001);
+      expect(await on({ wid: -1, 'window-id': 0x3600002 }, async id => tops[id])).to.equal(0x1200001);
+    });
+  });
+
   it('runs several instances per monitor, stacked above the wallpaper in the section order', async () => {
     config.set('visualizer.instances', [
       { name: 'base' },
@@ -2453,6 +2475,24 @@ describe('VisualizerManager', () => {
       await settled();
       expect(entry().window).to.exist;
       expect(writes.map(([, line]) => line)).to.deep.equal(['fg = #000000ff\n', 'fg2 = #33aaccff\n', 'fg = #000000ff\n', 'fg2 = #33aaccff\n']);
+    });
+
+    it('gives a preset\'s colors to a kept instance at once, whatever its palette.transition', async () => {
+      // A palette on the look itself, so the colors change with the preset, the instance kept
+      config.set('visualizer.palette', { source: 'wallpaper', transition: 5 });
+      config.set('visualizer.fade_ms', 0);
+      config.set('visualizer.presets', { one: { opacity: 1 }, two: { opacity: 0.5 } });
+      manager = pipedManager();
+      colors = () => ({ fg: '#000000ff', fg2: '#202020ff' });
+      await manager.configure();
+      await manager.setPreset('one');
+      await settled();
+      spawned.length = 0;
+      writes.length = 0;
+      colors = () => ({ fg: '#ffffffff', fg2: '#a0a0a0ff' });
+      await manager.setPreset('two');
+      expect(spawned).to.deep.equal([]);
+      expect(writes.map(([, line]) => line)).to.deep.equal(['fg = #ffffffff\n', 'fg2 = #a0a0a0ff\n']);
     });
 
     it('fades a recolor over palette.transition, a step of every value per line gap, and a newer one cuts it short', async () => {

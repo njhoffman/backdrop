@@ -192,12 +192,13 @@ async function waitFor(check, timeout = 10000, what = 'condition') {
   it('keeps it above the wallpaper the daemon starts after mpv dies', async () => {
     await lowWindow();
     const screen = daemon.screens.get(monitorName());
-    const before = await screen.client.getProperty('window-id');
-    process.kill(await screen.client.getProperty('pid'), 'SIGKILL');
+    const before = await screen.client.getProperty('pid');
+    process.kill(before, 'SIGKILL');
     await waitFor(async () => {
       const current = daemon.screens.get(monitorName());
       const id = current?.client ? await current.client.getProperty('window-id').catch(() => null) : null;
-      return Boolean(id) && id !== before;
+      // By mpv's pid: X can give the new window the old one's id
+      return Boolean(id) && await current.client.getProperty('pid') !== before;
     }, 30000, 'a new wallpaper window');
     await expectStaysAbove('after mpv was restarted');
   });

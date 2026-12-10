@@ -551,7 +551,7 @@ describe('MenuCommand', () => {
 
     describe('a kept rofi (forkView persist)', () => {
       // rofi left open: what it was started with, its stdin, and lines it writes as events; the socket's writes
-      function keptRofi({ relayout = false, closedHook, inputEvents = false, multiSelect = false } = {}) {
+      function keptRofi({ relayout = false, closedHook, inputEvents = false, multiSelect = false, flash = false } = {}) {
         const runs = [];
         const written = [];
         const spawn = (file, args) => {
@@ -575,7 +575,7 @@ describe('MenuCommand', () => {
         };
         const event = (line, run = runs.at(-1)) => run.child.stdout.emit('data', `${line}\n`);
         const raised = [];
-        return { runs, written, event, raised, view: forkView([], spawn, FORK_THEME, { persist: true, relayout, closedHook, inputEvents, multiSelect, connect, socketPath: '/run/menu.sock', resignal: signal => raised.push(signal) }) };
+        return { runs, written, event, raised, view: forkView([], spawn, FORK_THEME, { persist: true, relayout, closedHook, inputEvents, multiSelect, flash, connect, socketPath: '/run/menu.sock', resignal: signal => raised.push(signal) }) };
       }
 
       it('opens a rofi of its own for a menu taking several rows (nh.51), the checked ones its answer, then keeps one again', async () => {
@@ -738,6 +738,58 @@ describe('MenuCommand', () => {
         expect(await drawn).to.be.null;
         expect(listening()).to.equal(before);
         expect(process.listenerCount('SIGTERM')).to.be.below(before + 2);
+      });
+
+      describe('flashing a picked button (nh.55)', () => {
+        const infos = text => text.split('|').map(row => /info\x1f([^\x1f]*)/.exec(row)?.[1]);
+        const keyed = { ...menu, ids: ['main'], path: ['sea.mp4'], keys: ['q'], entries: [{ label: 'next', key: 'n' }, { label: 'speed 1', key: 'v' }, { label: 'dim', key: 'd', disabled: true }, { label: 'tags' }] };
+
+        it('flashes the button a key picks, before the next menu is drawn', async () => {
+          const { written, event, view } = keptRofi({ relayout: true, flash: true });
+          const first = view(keyed);
+          event('kb-custom-2\t0 ');
+          expect(await first).to.deep.equal({ key: 'v', index: 0 });
+          expect(written).to.deep.equal(['connect /run/menu.sock', 'flash 1']);
+          view(keyed);
+          expect(written.findIndex(line => line.startsWith('rows '))).to.be.above(written.indexOf('flash 1'));
+          view.close();
+        });
+
+        it('flashes nothing for rofi\'s own picks, steps, Escape, a disabled button\'s key or a key of the menu\'s', async () => {
+          const { written, event, view } = keptRofi({ flash: true });
+          for (const line of ['accept\t1 ', 'kb-custom-19\t1 +1', 'kb-custom-16\t1 ', 'kb-custom-3\t0 ', 'kb-custom-4\t0 ', 'kb-custom-17\t 0']) {
+            const drawn = view(keyed);
+            event(line);
+            await drawn;
+          }
+          // A key while no menu is drawn (an action running) is dropped, with no flash
+          event('kb-custom-2\t0 ');
+          expect(written.filter(line => line.startsWith('flash '))).to.deep.equal([]);
+          view.close();
+        });
+
+        it('knows each button by its menu and key, or its label, whatever the title or the caption say', async () => {
+          const { runs, view } = keptRofi({ flash: true });
+          view(keyed);
+          expect(infos(runs[0].input)).to.deep.equal(['main/n', 'main/v', 'main/d', 'main/tags']);
+          view.close();
+          view({ ...keyed, path: ['other.mp4'], entries: keyed.entries.map(entry => ({ ...entry, caption: 'changed' })) });
+          expect(infos(runs[1].input)).to.deep.equal(infos(runs[0].input));
+          view.close();
+          view({ ...keyed, ids: ['main', 'speed'] });
+          expect(infos(runs[2].input)[0]).to.equal('main/speed/n');
+          view.close();
+        });
+
+        it('does neither on an older build', async () => {
+          const { runs, written, event, view } = keptRofi();
+          const first = view(keyed);
+          event('kb-custom-2\t0 ');
+          await first;
+          expect(written).to.deep.equal([]);
+          expect(infos(runs[0].input)).to.deep.equal([undefined, undefined, undefined, undefined]);
+          view.close();
+        });
       });
 
       it('on nh.42 draws a menu of another layout and keys in the same rofi, sending layout and keys only when they change', async () => {

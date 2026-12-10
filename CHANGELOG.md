@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.97.0] - 2026-12-10
+
+### Added
+
+- The menu's buttons flash as they are picked, with Enter, the mouse or their own key (rofi fork nh.55 or later).
+
+### Changed
+
+- Switching to a GLava preset of the same kind in other colors takes about 1.5 s less: the new colors come at once,
+  rather than blending in over `palette.transition` before the visualizer shows again.
+- A visualizer that brings the wallpaper back with it, such as a GLava preset after a lyrics one, is put over the
+  wallpaper as soon as its window opens, rather than once its first frame is drawn.
+
 ## [3.96.1] - 2026-12-10
 
 ### Fixed
