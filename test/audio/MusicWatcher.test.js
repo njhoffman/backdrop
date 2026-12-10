@@ -5,9 +5,10 @@ import sinon from 'sinon';
 import { MusicWatcher } from '../../src/audio/MusicWatcher.js';
 
 describe('MusicWatcher', () => {
-  let playing, volume, children, changes, warnings, execError, clock;
+  let playing, volume, children, statuses, status, changes, warnings, execError, clock;
   const exec = async (file, args) => {
     if (execError) throw execError;
+    if (file === 'playerctl') return status;
     if (args.includes('sink-inputs')) {
       return JSON.stringify(playing ? [{ index: 1, sink: 130, corked: false, properties: { 'application.name': 'spotify' } }] : []);
     }
@@ -20,7 +21,7 @@ describe('MusicWatcher', () => {
     const child = new EventEmitter();
     child.stdout = new PassThrough();
     child.kill = () => { child.killed = true; };
-    children.push({ file, args, child });
+    (file === 'playerctl' ? statuses : children).push({ file, args, child });
     return child;
   };
   const watcher = () => new MusicWatcher({
@@ -35,6 +36,8 @@ describe('MusicWatcher', () => {
     playing = false;
     volume = 54;
     children = [];
+    statuses = [];
+    status = '';
     changes = [];
     warnings = [];
     execError = null;
@@ -85,6 +88,31 @@ describe('MusicWatcher', () => {
     await tick(20);
     expect(changes.map(change => change.volume)).to.deep.equal([54, 70]);
     music.stop();
+  });
+
+  it('counts a player that says it is paused as silent after the grace, and as playing at once', async () => {
+    playing = true;
+    status = 'spotify Playing\n';
+    const music = watcher();
+    await music.start();
+    expect(statuses[0].args).to.include('--follow');
+    status = 'spotify Paused\n';
+    statuses[0].child.stdout.write('spotify Paused\n');
+    await tick(500);
+    expect(changes.map(change => change.active)).to.deep.equal([true]);
+    await tick(600);
+    expect(changes.map(change => change.active)).to.deep.equal([true, false]);
+    status = 'spotify Playing\n';
+    statuses[0].child.stdout.write('spotify Playing\n');
+    await tick(20);
+    expect(changes.map(change => change.active)).to.deep.equal([true, false, true]);
+    // playerctl ending is followed again later, and by the streams meanwhile; stop ends it
+    statuses[0].child.emit('error', new Error('spawn playerctl ENOENT'));
+    statuses[0].child.emit('exit', 1);
+    await tick(800);
+    expect(statuses).to.have.length(2);
+    music.stop();
+    expect(statuses[1].child.killed).to.be.true;
   });
 
   it('counts music as stopped when pactl fails, warning once, and watches again after pactl exits', async () => {

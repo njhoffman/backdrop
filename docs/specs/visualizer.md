@@ -188,13 +188,22 @@ and background out, so a first color, a second, dropping one, or a background co
 while GLava draws the palette (`palettePlan`) or a raw #define sets the color.
 
 From glava 1.24.0 (`palettes`, 3.66.0) GLava can draw the palette itself (`palettePlan`): with `palette.mode` (`height`,
-`spectrum`, `level`, `cycle`, `hue`, or `drift` from 1.31) and `palette.period` (seconds, 30) on an instance with
+`spectrum`, `level`, `cycle`, `hue`, `drift` from 1.31, or `flow` and `pulse` from 1.48) and `palette.period` (seconds, 30) on an instance with
 `palette.source: config`, and for `palette.source: cycle` as `HUE` over `palette.cycle`, the adapter leaves out the piped
 colors' define, so the module's own `@fg:palette_color(...)` stays, binds no `fg`/`fg2`, and sets `COLOR_MODE`,
-`PALETTE_PERIOD` and `PALETTE` (the module's configured colors, up to eight, `paletteColors`, when it has any); the
+`PALETTE_PERIOD` and `PALETTE` (`palette.colors`, one to eight, else the module's configured colors, `paletteColors`, when it has any); the
 manager writes no colors to it (`drawsPalette`) and runs no cycle timer. A tint or a song pulse needs the colors piped,
 so with either the colors are piped as before, and a mode beside the wallpaper or cover source does nothing, since
 presets lay their own sources over the section's palette. An older glava pipes the first two colors as before.
+
+GLava 1.48.0's color styles (`paletteStyles.js`) are files of a title and a few defines (`COLOR_MODE`, `PALETTE` and for
+some `PALETTE_PERIOD`, `DRIFT_STOPS`, `BEAT_FLASH` or `BLOOM`), in `~/.local/share/glava/styles/*.style` and, never written, the user's
+own in `~/.config/glava/gallery/styles`. The colors menu's `style` (`s`) and the web page's `palette` group turn one into live
+changes: `palette.mode`, `palette.colors` and `palette.period`, and the module's `bloom`, `beat_flash` and `drift`, those a
+style sets and the next does not going back to the module's default. `palette.colors` works in every module, those with
+one color too; a swatch or fixed colors picked over it clear it. Nothing notes which style is in force: it is the one the
+look matches (`styleOf`). All 25 passed `glava --check` on all seven modules (2026-12-10). The menu and page offer the modes
+and styles the installed GLava draws.
 
 The fork's later features are in `GLAVA_FEATURES` too but not used yet; each has a TODO.md item (section 9, "The
 glava fork's 1.18 to 1.24 features") saying what it would replace:
@@ -208,8 +217,6 @@ glava fork's 1.18 to 1.24 features") saying what it would replace:
 | 1.34.0 | the `vu` module: left and right VU meters, `STYLE NEEDLE` (analog dials, peak lamp) or `LEDS` (segmented ladders colored along `PALETTE`), 0 VU at `VU_REFERENCE` dBFS (`@vu_reference:-18`); sizes `METER_GAP`, `SEGMENT_GAP` as `PX` bindings; uniforms `vu_l`, `vu_r`, `peak_l`, `peak_r` (dBFS) for modules of one's own | nothing yet: a new module for the module list, the menu and `SCALED_DEFINES` |
 | 1.34.0 | `BLOOM` (percent, 0 off: a plain number, no binding), `BLOOM_RADIUS` (`PX(@bloom_radius:14)`) and `BLOOM_REACT` (`@bloom_react:60`, the share that follows the music's level) in every module: a glow pass at the end | nothing yet: a new option for every module |
 | 1.34.0 | `MIRROR_YX 1` in `graph` and `wave` as in `bars` (along the window's height); `graph`'s `INVERT 1` grows it from the right edge, `bars`' `FLIP 1` likewise | nothing yet: vertical placements along a monitor's left or right edge |
-| 1.48.0 | `COLOR_MODE` `FLOW` (the palette moving along the spectrum, once round a `PALETTE_PERIOD`; on `wave` it acts as `CYCLE`) and `PULSE` (every bar one color, from the palette's first with no bass to its last at full bass), in all seven modules, as defines like the other modes | nothing yet: two more values for `palette.mode` |
-| 1.48.0 | color styles in `~/.local/share/glava/styles/*.style`: `# title:`, `# kind: static` or `dynamic`, then `-D COLOR_MODE=`, `-D PALETTE=` and for some `PALETTE_PERIOD`, `DRIFT_STOPS`, `BEAT_FLASH` or `BLOOM`; 25 of them, for any module | nothing yet: a color picker |
 | 1.48.0 | `--status-fd` sends `{"event":"key","key":"H","shift":1,"ctrl":0,"alt":0}` for each key pressed in a focused window; backdrop passes over events it does not know | nothing: backdrop's windows take no focus |
 
 ### Background

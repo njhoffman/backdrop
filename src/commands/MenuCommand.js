@@ -21,7 +21,8 @@ import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { SETTING_COLORS, SETTING_STEPS, STEP_LIMITS, SWATCHES, moduleSettings } from '../visualizer/moduleSettings.js';
 import { styleFields } from '../visualizer/styleFields.js';
-import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_MODES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
+import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
+import { PERIOD_MODES, fixedPalette, paletteModes, readStyles, styleChanges, styleOf } from '../visualizer/paletteStyles.js';
 import { presetPictures, projectmFolders } from '../visualizer/projectmPresets.js';
 import { projectmPresetPath } from '../visualizer/ProjectmVisualizer.js';
 import { wallpapersOf } from '../display/wallpapers.js';
@@ -222,7 +223,8 @@ const PICK_ABOUT = {
     off: 'the colors as they are piped: the gradient between the first two', height: 'a gradient along each bar through every color',
     spectrum: 'each bar a color by its place from low to high', level: 'each bar one color, by how high it is',
     cycle: 'every bar the same color, moving through them once a period', hue: 'the height gradient with its hue turned round once a period',
-    drift: 'every bar the same color, easing to a new random one each period'
+    drift: 'every bar the same color, easing to a new random one each period',
+    flow: 'the colors moving along the bars, once through them a period', pulse: 'every bar one color, from the first with no bass to the last at full bass'
   },
   now: {
     lyrics: 'no panel: the lyrics alone', minimal: 'the title and artist, small', full: 'the cover, title, artist, album and progress',
@@ -262,7 +264,7 @@ const WORD_EFFECT_ABOUT = {
   trail: 'the words just sung keep a glow that fades after them'
 };
 const PICK_ICONS = {
-  module: 'module', 'palette mode': 'colors', now: 'module', cover: 'module', 'lyrics background': 'veil', 'text color': 'colors', 'sung color': 'colors',
+  module: 'module', 'palette mode': 'colors', style: 'colors', now: 'module', cover: 'module', 'lyrics background': 'veil', 'text color': 'colors', 'sung color': 'colors',
   'coming color': 'colors', 'line color': 'colors', 'word color': 'colors', 'word glow': 'lyrics', 'word size': 'lyrics', 'word lift': 'lyrics', 'panel size': 'lyrics', 'panel margin': 'position', edge: 'veil', corners: 'veil', 'text size': 'lyrics', glow: 'lyrics', 'sung glow': 'lyrics', 'word style': 'lyrics', 'word ease': 'duration'
 };
 
@@ -322,8 +324,6 @@ const BLEND_STEPS = ['0', '1', '3', '5', '10', '-1', '+1'];
 const PRESET_DURATIONS = ['10', '20', '30', '60', '120', '-10', '+10'];
 // palette.period's steps, seconds
 const PALETTE_PERIODS = ['5', '10', '30', '60', '120', '-5', '+5'];
-// The palette modes that turn over palette.period
-const PERIOD_MODES = ['cycle', 'hue', 'drift'];
 
 // The colors the daemon last sent an instance, as #rrggbb: GLava's values, or sleeve's background and the picture's
 // main colors ({ background, main: [{ color, share }] })
@@ -876,10 +876,13 @@ export class MenuCommand {
     openUrl = openInBrowser, startWeb = startWebServer, webInfo = runtimeDir => readWebInfo(runtimeDir), rofiVersion = readRofiFork, fork,
     sleeveVersion = null,
     // The installed glava's version, read once when a GLava instance's menu opens: bloom needs 1.34
-    glavaVersion = () => readGlavaVersion((file, args) => new Promise((resolve, reject) => execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout)))))
+    glavaVersion = () => readGlavaVersion((file, args) => new Promise((resolve, reject) => execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout))))),
+    // The color styles it draws (paletteStyles.js)
+    glavaStyles = readStyles
   } = {}) {
     this.resignal = resignal;
     this.readGlavaVersion = glavaVersion;
+    this.readStyles = glavaStyles;
     // The sleeve version the pages take options by (the configured sleeve's, or the older of it and a relay server's
     // sleeved), read once when the lyrics slot opens: its word options need 0.67.0 to 0.69.0
     this.readSleeveVersion = sleeveVersion ?? (() => pageSleeveVersion(this.config.get().visualizer ?? {}, this.config.get().paths?.runtime));
@@ -2392,10 +2395,14 @@ export class MenuCommand {
 
   // Where the colors come from: fixed (the module's colors, or a swatch) or the wallpaper by a pick rule
   async colorsMenu(instance) {
+    if (this.glavaVersion === undefined) this.glavaVersion = await this.readGlavaVersion();
     for (;;) {
       const state = await this.control.state();
       const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
       const look = instanceLook(this.config.get().visualizer, options, instance);
+      const drawn = MODULES.includes(look.module) && !['sleeve', 'projectm', 'lavfi'].includes(look.engine);
+      const styles = drawn ? await this.readStyles(this.glavaVersion ?? null) : [];
+      const style = styleOf(look, styles);
       const wallpaper = look.palette.source === 'wallpaper';
       const cover = look.palette.source === 'cover';
       const entries = [
@@ -2415,16 +2422,24 @@ export class MenuCommand {
         ...Object.entries(SWATCHES).map(([name, pair]) => {
           const colors = look.colors.length === 2 ? pair : [pair[1]];
           return {
-            icon: colors.map(dot).join(''), label: name, active: !wallpaper && !cover && JSON.stringify(look.colors) === JSON.stringify(colors),
+            icon: colors.map(dot).join(''), label: name, active: !wallpaper && !cover && !look.palette.colors && JSON.stringify(look.colors) === JSON.stringify(colors),
             about: `${colors.map(color => `<span foreground="${color}">${color}</span>`).join(' to ')}  ·  ${escapeMarkup('fixed colors')}`,
-            changes: { palette: { source: 'config' }, [look.module]: { [look.colorOption]: look.colors.length === 2 ? colors : colors[0] } }
+            changes: { palette: fixedPalette(look), [look.module]: { [look.colorOption]: look.colors.length === 2 ? colors : colors[0] } }
           };
         }),
+        // GLava's own color styles: a mode with its colors
+        ...(styles.length ? [{ icon: style ? style.colors.map(dot).join('') : VISUALIZER_ICONS.colors, label: 'style ▸', caption: style ? style.name : 'no style', key: 's',
+          about: `now <b>${escapeMarkup(style?.title ?? 'none')}</b>  ·  ${escapeMarkup('one of GLava\'s color styles: several colors and how they move')}`,
+          run: () => {
+            const named = name => styles.find(item => item.name === name);
+            return this.pickMenu(instance, 'style', styles.map(item => item.name), style?.name ?? 'none', name => styleChanges(named(name), look, styles),
+              { icon: name => named(name).colors.map(dot).join(''), about: name => escapeMarkup(`${named(name).title} (${named(name).mode})`) });
+          } }] : []),
         // GLava drawing the fixed colors itself (palette.mode, glava 1.24), and how long a turn takes for the modes that turn
         ...(!wallpaper && !cover && MODULES.includes(look.module) ? [
           { icon: VISUALIZER_ICONS.colors, label: 'mode ▸', caption: `mode ${look.palette.mode ?? 'off'}`, key: 'm',
             about: `now <b>${escapeMarkup(look.palette.mode ?? 'off')}</b>  ·  ${escapeMarkup(`${PICK_ABOUT['palette mode'][look.palette.mode ?? 'off']}. GLava draws the fixed colors itself (glava 1.24)`)}`,
-            run: () => this.pickMenu(instance, 'palette mode', ['off', ...PALETTE_MODES], look.palette.mode ?? 'off',
+            run: () => this.pickMenu(instance, 'palette mode', ['off', ...paletteModes(this.glavaVersion ?? null)], look.palette.mode ?? 'off',
               mode => ({ palette: { source: 'config', mode: mode === 'off' ? null : mode } })) },
           ...(PERIOD_MODES.includes(look.palette.mode) ? [{ icon: VISUALIZER_ICONS.duration, label: 'period ▸', caption: `period ${look.palette.period ?? 30}s`, key: 'p',
             about: `now <b>${look.palette.period ?? 30}s</b>  ·  ${escapeMarkup(`how long ${look.palette.mode} takes to come round`)}`,

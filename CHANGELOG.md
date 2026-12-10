@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.100.0] - 2026-12-10
+
+### Added
+
+- GLava's color styles, with glava 1.48: `style` in the visualizer's colors menu, and the Palette group on the web page,
+  give any module one of the 25 looks GLava installs (several colors and how they move), or one of your own from its gallery.
+- The palette modes `flow` (the colors moving along the bars) and `pulse` (one color following the bass), with glava 1.48,
+  and `palette.colors`, the colors a mode draws with in any module.
+- The web Visualizer page sets the palette mode and its period.
+
+### Changed
+
+- The colors menu offers only the palette modes the installed GLava draws.
+
+### Fixed
+
+- A Spotify paused with its stream left open no longer keeps the audio relay's server role: a player that says it is paused
+  (through `playerctl`) counts as quiet.
+
 ## [3.99.0] - 2026-12-10
 
 ### Added

@@ -513,6 +513,12 @@ describe('GlavaVisualizer', () => {
         // drift from 1.31
         expect(fork('1.30.0', { palette: { mode: 'drift' } }).drawsPalette).to.be.false;
         expect(fork('1.31.0', { palette: { mode: 'drift' } }).drawsPalette).to.be.true;
+        // flow and pulse from 1.48, with the palette's own colors over the module's
+        for (const mode of ['flow', 'pulse']) {
+          const styled = { bars: { colors: ['#ff0000', '#00ff00'] }, palette: { mode, colors: ['#111111', '#222222', '#333333'] } };
+          expect(fork('1.47.0', styled).drawsPalette).to.be.false;
+          expect(defines(fork('1.48.0', styled).command(monitor, geometry, env).args)).to.include({ COLOR_MODE: mode.toUpperCase(), PALETTE: '#111111, #222222, #333333' });
+        }
       });
 
       it('asks glava 1.29 for its reload events, and goes back to what GLava runs when one fails', async () => {

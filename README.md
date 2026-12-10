@@ -34,7 +34,7 @@ them through mpv with one IPC socket per monitor.
 - Node.js 22.13 or later (uses the built-in `node:sqlite`)
 - X11 with `xwinwrap`, `mpv`, `xrandr` and `xdotool`; `ffprobe` for media dimensions; `yt-dlp` for stream links
 - A Pexels API key for Pexels search
-- For the visualizer: `glava` and a compositor such as picom; `pactl` for `only_while_playing`
+- For the visualizer: `glava` and a compositor such as picom; `pactl` for `only_while_playing`, and `playerctl` for `audio_relay`
 
 `backdrop doctor` checks all of these and names the feature each optional tool is for.
 

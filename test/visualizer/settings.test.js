@@ -176,6 +176,9 @@ describe('visualizer settings', () => {
       // Kept beside other sources, where it does nothing (presets lay their own sources over the section's palette)
       expect(main({ palette: { mode: 'hue', source: 'wallpaper' } }).palette.mode).to.equal('hue');
       expect(() => main({ palette: { period: 0 } })).to.throw('palette.period');
+      expect(() => main({ palette: { colors: [] } })).to.throw('palette.colors');
+      expect(() => main({ palette: { colors: '#ffffff' } })).to.throw('palette.colors');
+      expect(() => main({ palette: { colors: ['red'] } })).to.throw('palette.colors[0]');
       expect(() => main({ bars: { colors: Array(9).fill('#ffffff') } })).to.throw('up to 8 for palette.mode');
     });
 
@@ -221,7 +224,7 @@ describe('visualizer settings', () => {
 
     it('pipes colors that are set, so they change with no restart', () => {
       const instance = main({});
-      expect(instance.palette).to.deep.equal({ source: 'config', pick: 'vivid', minContrast: 3, cycle: 300, transition: 1.5, tint: [], songPulse: 0, mode: null, period: 30 });
+      expect(instance.palette).to.deep.equal({ source: 'config', pick: 'vivid', minContrast: 3, cycle: 300, transition: 1.5, tint: [], songPulse: 0, mode: null, colors: null, period: 30 });
       expect(instance).to.deep.include({ pipe: { fg: '#33aaccff' }, pipeDefine: 'COLOR' });
       expect(instance.defines.COLOR).to.equal('@fg:#33aacc');
       expect(main({ module: 'wave', wave: { color: '#123456' } })).to.deep.include({ pipe: { fg: '#123456ff' }, pipeDefine: 'BASE_COLOR' });
@@ -241,7 +244,7 @@ describe('visualizer settings', () => {
 
     it('pipes the foreground color with source: wallpaper, sending the configured colors first', () => {
       const gradient = main({ palette: { source: 'wallpaper', pick: 'complement', min_contrast: 4.5 }, bars: { colors: ['#000000', '#33aacc80'] } });
-      expect(gradient.palette).to.deep.equal({ source: 'wallpaper', pick: 'complement', minContrast: 4.5, cycle: 300, transition: 1.5, tint: [], songPulse: 0, mode: null, period: 30 });
+      expect(gradient.palette).to.deep.equal({ source: 'wallpaper', pick: 'complement', minContrast: 4.5, cycle: 300, transition: 1.5, tint: [], songPulse: 0, mode: null, colors: null, period: 30 });
       // A space before each comma: GLava reads a default up to whitespace
       expect(gradient.defines.COLOR).to.equal('mix(@fg:#000000 , @fg2:#33aacc80 , clamp(d / GRADIENT, 0, 1))');
       expect(gradient.pipe).to.deep.equal({ fg: '#000000ff', fg2: '#33aacc80' });

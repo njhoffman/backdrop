@@ -1,11 +1,14 @@
 import readline from 'readline';
-import { readActivity } from './streams.js';
+import { STATUS_FORMAT, readActivity } from './streams.js';
 
 const RECHECK_DELAY_MS = 100;
 const RESTART_DELAY_MS = 2000;
+// playerctl may have no session bus to follow: tried again this many restart delays later
+const STATUS_RESTARTS = 15;
 
 // Follows what this machine's music players play (streams.js) through `pactl subscribe`, reading the snapshot again
-// once a burst of sink and sink input events settles, and calls onChange(snapshot) whenever it differs from the one
+// once a burst of sink and sink input events settles, and as a player says it plays or pauses (`playerctl --follow`,
+// without which only the streams tell), and calls onChange(snapshot) whenever it differs from the one
 // reported before: music starting at once, a volume or mute change at once, but music stopping only after grace
 // milliseconds of it, so a pause between tracks does not hand the audio to the other machine. A snapshot that
 // cannot be read counts as nothing playing.
@@ -22,6 +25,8 @@ export class MusicWatcher {
     this.silenceTimer = null;
     this.recheckTimer = null;
     this.restartTimer = null;
+    this.status = null;
+    this.statusTimer = null;
     this.warned = false;
   }
 
@@ -29,6 +34,7 @@ export class MusicWatcher {
   async start() {
     this.report(await this.read());
     this.listen();
+    this.followStatus();
     return this.snapshot;
   }
 
@@ -37,6 +43,8 @@ export class MusicWatcher {
     clearTimeout(this.silenceTimer);
     clearTimeout(this.recheckTimer);
     clearTimeout(this.restartTimer);
+    clearTimeout(this.statusTimer);
+    this.status?.kill('SIGTERM');
     this.child?.kill('SIGTERM');
   }
 
@@ -57,6 +65,18 @@ export class MusicWatcher {
         this.listen();
         this.recheck();
       }, this.restartDelay);
+    });
+  }
+
+  followStatus() {
+    if (this.stopped) return;
+    const child = this.spawn('playerctl', ['--all-players', '--follow', 'status', '--format', STATUS_FORMAT], { stdio: ['ignore', 'pipe', 'ignore'] });
+    this.status = child;
+    // Not installed: the streams alone
+    child.on('error', error => this.logger?.debug?.('Cannot follow the players with playerctl', { error: error.message }));
+    if (child.stdout) readline.createInterface({ input: child.stdout }).on('line', () => this.recheck());
+    child.on('exit', () => {
+      if (!this.stopped) this.statusTimer = setTimeout(() => this.followStatus(), this.restartDelay * STATUS_RESTARTS);
     });
   }
 

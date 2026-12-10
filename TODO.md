@@ -941,8 +941,8 @@ Categories: risk cleanup contract security
 Backdrop places GLava above its wallpaper and below every window, on each monitor, and drives its options. GLava stays
 the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
 
-- [ ] **GLava 1.48.0's flow and pulse color modes.** (p3) [feature] (added 2026-12-10) `flow` and `pulse` in `palette.mode` (`PALETTE_MODES`), gated on glava 1.48, in the menu and on the web page as `drift` is from 1.31; `palette.period` applies to flow.
-- [ ] **GLava's color styles as a picker.** (p3) [feature] (added 2026-12-10) The 25 `*.style` files glava 1.48.0 installs in `~/.local/share/glava/styles`: a colors menu entry and web field that sets an instance's `palette.mode`, its colors and `palette.period` from one (`docs/specs/visualizer.md`, the fork's later features). Also reads, never writes, the gallery's own in `~/.config/glava/gallery/styles` when there; its ratings are personal and stay out of this repo.
+- [x] **GLava 1.48.0's flow and pulse color modes.** (p3) [feature] (added 2026-12-10) (done 2026-12-10 14:15) `flow` and `pulse` in `palette.mode` (`PALETTE_MODES`), gated on glava 1.48, in the menu and on the web page as `drift` is from 1.31; `palette.period` applies to flow. Done (3.100.0).
+- [x] **GLava's color styles as a picker.** (p3) [feature] (added 2026-12-10) (done 2026-12-10 14:15) The 25 `*.style` files glava 1.48.0 installs in `~/.local/share/glava/styles`: a colors menu entry and web field that sets an instance's `palette.mode`, its colors and `palette.period` from one (`docs/specs/visualizer.md`, the fork's later features). Also reads, never writes, the gallery's own in `~/.config/glava/gallery/styles` when there; its ratings are personal and stay out of this repo. Done (3.100.0): `src/visualizer/paletteStyles.js`, with `palette.colors`.
 - [x] **Horizontal lyrics.** (p2) [feature] (added 2026-12-10) (done 2026-12-10 11:45) sleeve 0.97.0's `--lyrics-direction horizontal` (the song in one row, the word sung held in place) as `sleeve.lyrics_direction` next to `lyrics_align`, sent live as `direction` by `SleeveVisualizer.displayChange` and gated on the version; also `--lyrics-row-gap` and `--lyrics-fade-side` in the styles taken. Done (3.99.0).
 - [x] **A ticker look for horizontal lyrics.** (p3) [feature] (added 2026-12-10) (done 2026-12-10 11:45) A preset or lyrics menu entry: a row of lyrics in a bottom or middle band (`lyrics_area`) with an optional `lyrics_background`, its colors picked for what the band lies on. Needs horizontal lyrics. Done (3.99.0): the `lyrics-ticker` preset.
 - [x] **The lyrics veil under horizontal lyrics.** (p3) [feature] (added 2026-12-10) (done 2026-12-10 11:45) The veil is shaped for a column of lines: decide whether a row gets a band-shaped one. Done (3.99.0): sleeve's veil is flat over its whole window, so the row gets a band by its page being one (`lyrics-ticker`).
@@ -1662,10 +1662,11 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [ ] **Try the audio relay both ways on the real desktop.** (p2) [test] (added 2026-11-28) Unit tests fake pactl and ssh. Check on charon
       and minerva: roles switching on play and pause, the grace between tracks, the relay lag against the speakers,
       a dropped link (charon off the LAN) falling back to local, and the keys from the client.
-- [ ] **A paused Spotify can keep the server role.** (p3) [bug] (added 2026-11-28) `src/audio/streams.js` counts an uncorked stream as
+- [x] **A paused Spotify can keep the server role.** (p3) [bug] (added 2026-11-28) (done 2026-12-10 14:15) `src/audio/streams.js` counts an uncorked stream as
       playing; Spotify can leave its stream uncorked while paused, so the roles may stay for a while after a pause.
       If it shows on the desktop, sample the level of the player's stream (`parec --monitor-stream`) before
-      counting it.
+      counting it. Done (3.100.0): by the player's own word instead (`playerctl`), which a
+      quiet passage cannot fool; charon's Spotify answers it over SSH.
 - [x] **Lyrics presets are blank while the relay plays the peer's song.** (p2) [bug] (done 2026-12-04 10:56) As the relay's client
       (Spotify on charon, nothing local), the sound reaches the visualizer but sleeved here follows only local
       players, so a lyrics preset draws an empty page, and with `hidesWallpaper` the desktop is a dark screen.

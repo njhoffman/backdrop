@@ -42,6 +42,7 @@ const TOOLS = [
   { name: 'glava', need: 'the visualizer', wanted: config => Boolean(config.visualizer?.enabled) && enginesOf(config.visualizer).has('glava') },
   { name: 'sleeve', command: config => sleeveCommand(config.visualizer), need: 'the sleeve visualizer instances (docs/specs/sleeve.md)', wanted: config => Boolean(config.visualizer?.enabled) && enginesOf(config.visualizer).has('sleeve') },
   { name: 'notify-send', need: 'desktop notifications', wanted: config => config.display?.notify !== 'off' },
+  { name: 'playerctl', need: 'audio_relay, to tell a paused player from a playing one', wanted: config => Boolean(config.audio_relay?.enabled) },
   { name: 'pactl', need: 'visualizer.only_while_playing, wallpaper_dim or an instance with channel: left/right', wanted: config => Boolean(config.visualizer?.only_while_playing || config.visualizer?.wallpaper_dim || (config.visualizer?.enabled && followsOneSpeaker(config.visualizer, [config.screensaver?.preset, config.screensaver?.preset_without_lyrics]))) },
   { name: 'i3-msg', need: 'menu.workspace', wanted: config => config.menu?.workspace !== false },
   // mpv plays YouTube and similar links through its yt-dlp hook; a direct media link plays without it

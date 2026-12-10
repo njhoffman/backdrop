@@ -1298,6 +1298,35 @@ describe('MenuCommand', () => {
       expect(entryOf(shown.find(item => item.prompt === 'colors'), 'mode ▸').caption).to.equal('mode hue');
     });
 
+    it('gives an instance one of GLava\'s color styles under colors, and a swatch takes it away', async () => {
+      const style = { name: 'lava', title: 'Flowing lava', kind: 'dynamic', mode: 'flow', colors: ['#ff2010', '#ffd050'], period: 8, extras: {} };
+      const overrides = { glavaVersion: async () => '1.48.0', glavaStyles: async version => (version === '1.48.0' ? [style] : []) };
+      picks = ['customize ▸', 'visualizer 1 ▸', 'colors ▸', 'style ▸', 'lava', null, null, null, null];
+      await open(overrides).open({ page: 'visualizer' });
+      const palette = { source: 'config', mode: 'flow', colors: style.colors, period: 8 };
+      expect(requests).to.deep.equal([{ visualizer_set: { instance: 'main', changes: { palette } } }]);
+      const lava = shown.find(item => item.prompt === 'style').entries[0];
+      expect(lava.icon).to.include('#ff2010').and.include('#ffd050');
+      expect(lava.about).to.include('Flowing lava (flow)');
+
+      requests.length = 0;
+      shown.length = 0;
+      vis.live = { main: { palette } };
+      picks = ['customize ▸', 'visualizer 1 ▸', 'colors ▸', 'mode ▸', null, 'ember', null, null, null, null];
+      await open(overrides).open({ page: 'visualizer' });
+      const colors = shown.find(item => item.prompt === 'colors');
+      expect(entryOf(colors, 'style ▸').caption).to.equal('lava');
+      expect(entryOf(colors, 'period ▸').caption).to.equal('period 8s');
+      expect(shown.find(item => item.prompt === 'palette mode').entries.map(entry => entry.label)).to.include.members(['flow', 'pulse']);
+      expect(requests[0].visualizer_set.changes.palette).to.deep.equal({ source: 'config', colors: null, mode: null });
+
+      // A glava without them shows none
+      shown.length = 0;
+      picks = ['customize ▸', 'visualizer 1 ▸', 'colors ▸', null, null, null, null];
+      await open({ glavaStyles: overrides.glavaStyles }).open({ page: 'visualizer' });
+      expect(entryOf(shown.find(item => item.prompt === 'colors'), 'style ▸')).to.equal(undefined);
+    });
+
     it('saves a rule for the automatic preset from what it saw, each condition stepping through any and its values', async () => {
       vis.preset = 'ring';
       display.control.state = sinon.stub().callsFake(async () => ({

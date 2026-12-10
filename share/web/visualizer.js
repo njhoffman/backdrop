@@ -33,7 +33,9 @@ function changesFor(setting, value, look) {
 }
 
 function colorChanges(colors, look) {
-  return { palette: { source: 'config' }, [look.module]: { [look.colorOption]: look.colors.length === 2 ? colors : colors[0] } };
+  // A color style's palette would cover them
+  const style = look.palette.colors ? { colors: null, mode: null } : {};
+  return { palette: { source: 'config', ...style }, [look.module]: { [look.colorOption]: look.colors.length === 2 ? colors : colors[0] } };
 }
 
 // #rrggbb for an <input type="color">, from #rrggbb or #rrggbbaa

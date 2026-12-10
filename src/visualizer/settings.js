@@ -114,8 +114,9 @@ export const PALETTE_SOURCES = ['config', 'wallpaper', 'cover', 'cycle'];
 // palette.cycle when unset: one full turn of the hue with palette.source: cycle
 export const DEFAULT_CYCLE_SECONDS = 300;
 export const PALETTE_PICKS = ['vivid', 'dominant', 'complement'];
-// palette.mode: how GLava 1.24's modules take their colors from the palette (COLOR_MODE); drift from glava 1.31
-export const PALETTE_MODES = ['height', 'spectrum', 'level', 'cycle', 'hue', 'drift'];
+// palette.mode: how GLava 1.24's modules take their colors from the palette (COLOR_MODE); drift from glava 1.31,
+// flow and pulse from 1.48
+export const PALETTE_MODES = ['height', 'spectrum', 'level', 'cycle', 'hue', 'drift', 'flow', 'pulse'];
 // palette.period when unset: GLava's own PALETTE_PERIOD default, the seconds cycle and hue take to come round
 const DEFAULT_PALETTE_PERIOD = 30;
 // The most colors a palette holds (GLava's PALETTE)
@@ -515,7 +516,7 @@ const PIPED_COLORS = {
 
 function paletteSettings(value, prefix) {
   const key = name => `${prefix}palette.${name}`;
-  knownKeys(`${prefix}palette`, value, ['source', 'pick', 'min_contrast', 'cycle', 'transition', 'tint', 'song_pulse', 'mode', 'period'], 'palette settings');
+  knownKeys(`${prefix}palette`, value, ['source', 'pick', 'min_contrast', 'cycle', 'transition', 'tint', 'song_pulse', 'mode', 'colors', 'period'], 'palette settings');
   const minContrast = value.min_contrast ?? 3;
   if (typeof minContrast !== 'number' || !(minContrast >= 1 && minContrast <= 21)) fail(key('min_contrast'), 'a contrast ratio from 1 to 21', minContrast);
   let cycle;
@@ -538,6 +539,9 @@ function paletteSettings(value, prefix) {
   // instance with source config and no tint or pulse (GlavaVisualizer.palettePlan). Elsewhere it yields rather than
   // fails, since presets lay their own sources over the section's palette.
   const mode = value.mode === undefined || value.mode === null ? null : oneOf(key('mode'), value.mode, PALETTE_MODES);
+  // The colors mode draws with, in place of the module's own; any module takes them, those with one color too
+  const colors = value.colors ?? null;
+  if (colors !== null && (!Array.isArray(colors) || !colors.length || colors.length > PALETTE_MAX_COLORS)) fail(key('colors'), `a list of one to ${PALETTE_MAX_COLORS} colors`, colors);
   let period = value.period ?? DEFAULT_PALETTE_PERIOD;
   try {
     if (typeof period !== 'number') period = seconds(period);
@@ -554,6 +558,7 @@ function paletteSettings(value, prefix) {
     tint,
     songPulse,
     mode,
+    colors: colors && colors.map((item, index) => color(`${key('colors')}[${index}]`, item).slice(0, 7)),
     period
   };
 }
@@ -962,7 +967,7 @@ function instance(raw, prefix) {
     // The #define the piped colors replace; its text holds only their defaults, so changing them needs no restart
     pipeDefine,
     // The colors the config gives the module (#rrggbb, one to eight), for GLava's PALETTE (palette.mode), or null
-    paletteColors: configuredColors(module, raw, prefix),
+    paletteColors: palette.colors ?? configuredColors(module, raw, prefix),
     // The window behind the module: transparent, #rrggbbaa, or auto/muted[@strength] from the wallpaper under it;
     // piped as `background` (not one of pipe's colors, which the wallpaper's palette fills), so it changes live
     background,

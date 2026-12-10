@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { RELAY_SINK, activity, readActivity, sinkVolume, streamPlayer } from '../../src/audio/streams.js';
+import { RELAY_SINK, activity, pausedPlayers, readActivity, sinkVolume, streamPlayer } from '../../src/audio/streams.js';
 
 const PLAYERS = ['spotify', 'mpd', 'musicman'];
 
@@ -41,6 +41,16 @@ describe('audio streams', () => {
     expect(result).to.deep.equal({ active: false, player: null, sink: 'bluez_output.AC_BF.1', volume: 54, muted: false });
   });
 
+  it('leaves out a player that says it is paused, whose stream stays uncorked', () => {
+    expect(pausedPlayers('spotify Paused\nmpd Stopped\nchromium Paused\n', PLAYERS)).to.deep.equal(['spotify']);
+    // Playing in another of its instances, or nothing said: its stream tells
+    expect(pausedPlayers('spotify Paused\nspotifyd Playing\n', PLAYERS)).to.deep.equal([]);
+    expect(pausedPlayers('', PLAYERS)).to.deep.equal([]);
+    const inputs = [input(1, 130, spotify)];
+    expect(activity(inputs, SINKS, { players: PLAYERS, paused: ['spotify'] })).to.include({ active: false, player: null });
+    expect(activity([...inputs, input(2, 57, mpd)], SINKS, { players: PLAYERS, paused: ['spotify'] })).to.include({ active: true, player: 'mpd' });
+  });
+
   it('reports a muted sink, and a default output it cannot find by name only', () => {
     const muted = activity([input(2, 130, spotify)], [sink(130, 'bluez_output.AC_BF.1', 30, true)], { players: PLAYERS });
     expect(muted).to.include({ active: true, muted: true, volume: 30 });
@@ -56,6 +66,12 @@ describe('audio streams', () => {
       return 'bluez_output.AC_BF.1\n';
     };
     expect(await readActivity(exec, { players: PLAYERS })).to.include({ active: true, player: 'spotify', volume: 54 });
-    expect(calls).to.have.members(['pactl -f json list sink-inputs', 'pactl -f json list sinks', 'pactl get-default-sink']);
+    expect(calls).to.have.members(['pactl -f json list sink-inputs', 'pactl -f json list sinks', 'pactl get-default-sink',
+      'playerctl --all-players status --format {{playerName}} {{status}}']);
+    // Paused by playerctl's word; playerctl failing (none installed, no player) leaves it to the streams
+    const said = (file, args) => (file === 'playerctl' ? 'spotify Paused\n' : exec(file, args));
+    expect(await readActivity(said, { players: PLAYERS })).to.include({ active: false });
+    const failing = (file, args) => (file === 'playerctl' ? Promise.reject(new Error('No players found')) : exec(file, args));
+    expect(await readActivity(failing, { players: PLAYERS })).to.include({ active: true });
   });
 });

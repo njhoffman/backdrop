@@ -34,7 +34,10 @@ A saved change to the section restarts the relay. The daemon does not need a res
 
 Only streams of the players in `players` count. A player is matched by its stream's `application.name`,
 `application.process.binary`, `node.name` or `application.id`, case-insensitively. Notifications, video calls and
-the relay's own stream never count. A stream counts while it is uncorked on a sink other than the relay's.
+the relay's own stream never count. A stream counts while it is uncorked on a sink other than the relay's, unless its
+player says it is paused: Spotify can leave its stream uncorked then. The word is MPRIS's, through `playerctl -a status`
+(`pausedPlayers`): a player with an instance `Paused` and none `Playing`. `Stopped`, no MPRIS or no `playerctl` leave it to
+the stream.
 
 | Here | Peer | Role here |
 |---|---|---|
@@ -52,7 +55,7 @@ both snapshots have arrived.
 
 - `src/audio/streams.js` reads a snapshot with `pactl -f json`: `{ active, player, sink, volume, muted }`. The sink
   is the one the player plays on, or else the default output.
-- `src/audio/MusicWatcher.js` follows `pactl subscribe` and reports each change of snapshot, applying the grace
+- `src/audio/MusicWatcher.js` follows `pactl subscribe` and `playerctl --follow status` and reports each change of snapshot, applying the grace
   before reporting silence.
 - `backdrop audio watch` runs a MusicWatcher and prints one JSON line per change, `{ v: 1, host, ...snapshot }`,
   until its stdin closes.

@@ -5,6 +5,9 @@
 // The null sink a client plays the server's music into, which its visualizer reads the monitor of (RelayPipe.js)
 export const RELAY_SINK = 'backdrop_relay';
 
+// How playerctl is asked for the players' states (pausedPlayers)
+export const STATUS_FORMAT = '{{playerName}} {{status}}';
+
 // The stream properties a player is known by; matched case-insensitively, a player's name anywhere in one
 const PLAYER_PROPERTIES = ['application.name', 'application.process.binary', 'node.name', 'application.id'];
 
@@ -21,15 +24,26 @@ export function sinkVolume(sink) {
   return valid.length ? Math.max(...valid) : null;
 }
 
+// The players that say they are paused, over MPRIS (`playerctl -a status`, a line of name and status each): Spotify can
+// leave its stream uncorked while it is. Paused and nothing else: a player that says it plays, in any of its
+// instances, is not, and one that says nothing, or Stopped (a bridge such as mpDris2 may say it wrongly), goes by its stream.
+export function pausedPlayers(text, players) {
+  const said = text.split('\n').map(line => line.trim().toLowerCase().split(/\s+/)).filter(([name, status]) => name && status);
+  return players.filter(player => {
+    const statuses = said.filter(([name]) => name.includes(String(player).toLowerCase())).map(([, status]) => status);
+    return statuses.includes('paused') && !statuses.includes('playing');
+  });
+}
+
 // The snapshot for the sink inputs and sinks pactl listed: { active, player, sink, volume, muted }. Active when an
-// uncorked stream of a player plays on a sink other than the relay's; its sink is then the one to relay, else the
+// uncorked stream of a player not in paused plays on a sink other than the relay's; its sink is then the one to relay, else the
 // default output, whose volume the keys change.
-export function activity(inputs, sinks, { players, defaultSink = null }) {
+export function activity(inputs, sinks, { players, paused = [], defaultSink = null }) {
   const byIndex = new Map(sinks.map(sink => [sink.index, sink]));
   const playing = inputs
     .filter(input => !input.corked)
     .map(input => ({ input, player: streamPlayer(input, players), sink: byIndex.get(input.sink) }))
-    .find(({ player, sink }) => player && sink && sink.name !== RELAY_SINK);
+    .find(({ player, sink }) => player && !paused.includes(player) && sink && sink.name !== RELAY_SINK);
   const sink = playing?.sink ?? sinks.find(item => item.name === defaultSink) ?? null;
   return {
     active: Boolean(playing),
@@ -40,12 +54,14 @@ export function activity(inputs, sinks, { players, defaultSink = null }) {
   };
 }
 
-// Reads the snapshot from the sound server; throws when pactl or the server is missing
+// Reads the snapshot from the sound server; throws when pactl or the server is missing. Without playerctl, or
+// a player it finds, no player counts as paused.
 export async function readActivity(exec, { players }) {
-  const [inputs, sinks, defaultSink] = await Promise.all([
+  const [inputs, sinks, defaultSink, statuses] = await Promise.all([
     exec('pactl', ['-f', 'json', 'list', 'sink-inputs']),
     exec('pactl', ['-f', 'json', 'list', 'sinks']),
-    exec('pactl', ['get-default-sink'])
+    exec('pactl', ['get-default-sink']),
+    Promise.resolve().then(() => exec('playerctl', ['--all-players', 'status', '--format', STATUS_FORMAT])).catch(() => '')
   ]);
-  return activity(JSON.parse(inputs || '[]'), JSON.parse(sinks || '[]'), { players, defaultSink: defaultSink.trim() || null });
+  return activity(JSON.parse(inputs || '[]'), JSON.parse(sinks || '[]'), { players, paused: pausedPlayers(String(statuses ?? ''), players), defaultSink: defaultSink.trim() || null });
 }

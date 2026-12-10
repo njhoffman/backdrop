@@ -130,7 +130,7 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   `--host` over SSH; `offload stop` ends the workers here (SIGTERM, answered as `failed { code: stopped }`).
   `Daemon.start` holds `daemon.lock` in the runtime dir until `stop`, so a second start cannot begin a second daemon.
 - **Audio relay** (`src/audio/`, `src/display/daemon/AudioRelay.js`, `docs/specs/audio-relay.md`) - with
-  `audio_relay.peer`, `MusicWatcher` follows the players here (`streams.js`, `pactl -f json`) and `PeerLink` runs
+  `audio_relay.peer`, `MusicWatcher` follows the players here (`streams.js`, `pactl -f json`, and `playerctl` for paused ones) and `PeerLink` runs
   `backdrop audio watch` on the peer over SSH; `roles.js` makes the machine playing alone the server. The client's
   `RelayPipe` (`ssh peer parec | pacat`) plays into the null sink `backdrop_relay`, and
   `VisualizerManager.setRelaySource` puts its monitor in place of `source: auto`. With `audio_relay.lyrics`, `SleevedTunnel` forwards

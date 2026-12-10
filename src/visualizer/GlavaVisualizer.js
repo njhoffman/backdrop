@@ -51,6 +51,8 @@ export const GLAVA_FEATURES = {
   palettes: [1, 24, 0],
   // COLOR_MODE DRIFT
   paletteDrift: [1, 31, 0],
+  // COLOR_MODE FLOW and PULSE
+  paletteFlow: [1, 48, 0],
   // A soft reload that fails to compile is undone (the running shaders stay, the commands since the last reload are
   // dropped) and --status-fd says so with reload_failed, after the compiler's errors; each good one sends reload
   reloadUndo: [1, 29, 0],
@@ -85,6 +87,9 @@ export const GLAVA_FEATURES = {
   // CENTER and its settings, BEAT_RING, BASS_SWELL, halo's RING_AMPLIFY, and halo's particles and smoke in radial
   ringEffects: [1, 46, 0]
 };
+
+// The palette modes a glava has only from a feature
+export const MODE_FEATURES = { drift: 'paletteDrift', flow: 'paletteFlow', pulse: 'paletteFlow' };
 
 // The defines a glava has only from a feature (DEFINE_FEATURES): left out for an older one, where they would match
 // nothing (and fail --check --strict). DISABLE_MONO is bars' own from the start
@@ -583,7 +588,7 @@ export class GlavaVisualizer {
       mode = 'hue';
       period = palette.cycle;
     }
-    if (!mode || (mode === 'drift' && !this.has('paletteDrift'))) return null;
+    if (!mode || (MODE_FEATURES[mode] && !this.has(MODE_FEATURES[mode]))) return null;
     return {
       COLOR_MODE: mode.toUpperCase(),
       PALETTE_PERIOD: glslNumber(period),

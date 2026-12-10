@@ -94,6 +94,17 @@ describe('VisualizerService', () => {
     expect((await make(config, { glavaVersion: async () => '1.45.0' }).describe()).instances[0].fields.map(item => item.id)).to.not.include('center');
   });
 
+  it('gives a GLava instance GLava\'s color styles as fields', async () => {
+    const config = makeConfig({ 'paths.runtime': dir });
+    const style = { name: 'mono', title: 'Monochrome', kind: 'static', mode: 'height', colors: ['#909090', '#ffffff'], period: null, extras: {} };
+    const versions = [];
+    const service = make(config, { glavaVersion: async () => '1.48.0', glavaStyles: async version => { versions.push(version); return [style]; } });
+    const { fields } = (await service.describe()).instances[0];
+    expect(fields[0]).to.include({ group: 'palette', id: 'style', current: 'none' });
+    expect(fields[0].choices.at(-1).changes).to.deep.equal({ palette: { source: 'config', mode: 'height', colors: style.colors } });
+    expect(versions).to.deep.equal(['1.48.0']);
+  });
+
   it('gives a sleeve instance its fields, reading sleeve\'s version once a minute and not at all without one', async () => {
     let reads = 0;
     let time = 0;
