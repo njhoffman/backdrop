@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.97.1] - 2026-12-10
+
+### Fixed
+
+- A GLava preset after a lyrics one is really put over the wallpaper as soon as it opens, in about 0.8 s rather
+  than 2: 3.97.0 still waited for the wallpaper's first frame.
+
 ## [3.97.0] - 2026-12-10
 
 ### Added

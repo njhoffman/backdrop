@@ -1822,11 +1822,10 @@ export class VisualizerManager {
   // The wallpaper's top-level window on a monitor (xwinwrap's, holding mpv's), or null without a wallpaper
   async wallpaperWindow(name, x) {
     for (let attempt = 0; attempt < this.windowAttempts; attempt++) {
-      const client = this.screens.get(name)?.client;
+      const { client, window: outer } = this.screens.get(name) ?? {};
       if (!client) return null;
-      // xwinwrap's window, known from the start, while mpv opens its own in it with the first frame, a second later.
-      // One inside another program's window is to be moved out of it (Daemon.placeWallpaper), so mpv's is waited for.
-      const outer = await client.getProperty('wid').catch(() => null);
+      // xwinwrap's window, which the daemon learns as it starts: mpv opens its own in it with the first frame, and
+      // answers nothing for the second that takes
       if (outer > 0 && await x.topLevel(outer).catch(() => null) === outer) return outer;
       const id = await client.getProperty('window-id').catch(() => null);
       if (id) return x.topLevel(id);

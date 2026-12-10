@@ -258,6 +258,8 @@ describe('Daemon', () => {
       const { daemon, asked, moved } = placed({ 7001: 'client' });
       await daemon.start();
       expect(asked).to.deep.equal([7000, 7001]);
+      // Kept for the visualizers, which are stacked on it
+      expect([...daemon.screens.values()].map(screen => screen.window)).to.deep.equal([7000, 7001]);
       // HDMI-1 is the second monitor of LISTMONITORS_TWO, at 2560,0
       expect(moved).to.deep.equal([[7001, 2560, 0]]);
       expect(spawned).to.have.length(2);

@@ -148,8 +148,8 @@ describe('VisualizerManager', () => {
   });
 
   describe('the wallpaper a visualizer is stacked on', () => {
-    const on = (properties, topLevel) => {
-      screens.get('DP-3').client = new FakeMpvClient(properties);
+    const on = ({ wid, ...properties }, topLevel) => {
+      Object.assign(screens.get('DP-3'), { client: new FakeMpvClient(properties), window: wid });
       return manager.wallpaperWindow('DP-3', { topLevel });
     };
 
@@ -157,7 +157,7 @@ describe('VisualizerManager', () => {
       expect(await on({ wid: 0x1200001 }, async id => id)).to.equal(0x1200001);
     });
 
-    it('is the one over mpv\'s while xwinwrap\'s is inside another program\'s, is gone or is unknown', async () => {
+    it('is the one over mpv\'s while xwinwrap\'s is not a window of its own, is gone or is unknown', async () => {
       const tops = { [0x1200001]: 0x900000, [0x3600002]: 0x1200001 };
       expect(await on({ wid: 0x1200001, 'window-id': 0x3600002 }, async id => tops[id])).to.equal(0x1200001);
       expect(await on({ wid: 0x1200001 }, async id => tops[id])).to.equal(null);
@@ -165,7 +165,7 @@ describe('VisualizerManager', () => {
         if (id === 0x1200001) throw new Error('Bad window');
         return 0x1300001;
       })).to.equal(0x1300001);
-      expect(await on({ wid: -1, 'window-id': 0x3600002 }, async id => tops[id])).to.equal(0x1200001);
+      expect(await on({ 'window-id': 0x3600002 }, async id => tops[id])).to.equal(0x1200001);
     });
   });
 

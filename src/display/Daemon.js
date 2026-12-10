@@ -803,6 +803,9 @@ export class Daemon {
         if (found.placement === 'client') await x.reparentToRoot(wid, monitor.x ?? 0, monitor.y ?? 0);
         return found;
       });
+      // For the visualizer to be stacked on (VisualizerManager.wallpaperWindow) while mpv opens its window, when it
+      // answers nothing
+      screen.window = wid;
       if (placement !== 'client') return;
       this.logger.warn('xwinwrap put the wallpaper inside another window, moved it back to the root', {
         monitor: monitor.name, window: wid, parent
