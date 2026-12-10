@@ -208,6 +208,9 @@ glava fork's 1.18 to 1.24 features") saying what it would replace:
 | 1.34.0 | the `vu` module: left and right VU meters, `STYLE NEEDLE` (analog dials, peak lamp) or `LEDS` (segmented ladders colored along `PALETTE`), 0 VU at `VU_REFERENCE` dBFS (`@vu_reference:-18`); sizes `METER_GAP`, `SEGMENT_GAP` as `PX` bindings; uniforms `vu_l`, `vu_r`, `peak_l`, `peak_r` (dBFS) for modules of one's own | nothing yet: a new module for the module list, the menu and `SCALED_DEFINES` |
 | 1.34.0 | `BLOOM` (percent, 0 off: a plain number, no binding), `BLOOM_RADIUS` (`PX(@bloom_radius:14)`) and `BLOOM_REACT` (`@bloom_react:60`, the share that follows the music's level) in every module: a glow pass at the end | nothing yet: a new option for every module |
 | 1.34.0 | `MIRROR_YX 1` in `graph` and `wave` as in `bars` (along the window's height); `graph`'s `INVERT 1` grows it from the right edge, `bars`' `FLIP 1` likewise | nothing yet: vertical placements along a monitor's left or right edge |
+| 1.48.0 | `COLOR_MODE` `FLOW` (the palette moving along the spectrum, once round a `PALETTE_PERIOD`; on `wave` it acts as `CYCLE`) and `PULSE` (every bar one color, from the palette's first with no bass to its last at full bass), in all seven modules, as defines like the other modes | nothing yet: two more values for `palette.mode` |
+| 1.48.0 | color styles in `~/.local/share/glava/styles/*.style`: `# title:`, `# kind: static` or `dynamic`, then `-D COLOR_MODE=`, `-D PALETTE=` and for some `PALETTE_PERIOD`, `DRIFT_STOPS`, `BEAT_FLASH` or `BLOOM`; 25 of them, for any module | nothing yet: a color picker |
+| 1.48.0 | `--status-fd` sends `{"event":"key","key":"H","shift":1,"ctrl":0,"alt":0}` for each key pressed in a focused window; backdrop passes over events it does not know | nothing: backdrop's windows take no focus |
 
 ### Background
 

@@ -941,6 +941,8 @@ Categories: risk cleanup contract security
 Backdrop places GLava above its wallpaper and below every window, on each monitor, and drives its options. GLava stays
 the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
 
+- [ ] **GLava 1.48.0's flow and pulse color modes.** (p3) [feature] (added 2026-12-10) `flow` and `pulse` in `palette.mode` (`PALETTE_MODES`), gated on glava 1.48, in the menu and on the web page as `drift` is from 1.31; `palette.period` applies to flow.
+- [ ] **GLava's color styles as a picker.** (p3) [feature] (added 2026-12-10) The 25 `*.style` files glava 1.48.0 installs in `~/.local/share/glava/styles`: a colors menu entry and web field that sets an instance's `palette.mode`, its colors and `palette.period` from one (`docs/specs/visualizer.md`, the fork's later features). Also reads, never writes, the gallery's own in `~/.config/glava/gallery/styles` when there; its ratings are personal and stay out of this repo.
 - [x] **Horizontal lyrics.** (p2) [feature] (added 2026-12-10) (done 2026-12-10 11:45) sleeve 0.97.0's `--lyrics-direction horizontal` (the song in one row, the word sung held in place) as `sleeve.lyrics_direction` next to `lyrics_align`, sent live as `direction` by `SleeveVisualizer.displayChange` and gated on the version; also `--lyrics-row-gap` and `--lyrics-fade-side` in the styles taken. Done (3.99.0).
 - [x] **A ticker look for horizontal lyrics.** (p3) [feature] (added 2026-12-10) (done 2026-12-10 11:45) A preset or lyrics menu entry: a row of lyrics in a bottom or middle band (`lyrics_area`) with an optional `lyrics_background`, its colors picked for what the band lies on. Needs horizontal lyrics. Done (3.99.0): the `lyrics-ticker` preset.
 - [x] **The lyrics veil under horizontal lyrics.** (p3) [feature] (added 2026-12-10) (done 2026-12-10 11:45) The veil is shaped for a column of lines: decide whether a row gets a band-shaped one. Done (3.99.0): sleeve's veil is flat over its whole window, so the row gets a band by its page being one (`lyrics-ticker`).
@@ -1645,11 +1647,12 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       last writer wins. Items match on (source, source_id), or sha256 for local imports; verdicts for media a machine
       does not have become rows with no file, so a remote skip stops a download, and a remote skip of a file it has
       trashes it. Status must come from the latest rating by `created_at`, not row id.
-- [ ] **charon's glava is behind.** (p3) [chore] (added 2026-12-05) charon runs glava 1.16.3 from `/usr/local`, this
+- [x] **charon's glava is behind.** (p3) [chore] (added 2026-12-05) (done 2026-12-10 12:51) charon runs glava 1.16.3 from `/usr/local`, this
       machine 1.16.5. 1.16.5 reads the pipe while hidden, keeps piped values over a reload and waits for a missing
       PulseAudio source instead of exiting. Pull and build `~/git/glava` there; the install needs sudo.
       2026-12-08: pulled and built there (1.32.0, `make PREFIX=/usr/local`, in `build-make`); left to install:
       `ssh -t charon 'cd ~/git/glava && sudo make PREFIX=/usr/local install'`.
+      2026-12-10: the root install is gone; charon runs 1.48.0 from `~/.local/bin`.
 - [ ] **Reach minerva off the LAN.** (p3) [chore] (added 2026-11-15) Tailscale is installed on charon but tailscaled was not running
       (2026-11-15). Bring up both machines on the tailnet so `ssh minerva` works anywhere; nothing in backdrop changes.
 - [x] **Share the music between the two machines.** (p2) [feature] (done 2026-11-28 03:04) `audio_relay` (3.13.0, `docs/specs/audio-relay.md`):
