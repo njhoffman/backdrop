@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
-import { scaledDefines, settingBindings, shaderDefines, GlavaVisualizer, applyDefines, glavaVersion, glavaAtLeast, readGlavaVersion, referenceDefines } from '../../src/visualizer/GlavaVisualizer.js';
+import { ringUnread, scaledDefines, settingBindings, shaderDefines, GlavaVisualizer, applyDefines, glavaVersion, glavaAtLeast, readGlavaVersion, referenceDefines } from '../../src/visualizer/GlavaVisualizer.js';
 import { createVisualizer } from '../../src/visualizer/index.js';
 import { visualizerSettings } from '../../src/visualizer/settings.js';
 
@@ -283,6 +283,28 @@ describe('GlavaVisualizer', () => {
       const old = fork('1.42.1', section).defineValues();
       expect(old).to.include({ SMOKE: 20 });
       expect(old).to.not.have.any.keys(names);
+    });
+
+    it('writes the ring\'s effects from glava 1.46 only, halo keeping what it had before', () => {
+      const ring = { center: 'orb', beat_ring: 50, bass_swell: 0.5, spread: 90, particle_size: 4, smoke: 30 };
+      const radial = { module: 'radial', radial: { ...ring, particles: 4, particle_shape: 'streak' } };
+      const names = ['CENTER', 'BEAT_RING', 'BASS_SWELL', 'SPREAD', 'PARTICLE_SIZE', 'SMOKE', 'PARTICLES', 'PARTICLE_SHAPE'];
+      expect(fork('1.46.0', radial).defineValues()).to.include.all.keys(names);
+      expect(fork('1.45.0', radial).defineValues()).to.not.have.any.keys(names);
+      const halo = fork('1.45.0', { module: 'halo', halo: ring }).defineValues();
+      expect(halo).to.include.all.keys(['SPREAD', 'PARTICLE_SIZE', 'SMOKE']);
+      expect(halo).to.not.have.any.keys(['CENTER', 'BEAT_RING', 'BASS_SWELL']);
+    });
+
+    it('binds only what the ring\'s effects that are on read', () => {
+      const off = ringUnread({ CENTER: 'NONE', BEAT_RING: '0', PARTICLES: '0', SMOKE: '0' });
+      expect(off).to.have.members(['CENTER_OPACITY', 'CENTER_AMPLIFY', 'SPREAD', 'PARTICLE_LIFT', 'PARTICLE_SIZE', 'PARTICLE_LIFE', 'PARTICLE_GAIN', 'BEAT_SWELL', 'SMOKE_SPEED', 'SMOKE_SCALE']);
+      expect(ringUnread({ CENTER: 'SPARKS' })).to.have.members(['CENTER_AMPLIFY', 'SPREAD', 'PARTICLE_LIFT', 'SMOKE_SPEED', 'SMOKE_SCALE']);
+      expect(ringUnread({ CENTER: 'WAVE', PARTICLES: 4, SMOKE: 60 })).to.deep.equal([]);
+      const radial = fork('1.46.0', { module: 'radial', radial: { center: 'orb' } });
+      radial.moduleDefaults = new Map([['radial', { CENTER: 'NONE', PARTICLES: '0', SMOKE: '0', BEAT_RING: '0' }]]);
+      radial.bindingsOf = () => Object.fromEntries(['CENTER_OPACITY', 'CENTER_AMPLIFY', 'SPREAD', 'BASS_SWELL'].map(name => [name, { name: name.toLowerCase(), number: () => null }]));
+      expect(radial.pipedBindings({ CENTER: 'ORB' })).to.deep.equal(['center_opacity', 'bass_swell']);
     });
 
     it('leaves halo\'s palette to its bindings and binds its glow, which it has on by default', async () => {

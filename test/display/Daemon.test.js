@@ -6,7 +6,7 @@ import path from 'path';
 import os from 'os';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { childrenPath, processStart } from '../../src/display/children.js';
-import { Daemon, MOTION_SCRIPT, buildCommand, defaultHwdec, readState, statePath, nextFiltersPath, controlPath, controlRequestPath, isProcessRunning } from '../../src/display/Daemon.js';
+import { Daemon, MOTION_SCRIPT, buildCommand, defaultGpuApi, defaultHwdec, readState, statePath, nextFiltersPath, controlPath, controlRequestPath, isProcessRunning } from '../../src/display/Daemon.js';
 import { lastMediaKey, setMode } from '../../src/display/Playlist.js';
 import { FakeMpvClient, FakeChild, makeConfig, silentLogger, LISTMONITORS_TWO, writeDaemonState } from '../helpers/fakes.js';
 import { lifecycleNotifications, notifications } from '../helpers/setup.js';
@@ -172,6 +172,17 @@ describe('Daemon', () => {
       const monitor = { width: 1920, height: 1080, x: 0, y: 0 };
       const { args } = buildCommand(monitor, '/run/backdrop/DP-1.sock', config.get().display, { hwdec: 'nvdec,auto-safe' });
       expect(args.filter(arg => arg.startsWith('--hwdec'))).to.deep.equal(['--hwdec=nvdec,auto-safe']);
+    });
+
+    // 3.98.0: NVIDIA's Vulkan hung mpv at video changes
+    it('draws with OpenGL where the NVIDIA driver is loaded, else with what mpv picks, unless display.mpv_args says', () => {
+      expect(defaultGpuApi({ exists: file => file === '/proc/driver/nvidia/version' })).to.equal('opengl');
+      expect(defaultGpuApi({ exists: () => false })).to.equal(null);
+      const monitor = { width: 1920, height: 1080, x: 0, y: 0 };
+      const given = (gpuApi, display = config.get().display) => buildCommand(monitor, '/run/backdrop/DP-1.sock', display, { gpuApi }).args.filter(arg => arg.startsWith('--gpu-api'));
+      expect(given('opengl')).to.deep.equal(['--gpu-api=opengl']);
+      expect(given(null)).to.deep.equal([]);
+      expect(given('opengl', { ...config.get().display, mpv_args: ['--gpu-api=vulkan'] }).at(-1)).to.equal('--gpu-api=vulkan');
     });
 
     it('loads the image motion script with the display section\'s settings, and sends changes to each mpv', async () => {

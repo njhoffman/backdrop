@@ -124,7 +124,9 @@ radial), `rotate`, `flip` and `offset_x`/`offset_y`. Its glow is on by default (
 40% unless set. The built-in `halo` preset puts it in the middle of the screen. From 1.43.0 (`haloMotion`) it also has
 `rise` (`outward` or `inward`) and `particle_shape` (`dot` or `streak`), both `#if`-tested so a change reloads, and
 `smoke_speed` (1 the usual pace, 0 still) and `smoke_scale` (the puffs' size in pixels, scaled), both live; glava's
-gallery looks with them are the built-in `halo-spectrum` and `halo-drift` (on 1.42, drawn without these settings). glava 1.42 also stopped `BLOOM`
+gallery looks with them are the built-in `halo-spectrum` and `halo-drift` (on 1.42, drawn without these settings).
+1.46.0 (`ringEffects`) brings the settings in the table below and the built-in `halo-nova`, `halo-circle-mist`,
+`halo-scope`, `radial-inferno`, `radial-embers`, `radial-sparks`, `circle-wave` and `bars-bass`, glava's gallery looks. glava 1.42 also stopped `BLOOM`
 darkening translucent pixels with `setopacity none` or `xroot`; backdrop never compensated for that, so nothing
 changes here.
 
@@ -132,7 +134,9 @@ changes here.
 
 Each is a module option, written as its #define only for a glava that has it (`DEFINE_FEATURES` in
 `GlavaVisualizer.js`; an older glava's `--check --strict` would fail on a define no module reads), and offered in the
-instance menu's `settings` (x) submenu (`MODULE_SETTINGS` in `MenuCommand.js`), filtered the same way:
+instance menu's `settings` (x) submenu and as fields on the web page (`MODULE_SETTINGS` in
+`src/visualizer/moduleSettings.js`), filtered the same way and without those that count for nothing while another is
+off (`SHOWN_WHEN`: the particles' size without particles):
 
 | glava | Option | Define | Modules |
 |---|---|---|---|
@@ -147,6 +151,13 @@ instance menu's `settings` (x) submenu (`MODULE_SETTINGS` in `MenuCommand.js`), 
 | 1.36.0 | `layout` (`auto`, `side`, `stack`), `peak_needle` | `LAYOUT`, `PEAK_NEEDLE` | vu |
 | 1.36.0 | `draws` (`left`, `right`, `mix`: the channel the line follows) | `CHANNEL` | wave |
 | 1.39.0 | `inner` (the ring's inside, a color; piped as bg) | `INNER` | circle |
+| 1.46.0 | `bass_swell` (0.5: half as far again at full bass) | `BASS_SWELL` | all but vu |
+| 1.46.0 | `center` (`none`, `orb`, `ripples`, `wave`, `scope`, `mist`, `sparks`, `minibars`), `center_color`, `center_opacity`, `center_amplify`, `beat_ring` (percent) | `CENTER`, `CENTER_*`, `BEAT_RING` | halo, radial, circle |
+| 1.46.0 | `ring_amplify` (pixels, scaled) | `RING_AMPLIFY` | halo |
+| 1.46.0 | halo's `particles` (0 to 4, 0 off), `sectors`, `particle_size`, `particle_life`, `particle_shape`, `spread`, `beat_swell`, `smoke`, `smoke_color`, `smoke_speed`, `smoke_scale`, and `particle_lift`, `particle_gain`, `particle_color` | the same in capitals (`MODULE_DEFINE_FEATURES`) | radial |
+| 1.46.0 | `spread`, `particle_size` (the beat ring's reach and the center sparks' size) | `SPREAD`, `PARTICLE_SIZE` | circle |
+
+GLava compiles out what is off, so the bindings of a ring's effects are opened only for those on (`ringUnread`).
 
 radial's `BAR_OUTLINE` and `BAR_OUTLINE_WIDTH` are left out: glava 1.40 marks them deprecated. vu binds only the
 settings of the style it draws (`VU_STYLE_DEFINES`): its shader compiles the other style out, and glava 1.37 warns of

@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.98.0] - 2026-12-10
+
+### Added
+
+- GLava 1.46's ring effects and bass settings, in the config, the visualizer menu's settings and the web page: `center`
+  fills a ring's inside (an orb, ripples, a wave, a scope, mist, sparks or small bars) and `beat_ring` throws rings off
+  on beats, for halo, radial and circle; radial takes halo's particles and smoke; halo's ring can follow the spectrum
+  (`ring_amplify`); and `bass_swell` makes everything but the VU meters grow with the bass.
+- Presets with them: `halo-nova`, `halo-circle-mist`, `halo-scope`, `radial-inferno`, `radial-embers`,
+  `radial-sparks`, `circle-wave` and `bars-bass`.
+- The web Visualizer page has every GLava module setting the menu has.
+
+### Changed
+
+- The visualizer menu's module settings leave out those that do nothing while another is off, as the smoke's speed
+  without smoke.
+
+### Fixed
+
+- The wallpaper no longer freezes for some 45 seconds at a change of video on an NVIDIA card: mpv hung in NVIDIA's
+  Vulkan driver, so it draws with OpenGL there. `--gpu-api=vulkan` in `display.mpv_args` brings Vulkan back.
+- `radial`, `circle` and `halo` no longer log warnings of unread settings at each start with GLava 1.46.
+
 ## [3.97.1] - 2026-12-10
 
 ### Fixed

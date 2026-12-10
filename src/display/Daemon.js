@@ -99,6 +99,13 @@ export function defaultHwdec({ exists = fs.existsSync } = {}) {
   return exists(NVIDIA_DRIVER) ? 'nvdec,auto-safe' : 'vaapi,auto-safe';
 }
 
+// What mpv draws with, null for its own choice: OpenGL where NVIDIA's driver is loaded. mpv picks Vulkan, whose driver
+// there (580.196, a GTX 960), given nvdec's frames, stopped answering at a change of video, the whole of mpv waiting on it for good, until the
+// health check started it again 45 s later (3.98.0)
+export function defaultGpuApi({ exists = fs.existsSync } = {}) {
+  return exists(NVIDIA_DRIVER) ? 'opengl' : null;
+}
+
 // The slow pan and zoom on images (display.image_motion), a script inside each mpv
 export const MOTION_SCRIPT = fileURLToPath(new URL('../../share/mpv/backdrop-motion.lua', import.meta.url));
 export const IMAGE_MOTIONS = ['none', 'drift', 'zoom-in', 'zoom-out'];
@@ -108,7 +115,7 @@ export function motionOptions(display) {
   return { mode: display.image_motion ?? 'none', zoom: display.image_motion_zoom ?? 0.15 };
 }
 
-export function buildCommand(monitor, socketPath, display, { hwdec = defaultHwdec() } = {}) {
+export function buildCommand(monitor, socketPath, display, { hwdec = defaultHwdec(), gpuApi = defaultGpuApi() } = {}) {
   const motion = motionOptions(display);
   return {
     file: 'xwinwrap',
@@ -134,8 +141,9 @@ export function buildCommand(monitor, socketPath, display, { hwdec = defaultHwde
       '--panscan=1.0',
       `--script=${MOTION_SCRIPT}`,
       `--script-opts=backdrop-motion-mode=${motion.mode},backdrop-motion-zoom=${motion.zoom}`,
-      // display.mpv_args come after, so a --hwdec there wins
+      // display.mpv_args come after, so a --hwdec or --gpu-api there wins
       `--hwdec=${hwdec}`,
+      ...(gpuApi ? [`--gpu-api=${gpuApi}`] : []),
       ...display.mpv_args
     ]
   };

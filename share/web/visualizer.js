@@ -183,7 +183,7 @@ function renderCard(card, { name, look, changed, sent, yaml, fields = null, proj
   for (const control of card.querySelectorAll('select, input, button')) {
     if (!control.closest('.style-fields')) control.disabled = !running;
   }
-  renderFields(card, fields, choices.sleeve.groups ?? [], running);
+  renderFields(card, fields, sleeve ? choices.sleeve.groups ?? [] : [...new Set((fields ?? []).map(item => item.group))], running);
 }
 
 // A running milkglass's presets: next, previous and staying on one for every monitor, and each monitor's preset with
@@ -222,12 +222,14 @@ function renderProjectm(card, shown) {
   ] : []));
 }
 
-// A sleeve instance's fields in their groups, each a select of its choices; a group's open state survives a render. A
+// An instance's fields in their groups, each a select of its choices; a group's open state survives a render. A
 // field the installed sleeve does not take, or that waits on another (a halo size with no halo), is disabled, saying why.
 function renderFields(card, fields, groups, running) {
   const box = card.querySelector('.style-fields');
   box.hidden = !fields;
   if (!fields) return;
+  // Another module's groups go with it
+  for (const details of box.querySelectorAll('details')) if (!groups.includes(details.dataset.group)) details.remove();
   for (const group of groups) {
     let details = box.querySelector(`details[data-group="${group}"]`);
     if (!details) {

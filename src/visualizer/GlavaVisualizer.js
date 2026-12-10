@@ -81,7 +81,9 @@ export const GLAVA_FEATURES = {
   // BLOOM_COLOR in every module, vu's LAYOUT and PEAK_NEEDLE, wave's CHANNEL, DISABLE_MONO beyond bars
   moduleExtras: [1, 36, 0],
   // circle's INNER (the --pipe binding bg), and COLOR_MODE SPECTRUM and LEVEL coloring its line
-  circleInner: [1, 39, 0]
+  circleInner: [1, 39, 0],
+  // CENTER and its settings, BEAT_RING, BASS_SWELL, halo's RING_AMPLIFY, and halo's particles and smoke in radial
+  ringEffects: [1, 46, 0]
 };
 
 // The defines a glava has only from a feature (DEFINE_FEATURES): left out for an older one, where they would match
@@ -91,7 +93,15 @@ export const DEFINE_FEATURES = {
   BEAT_FLASH: 'beatFlash', BASS_PULSE: 'beatFlash', DRIFT_STOPS: 'paletteDrift',
   BLOOM_COLOR: 'moduleExtras', LAYOUT: 'moduleExtras', PEAK_NEEDLE: 'moduleExtras', CHANNEL: 'moduleExtras', DISABLE_MONO: 'moduleExtras',
   INNER: 'circleInner',
-  RISE: 'haloMotion', PARTICLE_SHAPE: 'haloMotion', SMOKE_SPEED: 'haloMotion', SMOKE_SCALE: 'haloMotion'
+  RISE: 'haloMotion', PARTICLE_SHAPE: 'haloMotion', SMOKE_SPEED: 'haloMotion', SMOKE_SCALE: 'haloMotion',
+  CENTER: 'ringEffects', CENTER_COLOR: 'ringEffects', CENTER_OPACITY: 'ringEffects', CENTER_AMPLIFY: 'ringEffects', BEAT_RING: 'ringEffects',
+  BASS_SWELL: 'ringEffects', RING_AMPLIFY: 'ringEffects', PARTICLE_LIFT: 'ringEffects', PARTICLE_GAIN: 'ringEffects', PARTICLE_COLOR: 'ringEffects'
+};
+// Where a module got a define later than another (halo's, in radial and circle)
+const ringEffects = names => Object.fromEntries(names.map(name => [name, 'ringEffects']));
+const MODULE_DEFINE_FEATURES = {
+  radial: ringEffects(['PARTICLES', 'SECTORS', 'SPREAD', 'PARTICLE_SIZE', 'PARTICLE_LIFE', 'PARTICLE_SHAPE', 'BEAT_SWELL', 'SMOKE', 'SMOKE_COLOR', 'SMOKE_SPEED', 'SMOKE_SCALE']),
+  circle: ringEffects(['SPREAD', 'PARTICLE_SIZE'])
 };
 const FROM_START = { MIRROR_YX: ['bars'], DISABLE_MONO: ['bars'] };
 
@@ -168,6 +178,23 @@ const COLOR_BINDINGS = ['fg', 'fg2', 'bg', 'background'];
 const FG_ONLY_MODULES = new Set(['circle', 'wave', 'vu']);
 // vu's settings only one style reads: the dials' and the LED ladders'
 export const VU_STYLE_DEFINES = { NEEDLE: ['PEAK_LAMP', 'SCALE_WIDTH', 'NEEDLE_WIDTH'], LEDS: ['SEGMENT_GAP', 'LED_FLOOR', 'LED_OFF'] };
+// The settings a module around a ring (halo, radial, circle) compiles out with what is off, glava 1.46: its center,
+// beat ring, particles and smoke, by its defines (an unset one at the module's default)
+const CENTER_SPECTRUM = ['WAVE', 'SCOPE', 'MINIBARS'];
+export function ringUnread(defines) {
+  const center = String(defines.CENTER ?? 'NONE').trim();
+  const on = name => Number(defines[name] ?? 0) > 0;
+  const particles = on('PARTICLES') || center === 'SPARKS';
+  return [
+    ...(center === 'NONE' ? ['CENTER_OPACITY'] : []),
+    ...(CENTER_SPECTRUM.includes(center) ? [] : ['CENTER_AMPLIFY']),
+    ...(on('BEAT_RING') || on('PARTICLES') || on('SMOKE') ? [] : ['SPREAD']),
+    ...(on('PARTICLES') ? [] : ['PARTICLE_LIFT']),
+    ...(particles ? [] : ['PARTICLE_SIZE', 'PARTICLE_LIFE', 'PARTICLE_GAIN', 'BEAT_SWELL']),
+    ...(on('SMOKE') ? [] : ['SMOKE_SPEED', 'SMOKE_SCALE'])
+  ];
+}
+const RING_MODULES = ['halo', 'radial', 'circle'];
 export function settingBindings(source) {
   const bindings = {};
   for (const [define, value] of Object.entries(shaderDefines(source))) {
@@ -377,6 +404,7 @@ export class GlavaVisualizer {
       const own = shaderDefines(source);
       (this.bloomDefaults ??= new Map()).set(module, own.BLOOM);
       (this.styleDefaults ??= new Map()).set(module, own.STYLE);
+      (this.moduleDefaults ??= new Map()).set(module, own);
     }
     return this.bindings.get(module);
   }
@@ -416,7 +444,7 @@ export class GlavaVisualizer {
   // The defines as written for this glava: PX(v) sizes for setreference, else GLSL over screen.y (scaledDefines)
   defines(source = '', instance = this.instance) {
     // An older glava lacks the defines a later one brought (DEFINE_FEATURES): they would match nothing (and fail --check --strict)
-    const missing = Object.entries(DEFINE_FEATURES)
+    const missing = Object.entries({ ...DEFINE_FEATURES, ...MODULE_DEFINE_FEATURES[instance.module] })
       .filter(([name, feature]) => !this.has(feature) && !FROM_START[name]?.includes(instance.module)).map(([name]) => name);
     if (missing.length) {
       const defines = Object.fromEntries(Object.entries(instance.defines).filter(([name]) => !missing.includes(name)));
@@ -585,11 +613,12 @@ export class GlavaVisualizer {
   // and glava 1.37 warns of the binding at each start. A glow turned on later is a #define BLOOM and a reload, which
   // sends the radius and react in their defines with it (reloadLines), only their later changes then not live.
   // Nor vu's of the style not drawn (VU_STYLE_DEFINES), which its shader compiles out the same way; the style is fixed
-  // at the start (startSettings), so its bindings are too.
+  // at the start (startSettings), so its bindings are too. Nor those of a ring's effects that are off (ringUnread).
   pipedBindings(values = this.defineValues()) {
     const module = this.instance.module;
     const glows = Number(values.BLOOM ?? this.bloomDefaults?.get(module) ?? 0) !== 0;
-    const unread = module === 'vu' ? Object.entries(VU_STYLE_DEFINES).filter(([style]) => style !== this.vuStyle(values)).flatMap(([, names]) => names) : [];
+    const unread = module === 'vu' ? Object.entries(VU_STYLE_DEFINES).filter(([style]) => style !== this.vuStyle(values)).flatMap(([, names]) => names)
+      : RING_MODULES.includes(module) && this.has('ringEffects') ? ringUnread({ ...this.moduleDefaults?.get(module), ...values }) : [];
     return Object.entries(this.bindingsOf(module))
       .filter(([define, { name }]) => !(define in values) || String(values[define]).includes(`@${name}:`))
       .filter(([define]) => glows || !BLOOM_DEFINES.includes(define))

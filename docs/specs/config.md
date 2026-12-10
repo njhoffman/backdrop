@@ -99,7 +99,8 @@ display:
   notify: commands         # notify-send on media changes: commands (navigation commands), all (every load
                            #   by the daemon, including automatic advances) or off
   xwinwrap_args: [-b, -s, -st, -sp, -nf, -ov, -fdt, -ni]  # -g <geometry> is added per monitor
-  mpv_args: []             # extra mpv options; mpv runs with --no-config, so mpv.conf is not read
+  mpv_args: []             # extra mpv options; mpv runs with --no-config, so mpv.conf is not read. They win over
+                           # backdrop's own, such as --gpu-api=opengl, given where NVIDIA's driver is loaded
 
 menu:
   style: panel             # panel (share/rofi/backdrop-panel.rasi: preview banner, details, button grid) or minimal

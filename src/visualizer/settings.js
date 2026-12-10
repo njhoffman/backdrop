@@ -289,6 +289,21 @@ const OPTION_KINDS = {
 // A choice of words as a #define's value: option value -> the define's; the words are its choices (the menu's)
 const choice = values => Object.assign((key, value) => values[oneOf(key, value, Object.keys(values))], { choices: Object.keys(values) });
 
+// glava 1.46's options of the modules around a ring (halo, radial, circle): what fills the ring's inside, and rings
+// thrown off on beats
+export const RING_CENTERS = ['none', 'orb', 'ripples', 'wave', 'scope', 'mist', 'sparks', 'minibars'];
+const RING_OPTIONS = {
+  center: ['CENTER', choice(Object.fromEntries(RING_CENTERS.map(name => [name, name.toUpperCase()])))],
+  center_color: ['CENTER_COLOR', 'color'],
+  center_opacity: ['CENTER_OPACITY', 'fraction'],
+  // How tall wave, scope and minibars are, 1 the usual
+  center_amplify: ['CENTER_AMPLIFY', 'size'],
+  // A ring thrown off on each beat, in percent (0 off; a #define glava tests with #if, so a change reloads)
+  beat_ring: ['BEAT_RING', 'percent']
+};
+// glava 1.46's BASS_SWELL: how much further the module reaches out at full bass (0.5 is half again)
+const BASS_OPTIONS = { bass_swell: ['BASS_SWELL', 'size'] };
+
 // Typed options of the modules other than bars: option name -> [#define, kind or converter]. Only the
 // options given are written; the rest keep GLava's defaults.
 const MODULE_OPTIONS = {
@@ -322,7 +337,24 @@ const MODULE_OPTIONS = {
     offset_y: ['CENTER_OFFSET_Y', 'offset'],
     // Higher draws sharper, more jagged edges: the bars' and the ring's
     bar_alias: ['BAR_ALIAS_FACTOR', 'width'],
-    ring_alias: ['C_ALIAS_FACTOR', 'width']
+    ring_alias: ['C_ALIAS_FACTOR', 'width'],
+    ...RING_OPTIONS,
+    // halo's particles and smoke (glava 1.46): particles at each sector (0 off), where on the bars they start (0 the
+    // ring, 1 the bars' tips), how far they go, and how bright the spectrum makes them
+    particles: ['PARTICLES', (key, value) => integer(key, value, { min: 0, max: 4 })],
+    sectors: ['SECTORS', 'count'],
+    particle_lift: ['PARTICLE_LIFT', 'fraction'],
+    spread: ['SPREAD', 'size'],
+    particle_size: ['PARTICLE_SIZE', 'width'],
+    particle_life: ['PARTICLE_LIFE', 'width'],
+    particle_gain: ['PARTICLE_GAIN', 'size'],
+    beat_swell: ['BEAT_SWELL', 'fraction'],
+    particle_shape: ['PARTICLE_SHAPE', choice({ dot: 'DOT', streak: 'STREAK' })],
+    particle_color: ['PARTICLE_COLOR', 'color'],
+    smoke: ['SMOKE', 'percent'],
+    smoke_color: ['SMOKE_COLOR', 'color'],
+    smoke_speed: ['SMOKE_SPEED', 'size'],
+    smoke_scale: ['SMOKE_SCALE', 'width']
   },
   circle: {
     radius: ['C_RADIUS', 'size'],
@@ -334,7 +366,11 @@ const MODULE_OPTIONS = {
     amplify: ['AMPLIFY', 'count'],
     rotate: ['ROTATE', 'degrees'],
     fill: ['C_FILL', 'flag'],
-    smooth: ['C_SMOOTH', 'flag']
+    smooth: ['C_SMOOTH', 'flag'],
+    ...RING_OPTIONS,
+    // How far a beat ring goes, and the size of center sparks (pixels)
+    spread: ['SPREAD', 'size'],
+    particle_size: ['PARTICLE_SIZE', 'width']
   },
   wave: {
     color: ['BASE_COLOR', 'foreground'],
@@ -383,6 +419,9 @@ const MODULE_OPTIONS = {
     bass_pulse: ['BASS_PULSE', 'size'],
     line: ['C_LINE', 'size'],
     ring_color: ['RING', 'color'],
+    ...RING_OPTIONS,
+    // How far the spectrum pushes the ring's line out (pixels, glava 1.46; 0 a plain ring)
+    ring_amplify: ['RING_AMPLIFY', 'size'],
     // How far a particle rises (pixels), its size at the ring, and the seconds it takes to rise
     spread: ['SPREAD', 'size'],
     particle_size: ['PARTICLE_SIZE', 'width'],
@@ -410,6 +449,7 @@ const MODULE_OPTIONS = {
   }
 };
 MODULE_OPTIONS.graph.keep_stereo = ['DISABLE_MONO', 'flag'];
+for (const module of ['graph', 'wave', 'radial', 'circle', 'halo']) Object.assign(MODULE_OPTIONS[module], BASS_OPTIONS);
 
 // glava 1.34's glow in every module (GlavaVisualizer leaves these out for an older glava): BLOOM, how strong in
 // percent (0 off; a #define glava tests with #if, so a change reloads), its radius in pixels and the share that
@@ -437,7 +477,7 @@ const SHARED_OPTIONS = {
 for (const options of Object.values(MODULE_OPTIONS)) Object.assign(options, SHARED_OPTIONS);
 
 // The bars' options beyond barsDefines' own: its outline's color and keeping two halves with setmirror's mono
-const BARS_EXTRA_OPTIONS = { ...SHARED_OPTIONS, outline_color: ['BAR_OUTLINE', 'background'], keep_stereo: ['DISABLE_MONO', 'flag'] };
+const BARS_EXTRA_OPTIONS = { ...SHARED_OPTIONS, ...BASS_OPTIONS, outline_color: ['BAR_OUTLINE', 'background'], keep_stereo: ['DISABLE_MONO', 'flag'] };
 const BARS_OPTIONS = ['width', 'gap', 'outline', 'amplify', 'colors', 'gradient', 'direction', 'flip', 'vertical', ...Object.keys(BARS_EXTRA_OPTIONS)];
 
 // Rejects keys of a mapping that are not in known, naming what is (key is the mapping's full key)
@@ -811,11 +851,11 @@ function lavfiSettings(raw, prefix) {
 const SCALED_DEFINES = {
   bars: ['BAR_WIDTH', 'BAR_GAP', 'AMPLIFY', 'GRADIENT', 'BLOOM_RADIUS'],
   graph: ['VSCALE', 'GRADIENT', 'BLOOM_RADIUS'],
-  radial: ['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'BAR_WIDTH', 'AMPLIFY', 'GRADIENT', 'BLOOM_RADIUS'],
-  circle: ['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'AMPLIFY', 'BLOOM_RADIUS'],
+  radial: ['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'BAR_WIDTH', 'AMPLIFY', 'GRADIENT', 'SPREAD', 'PARTICLE_SIZE', 'SMOKE_SCALE', 'BLOOM_RADIUS'],
+  circle: ['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'AMPLIFY', 'SPREAD', 'PARTICLE_SIZE', 'BLOOM_RADIUS'],
   wave: ['MIN_THICKNESS', 'MAX_THICKNESS', 'AMPLIFY', 'BLOOM_RADIUS'],
   vu: ['METER_GAP', 'SCALE_WIDTH', 'NEEDLE_WIDTH', 'SEGMENT_GAP', 'BLOOM_RADIUS'],
-  halo: ['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'SPREAD', 'PARTICLE_SIZE', 'SMOKE_SCALE', 'BLOOM_RADIUS']
+  halo: ['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'RING_AMPLIFY', 'SPREAD', 'PARTICLE_SIZE', 'SMOKE_SCALE', 'BLOOM_RADIUS']
 };
 
 function instance(raw, prefix) {

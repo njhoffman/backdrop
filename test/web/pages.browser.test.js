@@ -4,6 +4,7 @@ import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import sinon from 'sinon';
+import { moduleFields } from '../../src/visualizer/moduleSettings.js';
 import { styleFields } from '../../src/visualizer/styleFields.js';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { WebServer } from '../../src/web/server.js';
@@ -83,6 +84,10 @@ function killOwnChrome() {
 // page, so a desktop bus slow to answer failed both tests on their 60 s timeout. A missing socket is refused at once.
 const NO_BUS = 'unix:path=/nonexistent/backdrop-test-bus';
 
+// Nor the display: even headless, Chrome connects to $DISPLAY before it opens a page, and an X server that answers
+// nothing (a program holding it, as a screenshot's `import` waiting for a click does) stalled newPage() for good
+const { DISPLAY: _display, WAYLAND_DISPLAY: _wayland, XAUTHORITY: _authority, ...withoutDisplay } = process.env;
+
 const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'top-left', lyrics_align: 'left', lyrics_background: '#000000a0', style: {} } };
 
 (executablePath && chromium ? describe : describe.skip)('web pages in a browser', function () {
@@ -96,7 +101,7 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
       // No GPU: these checks draw nothing that needs one, and a GPU kept busy (the daemon's RIFE smoothing) was the
       // next suspect for the page that took over 15 s to open
       args: ['--disable-gpu'],
-      executablePath, headless: true, env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: NO_BUS, DBUS_SYSTEM_BUS_ADDRESS: NO_BUS }
+      executablePath, headless: true, env: { ...withoutDisplay, DBUS_SESSION_BUS_ADDRESS: NO_BUS, DBUS_SYSTEM_BUS_ADDRESS: NO_BUS }
     });
     browser = await within('starting', launching, LAUNCH_MS);
   });
@@ -145,6 +150,7 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
           { name: 'wave', source: 'built in', description: null, summary: 'wave fill', screenshot: null }],
         none: { summary: 'bars bottom' },
         instances: [{ name: 'main', changed: false, sent: null, yaml: { settings: 'opacity: 0.8\n', live: '' },
+          fields: moduleFields({ module: 'bars', settings: { bass_swell: 0.4 }, bloom: 0 }, '1.46.0'),
           look: { module: 'bars', opacity: 0.8, anchor: 'bottom', palette: { source: 'config', pick: 'vivid' }, amplify: 200, colors: ['#000000', '#33aacc'], colorOption: 'colors' } },
         { name: 'milk', changed: false, sent: null, yaml: { settings: '', live: '' },
           projectm: [{ monitor: 'DP-1', preset: 'Swirl', file: '/p/Swirl.milk', locked: false, rating: 2, undo: true, looks: true, scales: true, deals: true }],
@@ -241,6 +247,12 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     await page.waitForSelector('.instance .instance-name');
     expect(await page.textContent('.instance-name')).to.equal('main');
     expect(await page.$$eval('.instance:first-child .swatch .dot', dots => dots.map(dot => dot.style.background))).to.have.length(2);
+    // A GLava's module settings, for the glava installed
+    expect(await page.$eval('[data-instance="main"] [data-field="bass_swell"]', select => select.value)).to.equal('0.4');
+    await page.$eval('[data-instance="main"] details[data-group="module settings"]', details => { details.open = true; });
+    await page.selectOption('[data-instance="main"] [data-field="bass_swell"]', '1');
+    await page.waitForFunction(() => !document.querySelector('.instance.busy'));
+    expect(visualizer.change.lastCall.args).to.deep.equal(['main', { bars: { bass_swell: 1 } }]);
     // The sleeve page's fields in their groups: one the installed sleeve lacks is disabled, saying why; a pick sends
     // the changes the service gave for it
     expect(await page.$$eval('.instance[data-instance="page"] .style-fields summary', items => items.map(item => item.textContent)))

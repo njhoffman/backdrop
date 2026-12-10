@@ -6,7 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { DisplayService } from '../services/DisplayService.js';
 import { RatingService } from '../services/RatingService.js';
-import { PRESET_NAME, SWATCHES, VisualizerService } from '../services/VisualizerService.js';
+import { PRESET_NAME, VisualizerService } from '../services/VisualizerService.js';
 import { describeWhen, IMAGE_TAGS, sameWhen, viewOf } from '../visualizer/autoRules.js';
 import { DISPLAY_STATUSES, MODE_KINDS, describePlaylistFilter, getChosenMode, getModeHold, getPlaylistFilter, otherMode, randomOrder } from '../display/Playlist.js';
 import { bounceState, bounces } from '../display/bounce.js';
@@ -19,6 +19,7 @@ import { formatSetting } from '../utils/output.js';
 import { enterWorkspace, workspaceName } from '../utils/workspace.js';
 import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
+import { SETTING_COLORS, SETTING_STEPS, STEP_LIMITS, SWATCHES, moduleSettings } from '../visualizer/moduleSettings.js';
 import { styleFields } from '../visualizer/styleFields.js';
 import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_MODES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { presetPictures, projectmFolders } from '../visualizer/projectmPresets.js';
@@ -310,58 +311,8 @@ const AMPLIFIES = ['100', '150', '200', '300', '400', '500', '-50', '+50'];
 const FPS_STEPS = ['15', '24', '30', '45', '60', '-5', '+5'];
 const BLOOM_STEPS = ['0', '20', '40', '60', '80', '-10', '+10'];
 
-// The module settings menu (moduleSettingsMenu): GLava settings beyond the instance menu's, each [option, kind, the
-// GLAVA_FEATURES entry that brought it (null: any glava with the module), what it does, and the shader's default where
-// a step starts from one other than 0]. Kinds: flag (toggled in
-// place), a list of choices, steps (fraction, pixels, alias), color or tint (a color, or none for tint)
-const SHARED_SETTINGS = [
-  ['beat_flash', 'fraction', 'beatFlash', 'how far the colors flash toward white on a beat (0 off)'],
-  ['drift', ['random', 'palette'], 'paletteDrift', 'with palette mode drift: vivid random colors, or the palette\'s own'],
-  ['bloom_color', 'tint', 'moduleExtras', 'a color to tint the glow with (none keeps the colors drawn)']
-];
-export const MODULE_SETTINGS = {
-  bars: [['outline_color', 'color', null, 'the outline\'s color, with an outline width set'], ['keep_stereo', 'flag', null, 'two halves with a mono mirror']],
-  graph: [['keep_stereo', 'flag', 'moduleExtras', 'two halves with a mono mirror']],
-  radial: [['bass_pulse', 'pixels', 'beatFlash', 'how far the center grows with the bass'],
-    ['bar_alias', 'alias', null, 'the bars\' edges: higher is sharper and more jagged'], ['ring_alias', 'alias', null, 'the ring\'s edges: higher is sharper']],
-  circle: [['bass_pulse', 'pixels', 'beatFlash', 'how far the ring grows with the bass'], ['inner', 'color', 'circleInner', 'the inside of the ring']],
-  wave: [['draws', ['left', 'right', 'mix'], 'moduleExtras', 'the channel the line follows: mix averages both']],
-  vu: [['layout', ['auto', 'side', 'stack'], 'moduleExtras', 'the two meters side by side or stacked; auto by the window and style'],
-    ['peak_needle', 'flag', 'moduleExtras', 'dials: a thin needle at the held peak'], ['red_zone', 'color', null, 'dials: the red zone'],
-    ['peak_color', 'color', null, 'dials: the peak needle and lamp'], ['scale_color', 'color', null, 'dials: the scale'],
-    ['led_off', 'fraction', null, 'LEDs: how bright an unlit segment is'], ['flip', 'flag', null, 'LEDs: the ladders run from the top (or the right)'],
-    ['keep_stereo', 'flag', 'moduleExtras', 'two meters with a mono mirror']],
-  halo: [['amplify', 'brightness', null, 'how bright the spectrum makes the particles', 10],
-    ['bass_pulse', 'pixels', null, 'how far the ring grows with the bass', 10], ['beat_swell', 'fraction', null, 'how much the beat swells the particles', 0.6],
-    ['spread', 'distance', null, 'how far a particle rises before it is gone', 170], ['particle_size', 'particle', null, 'a particle\'s size at the ring', 5.5],
-    ['particle_life', 'seconds', null, 'the seconds a particle takes to rise', 2.4], ['smoke', 'percent', null, 'smoke drifting off the ring (0 off; a change reloads)', 60],
-    ['smoke_color', 'color', null, 'the smoke\'s color'], ['ring_color', 'color', null, 'the ring\'s color'], ['flip', 'flag', null, 'left and right swapped'],
-    ['rise', ['outward', 'inward'], 'haloMotion', 'which way the particles go: off the ring, or toward its center (a change reloads)'],
-    ['particle_shape', ['dot', 'streak'], 'haloMotion', 'round particles, or streaks along the way they go (a change reloads)'],
-    ['smoke_speed', 'speed', 'haloMotion', 'how fast the smoke drifts (0 holds it still)', 1],
-    ['smoke_scale', 'puff', 'haloMotion', 'the size of the smoke\'s puffs', 46]]
-};
-const SETTING_STEPS = {
-  fraction: ['0', '0.2', '0.4', '0.6', '0.8', '1', '-0.1', '+0.1'],
-  pixels: ['0', '5', '10', '20', '40', '-5', '+5'],
-  alias: ['1', '1.2', '1.5', '1.8', '2.5', '-0.1', '+0.1'],
-  brightness: ['5', '10', '15', '20', '30', '-1', '+1'],
-  distance: ['80', '120', '170', '250', '350', '-10', '+10'],
-  particle: ['3', '4', '5.5', '7', '10', '-0.5', '+0.5'],
-  seconds: ['1', '1.5', '2.4', '3.5', '5', '-0.5', '+0.5'],
-  percent: ['0', '20', '40', '60', '80', '100', '-10', '+10'],
-  speed: ['0', '0.4', '1', '2', '3', '-0.1', '+0.1'],
-  puff: ['20', '32', '46', '70', '100', '-5', '+5']
-};
-const STEP_LIMITS = {
-  fraction: { min: 0, max: 1 }, pixels: { min: 0, digits: 0 }, alias: { min: 0.1 }, brightness: { min: 1, digits: 0 },
-  distance: { min: 0, digits: 0 }, particle: { min: 0.5, digits: 1 }, seconds: { min: 0.2, digits: 1 }, percent: { min: 0, max: 100, digits: 0 },
-  speed: { min: 0 }, puff: { min: 5, digits: 0 }
-};
-// The colors a color setting picks from: the swatches' bright ones, white and red
 // A color as a dot in menu markup
 const dot = color => `<span foreground="${color}">\u25cf</span>`;
-export const SETTING_COLORS = { ...Object.fromEntries(Object.entries(SWATCHES).map(([name, pair]) => [name, pair[1]])), white: '#ffffff', red: '#e03030' };
 const LAVFI_BARS = ['24', '32', '48', '64', '96', '128', '-8', '+8'];
 // The rows a long list (the projectM presets) shows at once
 const LIST_ROWS = 12;
@@ -2111,9 +2062,9 @@ export class MenuCommand {
             (value, current, now) => ({ [now.module]: { bloom: stepValue(value, current, { min: 0, max: 100, digits: 0 }) } })) }
       ] : []),
       // The module's other settings this glava has (MODULE_SETTINGS)
-      ...(isGlava && this.moduleSettings(look.module).length ? [
-        { icon: VISUALIZER_ICONS.customize, label: 'settings ▸', caption: `${this.moduleSettings(look.module).length} more`, key: 'x',
-          about: escapeMarkup(`${look.module}'s other settings: ${this.moduleSettings(look.module).map(([name]) => name.replace(/_/g, ' ')).join(', ')}`),
+      ...(isGlava && this.moduleSettings(look).length ? [
+        { icon: VISUALIZER_ICONS.customize, label: 'settings ▸', caption: `${this.moduleSettings(look).length} more`, key: 'x',
+          about: escapeMarkup(`${look.module}'s other settings: ${this.moduleSettings(look).map(([name]) => name.replace(/_/g, ' ')).join(', ')}`),
           run: () => this.moduleSettingsMenu(instance) }
       ] : []),
       { icon: VISUALIZER_ICONS.position, label: 'position ▸', caption: look.anchor, key: 'r',
@@ -2317,11 +2268,9 @@ export class MenuCommand {
     ];
   }
 
-  // A module's settings in the settings menu that this glava has; the glow's tint only while the glow is on
-  moduleSettings(module, look = {}) {
-    if (!MODULES.includes(module) || !this.glavaHas('bloom')) return [];
-    return [...SHARED_SETTINGS, ...(MODULE_SETTINGS[module] ?? [])]
-      .filter(([name, , feature]) => (!feature || this.glavaHas(feature)) && (name !== 'bloom_color' || look.bloom === undefined || look.bloom > 0));
+  // A module's settings in the settings menu that this glava has and the look uses
+  moduleSettings(look) {
+    return moduleSettings(look, this.glavaVersion ?? null);
   }
 
   // The module settings menu: flags toggle in place, the rest open a pick or step menu
@@ -2332,7 +2281,7 @@ export class MenuCommand {
       const section = this.config.get().visualizer;
       const look = instanceLook(section, options, instance);
       const values = look.settings;
-      const settings = this.moduleSettings(look.module, look);
+      const settings = this.moduleSettings(look);
       if (!settings.length) return {};
       const set = (name, value) => this.changeVisualizer(instance, { [look.module]: { [name]: value } });
       const entries = settings.map(([name, kind, , about, fallback = 0]) => {

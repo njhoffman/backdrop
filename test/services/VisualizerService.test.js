@@ -31,7 +31,7 @@ describe('VisualizerService', () => {
     await fs.remove(dir);
   });
 
-  const make = (config = makeConfig({ 'paths.runtime': dir }), options = {}) => new VisualizerService({ config, logger: silentLogger, control, send, sleeveVersion: async () => '0.81.0', ...options });
+  const make = (config = makeConfig({ 'paths.runtime': dir }), options = {}) => new VisualizerService({ config, logger: silentLogger, control, send, sleeveVersion: async () => '0.81.0', glavaVersion: async () => null, ...options });
 
   it('describes each instance\'s look, the presets and the choices', async () => {
     const view = await make().describe();
@@ -80,6 +80,18 @@ describe('VisualizerService', () => {
     expect(details.wave.shot).to.equal(null);
     const view = await make(config).describe();
     expect(view.presets.find(preset => preset.name === 'ring').screenshot).to.equal(details.ring.shot.mtime);
+  });
+
+  it('gives a GLava instance its module settings as fields, by the glava installed', async () => {
+    const config = makeConfig({ 'paths.runtime': dir, 'visualizer.module': 'radial', 'visualizer.radial': { center: 'orb' } });
+    let reads = 0;
+    const service = make(config, { glavaVersion: async () => { reads++; return '1.46.0'; } });
+    const { fields } = (await service.describe()).instances[0];
+    expect(fields.find(item => item.id === 'center')).to.include({ group: 'center', current: 'orb' });
+    expect(fields.find(item => item.id === 'center').choices.find(choice => choice.name === 'mist').changes).to.deep.equal({ radial: { center: 'mist' } });
+    await service.describe();
+    expect(reads).to.equal(1);
+    expect((await make(config, { glavaVersion: async () => '1.45.0' }).describe()).instances[0].fields.map(item => item.id)).to.not.include('center');
   });
 
   it('gives a sleeve instance its fields, reading sleeve\'s version once a minute and not at all without one', async () => {

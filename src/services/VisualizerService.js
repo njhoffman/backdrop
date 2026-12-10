@@ -1,3 +1,4 @@
+import { execFile } from 'child_process';
 import YAML from 'yaml';
 import { sendControl } from '../display/control.js';
 import { DisplayControl } from '../display/DisplayControl.js';
@@ -6,6 +7,8 @@ import fs from 'fs-extra';
 import { presetShot, presetShotPath } from '../visualizer/PresetShots.js';
 import { ruleProblem, sameWhen } from '../visualizer/autoRules.js';
 import { BUILTIN_PRESETS } from '../visualizer/presets.js';
+import { readGlavaVersion } from '../visualizer/GlavaVisualizer.js';
+import { SWATCHES, moduleFields } from '../visualizer/moduleSettings.js';
 import { pageSleeveVersion } from '../visualizer/sleeveVersion.js';
 import { STYLE_GROUPS, styleFields } from '../visualizer/styleFields.js';
 import {
@@ -17,25 +20,26 @@ import {
 // (visualizer_set, checked against the section first, kept until the daemon restarts), presets, reset, and saving the
 // look as a preset in the config file (ConfigManager.setInFile, which keeps the file's comments).
 
-// Fixed gradients for the swatches, base color first (bars run from the first to the second)
-export const SWATCHES = {
-  ocean: ['#003a5c', '#33aacc'], ember: ['#3d0c02', '#ff7a33'], forest: ['#0b3d20', '#7ad151'],
-  violet: ['#2a0a4a', '#b07cff'], gold: ['#4a3200', '#ffd166'], mono: ['#202020', '#e0e0e0']
-};
 export const PRESET_NAME = /^[A-Za-z0-9_-]+$/;
-// How long a read of `sleeve --version` is kept, for the web server that runs for days while sleeve is upgraded
+// How long a read of `sleeve --version` or `glava --version` is kept, for the web server that runs for days while sleeve is upgraded
 const SLEEVE_VERSION_MS = 60000;
+
+const installedGlava = () => readGlavaVersion((file, args) => new Promise((resolve, reject) => {
+  execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+}));
 
 export class VisualizerService {
   // reload: read the config file's visualizer section again before each call, for a long-running caller (the web
   // server) that must see presets saved since it started and edits made by hand
   // sleeveVersion: reads the sleeve version the pages take options by (null without one), for the page's sleeve fields
-  constructor({ config, database, logger, control, send = sendControl, reload = false, sleeveVersion = null, now = () => Date.now() }) {
+  constructor({ config, database, logger, control, send = sendControl, reload = false, sleeveVersion = null, glavaVersion = installedGlava, now = () => Date.now() }) {
     this.config = config;
     // The configured sleeve's, or the older of it and a relay server's sleeved the daemon follows
     this.readSleeveVersion = sleeveVersion ?? (() => pageSleeveVersion(this.config.get().visualizer ?? {}, this.config.get().paths?.runtime));
     this.now = now;
     this.sleeveRead = null;
+    this.readGlavaVersion = glavaVersion;
+    this.glavaRead = null;
     this.reload = reload;
     this.logger = logger;
     this.control = control ?? new DisplayControl({ config, database });
@@ -48,6 +52,14 @@ export class VisualizerService {
       this.sleeveRead = { at: this.now(), version: await this.readSleeveVersion().catch(() => null) };
     }
     return this.sleeveRead.version;
+  }
+
+  // The installed glava's, the same
+  async glavaVersion() {
+    if (!this.glavaRead || this.now() - this.glavaRead.at > SLEEVE_VERSION_MS) {
+      this.glavaRead = { at: this.now(), version: await this.readGlavaVersion() };
+    }
+    return this.glavaRead.version;
   }
 
   get section() {
@@ -85,6 +97,7 @@ export class VisualizerService {
     const details = await this.presetDetails();
     const looks = names.map(name => [name, instanceLook(section, options, name)]);
     const sleeveVersion = looks.some(([, look]) => look.engine === 'sleeve') ? await this.sleeveVersion() : null;
+    const glavaVersion = looks.some(([, look]) => look.colorOption && look.engine !== 'sleeve') ? await this.glavaVersion() : null;
     return {
       running: Boolean(state),
       enabled: state ? Boolean(state.visualizer?.enabled) : Boolean(section.enabled),
@@ -104,13 +117,14 @@ export class VisualizerService {
       none: { summary: presetSummary(section, null) },
       changed: Object.keys(options.live).length > 0,
       // yaml: the instance's settings as they apply now and its live changes alone, for the page's Advanced box
-      // fields: a sleeve instance's lyrics, words, backing, opacity and now panel settings (styleFields), null for others
+      // fields: a sleeve instance's lyrics, words, backing, opacity and now panel settings (styleFields), a GLava one's
+      // module settings (moduleFields), null for others
       sleeveVersion,
       instances: looks.map(([name, look]) => ({
         name, look, changed: Boolean(options.live[name]), sent: sent(name),
         // What each monitor's milkglass shows, while one runs: [{ monitor, preset, file, locked, rating?, undo?, looks? }]
         projectm: projectmOf(state, name),
-        fields: look.engine === 'sleeve' ? styleFields(look, sleeveVersion) : null,
+        fields: look.engine === 'sleeve' ? styleFields(look, sleeveVersion) : look.colorOption && glavaVersion ? moduleFields(look, glavaVersion) : null,
         yaml: { settings: toYaml(instanceRaw(section, options, name)), live: options.live[name] ? toYaml(options.live[name]) : '' }
       })),
       choices: {

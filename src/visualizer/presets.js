@@ -147,6 +147,63 @@ const PRESETS = {
       halo: { radius: 260, spread: 220, rise: 'inward', smoke_speed: 0.4 }
     }]
   },
+  // glava 1.46's gallery looks: a ring's center, beat rings, sparks and smoke, and bars that swell with the bass (an
+  // older glava draws them without these)
+  'halo-nova': {
+    description: 'A spectrum ring with a beating orb inside, streaks and beat rings (glava 1.46)',
+    instances: [{
+      name: 'halo', module: 'halo', opacity: 0.9, placement: { anchor: 'center', width: '50%', height: '80%' }, palette: { mode: 'spectrum' },
+      halo: { radius: 160, spread: 220, ring_amplify: 110, center: 'orb', particle_shape: 'streak', bass_swell: 0.6, beat_ring: 100, bass_pulse: 30, bloom: 80,
+        colors: ['#3a86ff', '#8338ec', '#ff006e', '#fb5607', '#ffbe0b'] }
+    }]
+  },
+  'halo-circle-mist': {
+    description: 'A halo off a ring of the spectrum, full of turning mist (glava 1.46)',
+    instances: [{
+      name: 'halo', module: 'halo', opacity: 0.9, placement: { anchor: 'center', width: '50%', height: '80%' },
+      halo: { radius: 160, spread: 220, ring_amplify: 130, center: 'mist', beat_ring: 60, colors: ['#50ffc0', '#3060ff'] }
+    }]
+  },
+  'halo-scope': {
+    description: 'A halo round a scope: the waveform bent round a smaller ring (glava 1.46)',
+    instances: [{
+      name: 'halo', module: 'halo', opacity: 0.9, placement: { anchor: 'center', width: '50%', height: '80%' },
+      halo: { radius: 160, spread: 220, ring_amplify: 90, center: 'scope', colors: ['#a0ff60', '#20c0a0'] }
+    }]
+  },
+  'radial-inferno': {
+    description: 'A radial ring on fire: streaks off the bars, smoke, mist inside and beat rings (glava 1.46)',
+    instances: [{
+      name: 'ring', module: 'radial', placement: { anchor: 'center', width: '50%', height: '80%' },
+      radial: { radius: 150, bars: 180, width: 4, amplify: 180, particles: 4, particle_shape: 'streak', smoke: 70, center: 'mist', beat_ring: 90,
+        bass_swell: 0.4, bass_pulse: 20, bloom: 70, colors: ['#ff3010', '#ffe060'] }
+    }]
+  },
+  'radial-embers': {
+    description: 'A radial ring with embers falling toward its middle (glava 1.46)',
+    instances: [{
+      name: 'ring', module: 'radial', placement: { anchor: 'center', width: '50%', height: '80%' },
+      radial: { radius: 150, bars: 180, width: 4, amplify: 250, center: 'sparks', bloom: 50, colors: ['#ff4020', '#ffc040'] }
+    }]
+  },
+  'radial-sparks': {
+    description: 'A radial ring throwing sparks from its bars (glava 1.46)',
+    instances: [{
+      name: 'ring', module: 'radial', placement: { anchor: 'center', width: '50%', height: '80%' },
+      radial: { radius: 150, bars: 180, width: 4, amplify: 200, particles: 4, bloom: 50, colors: ['#ff6030', '#ffd080'] }
+    }]
+  },
+  'circle-wave': {
+    description: 'A circle of the spectrum round a wave of the sound (glava 1.46)',
+    instances: [{
+      name: 'circle', module: 'circle', placement: { anchor: 'center', width: '50%', height: '80%' },
+      circle: { radius: 160, line: 3, center: 'wave', bloom: 70, color: '#60e0ff' }
+    }]
+  },
+  'bars-bass': {
+    description: 'Bars along the bottom that grow with the bass (glava 1.46)',
+    instances: [{ name: 'bars', module: 'bars', placement: { anchor: 'bottom', width: '100%', height: '20%' }, bars: { bass_swell: 1, colors: ['#402080', '#ff50a0'] } }]
+  },
   // Bars down the left and right edges, rising inward (MIRROR_YX; bars have had it in every glava)
   'edge-bars': {
     description: 'Bars down the left and right edges of the screen, rising inward',

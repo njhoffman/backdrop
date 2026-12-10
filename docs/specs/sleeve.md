@@ -11,7 +11,8 @@ stacks it. Use one or the other: an instance with this engine, or sleeve's own o
 
 ```sh
 sleeve shell --managed --geometry 2560x800+0+320 --title backdrop-visualizer-DP-3-lyrics --instance DP-3-lyrics \
-  [--now lyrics|minimal|full|card|strip] [--now-position PLACE] [--lyrics-align left|center|right]
+  [--now lyrics|minimal|full|card|strip] [--now-position PLACE] [--lyrics-align left|center|right] \
+  [--lyrics-direction vertical|horizontal]
 ```
 
 | Option | Meaning |
@@ -23,6 +24,7 @@ sleeve shell --managed --geometry 2560x800+0+320 --title backdrop-visualizer-DP-
 | `--now` | what shows besides the lyrics: `lyrics` (default here: nothing else), `minimal` (a line with artist and title), `full` (cover, title, artist, album, seek bar, times); since 0.53.0 `card` (a large cover, the text and seek bar beneath it) and `strip` (title, artist, seek bar and times on one line across the area, along its top edge for a `top-*` position, else its bottom), all sized by `--now-scale` |
 | `--now-position` | where that panel stands: `top-left` (default), `top-center`, `top-right`, `center-left`, `center` (since 0.53.0), `center-right`, `bottom-left`, `bottom-center`, `bottom-right`; the lyrics keep clear of it, except in the `center`, where `--now-area` and `--lyrics-area` keep them apart |
 | `--lyrics-align` | the lyrics' alignment; `left` by default |
+| `--lyrics-direction` | since 0.97.0: `vertical` (default), line under line, or `horizontal`, the whole song in one row moving right to left, the word sung held at the point `--lyrics-align` sets (a third in, the middle, or two thirds in); best in a strip (`--lyrics-area 100%x30%+0+70%`). Live: `ctl display --direction`, and `direction` in a `display` change. Its style variables are `--lyrics-row-gap` (the space between lines, 2.5em) and `--lyrics-fade-side` (the fade at the row's sides, 10%, for `--lyrics-fade-top` and `-bottom`). backdrop does not use it yet |
 | `--lyrics-area`, `--now-area` | since 0.34.0: where each goes inside the window; see The wallpaper layer. Since 0.54.0 `--lyrics-area none` (and `ctl display --lyrics-area none`) leaves the lyrics out, with their messages, for a page showing only the panel or the cover; `--now-area` never takes it |
 | `--background` | since 0.35.0: what fills the window; see The wallpaper layer |
 | `--lyrics-background` | since 0.57.0: what lies behind the lyrics area alone, over the window; see The lyrics background |

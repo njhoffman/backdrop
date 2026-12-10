@@ -1218,6 +1218,8 @@ describe('MenuCommand', () => {
       const settings = () => shown.find(item => item.prompt === 'settings').entries.map(entry => entry.label);
       const added = ['rise ▸', 'particle shape ▸', 'smoke speed ▸', 'smoke scale ▸'];
       expect(settings()).to.not.include.any.members(added);
+      // The smoke is off now, which hides its speed and scale
+      vis.live = { main: { module: 'halo' } };
       shown.length = 0;
       picks = ['customize ▸', 'visualizer 1 ▸', 'settings ▸', 'rise ▸', 'inward', 'smoke scale ▸', '+5', null, null, null, null, null];
       await open({ glavaVersion: async () => '1.43.0' }).open({ page: 'visualizer' });
@@ -1226,6 +1228,27 @@ describe('MenuCommand', () => {
         { visualizer_set: { instance: 'main', changes: { halo: { rise: 'inward' } } } },
         { visualizer_set: { instance: 'main', changes: { halo: { smoke_scale: 51 } } } }
       ]);
+    });
+
+    it('offers the ring\'s effects from glava 1.46, each with what it needs on', async () => {
+      const labels = () => shown.find(item => item.prompt === 'settings').entries.map(entry => entry.label);
+      const run = async (version, radial, more = []) => {
+        vis.live = { main: { module: 'radial', radial } };
+        shown.length = 0;
+        picks = ['customize ▸', 'visualizer 1 ▸', 'settings ▸', ...more, null, null, null, null, null];
+        await open({ glavaVersion: async () => version }).open({ page: 'visualizer' });
+        return labels();
+      };
+      expect(await run('1.45.0', {})).to.not.include.any.members(['center ▸', 'particles ▸', 'bass swell ▸']);
+      const off = await run('1.46.0', {}, ['center ▸', 'orb', 'particles ▸', '4']);
+      expect(off).to.include.members(['center ▸', 'beat ring ▸', 'particles ▸', 'smoke ▸', 'bass swell ▸']);
+      expect(off).to.not.include.any.members(['center opacity ▸', 'particle size ▸', 'spread ▸', 'smoke speed ▸']);
+      expect(requests.slice(-2)).to.deep.equal([
+        { visualizer_set: { instance: 'main', changes: { radial: { center: 'orb' } } } },
+        { visualizer_set: { instance: 'main', changes: { radial: { particles: 4 } } } }
+      ]);
+      const on = await run('1.46.0', { center: 'wave', particles: 2, smoke: 40 });
+      expect(on).to.include.members(['center opacity ▸', 'center amplify ▸', 'particle lift ▸', 'spread ▸', 'smoke scale ▸']);
     });
 
     it('offers the module settings each glava has, toggling flags in place and picking colors', async () => {

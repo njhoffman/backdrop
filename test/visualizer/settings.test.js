@@ -125,7 +125,7 @@ describe('visualizer settings', () => {
     let settings = visualizerSettings(section);
     expect(settings.preset).to.equal('calm');
     expect(settings.instances[0]).to.include({ module: 'wave', opacity: 0.3 });
-    expect(settings.presets).to.deep.equal(['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'wave-mix', 'glow-bars', 'glow-tinted', 'glow-ring', 'halo', 'halo-spectrum', 'halo-drift', 'edge-bars', 'meters', 'meters-stacked', 'dials-stacked', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'calm']);
+    expect(settings.presets).to.deep.equal(['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'wave-mix', 'glow-bars', 'glow-tinted', 'glow-ring', 'halo', 'halo-spectrum', 'halo-drift', 'halo-nova', 'halo-circle-mist', 'halo-scope', 'radial-inferno', 'radial-embers', 'radial-sparks', 'circle-wave', 'bars-bass', 'edge-bars', 'meters', 'meters-stacked', 'dials-stacked', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'calm']);
     // Built-in presets bring their own instances; the section's ring replaces the built-in one
     settings = visualizerSettings(section, { preset: 'party' });
     expect(settings.instances.map(item => [item.name, item.module, item.opacity])).to.deep.equal([['base', 'bars', 0.7], ['ring', 'radial', 0.7]]);
@@ -133,7 +133,7 @@ describe('visualizer settings', () => {
     expect(visualizerSettings(section, { preset: null }).preset).to.be.null;
 
     const fails = (value, message, options) => expect(() => visualizerSettings(value, options)).to.throw(message);
-    fails(section, 'visualizer.preset must be one of the presets (subtle, bars, graph, radials, ring, wave, wave-mix, glow-bars, glow-tinted, glow-ring, halo, halo-spectrum, halo-drift, edge-bars, meters, meters-stacked, dials-stacked, party, lyrics, lyrics-only, lyrics-side, lyrics-veil, lyrics-blend, screensaver, screensaver-instrumental, screensaver-projectm, lyrics-stage, lyrics-cover, lyrics-blurred-swirl, lyrics-blurred-swirl-tinted, lyrics-blurred-slow, lyrics-blurred-sunamu, lyrics-blurred-tinted, lyrics-blurred-soft, lyrics-blurred-soft-tinted, lyrics-blurred-soft-tinted-strip, lyrics-blurred-offset, lyrics-blurred-vivid, lyrics-blurred-vivid-strip, lyrics-sharp-tinted, lyrics-sharp-tinted-strip, lyrics-sharp-bright, lyrics-sharp-bright-tinted, lyrics-sharp-duotone, lyrics-sharp-duotone-strip, cover-radials, lyrics-now, calm), not "loud"', { preset: 'loud' });
+    fails(section, 'visualizer.preset must be one of the presets (subtle, bars, graph, radials, ring, wave, wave-mix, glow-bars, glow-tinted, glow-ring, halo, halo-spectrum, halo-drift, halo-nova, halo-circle-mist, halo-scope, radial-inferno, radial-embers, radial-sparks, circle-wave, bars-bass, edge-bars, meters, meters-stacked, dials-stacked, party, lyrics, lyrics-only, lyrics-side, lyrics-veil, lyrics-blend, screensaver, screensaver-instrumental, screensaver-projectm, lyrics-stage, lyrics-cover, lyrics-blurred-swirl, lyrics-blurred-swirl-tinted, lyrics-blurred-slow, lyrics-blurred-sunamu, lyrics-blurred-tinted, lyrics-blurred-soft, lyrics-blurred-soft-tinted, lyrics-blurred-soft-tinted-strip, lyrics-blurred-offset, lyrics-blurred-vivid, lyrics-blurred-vivid-strip, lyrics-sharp-tinted, lyrics-sharp-tinted-strip, lyrics-sharp-bright, lyrics-sharp-bright-tinted, lyrics-sharp-duotone, lyrics-sharp-duotone-strip, cover-radials, lyrics-now, calm), not "loud"', { preset: 'loud' });
     fails({ presets: { bad: { bars: { width: 0 } } } }, 'visualizer.presets.bad.bars.width must be an integer from 1');
     fails({ presets: { bad: { enabled: true } } }, 'visualizer.presets.bad.enabled must be left out of a preset');
   });
@@ -337,6 +337,24 @@ describe('visualizer settings', () => {
       expect(() => visualizerSettings({ module: 'halo', halo: { sectors: 2.5 } })).to.throw(/halo.sectors/);
       expect(instanceLook({ module: 'halo' })).to.include({ bloom: 40, amplify: undefined });
       expect(instanceLook({ module: 'halo', halo: { bloom: 0 } })).to.include({ bloom: 0 });
+    });
+
+    it('takes glava 1.46\'s ring effects and bass swell, in the modules that have them', () => {
+      const ring = { center: 'minibars', center_color: '#112233', center_opacity: 0.5, center_amplify: 2, beat_ring: 80, bass_swell: 1.5 };
+      const DEFINES = { CENTER: 'MINIBARS', CENTER_COLOR: '#112233', CENTER_OPACITY: '0.5', CENTER_AMPLIFY: '2.0', BEAT_RING: 80, BASS_SWELL: '1.5' };
+      for (const module of ['halo', 'radial', 'circle']) expect(visualizerSettings({ module, [module]: ring }).instances[0].defines, module).to.include(DEFINES);
+      for (const module of ['bars', 'graph', 'wave']) expect(visualizerSettings({ module, [module]: { bass_swell: 1 } }).instances[0].defines, module).to.include({ BASS_SWELL: '1.0' });
+      const [radial] = visualizerSettings({ module: 'radial', radial: { particles: 0, sectors: 48, particle_lift: 1, particle_gain: 12, particle_color: '#ff0000', smoke: 40, spread: 90 } }).instances;
+      expect(radial.defines).to.include({ PARTICLES: 0, SECTORS: 48, PARTICLE_LIFT: '1.0', PARTICLE_GAIN: '12.0', PARTICLE_COLOR: '#ff0000', SMOKE: 40, SPREAD: '90.0' });
+      const [halo] = visualizerSettings({ module: 'halo', halo: { ring_amplify: 110 } }).instances;
+      expect(halo.defines).to.include({ RING_AMPLIFY: '110.0' });
+      expect(halo.scaled).to.include('RING_AMPLIFY');
+      for (const [module, key, value] of [['radial', 'center', 'star'], ['radial', 'particles', 5], ['circle', 'beat_ring', 101], ['halo', 'center_opacity', 2], ['vu', 'bass_swell', 1], ['bars', 'center', 'orb']]) {
+        expect(() => visualizerSettings({ module, [module]: { [key]: value } }), key).to.throw(`${module}.${key}`);
+      }
+      for (const preset of ['halo-nova', 'halo-circle-mist', 'halo-scope', 'radial-inferno', 'radial-embers', 'radial-sparks', 'circle-wave', 'bars-bass']) {
+        expect(() => visualizerSettings({}, { preset }), preset).to.not.throw();
+      }
     });
 
     it('takes halo\'s motion and smoke options', () => {
@@ -760,7 +778,7 @@ describe('visualizer settings', () => {
       expect(() => visualizerSettings({ latency_ms: -5 })).to.throw(/visualizer.latency_ms/);
       expect(() => visualizerSettings({ instances: [{ name: 'a', latency_ms: 50 }] })).to.throw(/latency_ms/);
       const [item] = visualizerSettings({ module: 'radial', radial: { radius: 100, amplify: 200 }, defines: { AMPLIFY: 90 } }).instances;
-      expect(item.scaled).to.deep.equal(['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'BAR_WIDTH', 'GRADIENT', 'BLOOM_RADIUS']);
+      expect(item.scaled).to.deep.equal(['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'BAR_WIDTH', 'GRADIENT', 'SPREAD', 'PARTICLE_SIZE', 'SMOKE_SCALE', 'BLOOM_RADIUS']);
       expect(visualizerSettings({}).instances[0].scaled).to.deep.equal(['BAR_WIDTH', 'BAR_GAP', 'AMPLIFY', 'GRADIENT', 'BLOOM_RADIUS']);
       expect(visualizerSettings({ module: 'wave' }).instances[0].scaled).to.deep.equal(['MIN_THICKNESS', 'MAX_THICKNESS', 'AMPLIFY', 'BLOOM_RADIUS']);
       expect(visualizerSettings({ module: 'graph', defines: { VSCALE: 200 } }).instances[0].scaled).to.deep.equal(['GRADIENT', 'BLOOM_RADIUS']);
