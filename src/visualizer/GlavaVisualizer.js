@@ -100,6 +100,9 @@ export const GLAVA_FEATURES = {
   ringEffects: [1, 46, 0]
 };
 
+// The palette modes (COLOR_MODE) whose color reads neither the place in a bar nor its height (util/palette.glsl)
+const FLAT_MODES = ['SPECTRUM', 'CYCLE', 'DRIFT', 'FLOW', 'PULSE'];
+
 // The palette modes a glava has only from a feature
 export const MODE_FEATURES = { drift: 'paletteDrift', flow: 'paletteFlow', pulse: 'paletteFlow' };
 
@@ -693,6 +696,9 @@ export class GlavaVisualizer {
       .filter(([define, { name }]) => !(define in values) || String(values[define]).includes(`@${name}:`))
       .filter(([define]) => glows || !BLOOM_DEFINES.includes(define))
       .filter(([define]) => !unread.includes(define))
+      // A palette mode that reads neither a bar's height nor its level leaves GRADIENT out of the colors (the compiler
+      // drops the uniform, and glava 1.38 warns of the binding)
+      .filter(([define]) => !(define === 'GRADIENT' && FLAT_MODES.includes(values.COLOR_MODE)))
       .map(([, { name }]) => name);
   }
 

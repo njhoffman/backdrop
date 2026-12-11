@@ -23,6 +23,7 @@ import { SETTING_COLORS, SETTING_STEPS, STEP_LIMITS, SWATCHES, moduleSettings, s
 import { styleFields } from '../visualizer/styleFields.js';
 import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_LATER_EFFECTS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { PERIOD_MODES, fixedPalette, paletteModes, readStyles, styleChanges, styleOf } from '../visualizer/paletteStyles.js';
+import { presetChanges, presetOf, readPresets } from '../visualizer/galleryPresets.js';
 import { presetPictures, projectmFolders } from '../visualizer/projectmPresets.js';
 import { projectmPresetPath } from '../visualizer/ProjectmVisualizer.js';
 import { wallpapersOf } from '../display/wallpapers.js';
@@ -902,12 +903,14 @@ export class MenuCommand {
     sleeveVersion = null,
     // The installed glava's version, read once when a GLava instance's menu opens: bloom needs 1.34
     glavaVersion = () => readGlavaVersion((file, args) => new Promise((resolve, reject) => execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout))))),
-    // The color styles it draws (paletteStyles.js)
-    glavaStyles = readStyles
+    // The color styles it draws (paletteStyles.js), and its gallery's presets (galleryPresets.js)
+    glavaStyles = readStyles,
+    glavaPresets = readPresets
   } = {}) {
     this.resignal = resignal;
     this.readGlavaVersion = glavaVersion;
     this.readStyles = glavaStyles;
+    this.readPresets = glavaPresets;
     // The sleeve version the pages take options by (the configured sleeve's, or the older of it and a relay server's
     // sleeved), read once when the lyrics slot opens: its word options need 0.67.0 to 0.69.0
     this.readSleeveVersion = sleeveVersion ?? (() => pageSleeveVersion(this.config.get().visualizer ?? {}, this.config.get().paths?.runtime));
@@ -1501,7 +1504,7 @@ export class MenuCommand {
       const on = slotOn(slot, look);
       const context = { slot, look, on, instances, section, options };
       if (slot.slot === 'lyrics' && this.sleeveVersion === undefined) this.sleeveVersion = await this.readSleeveVersion();
-      if (slot.engine === 'glava' && this.glavaVersion === undefined) this.glavaVersion = await this.readGlavaVersion();
+      if (slot.engine === 'glava') await this.readGlava();
       const entries = slot.slot === 'veil' ? this.veilEntries(context) : [
         { icon: VISUALIZER_ICONS.power, label: on ? 'disable' : 'enable', caption: on ? 'enabled' : 'disabled', key: 'e', active: on,
           about: escapeMarkup(on ? `hides the ${slot.label} for this look` : slot.instance ? `shows the ${slot.label} again` : `adds the ${slot.label} to this look`),
@@ -2095,7 +2098,7 @@ export class MenuCommand {
       const options = { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const item = await this.describe(monitor);
-      if (this.glavaVersion === undefined) this.glavaVersion = await this.readGlavaVersion();
+      await this.readGlava();
       const entries = [
         { icon: VISUALIZER_ICONS.power, label: look.visible ? 'hide' : 'show', caption: look.visible ? 'shown' : 'hidden', key: 'e', active: look.visible,
           about: escapeMarkup(look.visible ? `hides ${instance} for this look` : `shows ${instance} again`),
@@ -2116,6 +2119,12 @@ export class MenuCommand {
 
   // An instance's settings for its engine: sleeve's now-playing panel and alignment, projectM's frame rate and
   // preset time, or GLava's module and amplify; then opacity, position and colors
+  // The installed glava's version and its gallery's presets, read once a menu
+  async readGlava() {
+    if (this.glavaVersion === undefined) this.glavaVersion = await this.readGlavaVersion();
+    if (this.galleryPresets === undefined) this.galleryPresets = await this.readPresets(this.glavaVersion ?? null).catch(() => []);
+  }
+
   // Whether the installed glava has a feature (GLAVA_FEATURES), as read for this menu
   glavaHas(feature) {
     return glavaAtLeast(this.glavaVersion ?? null, GLAVA_FEATURES[feature]);
@@ -2164,7 +2173,9 @@ export class MenuCommand {
         { icon: VISUALIZER_ICONS.module, label: 'module ▸', caption: look.module, key: 'm',
           about: `now <b>${escapeMarkup(look.module)}</b>  ·  ${escapeMarkup(`${PICK_ABOUT.module[look.module] ?? 'its own module'}. Shift+H and Shift+L step through the modules`)}`,
           step: delta => this.changeVisualizer(instance, { module: stepChoice(this.glavaModules(), look.module, delta) }),
-          run: () => this.pickMenu(instance, 'module', this.glavaModules(), look.module, module => ({ module })) }
+          run: () => this.pickMenu(instance, 'module', this.glavaModules(), look.module, module => ({ module })) },
+        // A look from glava's gallery: its module, settings and colors at once
+        ...(this.galleryPresets?.length ? [this.galleryEntry(instance, look)] : [])
       ]),
       { icon: VISUALIZER_ICONS.opacity, label: 'opacity ▸', caption: `opacity ${look.opacity}`, key: 'o',
         about: `now <b>${look.opacity}</b>  ·  ${escapeMarkup('how much of it shows over the wallpaper, 0.05 to 1. Shift+H and Shift+L step it by 0.1')}`,
@@ -2205,6 +2216,18 @@ export class MenuCommand {
           key: 'c', active: look.palette.source === 'wallpaper' || look.palette.source === 'cover', run: () => this.colorsMenu(instance) }
       ])
     ];
+  }
+
+  // glava's gallery presets (galleryPresets.js), picked as a whole look: a preset with colors of its own sets them,
+  // whatever the colors came from before
+  galleryEntry(instance, look) {
+    const presets = this.galleryPresets;
+    const shown = presetOf(look, presets);
+    const named = name => presets.find(item => item.name === name);
+    return { icon: VISUALIZER_ICONS.look, label: 'gallery ▸', caption: shown?.name ?? 'none', key: 'p',
+      about: `now <b>${escapeMarkup(shown?.title ?? 'none')}</b>  ·  ${escapeMarkup(`one of GLava's ${presets.length} gallery looks: its module, settings and colors`)}`,
+      run: () => this.pickMenu(instance, 'gallery', presets.map(item => item.name), shown?.name ?? 'none', name => presetChanges(named(name), look),
+        { about: name => `<b>${escapeMarkup(named(name).title)}</b>${named(name).shows ? `  ${escapeMarkup(named(name).shows)}` : ''}` }) };
   }
 
   // How long each projectM preset shows

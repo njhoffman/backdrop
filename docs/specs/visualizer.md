@@ -243,6 +243,28 @@ one color too; a swatch or fixed colors picked over it clear it. Nothing notes w
 look matches (`styleOf`). All 25 passed `glava --check` on all seven modules (2026-12-10). The menu and page offer the modes
 and styles the installed GLava draws.
 
+#### GLava's gallery
+
+glava's gallery presets (1.25.0; 76 in 1.49.1, in `~/.local/share/glava/presets/*.preset`, and from 1.48.0 the user's
+own in `~/.config/glava/gallery/presets`, which win by name and are only ever read) are looks to pick
+(`galleryPresets.js`): the instance menu's `gallery` (`p`, `/` to filter) and the web page's `gallery` group. A file
+is `# title:` and `# shows:` lines, then `-m`, `-D` and `-r` lines. backdrop reads each `-D` back into the module's
+typed option (`moduleDefineOptions`: `PX(20)` is 20, `(-PI / 2)` is -90 degrees, `CENTER=RIPPLES` is `ripples`),
+`COLOR_MODE`, `PALETTE` and `PALETTE_PERIOD` into `palette.*` (a palette without a mode is glava's `height`), and
+`setautogain*`, `setgravitystep`, `setsmoothfactor`, `setavgframes` and `setmirror` into `autogain` and `sound`. The
+gallery window's own requests (`setgeometry`, `setdecorated`, `setbg`, `setreference`) and a value no option takes
+(bars-glsl's `COLOR` written in GLSL) are left out; a file with `--pipe` lines (bars-piped, bars-piped-size) needs a
+writer for its bindings and is not offered. None is offered before glava 1.36.0, nor one of a module or palette mode
+the installed glava lacks.
+
+A pick is one live change (`presetChanges`): the module, its options, every other option of the module the look had
+set as `null` (a `null` in the live changes takes the setting away, `dropCleared` in `settings.js`, so the gallery look
+is not mixed with the one before), the preset's `autogain` and `sound` or none, and its palette when it has one. A
+preset with colors of its own sets them whatever the colors came from (`palette.source: config`), as a color style
+does; one without keeps the look's. The look shows the preset it matches (`presetOf`). All 74 passed `glava --check`
+with no unread binding (2026-12-11), once a palette mode that reads neither a bar's height nor its level
+(`FLAT_MODES`: spectrum, cycle, drift, flow, pulse) stopped binding `gradient`.
+
 #### What backdrop does not use
 
 Checked against glava 1.49.1 (2026-12-11), whose modules are the seven backdrop has (`MODULES`). Where a row has work
@@ -251,7 +273,6 @@ to do, TODO.md section 9 has the item:
 | glava | Feature | In backdrop |
 |---|---|---|
 | any | modules of the user's own, in `~/.config/glava` | refused: `module` takes `MODULES`, and the empty `--config-dir` hides them |
-| 1.25.0 | gallery presets, 76 in 1.49.1, in `~/.local/share/glava/presets/*.preset` (`-m`, `-D`, `-r` and `--pipe` lines), and from 1.48.0 the user's own in `~/.config/glava/gallery/presets` | some rewritten as built-in presets; the files are not read (the color styles are) |
 | 1.38.0 | for a binding no shader stage reads, a warning and the status event `pipe`, state `unused` | passed over; backdrop opens only the bindings it expects to be read |
 | 1.48.0 | `--status-fd` sends `{"event":"key","key":"H","shift":1,"ctrl":0,"alt":0}` for each key pressed in a focused window | passed over, as every event it does not know: backdrop's windows take no focus |
 

@@ -1,0 +1,165 @@
+import fs from 'fs/promises';
+import os from 'os';
+import path from 'path';
+import { GLAVA_FEATURES, MODE_FEATURES, glavaAtLeast } from './GlavaVisualizer.js';
+import { MODULES, MODULE_FEATURES, PALETTE_MAX_COLORS, PALETTE_MODES, moduleDefineOptions, visualizerSettings } from './settings.js';
+
+// GLava's gallery presets (glava 1.25, the user's own from 1.48's preset editor) as looks to pick, for the rofi menu and
+// the web Visualizer page. A file is `# title:` and `# shows:` lines, then `-m MODULE`, `-D NAME=VALUE`, `-r REQUEST`
+// and `--pipe` lines. backdrop turns one into a live change of its own settings: the module, its typed options
+// (moduleDefineOptions read backwards), the palette, and the requests it has options for (autogain, sound). What is the
+// gallery window's own (setgeometry, setdecorated, setbg, setreference) and what has no option (a COLOR written in GLSL)
+// is left out; a file with --pipe lines needs a writer for its bindings and is not offered.
+
+// Where presets are: glava's installed ones, then the user's own from its gallery, which win by name (only ever read)
+function presetDirs() {
+  const data = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local/share');
+  const config = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+  return ['/usr/share/glava/presets', '/usr/local/share/glava/presets', path.join(data, 'glava/presets'), path.join(config, 'glava/gallery/presets')];
+}
+
+// The requests a preset may carry that backdrop has an option for: request -> [the instance option, its key]
+const REQUEST_OPTIONS = {
+  setautogain: ['autogain', 'level'], setautogainattack: ['autogain', 'attack'], setautogainrelease: ['autogain', 'release'],
+  setgravitystep: ['sound', 'gravity_step'], setsmoothfactor: ['sound', 'smooth_factor'], setavgframes: ['sound', 'avg_frames'], setmirror: ['sound', 'mirror']
+};
+// The palette's defines, which become palette.* rather than module options
+const PALETTE_DEFINES = ['COLOR_MODE', 'PALETTE', 'PALETTE_PERIOD'];
+
+// A define's number: 12, -3.5, PX(20), (PI / 2), (-PI / 2), PI; null for anything else (GLSL)
+function defineNumber(text) {
+  const value = text.trim();
+  if (/^-?\d+(\.\d+)?$/.test(value)) return Number(value);
+  const px = /^PX\((-?\d+(?:\.\d+)?)\)$/.exec(value);
+  if (px) return Number(px[1]);
+  const pi = /^\(?\s*(-?)PI(?:\s*\/\s*(\d+(?:\.\d+)?))?\s*\)?$/.exec(value);
+  if (pi) return (pi[1] ? -1 : 1) * Math.PI / Number(pi[2] ?? 1);
+  return null;
+}
+
+const HEX = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+// A define's value as its typed option takes it, or undefined when it has none (a color written in GLSL)
+function optionValue(kind, text) {
+  const value = text.trim();
+  if (typeof kind === 'function') {
+    if (kind.values) return Object.entries(kind.values).find(([, item]) => String(item).toLowerCase() === value.toLowerCase())?.[0];
+    if (kind.numeric) return defineNumber(value) ?? undefined;
+    return undefined;
+  }
+  if (['foreground', 'background', 'color', 'tint'].includes(kind)) return HEX.test(value) ? value.toLowerCase() : undefined;
+  const number = defineNumber(value);
+  if (number === null) return undefined;
+  if (kind === 'flag') return number !== 0;
+  if (kind === 'degrees') return Math.round(number * 180 / Math.PI);
+  return number;
+}
+
+// One preset file as { name, title, shows, module, options, palette, autogain, sound, dropped }, or null when it is
+// none that backdrop can show (no module of its own, or --pipe bindings)
+export function parsePreset(name, text) {
+  const comment = key => new RegExp(`^#\\s*${key}:\\s*(.+?)\\s*$`, 'm').exec(text)?.[1] ?? null;
+  const lines = text.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+  if (lines.some(line => line.startsWith('--pipe'))) return null;
+  const module = lines.map(line => /^-m\s+(\S+)$/.exec(line)?.[1]).find(Boolean);
+  if (!MODULES.includes(module)) return null;
+  const defines = Object.fromEntries(lines.map(line => /^-D\s*([A-Z_][A-Z0-9_]*)=(.*)$/.exec(line)).filter(Boolean).map(([, key, value]) => [key, value.trim()]));
+  const requests = lines.map(line => /^-r\s+(\S+)\s*(.*)$/.exec(line)).filter(Boolean);
+  const known = moduleDefineOptions(module);
+  const options = {};
+  const dropped = [];
+  for (const [define, value] of Object.entries(defines)) {
+    if (PALETTE_DEFINES.includes(define)) continue;
+    const [option, kind] = known[define] ?? [];
+    const converted = option === undefined ? undefined : optionValue(kind, value);
+    if (converted === undefined) dropped.push(define);
+    else options[option] = converted;
+  }
+  // Each option checked as the config would be, one at a time, so a value backdrop refuses drops only itself
+  for (const [option, value] of Object.entries(options)) {
+    try {
+      visualizerSettings({ module, [module]: { [option]: value } });
+    } catch {
+      delete options[option];
+      dropped.push(known[Object.keys(known).find(define => known[define][0] === option)]?.[0] ?? option);
+    }
+  }
+  const mode = defines.COLOR_MODE?.toLowerCase();
+  const colors = (defines.PALETTE ?? '').split(',').map(item => item.trim().replace(/^@\w+:/, '').toLowerCase()).filter(Boolean);
+  let palette = null;
+  if ((mode && PALETTE_MODES.includes(mode)) || (colors.length && colors.length <= PALETTE_MAX_COLORS && colors.every(item => HEX.test(item)))) {
+    const ownColors = colors.length && colors.length <= PALETTE_MAX_COLORS && colors.every(item => HEX.test(item));
+    const period = defineNumber(defines.PALETTE_PERIOD ?? '');
+    palette = {
+      source: 'config',
+      // GLava's own mode without one: HEIGHT, the module's colors as it draws them
+      mode: mode && PALETTE_MODES.includes(mode) ? mode : 'height',
+      colors: ownColors ? colors.map(item => item.slice(0, 7)) : null,
+      ...(period > 0 ? { period } : {})
+    };
+  } else if (defines.COLOR_MODE || defines.PALETTE) dropped.push(...['COLOR_MODE', 'PALETTE'].filter(define => defines[define] !== undefined));
+  const settings = {};
+  for (const [, request, args] of requests) {
+    const [scope, key] = REQUEST_OPTIONS[request] ?? [];
+    if (!scope) continue;
+    const value = key === 'mirror' ? args.trim() === 'true' : Number(args);
+    if (key !== 'mirror' && !Number.isFinite(value)) continue;
+    (settings[scope] ??= {})[key] = value;
+  }
+  return {
+    name, title: comment('title') ?? name, shows: comment('shows'), module, options, palette,
+    autogain: settings.autogain ?? null, sound: settings.sound ?? null, dropped: [...new Set(dropped)]
+  };
+}
+
+// The presets a glava of this version draws (its modules and palette modes), by name; none before 1.36, whose
+// gallery's defines and colors bindings (1.35) the reading assumes
+export async function readPresets(version, dirs = presetDirs()) {
+  if (!glavaAtLeast(version, GLAVA_FEATURES.moduleExtras)) return [];
+  const found = new Map();
+  for (const dir of dirs) {
+    const files = await fs.readdir(dir).catch(() => []);
+    for (const file of files.filter(item => item.endsWith('.preset')).sort()) {
+      const name = file.slice(0, -'.preset'.length);
+      const preset = parsePreset(name, await fs.readFile(path.join(dir, file), 'utf8').catch(() => ''));
+      if (!preset) continue;
+      if (MODULE_FEATURES[preset.module] && !glavaAtLeast(version, GLAVA_FEATURES[MODULE_FEATURES[preset.module]])) continue;
+      if (preset.palette && MODE_FEATURES[preset.palette.mode] && !glavaAtLeast(version, GLAVA_FEATURES[MODE_FEATURES[preset.palette.mode]])) continue;
+      found.set(name, preset);
+    }
+  }
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// The live changes that give a look (instanceLook) a preset: its module and options, every other option the look set
+// dropped (null: the settings' defaults), its palette when it has one, and its autogain and sound, or none
+export function presetChanges(preset, look) {
+  const cleared = Object.fromEntries(Object.keys(look.module === preset.module ? look.settings ?? {} : {}).map(name => [name, null]));
+  const sound = Object.fromEntries(['gravity_step', 'smooth_factor', 'avg_frames', 'mirror'].map(name => [name, preset.sound?.[name] ?? null]));
+  return {
+    module: preset.module,
+    [preset.module]: { ...cleared, ...preset.options },
+    ...(preset.palette ? { palette: preset.palette } : {}),
+    autogain: preset.autogain,
+    sound
+  };
+}
+
+// The preset a look shows, or null: the same module, its options as set, and its palette
+export function presetOf(look, presets) {
+  const settings = look.settings ?? {};
+  return presets.find(preset => preset.module === look.module
+    && Object.entries(preset.options).every(([name, value]) => settings[name] === value)
+    && Object.keys(settings).every(name => name in preset.options)
+    && (!preset.palette || (look.palette.source === 'config' && look.palette.mode === preset.palette.mode
+      && JSON.stringify(look.palette.colors ?? null) === JSON.stringify(preset.palette.colors)))) ?? null;
+}
+
+// The presets as a field for the web page, in styleFields' form
+export function presetFields(look, presets) {
+  if (!presets.length || !MODULES.includes(look.module)) return [];
+  const current = presetOf(look, presets)?.name ?? 'none';
+  const choices = presets.map(preset => ({ name: preset.name, value: preset.name, changes: presetChanges(preset, look) }));
+  if (current === 'none') choices.unshift({ name: 'none', value: null, changes: null });
+  return [{ group: 'gallery', id: 'gallery', label: 'Gallery look', current, choices, needs: null, disabled: null }];
+}

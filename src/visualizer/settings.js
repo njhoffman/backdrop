@@ -297,7 +297,7 @@ const OPTION_KINDS = {
 };
 
 // A choice of words as a #define's value: option value -> the define's; the words are its choices (the menu's)
-const choice = values => Object.assign((key, value) => values[oneOf(key, value, Object.keys(values))], { choices: Object.keys(values) });
+const choice = values => Object.assign((key, value) => values[oneOf(key, value, Object.keys(values))], { choices: Object.keys(values), values });
 
 // glava 1.46's options of the modules around a ring (halo, radial, circle): what fills the ring's inside, and rings
 // thrown off on beats
@@ -353,7 +353,7 @@ const MODULE_OPTIONS = {
     ...RING_OPTIONS,
     // halo's particles and smoke (glava 1.46): particles at each sector (0 off), where on the bars they start (0 the
     // ring, 1 the bars' tips), how far they go, and how bright the spectrum makes them
-    particles: ['PARTICLES', (key, value) => integer(key, value, { min: 0, max: 4 })],
+    particles: ['PARTICLES', Object.assign((key, value) => integer(key, value, { min: 0, max: 4 }), { numeric: true })],
     sectors: ['SECTORS', 'count'],
     particle_lift: ['PARTICLE_LIFT', 'fraction'],
     spread: ['SPREAD', 'size'],
@@ -505,6 +505,19 @@ const BARS_OPTIONS = ['width', 'gap', 'outline', 'amplify', 'colors', 'gradient'
 // The #defines backdrop writes for a module's typed options (test/visualizer/glavaDefines.integration.test.js holds them
 // to `glava --list=defines`): bars' own from barsDefines, the rest from MODULE_OPTIONS
 const BARS_DEFINES = ['BAR_WIDTH', 'BAR_GAP', 'BAR_OUTLINE_WIDTH', 'AMPLIFY', 'GRADIENT', 'COLOR', 'DIRECTION', 'FLIP', 'MIRROR_YX'];
+// The same read backwards: #define -> [option, kind] (a kind as MODULE_OPTIONS has it), for glava's gallery presets
+const BARS_DEFINE_OPTIONS = {
+  BAR_WIDTH: ['width', 'count'], BAR_GAP: ['gap', 'size'], BAR_OUTLINE_WIDTH: ['outline', 'size'], AMPLIFY: ['amplify', 'count'],
+  GRADIENT: ['gradient', 'count'], DIRECTION: ['direction', choice(DIRECTIONS)], FLIP: ['flip', 'flag'], MIRROR_YX: ['vertical', 'flag']
+};
+export function moduleDefineOptions(module) {
+  const options = module === 'bars' ? BARS_EXTRA_OPTIONS : MODULE_OPTIONS[module] ?? {};
+  return {
+    ...Object.fromEntries(Object.entries(options).map(([name, [define, kind]]) => [define, [name, kind]])),
+    ...(module === 'bars' ? BARS_DEFINE_OPTIONS : {})
+  };
+}
+
 export function moduleOptionDefines(module) {
   if (module === 'bars') return [...BARS_DEFINES, ...Object.values(BARS_EXTRA_OPTIONS).map(([define]) => define)];
   return Object.values(MODULE_OPTIONS[module] ?? {}).map(([define]) => define);
@@ -1246,9 +1259,20 @@ export function applyLive(raw, live) {
   }
   if (live[LOOK_KEY]) raw = { ...raw, ...live[LOOK_KEY] };
   const grown = withAdded(raw, live);
-  if (grown.instances === undefined) return live.main ? deepMerge(grown, live.main) : grown;
+  if (grown.instances === undefined) return live.main ? dropCleared(deepMerge(grown, live.main)) : grown;
   if (!Array.isArray(grown.instances)) return grown;
-  return { ...grown, instances: grown.instances.map(item => (isObject(item) && live[item.name] ? deepMerge(item, live[item.name]) : item)) };
+  return { ...grown, instances: grown.instances.map(item => (isObject(item) && live[item.name] ? dropCleared(deepMerge(item, live[item.name])) : item)) };
+}
+
+// A null left by the live changes in a module's options or the sound's, or as autogain, takes the setting away: the
+// module's default again (a gallery look clears the options of the look before it, galleryPresets.js)
+function dropCleared(item) {
+  const result = { ...item };
+  if (result.autogain === null) delete result.autogain;
+  for (const key of [...MODULES, 'sound']) {
+    if (isObject(result[key])) result[key] = Object.fromEntries(Object.entries(result[key]).filter(([, value]) => value !== null));
+  }
+  return result;
 }
 
 // The live entry for settings of the whole look rather than one instance (the menu's wallpaper slot); instance names

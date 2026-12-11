@@ -1345,6 +1345,20 @@ describe('MenuCommand', () => {
       });
     }
 
+    it('picks a look from glava\'s gallery, its colors over the wallpaper\'s', async () => {
+      const preset = { name: 'radial-ripples', title: 'Radial with ripples', shows: null, module: 'radial', options: { center: 'ripples' },
+        palette: { source: 'config', mode: 'height', colors: ['#20ffb0', '#2080ff'] }, autogain: null, sound: null, dropped: [] };
+      vis.live = { main: { module: 'bars', bars: { width: 9 } } };
+      picks = ['customize ▸', 'visualizer 1 ▸', 'gallery ▸', 'radial-ripples', null, null, null, null];
+      await open({ glavaVersion: async () => '1.49.1', glavaPresets: async () => [preset] }).open({ page: 'visualizer' });
+      // bars' options are the old module's, left as they were
+      expect(requests).to.deep.equal([{ visualizer_set: { instance: 'main', changes: {
+        module: 'radial', radial: { center: 'ripples' }, palette: preset.palette, autogain: null,
+        sound: { gravity_step: null, smooth_factor: null, avg_frames: null, mirror: null } } } }]);
+      const entry = shown.find(item => item.prompt === 'visualizer 1').entries.find(item => item.label === 'gallery ▸');
+      expect(entry).to.include({ key: 'p', caption: 'none' });
+    });
+
     it('sets autogain and the sound as the instance\'s, showing autogain\'s pace while it is on', async () => {
       const labels = () => shown.filter(item => item.prompt === 'settings').at(-1).entries.map(entry => entry.label);
       picks = ['customize ▸', 'visualizer 1 ▸', 'settings ▸', 'autogain ▸', '0.6', null, 'mirror', null, null, null];

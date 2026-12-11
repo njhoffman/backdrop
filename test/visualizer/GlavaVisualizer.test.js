@@ -394,6 +394,17 @@ describe('GlavaVisualizer', () => {
         expect(await visualizer.reloadLines(instanceOf({}))).to.deep.equal(['#request setautogain 0']);
       });
 
+      it('leaves gradient unbound for a palette mode that colors whole bars, which never reads it', async () => {
+        await fs.outputFile(path.join(shaders, 'bars.glsl'), '#define BAR_WIDTH PX(@bar_width:5)\n#define GRADIENT PX(@gradient:80)\n');
+        const bound = async mode => {
+          const visualizer = fork('1.49.1', { palette: { source: 'config', mode }, bars: { colors: ['#112233', '#445566'] } });
+          await visualizer.prepare();
+          return visualizer.command(monitor, geometry, env).args.filter(arg => arg.endsWith(':float'));
+        };
+        expect(await bound('spectrum')).to.not.include('--pipe=gradient:float');
+        expect(await bound('height')).to.include('--pipe=gradient:float');
+      });
+
       it('starts glava 1.21 with each numeric setting bound, and changes a bound one by a pipe line with no reload', async () => {
         await fs.outputFile(path.join(shaders, 'bars.glsl'), [
           '#define BAR_WIDTH PX(@bar_width:5)', '#define AMPLIFY PX(@amplify:300)', '#define GAIN @gain:2', '#define SPIN 4',

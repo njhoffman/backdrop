@@ -7,7 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.104.0] - 2026-12-11
+
 ### Added
+
+- GLava's gallery presets as looks to pick: `gallery` (p) in the visualizer instance menu and a gallery field on the web
+  page. A pick sets the module, its settings, autogain and sound, and the preset's own colors over the wallpaper's.
 
 - `autogain` per visualizer instance (glava 1.31): `{ level, attack, release }` scales the sound so quiet and loud
   tracks fill the window alike. In the settings submenu and on the web page.
@@ -16,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The visualizer's settings submenu and web page show every module's shape options: bars' width, gap, outline,
   direction and flip; graph's direction, outline, highlight, anti-aliasing and joined channels; the ring's radius,
   line, rotation and offsets; wave's thicknesses; and vu's style, levels, widths and segments.
+
+### Fixed
+
+- A GLava palette mode that colors whole bars (spectrum, cycle, drift, flow, pulse) no longer binds `gradient`, which
+  glava warned it never reads.
 
 ### Changed
 

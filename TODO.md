@@ -967,12 +967,13 @@ Categories: risk cleanup contract security
 Backdrop places GLava above its wallpaper and below every window, on each monitor, and drives its options. GLava stays
 the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
 
-- [~] **GLava's gallery presets as a picker.** (p2) [feature] (added 2026-12-11) Read glava's 76 `*.preset` files as its color styles are read, instead of rewriting each look as a built-in.
+- [x] **GLava's gallery presets as a picker.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 15:02) Read glava's 76 `*.preset` files as its color styles are read, instead of rewriting each look as a built-in.
       They are in `~/.local/share/glava/presets`, the user's own in `~/.config/glava/gallery/presets` (glava 1.48's preset editor saves there). A file is
       `# title:` and `# shows:` lines, then `-m`, `-D`, `-r` and `--pipe` lines: the module and defines make a live change, `setgeometry`, `setdecorated` and
       `setbg` are the gallery window's and dropped. `paletteStyles.js` has the reading. Decide what a file's own color define does under
       `palette.source: wallpaper`, which refuses raw ones. Looks with no built-in yet: the vertical and outward graphs, `bars-blocks`, `bars-beat`, `radial-ripples`,
       `radial-mist`, `circle-orb`, `halo-minibars`, `wave-neon` and more.
+      Done (3.104.0): `galleryPresets.js`, the instance menu's `gallery` (p) and the web page's gallery group; a preset's own colors switch to `palette.source: config`.
 - [x] **Autogain.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 14:52) glava 1.31's `setautogain LEVEL` (0 to 1, 0 off) scales the sound so quiet and loud tracks fill the window alike.
       An instance option (`autogain`, with attack and release in seconds), the menu and the web page, gated on an `autogain: [1, 31, 0]` in `GLAVA_FEATURES`
       and sent live (`#request setautogain 0.6`). It suits a desktop whose volume changes; from glava 1.35 it leaves vu's meters alone.
