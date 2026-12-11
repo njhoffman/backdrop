@@ -1293,7 +1293,10 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'visualizer 1 ▸', 'settings ▸', null, null, null, null];
       await open({ glavaVersion: async () => '1.34.0' }).open({ page: 'visualizer' });
       // 1.34: vu's own colors, LED brightness and flip, beat flash (1.27) and drift (1.31); not 1.36's
-      expect(labels()).to.deep.equal(['beat flash ▸', 'drift ▸', 'red zone ▸', 'peak color ▸', 'scale color ▸', 'led off ▸', 'flip']);
+      // then how glava follows the sound (autogain from 1.31; its pace only while it is on)
+      expect(labels()).to.deep.equal(['beat flash ▸', 'drift ▸', 'style ▸', 'reference ▸', 'gap ▸', 'peak lamp ▸', 'scale width ▸', 'needle width ▸',
+        'segments ▸', 'segment gap ▸', 'floor ▸', 'red zone ▸', 'peak color ▸', 'scale color ▸', 'led off ▸', 'flip',
+        'autogain ▸', 'gravity step ▸', 'smooth factor ▸', 'avg frames ▸', 'mirror']);
       shown.length = 0;
       picks = ['customize ▸', 'visualizer 1 ▸', 'settings ▸', 'peak needle', 'layout ▸', 'stack', 'red zone ▸', 'gold', null, null, null, null];
       await open({ glavaVersion: async () => '1.40.0' }).open({ page: 'visualizer' });
@@ -1309,11 +1312,53 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'visualizer 1 ▸', 'settings ▸', null, null, null, null];
       await open({ glavaVersion: async () => '1.38.0' }).open({ page: 'visualizer' });
       // circle's inner fill is 1.39's
-      expect(labels()).to.deep.equal(['beat flash ▸', 'drift ▸', 'bloom color ▸', 'bass pulse ▸']);
+      expect(labels()).to.deep.equal(['beat flash ▸', 'drift ▸', 'bloom color ▸', 'radius ▸', 'line ▸', 'rotate ▸', 'offset x ▸', 'offset y ▸',
+        'fill', 'smooth', 'flip', 'bass pulse ▸', 'autogain ▸', 'gravity step ▸', 'smooth factor ▸', 'avg frames ▸', 'mirror']);
       shown.length = 0;
       picks = ['customize ▸', 'visualizer 1 ▸', null, null, null];
       await open({ glavaVersion: async () => '1.33.0' }).open({ page: 'visualizer' });
       expect(shown.find(item => item.prompt === 'visualizer 1').entries.map(entry => entry.label)).to.not.include('settings ▸');
+    });
+
+    it('picks a negative module setting from a list: a leading minus is a step elsewhere', async () => {
+      vis.live = { main: { module: 'circle' } };
+      picks = ['customize ▸', 'visualizer 1 ▸', 'settings ▸', 'offset x ▸', '-100', null, null, null, null];
+      await open({ glavaVersion: async () => '1.40.0' }).open({ page: 'visualizer' });
+      expect(requests).to.deep.equal([{ visualizer_set: { instance: 'main', changes: { circle: { offset_x: -100 } } } }]);
+    });
+
+    for (const [module, version, has, lacks] of [
+      ['circle', '1.35.0', ['radius ▸', 'line ▸', 'rotate ▸', 'fill', 'smooth', 'flip'], ['offset x ▸', 'bass pulse ▸']],
+      ['halo', '1.43.0', ['radius ▸', 'sectors ▸', 'particles ▸', 'offset x ▸'], ['fit']],
+      ['halo', '1.44.0', ['fit'], []],
+      ['bars', '1.40.0', ['width ▸', 'gap ▸', 'outline ▸', 'direction ▸', 'flip', 'swap channels'], []],
+      ['graph', '1.40.0', ['direction ▸', 'outline', 'highlight', 'anti alias', 'join channels', 'flip'], []],
+      ['wave', '1.40.0', ['min thickness ▸', 'max thickness ▸'], []]
+    ]) {
+      it(`offers ${module}'s shape options in the settings menu with glava ${version}`, async () => {
+        vis.live = { main: { module } };
+        picks = ['customize ▸', 'visualizer 1 ▸', 'settings ▸', null, null, null, null];
+        await open({ glavaVersion: async () => version }).open({ page: 'visualizer' });
+        const labels = shown.find(item => item.prompt === 'settings').entries.map(entry => entry.label);
+        expect(labels).to.include.members(has);
+        if (lacks.length) expect(labels).to.not.include.any.members(lacks);
+      });
+    }
+
+    it('sets autogain and the sound as the instance\'s, showing autogain\'s pace while it is on', async () => {
+      const labels = () => shown.filter(item => item.prompt === 'settings').at(-1).entries.map(entry => entry.label);
+      picks = ['customize ▸', 'visualizer 1 ▸', 'settings ▸', 'autogain ▸', '0.6', null, 'mirror', null, null, null];
+      await open({ glavaVersion: async () => '1.40.0' }).open({ page: 'visualizer' });
+      expect(requests).to.deep.equal([
+        { visualizer_set: { instance: 'main', changes: { autogain: { level: 0.6 } } } },
+        { visualizer_set: { instance: 'main', changes: { sound: { mirror: true } } } }
+      ]);
+      expect(shown.find(item => item.prompt === 'settings').entries.map(entry => entry.label)).to.not.include('autogain attack ▸');
+      shown.length = 0;
+      vis.live = { main: { autogain: { level: 0.6 } } };
+      picks = ['customize ▸', 'visualizer 1 ▸', 'settings ▸', null, null, null];
+      await open({ glavaVersion: async () => '1.40.0' }).open({ page: 'visualizer' });
+      expect(labels()).to.include.members(['autogain attack ▸', 'autogain release ▸']);
     });
 
     it('picks GLava\'s palette mode under colors, and steps the period of one that turns', async () => {

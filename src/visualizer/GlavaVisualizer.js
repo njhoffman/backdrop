@@ -94,6 +94,8 @@ export const GLAVA_FEATURES = {
   circleInner: [1, 39, 0],
   // halo's FIT: the ring and the particles' rise shrink to fit a small window
   haloFit: [1, 44, 0],
+  // setautogain LEVEL, setautogainattack and setautogainrelease, live on the pipe (an instance's autogain)
+  autogain: [1, 31, 0],
   // CENTER and its settings, BEAT_RING, BASS_SWELL, halo's RING_AMPLIFY, and halo's particles and smoke in radial
   ringEffects: [1, 46, 0]
 };
@@ -121,6 +123,53 @@ const MODULE_DEFINE_FEATURES = {
   halo: { FIT: 'haloFit' }
 };
 const FROM_START = { MIRROR_YX: ['bars'], DISABLE_MONO: ['bars'] };
+
+// The requests a running GLava (1.26, softReloads) takes on its pipe: these at once (glava's live_requests; the
+// autogain ones from 1.31, which brought them), RELOAD_REQUESTS at the next #reload in the same window (setmirror
+// starts the audio capture again there). Any other changed or dropped request restarts the instance: the window and
+// capture ones would make a new window anyway, and the pipe has no way to take a request back.
+export const LIVE_REQUESTS = [
+  'setbg', 'setidle', 'setidlehide', 'setchannel', 'setframerate', 'setautogain', 'setautogainattack', 'setautogainrelease',
+  'setprintframes', 'setfullscreencheck', 'setforcegeometry', 'setforceraised'
+];
+export const RELOAD_REQUESTS = ['setgravitystep', 'setsmoothfactor', 'setavgframes', 'setavgwindow', 'setsmoothpass', 'setsmooth', 'setsmoothratio', 'setmirror', 'setinterpolate'];
+
+// Requests by name (`setgravitystep 1.2` -> { setgravitystep: '1.2' }), the last of a name winning as in glava; null for
+// a list glava would not read that way (addxwinstate adds one state each time)
+function requestsByName(requests) {
+  const named = {};
+  for (const request of requests) {
+    const [name, ...args] = String(request).trim().split(/\s+/);
+    if (name === 'addxwinstate') return null;
+    named[name] = args.join(' ');
+  }
+  return named;
+}
+
+// glava's own values for the requests backdrop's typed options set (rc.glsl, smooth_parameters.glsl), sent when an
+// option is dropped from a running instance
+export const TYPED_DEFAULTS = {
+  setautogain: '0', setautogainattack: '0.1', setautogainrelease: '4',
+  setgravitystep: '4.2', setsmoothfactor: '0.025', setavgframes: '5', setmirror: 'false'
+};
+
+// The requests an instance's typed options make (autogain, sound), after its own; autogain only for a glava with it
+export function typedRequests(instance, has = () => true) {
+  const lines = [];
+  const { autogain, sound } = instance;
+  if (autogain && has('autogain')) {
+    lines.push(`setautogain ${autogain.level}`);
+    if (autogain.attack !== undefined) lines.push(`setautogainattack ${autogain.attack}`);
+    if (autogain.release !== undefined) lines.push(`setautogainrelease ${autogain.release}`);
+  }
+  if (sound) {
+    if (sound.gravityStep !== undefined) lines.push(`setgravitystep ${sound.gravityStep}`);
+    if (sound.smoothFactor !== undefined) lines.push(`setsmoothfactor ${sound.smoothFactor}`);
+    if (sound.avgFrames !== undefined) lines.push(`setavgframes ${sound.avgFrames}`);
+    if (sound.mirror !== undefined) lines.push(`setmirror ${sound.mirror}`);
+  }
+  return lines;
+}
 
 // The longest line glava's --pipe reads (its buffer is 128 bytes); a longer one is dropped with a warning
 export const GLAVA_PIPE_LINE_MAX = 127;
@@ -526,7 +575,8 @@ export class GlavaVisualizer {
       // Before the instance's own requests, which may set it too; 0 leaves rc.glsl's
       ...(this.framerate() ? [`setframerate ${this.framerate()}`] : []),
       ...(this.idlesInSilence ? this.idleRequests() : []),
-      ...requests
+      ...requests,
+      ...typedRequests(this.instance, feature => this.has(feature))
     ];
     const configDir = this.usesConfigDir;
     return {
@@ -710,12 +760,46 @@ export class GlavaVisualizer {
       }
       lines.push(`#define ${name} ${value}`);
     }
+    const requests = this.requestLines(before, next);
+    if (requests === null) return null;
+    live.push(...requests.live);
+    lines.push(...requests.reload);
     if ([...lines, ...live].some(line => Buffer.byteLength(line) > (this.has('longLines') ? GLAVA_LONG_LINE_MAX : GLAVA_PIPE_LINE_MAX))) return null;
     this.held = held;
     if (!lines.length) return live;
     const id = this.reloadId = (this.reloadId ?? 0) + 1;
     if (this.followsReloads) this.pendingReloads?.push({ id, held, instance: next });
     return [...live, ...lines, this.has('reloadIds') ? `#reload ${id}` : '#reload'];
+  }
+
+  // The changed requests and channel between two settings as pipe lines: { live, reload } (LIVE_REQUESTS, then
+  // RELOAD_REQUESTS for the next #reload), or null when one needs a restart. The channel is setchannel's (from 1.13 an
+  // instance shows its own, setsChannel); a typed option dropped goes back to glava's default (TYPED_DEFAULTS).
+  requestLines(before, next) {
+    const has = feature => this.has(feature);
+    const old = requestsByName([...(before.requests ?? []), ...typedRequests(before, has)]);
+    const now = requestsByName([...(next.requests ?? []), ...typedRequests(next, has)]);
+    if (!old || !now) return null;
+    const typed = requestsByName(typedRequests(before, has));
+    for (const name of Object.keys(old)) {
+      if (name in now) continue;
+      if (!(name in typed)) return null;
+      now[name] = TYPED_DEFAULTS[name];
+    }
+    const lines = { live: [], reload: [] };
+    for (const [name, args] of Object.entries(now)) {
+      if (old[name] === args) continue;
+      const line = `#request ${name}${args ? ` ${args}` : ''}`;
+      if (LIVE_REQUESTS.includes(name)) lines.live.push(line);
+      else if (RELOAD_REQUESTS.includes(name)) lines.reload.push(line);
+      else return null;
+    }
+    const channel = item => (item.channel && item.channel !== 'both' ? item.channel : 'both');
+    if (channel(before) !== channel(next)) {
+      if (!this.setsChannel) return null;
+      lines.live.push(`#request setchannel ${channel(next)}`);
+    }
+    return lines;
   }
 
   // A GLava that says whether each reload took (--status-fd, glava 1.29): only with pipe commands to reload by

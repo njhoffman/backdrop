@@ -288,6 +288,13 @@ describe('GlavaVisualizer', () => {
       expect(fork('1.26.0', { bars: { swap_channels: true, flip: true } }).defineValues()).to.include({ INVERT: 1, FLIP: 1 });
     });
 
+    it('starts with the requests for autogain (from glava 1.31) and the sound after the instance\'s own', () => {
+      const section = { requests: ['setgravitystep 3'], autogain: { level: 0.6, attack: 0.2 }, sound: { gravity_step: 1.2, mirror: true } };
+      const requests = version => fork(version, section).command(monitor, geometry, env).args.filter((arg, i, all) => all[i - 1] === '-r');
+      expect(requests('1.31.0').slice(-5)).to.deep.equal(['setgravitystep 3', 'setautogain 0.6', 'setautogainattack 0.2', 'setgravitystep 1.2', 'setmirror true']);
+      expect(requests('1.30.0')).to.not.include('setautogain 0.6');
+    });
+
     it('writes halo\'s motion and smoke settings from glava 1.43 only', () => {
       const section = { module: 'halo', halo: { rise: 'inward', particle_shape: 'streak', smoke_speed: 0.4, smoke_scale: 60, smoke: 20 } };
       const names = ['RISE', 'PARTICLE_SHAPE', 'SMOKE_SPEED', 'SMOKE_SCALE'];
@@ -366,6 +373,25 @@ describe('GlavaVisualizer', () => {
         expect(await visualizer.reloadLines(instanceOf({ bars: { width: 9 }, defines: { SPIN: 7 } }))).to.deep.equal([]);
         // Not started, so nothing is bound: the size goes as a define, in its binding (settingBindings)
         expect(await visualizer.reloadLines(instanceOf({ bars: { width: 12 } }))).to.deep.equal(['#define SPIN 4', '#define BAR_WIDTH PX(@bar_width:12)', '#reload']);
+      });
+
+      it('sends changed requests and the channel on the pipe: some at once, some at the reload, the rest a restart', async () => {
+        await fs.outputFile(path.join(shaders, 'bars.glsl'), '#define BAR_WIDTH PX(@bar_width:5)\n');
+        const visualizer = fork('1.31.0', { requests: ['setgravitystep 4'] });
+        // at once, with no reload
+        expect(await visualizer.reloadLines(instanceOf({ requests: ['setgravitystep 4', 'setautogain 0.6'], channel: 'left' })))
+          .to.deep.equal(['#request setautogain 0.6', '#request setchannel left']);
+        // at the next reload
+        visualizer.instance = instanceOf({ requests: ['setgravitystep 4'] });
+        expect(await visualizer.reloadLines(instanceOf({ requests: ['setgravitystep 1.2', 'setmirror true'] })))
+          .to.deep.equal(['#request setgravitystep 1.2', '#request setmirror true', '#reload']);
+        // one that makes a new window, or a raw one dropped, restarts
+        visualizer.instance = instanceOf({ requests: ['setgravitystep 4'] });
+        expect(await visualizer.reloadLines(instanceOf({ requests: ['setgravitystep 4', 'setsamplerate 44100'] }))).to.equal(null);
+        expect(await visualizer.reloadLines(instanceOf({}))).to.equal(null);
+        // a typed option dropped goes back to glava's own value
+        visualizer.instance = { ...instanceOf({}), autogain: { level: 0.6 } };
+        expect(await visualizer.reloadLines(instanceOf({}))).to.deep.equal(['#request setautogain 0']);
       });
 
       it('starts glava 1.21 with each numeric setting bound, and changes a bound one by a pipe line with no reload', async () => {

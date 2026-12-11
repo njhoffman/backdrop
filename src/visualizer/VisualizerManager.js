@@ -139,7 +139,9 @@ function startSettings(settings, soft = new Set(), bound = new Set(), told = new
     // The configured colors as a palette are a define (GLava 1.24, palettePlan), the piped ones go over stdin
     instances: instances.map(({ opacity, visible, palette, sleeve, pipe, pipeDefine, defines, background, paletteColors, ...rest }) => ({
       // sleeve's window is moved for it (move)
-      ...(sleeve ? withoutKeys(rest, ['layout']) : soft.has(rest.name) ? withoutKeys(rest, ['module', 'scaled', 'layout']) : told.get(rest.name)?.looks ? withoutKeys(rest, ['layout']) : rest),
+      // A GLava taking pipe commands also takes its requests and channel there (GlavaVisualizer.requestLines)
+      ...(sleeve ? withoutKeys(rest, ['layout']) : soft.has(rest.name) ? withoutKeys(rest, ['module', 'scaled', 'layout', 'requests', 'channel', 'autogain', 'sound'])
+        : told.get(rest.name)?.looks ? withoutKeys(rest, ['layout']) : rest),
       // A palette mode, or a tint or pulse beside cycle, decides whether GLava draws the colors (palettePlan) and so
       // what is bound; the palette's colors and period are defines
       // sleeve's pipe is always there, and what was sent on it matters only behind a see-through page (staleColors)

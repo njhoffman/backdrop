@@ -19,7 +19,7 @@ import { formatSetting } from '../utils/output.js';
 import { enterWorkspace, workspaceName } from '../utils/workspace.js';
 import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
-import { SETTING_COLORS, SETTING_STEPS, STEP_LIMITS, SWATCHES, moduleSettings } from '../visualizer/moduleSettings.js';
+import { SETTING_COLORS, SETTING_STEPS, STEP_LIMITS, SWATCHES, moduleSettings, settingChange, settingValue } from '../visualizer/moduleSettings.js';
 import { styleFields } from '../visualizer/styleFields.js';
 import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_LATER_EFFECTS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { PERIOD_MODES, fixedPalette, paletteModes, readStyles, styleChanges, styleOf } from '../visualizer/paletteStyles.js';
@@ -2412,26 +2412,26 @@ export class MenuCommand {
       const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
       const section = this.config.get().visualizer;
       const look = instanceLook(section, options, instance);
-      const values = look.settings;
       const settings = this.moduleSettings(look);
       if (!settings.length) return {};
-      const set = (name, value) => this.changeVisualizer(instance, { [look.module]: { [name]: value } });
-      const entries = settings.map(([name, kind, , about, fallback = 0]) => {
+      const entries = settings.map(setting => {
+        const [name, kind, , about, fallback = 0] = setting;
+        const set = value => this.changeVisualizer(instance, settingChange(look, setting, value));
         const label = name.replace(/_/g, ' ');
-        const value = values[name];
+        const value = settingValue(look, setting);
         const shown = value === undefined ? 'glava\'s' : Object.entries(SETTING_COLORS).find(([, hex]) => hex === value)?.[0] ?? String(value);
         if (kind === 'flag') {
           return { icon: VISUALIZER_ICONS.customize, label, caption: value ? 'on' : 'off', active: Boolean(value),
-            about: escapeMarkup(`${value ? 'turns it off' : 'turns it on'}: ${about}`), run: () => set(name, !value) };
+            about: escapeMarkup(`${value ? 'turns it off' : 'turns it on'}: ${about}`), run: () => set(!value) };
         }
         const run = Array.isArray(kind)
-          ? () => this.pickMenu(instance, label, kind, value ?? 'glava\'s', choice => ({ [look.module]: { [name]: choice } }))
+          ? () => this.pickMenu(instance, label, kind, value ?? 'glava\'s', choice => settingChange(look, setting, choice))
           : kind === 'color' || kind === 'tint'
             ? () => this.pickMenu(instance, label, [...(kind === 'tint' ? ['none'] : []), ...Object.keys(SETTING_COLORS)], shown,
-              picked => ({ [look.module]: { [name]: picked === 'none' ? 'none' : SETTING_COLORS[picked] } }),
+              picked => settingChange(look, setting, picked === 'none' ? 'none' : SETTING_COLORS[picked]),
               { icon: picked => (picked === 'none' ? VISUALIZER_ICONS.colors : dot(SETTING_COLORS[picked])) })
-            : () => this.visualizerStep(instance, label, SETTING_STEPS[kind], current => current.settings?.[name] ?? fallback,
-              (step, current, now) => ({ [now.module]: { [name]: stepValue(step, current, STEP_LIMITS[kind]) } }));
+            : () => this.visualizerStep(instance, label, SETTING_STEPS[kind], current => settingValue(current, setting) ?? fallback,
+              (step, current, now) => settingChange(now, setting, stepValue(step, current, STEP_LIMITS[kind])));
         return { icon: VISUALIZER_ICONS.customize, label: `${label} ▸`, caption: shown, about: escapeMarkup(`now ${shown}  ·  ${about}`), run };
       });
       const picked = await this.show({ prompt: 'settings', title: crumbs('customize', instance, 'settings'), message: escapeMarkup(`${instance}: ${look.module}'s settings`),
@@ -2482,7 +2482,7 @@ export class MenuCommand {
   // look: optional { icon(value), about(value) } giving a choice its own icon (markup) and words before its details
   async pickMenu(instance, name, values, current, toChanges, look = {}) {
     const picked = await this.show({ prompt: name, title: crumbs('customize', name), message: escapeMarkup(`${name}: ${current}`),
-      columns: Math.min(values.length, 6), entries: values.map(value => ({ icon: look.icon?.(value) ?? VISUALIZER_ICONS[PICK_ICONS[name] ?? 'position'], label: value, active: value === current,
+      columns: Math.min(values.length, 6), entries: values.map(value => ({ icon: look.icon?.(value) ?? VISUALIZER_ICONS[PICK_ICONS[name] ?? 'position'], label: String(value), active: value === current,
         about: `${look.about?.(value) ? `${look.about(value)}  ` : ''}${escapeMarkup(`${value === current ? 'in force' : `sets ${name} to ${value}`}${PICK_ABOUT[name]?.[value] ? `: ${PICK_ABOUT[name][value]}` : ''}`)}` })),
       keys: [QUIT_KEY], filter: true });
     if (picked === null || picked.again) return {};

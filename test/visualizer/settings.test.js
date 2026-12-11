@@ -363,6 +363,17 @@ describe('visualizer settings', () => {
       }
     });
 
+    it('takes autogain and how glava follows the sound as instance options', () => {
+      const [item] = visualizerSettings({ autogain: { level: 0.5, release: 8 }, sound: { gravity_step: 1.2, avg_frames: 10, mirror: true } }).instances;
+      expect(item.autogain).to.deep.equal({ level: 0.5, release: 8 });
+      expect(item.sound).to.deep.equal({ gravityStep: 1.2, avgFrames: 10, mirror: true });
+      expect(visualizerSettings({ autogain: {} }).instances[0].autogain).to.deep.equal({ level: 0.6 });
+      expect(visualizerSettings({}).instances[0]).to.include({ autogain: null, sound: null });
+      for (const [key, value] of [['autogain', { level: 2 }], ['autogain', { gain: 1 }], ['sound', { avg_frames: 0 }], ['sound', { smooth_factor: 3 }], ['sound', { mirror: 'yes' }]]) {
+        expect(() => visualizerSettings({ [key]: value }), JSON.stringify(value)).to.throw(key);
+      }
+    });
+
     it('takes halo\'s motion and smoke options', () => {
       const [item] = visualizerSettings({ module: 'halo', halo: { rise: 'inward', particle_shape: 'streak', smoke_speed: 0, smoke_scale: 60 } }).instances;
       expect(item.defines).to.include({ RISE: 'INWARD', PARTICLE_SHAPE: 'STREAK', SMOKE_SPEED: '0.0', SMOKE_SCALE: '60.0' });
@@ -383,7 +394,7 @@ describe('visualizer settings', () => {
 
     it('describes an instance as the menu shows it', () => {
       expect(instanceLook(section)).to.deep.equal({
-        module: 'bars', visible: true, opacity: 0.8, anchor: 'bottom', rect: null, palette: { source: 'config', pick: 'vivid', min_contrast: 3 },
+        module: 'bars', visible: true, autogain: {}, sound: {}, opacity: 0.8, anchor: 'bottom', rect: null, palette: { source: 'config', pick: 'vivid', min_contrast: 3 },
         amplify: 300, bloom: 0, vertical: false, settings: { amplify: 300, colors: ['#000000', '#33aacc'] }, colors: ['#000000', '#33aacc'], colorOption: 'colors'
       });
       const ring = instanceLook(section, { preset: 'duo', live: { ring: { placement: { anchor: 'center' }, palette: { source: 'wallpaper' } } } }, 'ring');

@@ -152,7 +152,7 @@ visualizer:                # see docs/specs/visualizer.md; checked at daemon sta
                            #   -bright, -bright-tinted, -duotone, -duotone-strip, cover-radials, lyrics-now, -oval,
                            #   -frosted, -fade, -record, -depth, -crawl, -neon, -typed, -focus (src/visualizer/presets.js); cannot set enabled, preset, presets, screenshots or auto;
                            #   description: a line the menu and web page show
-  instances: null          # [{name, engine, visible, sleeve, module, monitors, placement, rect, opacity, <module>, defines, requests}];
+  instances: null          # [{name, engine, visible, sleeve, module, monitors, placement, rect, opacity, <module>, autogain, sound, defines, requests}];
                            #   the section's own instance settings are their defaults; list order = stacking order;
                            #   without it the section is one instance named main
   placement: {anchor: bottom, width: 100%, height: 25%, margin: 0}  # sizes in pixels or % of the monitor
@@ -164,6 +164,10 @@ visualizer:                # see docs/specs/visualizer.md; checked at daemon sta
   wave: {}
   defines: {}              # raw #defines written into the module's .glsl, applied over the typed options
   requests: []             # raw GLava requests (-r), applied after backdrop's
+  autogain: null           # {level: 0.6, attack, release}: glava 1.31 scales the sound so quiet and loud tracks fill the
+                           #   window alike (level 0 to 1, 0 off; attack and release in seconds)
+  sound: null              # {gravity_step, smooth_factor, avg_frames, mirror}: how glava follows the sound (its
+                           #   setgravitystep, setsmoothfactor, setavgframes and setmirror); a change goes live
   glava: {shader_dir: auto, args: [], framerate: 0, load_framerate: 20}  # frame rates: 0 is glava's own, and no drop under load
 
 load:                      # see "System load" in docs/specs/main.md

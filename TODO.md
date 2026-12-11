@@ -973,23 +973,27 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       `setbg` are the gallery window's and dropped. `paletteStyles.js` has the reading. Decide what a file's own color define does under
       `palette.source: wallpaper`, which refuses raw ones. Looks with no built-in yet: the vertical and outward graphs, `bars-blocks`, `bars-beat`, `radial-ripples`,
       `radial-mist`, `circle-orb`, `halo-minibars`, `wave-neon` and more.
-- [~] **Autogain.** (p2) [feature] (added 2026-12-11) glava 1.31's `setautogain LEVEL` (0 to 1, 0 off) scales the sound so quiet and loud tracks fill the window alike.
+- [x] **Autogain.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 14:52) glava 1.31's `setautogain LEVEL` (0 to 1, 0 off) scales the sound so quiet and loud tracks fill the window alike.
       An instance option (`autogain`, with attack and release in seconds), the menu and the web page, gated on an `autogain: [1, 31, 0]` in `GLAVA_FEATURES`
       and sent live (`#request setautogain 0.6`). It suits a desktop whose volume changes; from glava 1.35 it leaves vu's meters alone.
-- [~] **How GLava follows the sound.** (p3) [feature] (added 2026-12-11) Typed options, the menu and the web page for `setgravitystep` (how fast bars fall), `setsmoothfactor`, `setavgframes` and `setmirror`.
+      Done (3.104.0): `autogain` per instance, in the settings submenu and the web page's sound group.
+- [x] **How GLava follows the sound.** (p3) [feature] (added 2026-12-11) (done 2026-12-11 14:52) Typed options, the menu and the web page for `setgravitystep` (how fast bars fall), `setsmoothfactor`, `setavgframes` and `setmirror`.
       They are only reachable as raw `requests` now. glava's `bars-heavy`, `bars-fine` and `bars-mono` presets show them. `keep_stereo` counts only with
       `setmirror`. They change on a `#reload`, so no restart is needed (next item).
-- [~] **Change an instance's requests and channel without a restart.** (p3) [perf] (added 2026-12-11) From glava 1.26 the pipe takes every `#request`, at once or at the next `#reload`; backdrop restarts for both (`reloadLines`).
+      Done (3.104.0): `sound` per instance (`gravity_step`, `smooth_factor`, `avg_frames`, `mirror`).
+- [x] **Change an instance's requests and channel without a restart.** (p3) [perf] (added 2026-12-11) (done 2026-12-11 14:52) From glava 1.26 the pipe takes every `#request`, at once or at the next `#reload`; backdrop restarts for both (`reloadLines`).
       At once: `setchannel`, `setautogain` and its two, `setbg`, `setidle`, `setframerate`. At the reload: the rest, though the audio ones restart
       glava's capture and the window ones make a new window, where a restart is as good. A request dropped from the config has no undo on the pipe: restart for that.
+      Done (3.104.0): `requestLines`, `LIVE_REQUESTS` and `RELOAD_REQUESTS` in `GlavaVisualizer.js`.
 - [x] **Module options GLava has and backdrop lacks.** (p3) [contract] (added 2026-12-11) (done 2026-12-11 14:45) circle's `offset_x`/`offset_y` (glava 1.36), halo's `fit` (1.44), and the channels swapped (`INVERT`) in bars, radial and circle.
       In `MODULE_OPTIONS`, `DEFINE_FEATURES` (the offsets for circle alone) and `moduleSettings.js`. Also: circle's `bass_pulse` is gated on 1.27 (`beatFlash`)
       and came in 1.36, so an older glava's `--check --strict` fails on it; and two `GLAVA_FEATURES` comments say "not used" of what is (`pipedSettings`) or lack a use (`listDefines`).
       Done (3.103.1): `flip` in radial and circle, `swap_channels` in bars (its `flip` is `FLIP`), circle's offsets and `bass_pulse` gated per module (`MODULE_DEFINE_FEATURES`), halo's `fit` on `haloFit`.
-- [~] **Module options missing from the settings menu.** (p3) [feature] (added 2026-12-11) Options the config takes but the settings submenu and the web page do not show (`MODULE_SETTINGS` in `moduleSettings.js`).
+- [x] **Module options missing from the settings menu.** (p3) [feature] (added 2026-12-11) (done 2026-12-11 14:56) Options the config takes but the settings submenu and the web page do not show (`MODULE_SETTINGS` in `moduleSettings.js`).
       graph: direction, outline, highlight, anti_alias, join_channels. radial: radius, line, bars, width, rotate, offsets. circle: radius, line, rotate, fill,
       smooth. wave: thicknesses. vu: style, reference, peak_lamp, segments, floor, gap, widths. halo: radius, line, sectors, particles, rotate, offsets. bars: width, gap, outline,
       direction, flip. Check first which the rest of the instance menu has; particles and sectors are there for radial and not halo.
+      Done (3.104.0): every option the TODO named, in `MODULE_SETTINGS`; values below zero as a pick list.
 - [x] **A test that the module options match glava.** (p3) [test] (added 2026-12-11) (done 2026-12-11 14:49) Nothing says when glava gains a setting: each release so far was read by hand.
       For each module, `glava --list=defines -m MODULE` (1.18) against `MODULE_OPTIONS`, with a list of those left out on purpose (radial's `BAR_OUTLINE`);
       skipped without glava, as the other integration tests are. Also start each built-in GLava preset and fail on a `pipe` event of state `unused`

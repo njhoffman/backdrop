@@ -159,7 +159,32 @@ off (`SHOWN_WHEN`: the particles' size without particles):
 | 1.39.0 | `inner` (the ring's inside, a color; piped as bg) | `INNER` | circle |
 | 1.46.0 | `bass_swell` (0.5: half as far again at full bass) | `BASS_SWELL` | all but vu |
 
-Module options with no place in the menus yet: `flip` in radial and circle and `swap_channels` in bars (`INVERT`: the
+#### How GLava follows the sound
+
+Two instance options set glava's requests (`typedRequests` in `GlavaVisualizer.js`, after the instance's own
+`requests`): `autogain` (`{ level, attack, release }`, glava 1.31.0, `autogain` in `GLAVA_FEATURES`: the sound scaled
+so its peak follows the level, 0 off and 0.6 when only attack or release is given; from 1.35.0 it leaves vu's meters
+alone) and `sound` (`{ gravity_step, smooth_factor, avg_frames, mirror }`: `setgravitystep`, how fast the bars fall;
+`setsmoothfactor`, how much neighbours blur; `setavgframes`; `setmirror`, both channels as one, which `keep_stereo`
+needs). Both are in the settings submenu (x) and the web page's `sound` group for every module, autogain's attack and
+release only while it is on (`SOUND_SETTINGS` in `moduleSettings.js`).
+
+From glava 1.26.0 (`softReloads`) a change of an instance's `requests`, `channel`, `autogain` or `sound` goes over
+the pipe (`requestLines`): `setbg`, `setidle`, `setidlehide`, `setchannel`, `setframerate`, the autogain requests and
+a few others at once (`LIVE_REQUESTS`, glava's own list), the smoothing ones and `setmirror` at the next `#reload`
+in the same window (`RELOAD_REQUESTS`; `setmirror` starts glava's audio capture again there). Any other request
+changed, or a raw request dropped, restarts the instance, since the pipe cannot take a request back; an `autogain` or
+`sound` setting dropped goes back to glava's own value (`TYPED_DEFAULTS`).
+
+The settings submenu also has each module's shape options the instance menu leaves out: bars' `width`, `gap`,
+`outline`, `direction`, `flip` and `swap_channels`; graph's `direction`, `outline`, `highlight`, `anti_alias`,
+`join_channels` and `flip`; the ring's `radius`, `line`, `rotate` and `offset_x`/`offset_y` in radial, circle and halo,
+with radial's `bars` and `width`, circle's `fill` and `smooth`, and halo's `sectors`, `particles` and `fit`; wave's
+`min_thickness` and `max_thickness`; and vu's `style`, `reference`, `peak_lamp`, `gap`, `scale_width`, `needle_width`,
+`segments`, `segment_gap` and `floor`. Settings whose values are below zero (the offsets, vu's levels) are a pick from a
+list, since a step menu reads a leading minus as a step down.
+
+Options added from glava's own list: `flip` in radial and circle and `swap_channels` in bars (`INVERT`: the
 left and right channels swapped, as graph's and halo's `flip`; bars' own `flip` is `FLIP`, the way they grow), circle's
 `offset_x`/`offset_y` (glava 1.36.0, as radial's) and halo's `fit` (1.44.0, on by default: the ring and the particles'
 rise drawn smaller to fit a small window). `test/visualizer/glavaDefines.integration.test.js` holds every module's
@@ -225,11 +250,8 @@ to do, TODO.md section 9 has the item:
 
 | glava | Feature | In backdrop |
 |---|---|---|
-| any | `setgravitystep`, `setsmoothfactor`, `setavgframes`, `setmirror`: how fast and how smoothly a module follows the sound, and both channels as one | only as the config's raw `requests`, a change of which restarts the instance |
 | any | modules of the user's own, in `~/.config/glava` | refused: `module` takes `MODULES`, and the empty `--config-dir` hides them |
 | 1.25.0 | gallery presets, 76 in 1.49.1, in `~/.local/share/glava/presets/*.preset` (`-m`, `-D`, `-r` and `--pipe` lines), and from 1.48.0 the user's own in `~/.config/glava/gallery/presets` | some rewritten as built-in presets; the files are not read (the color styles are) |
-| 1.26.0 | any `#request` on the pipe, applied at once (`setbg`, `setchannel`, `setautogain` and others) or at the next `#reload` | geometry, monitor, module, reference height, idle and frame rate; a changed `requests` or channel restarts |
-| 1.31.0 | `setautogain LEVEL` (0 to 1, 0 off), `setautogainattack` and `setautogainrelease` (seconds): the sound scaled so its peak follows LEVEL, live on the pipe. From 1.35.0 it leaves vu's meters alone | only as raw `requests` |
 | 1.38.0 | for a binding no shader stage reads, a warning and the status event `pipe`, state `unused` | passed over; backdrop opens only the bindings it expects to be read |
 | 1.48.0 | `--status-fd` sends `{"event":"key","key":"H","shift":1,"ctrl":0,"alt":0}` for each key pressed in a focused window | passed over, as every event it does not know: backdrop's windows take no focus |
 

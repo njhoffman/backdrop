@@ -3289,6 +3289,17 @@ describe('VisualizerManager', () => {
       expect(manager.describe('DP-3')[0].module).to.equal('radial');
     });
 
+    it('sends a change of requests or channel on the pipe rather than restarting', async () => {
+      await started();
+      answer = ['#request setautogain 0.6', '#request setchannel left'];
+      config.set('visualizer.requests', ['setautogain 0.6']);
+      config.set('visualizer.channel', 'left');
+      await manager.refresh();
+      await entry().writing;
+      expect(spawned).to.have.length(1);
+      expect(writes.at(-1)).to.equal('#request setautogain 0.6\n#request setchannel left\n');
+    });
+
     it('restarts when the adapter cannot send a change', async () => {
       await started();
       answer = null;

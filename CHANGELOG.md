@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `autogain` per visualizer instance (glava 1.31): `{ level, attack, release }` scales the sound so quiet and loud
+  tracks fill the window alike. In the settings submenu and on the web page.
+- `sound` per visualizer instance: `gravity_step`, `smooth_factor`, `avg_frames` and `mirror`, how GLava follows the
+  sound, in place of raw `requests`. In the settings submenu and on the web page.
+- The visualizer's settings submenu and web page show every module's shape options: bars' width, gap, outline,
+  direction and flip; graph's direction, outline, highlight, anti-aliasing and joined channels; the ring's radius,
+  line, rotation and offsets; wave's thicknesses; and vu's style, levels, widths and segments.
+
+### Changed
+
+- A change of a GLava instance's `requests`, `channel`, `autogain` or `sound` goes over its pipe instead of restarting
+  it (glava 1.26), at once or at a reload in the same window; a request that makes a new window, or a raw one dropped,
+  still restarts.
+
 ## [3.103.1] - 2026-12-11
 
 ### Added

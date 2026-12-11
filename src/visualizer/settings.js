@@ -140,7 +140,7 @@ const isObject = value => value !== null && typeof value === 'object' && !Array.
 // Settings shared by every instance, which an instance cannot set for itself
 const SHARED_KEYS = ['enabled', 'wallpaper', 'reference_height', 'audio', 'source', 'glava', 'preset', 'presets', 'instances', 'only_while_playing', 'silence_grace', 'fade_ms', 'wallpaper_dim', 'latency_ms', 'screenshots', 'auto', 'preset_elsewhere'];
 // Settings of one visualizer; at the top of the section they are the defaults every instance inherits
-const INSTANCE_KEYS = ['name', 'engine', 'visible', 'sleeve', 'projectm', 'lavfi', 'module', 'monitors', 'placement', 'rect', 'opacity', 'background', 'palette', 'channel', 'defines', 'requests', ...MODULES];
+const INSTANCE_KEYS = ['name', 'engine', 'visible', 'sleeve', 'projectm', 'lavfi', 'module', 'monitors', 'placement', 'rect', 'opacity', 'background', 'palette', 'channel', 'autogain', 'sound', 'defines', 'requests', ...MODULES];
 // What a preset cannot change
 const PRESET_EXCLUDED = ['enabled', 'preset', 'presets', 'screenshots', 'auto', 'preset_elsewhere'];
 
@@ -1003,8 +1003,36 @@ function instance(raw, prefix) {
     defines: allDefines,
     // Raw defines are the user's exact word
     scaled: (SCALED_DEFINES[module] ?? []).filter(name => raw.defines?.[name] === undefined),
-    requests: stringList(`${prefix}requests`, raw.requests ?? [])
+    requests: stringList(`${prefix}requests`, raw.requests ?? []),
+    // How GLava follows the sound, as its requests (GlavaVisualizer.typedRequests): autogain from glava 1.31
+    autogain: autogainOption(`${prefix}autogain`, raw.autogain),
+    sound: soundOption(`${prefix}sound`, raw.sound)
   };
+}
+
+// glava 1.31's autogain: { level (0 to 1, 0 off; 0.6 when left out), attack, release (seconds) }, or null
+function autogainOption(key, value) {
+  if (value === undefined || value === null) return null;
+  knownKeys(key, value, ['level', 'attack', 'release'], 'autogain settings');
+  return {
+    level: number(`${key}.level`, value.level ?? 0.6, { min: 0, max: 1 }),
+    ...(value.attack === undefined ? {} : { attack: number(`${key}.attack`, value.attack, { above: 0 }) }),
+    ...(value.release === undefined ? {} : { release: number(`${key}.release`, value.release, { above: 0 }) })
+  };
+}
+
+// glava's smoothing: how fast bars fall (gravity_step), how much neighbours blur (smooth_factor), the frames averaged
+// (avg_frames) and both channels as one (mirror; keep_stereo counts only with it); null when none is set
+function soundOption(key, value) {
+  if (value === undefined || value === null) return null;
+  knownKeys(key, value, ['gravity_step', 'smooth_factor', 'avg_frames', 'mirror'], 'sound settings');
+  const sound = {
+    ...(value.gravity_step === undefined ? {} : { gravityStep: number(`${key}.gravity_step`, value.gravity_step, { above: 0 }) }),
+    ...(value.smooth_factor === undefined ? {} : { smoothFactor: number(`${key}.smooth_factor`, value.smooth_factor, { min: 0, max: 1 }) }),
+    ...(value.avg_frames === undefined ? {} : { avgFrames: integer(`${key}.avg_frames`, value.avg_frames, { min: 1 }) }),
+    ...(value.mirror === undefined ? {} : { mirror: boolean(`${key}.mirror`, value.mirror) })
+  };
+  return Object.keys(sound).length ? sound : null;
 }
 
 // The instance settings that run a program or pass one arguments, which the web page may not change
@@ -1358,6 +1386,9 @@ export function instanceLook(section = {}, options = {}, name = 'main') {
     vertical: item[module]?.vertical ?? false,
     // The module's options as set, for the menu's module settings
     settings: { ...item[module] },
+    // How GLava follows the sound, as set (moduleSettings' sound group)
+    autogain: { ...item.autogain },
+    sound: { ...item.sound },
     colors: Array.isArray(colors) ? colors : [colors],
     colorOption: option
   };
