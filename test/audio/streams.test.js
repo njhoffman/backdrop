@@ -46,6 +46,9 @@ describe('audio streams', () => {
     // Playing in another of its instances, or nothing said: its stream tells
     expect(pausedPlayers('spotify Paused\nspotifyd Playing\n', PLAYERS)).to.deep.equal([]);
     expect(pausedPlayers('', PLAYERS)).to.deep.equal([]);
+    // Soloist's stream is Spotify's
+    expect(pausedPlayers('soloist Paused\n', PLAYERS)).to.deep.equal(['spotify']);
+    expect(pausedPlayers('spotify Paused\nsoloist Playing\n', PLAYERS)).to.deep.equal([]);
     const inputs = [input(1, 130, spotify)];
     expect(activity(inputs, SINKS, { players: PLAYERS, paused: ['spotify'] })).to.include({ active: false, player: null });
     expect(activity([...inputs, input(2, 57, mpd)], SINKS, { players: PLAYERS, paused: ['spotify'] })).to.include({ active: true, player: 'mpd' });

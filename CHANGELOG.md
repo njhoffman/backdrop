@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.102.1] - 2026-12-10
+
+### Fixed
+- The audio relay goes by Spotify's Soloist (its Connect receiver) when it says it plays or pauses, not by the Spotify
+  app alone: a paused Soloist could count as playing, and a paused app hide a playing Soloist.
+
 ## [3.102.0] - 2026-12-10
 
 ### Added

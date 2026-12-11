@@ -11,6 +11,10 @@ export const STATUS_FORMAT = '{{playerName}} {{status}}';
 // The stream properties a player is known by; matched case-insensitively, a player's name anywhere in one
 const PLAYER_PROPERTIES = ['application.name', 'application.process.binary', 'node.name', 'application.id'];
 
+// Players that go by another name on MPRIS than their streams: Spotify's Soloist (its Connect receiver, whose stream is
+// "Spotify") is soloist there, beside the app, which only mirrors what Soloist plays
+const MPRIS_NAMES = { spotify: ['soloist'] };
+
 // The player in players that a sink input belongs to, or null
 export function streamPlayer(input, players) {
   const values = PLAYER_PROPERTIES.map(key => String(input?.properties?.[key] ?? '').toLowerCase()).filter(Boolean);
@@ -30,7 +34,9 @@ export function sinkVolume(sink) {
 export function pausedPlayers(text, players) {
   const said = text.split('\n').map(line => line.trim().toLowerCase().split(/\s+/)).filter(([name, status]) => name && status);
   return players.filter(player => {
-    const statuses = said.filter(([name]) => name.includes(String(player).toLowerCase())).map(([, status]) => status);
+    const own = String(player).toLowerCase();
+    const names = [own, ...(MPRIS_NAMES[own] ?? [])];
+    const statuses = said.filter(([name]) => names.some(known => name.includes(known))).map(([, status]) => status);
     return statuses.includes('paused') && !statuses.includes('playing');
   });
 }
