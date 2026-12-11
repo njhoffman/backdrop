@@ -999,7 +999,7 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       For each module, `glava --list=defines -m MODULE` (1.18) against `MODULE_OPTIONS`, with a list of those left out on purpose (radial's `BAR_OUTLINE`);
       skipped without glava, as the other integration tests are. Also start each built-in GLava preset and fail on a `pipe` event of state `unused`
       (1.38: a binding no shader reads), which the manager passes over. Done (3.103.1): `test/visualizer/glavaDefines.integration.test.js`.
-- [~] **Modules of the user's own.** (p3) [feature] (added 2026-12-11) `module` refuses any but the seven installed (`MODULES`), and the empty `--config-dir` hides `~/.config/glava`, where GLava looks for a user's.
+- [ ] **Modules of the user's own.** (p3) [feature] (added 2026-12-11) `module` refuses any but the seven installed (`MODULES`), and the empty `--config-dir` hides `~/.config/glava`, where GLava looks for a user's.
       `glava --list=modules` names them (`user` beside `system`). Options would be `defines` alone, from `--list=defines`; colors piped only where its palette reads `@fg`.
       Ask whether it is wanted before building: no module of the user's exists on this machine.
 - [x] **GLava 1.48.0's flow and pulse color modes.** (p3) [feature] (added 2026-12-10) (done 2026-12-10 14:15) `flow` and `pulse` in `palette.mode` (`PALETTE_MODES`), gated on glava 1.48, in the menu and on the web page as `drift` is from 1.31; `palette.period` applies to flow. Done (3.100.0).
@@ -1737,7 +1737,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
   Done (3.104.2): x11grab catches milkglass fine. The black one was taken at 22:01:01 while milkglass idled in
   silence (`--idle=10`, 22:00:51 to 22:01:03): the relayed stream was quiet between songs while the sound here still
   counted as playing. A screenshot now waits while an instance idles in silence; the one taken again shows the preset.
-- [~] **See the sleeve 0.100 and 0.101 presets on the real desktop.** (p2) [test] (added 2026-12-11) The nine new lyrics presets have been seen only headless, over sleeve's demo song.
+- [ ] **See the sleeve 0.100 and 0.101 presets on the real desktop.** (p2) [test] (added 2026-12-11) The nine new lyrics presets have been seen only headless, over sleeve's demo song.
   Judge `lyrics-fade` over a real wallpaper (headless shows no see-through page), and the cost of the blur in
   `lyrics-frosted` and `lyrics-record`. Then decide whether the automatic preset may pick any (it does not now).
 - [x] **Take up sleeve 0.102.0's answers to the contract notes.** (p2) [contract] (added 2026-12-11) (done 2026-12-11 16:32) Once sleeve 0.102.0 is on minerva, gate each on it.
