@@ -1724,10 +1724,16 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [x] **The error for an unknown sleeve style names only a few of those taken.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 12:47) `sleeveStyle` in `src/visualizer/settings.js` says `--art-*, --flow-*, --swirl-* or --lyrics-scrim*`.
   It has not followed the list since the lyric text, opacity and now panel names joined it, so a mistyped `--now-colour` reads as though no `--now-*` name
   were taken. Name the families, or the closest name.
-- [ ] **No screenshot of screensaver-projectm.** (p3) [bug] (added 2026-12-11) The screenshot pass on an empty workspace (2026-12-11) took 63 of 67 presets;
+- [x] **No screenshot of screensaver-projectm.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 16:01) The screenshot pass on an empty workspace (2026-12-11) took 63 of 67 presets;
   screensaver-projectm started (milkglass full screen) and had no shot in 75 s, with nothing logged above debug. Likely `PresetShots.capture`
   takes milkglass's window as covering the monitor (`uncoveredArea`, `own` from `entry.window`), or its entry has no window found. Run it with
   debug logging to see which. (screensaver and screensaver-instrumental show only in the screensaver, so the desktop pass cannot take them.)
+  Done (3.104.1): backdrop's own notification for each projectM preset (12 s, one per preset's 30 s) covered the monitor at
+  each look, which came every 30 s in step with it. Covered only by notification popups, it looks again at the next 5 s tick;
+  a screenshot that waits now says why at info (`Visualizer preset screenshot waits`, with the covering window).
+- [ ] **The projectM screenshot shows the lyrics over black.** (p3) [bug] (added 2026-12-11) The one taken of screensaver-projectm
+  (2026-12-11 16:01) has milkglass's layer black. A dark preset or one mid-switch, or x11grab not catching milkglass's window
+  (transparency, hidesWallpaper): take it again a few times and compare with what is on screen.
 - [~] **See the sleeve 0.100 and 0.101 presets on the real desktop.** (p2) [test] (added 2026-12-11) The nine new lyrics presets have been seen only headless, over sleeve's demo song.
   Judge `lyrics-fade` over a real wallpaper (headless shows no see-through page), and the cost of the blur in
   `lyrics-frosted` and `lyrics-record`. Then decide whether the automatic preset may pick any (it does not now).

@@ -63,11 +63,27 @@ export class PresetShots {
   // The preset the conditions hold for now, or null: wanted, not suspended for the load, no menu changes, sound
   // playing (or no way to tell, with audio: fifo) and an instance running with its window found
   current() {
+    return this.blocker() === null ? this.manager.settings.preset : null;
+  }
+
+  // Why no screenshot of the preset in force can be taken now, or null when nothing stands in the way
+  blocker() {
     const manager = this.manager;
-    if (!this.wanted || manager.suspended || Object.keys(manager.live ?? {}).length) return null;
+    if (!this.wanted) return 'not wanted';
+    if (manager.suspended) return 'suspended for the load';
+    if (Object.keys(manager.live ?? {}).length) return 'menu changes over the preset';
     const playing = manager.settings.audio === 'fifo' ? manager.audio.playing !== false : manager.audio.playing === true;
-    if (!playing) return null;
-    return this.monitorsShowing().length ? manager.settings.preset : null;
+    if (!playing) return 'no sound playing';
+    return this.monitorsShowing().length ? null : 'no instance running with its window found';
+  }
+
+  // Says once a preset why its screenshot waits, once it has waited the delay: what stands in the way, or the window
+  // covering each monitor (the logger's info, since a preset left without one otherwise says nothing)
+  noteWait(preset, reason, details = {}) {
+    const note = `${preset}\n${reason}`;
+    if (!preset || this.noted === note || this.now() - (this.waitSince ?? this.now()) < this.delay) return;
+    this.noted = note;
+    this.logger.info('Visualizer preset screenshot waits', { preset, reason, ...details });
   }
 
   // The monitors with a running instance whose window is found, in the daemon's order
@@ -86,6 +102,10 @@ export class PresetShots {
     const preset = this.current();
     const key = this.lookKey(preset);
     const time = this.now();
+    // How long the preset in force has gone without a screenshot, for noteWait
+    const inForce = this.wanted ? this.manager.settings.preset : null;
+    if (inForce !== this.waitPreset) Object.assign(this, { waitPreset: inForce, waitSince: time });
+    if (!preset && inForce && this.taken !== this.lookKey(inForce)) this.noteWait(inForce, this.blocker());
     if (key !== this.key) {
       Object.assign(this, { key, since: time, nextTry: time + this.delay });
       // A pause leaves the mark, so the same preset is not taken again when the sound comes back
@@ -94,9 +114,10 @@ export class PresetShots {
     if (!key || this.taken === key || this.busy || time < this.nextTry) return false;
     this.busy = true;
     try {
+      this.passing = false;
       const done = await this.capture(preset);
       if (done) this.taken = key;
-      else this.nextTry = this.now() + this.delay;
+      else this.nextTry = this.now() + (this.passing ? this.tick : this.delay);
       return done;
     } finally {
       this.busy = false;
@@ -106,6 +127,7 @@ export class PresetShots {
   // Grabs the first monitor nothing covers; false when every one is covered or the grab failed
   async capture(preset) {
     const manager = this.manager;
+    const covered = [];
     for (const name of this.monitorsShowing()) {
       const monitor = manager.monitors.get(name);
       if (!monitor) continue;
@@ -119,7 +141,12 @@ export class PresetShots {
             if (entry.window && manager.current(entry)) own.add(await x.topLevel(entry.window).catch(() => entry.window));
           }
           for (const overlay of manager.overlaysOn(name)) own.add(overlay.window);
-          return x.uncoveredArea(monitor, own);
+          const uncovered = await x.uncoveredArea(monitor, own);
+          if (!uncovered && x.covering) {
+            covered.push({ monitor: name, window: `0x${x.covering.toString(16)}`, title: x.windowName ? await x.windowName(x.covering).catch(() => null) : null,
+              ...(x.passing ? { popup: true } : {}) });
+          }
+          return uncovered;
         });
       } catch (error) {
         this.logger.warn('Failed to look at the monitor for a preset screenshot', { monitor: name, error: error.message });
@@ -131,6 +158,10 @@ export class PresetShots {
       return this.grab(preset, name, area);
     }
     this.logger.debug('Every monitor is covered, no preset screenshot yet', { preset });
+    this.noteWait(preset, 'every monitor covered', { covered });
+    // Covered only by notification popups, which go by themselves: looked at again at the next tick, not a delay
+    // later (backdrop's own for each projectM preset come every preset's duration, in step with the delay)
+    this.passing = covered.length > 0 && covered.every(item => item.popup);
     return false;
   }
 

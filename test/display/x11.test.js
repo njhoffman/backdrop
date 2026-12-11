@@ -68,13 +68,14 @@ describe('X11 overlays', () => {
 describe('X11 uncoveredArea', () => {
   const TYPE = 300;
   const DOCK = 301;
+  const NOTIFICATION = 302;
   const monitor = { x: 1920, y: 0, width: 1920, height: 1080 };
 
   // windows: { id: { geometry: [x, y, width, height], mapped, inputOnly, dock, children } }, rootChildren bottom to top
   function client(windows, rootChildren, { atoms = true } = {}) {
     const fake = new EventEmitter();
     const gone = id => new Error(`no window ${id}`);
-    fake.InternAtom = (onlyIfExists, name, done) => done(null, !atoms ? 0 : { _NET_WM_WINDOW_TYPE: TYPE, _NET_WM_WINDOW_TYPE_DOCK: DOCK }[name] ?? 0);
+    fake.InternAtom = (onlyIfExists, name, done) => done(null, !atoms ? 0 : { _NET_WM_WINDOW_TYPE: TYPE, _NET_WM_WINDOW_TYPE_DOCK: DOCK, _NET_WM_WINDOW_TYPE_NOTIFICATION: NOTIFICATION }[name] ?? 0);
     fake.QueryTree = (id, done) => (id === 1 ? done(null, { children: rootChildren }) : windows[id] ? done(null, { children: windows[id].children ?? [] }) : done(gone(id)));
     fake.GetWindowAttributes = (id, done) => (windows[id] ? done(null, { mapState: windows[id].mapped === false ? 0 : 2, klass: windows[id].inputOnly ? 2 : 1 }) : done(gone(id)));
     fake.GetGeometry = (id, done) => {
@@ -84,8 +85,9 @@ describe('X11 uncoveredArea', () => {
     };
     fake.GetProperty = (del, id, property, type, offset, length, done) => {
       if (!windows[id]) return done(gone(id));
-      const data = Buffer.alloc(windows[id].dock ? 4 : 0);
-      if (windows[id].dock) data.writeUInt32LE(DOCK, 0);
+      const kind = windows[id].dock ? DOCK : windows[id].popup ? NOTIFICATION : 0;
+      const data = Buffer.alloc(kind ? 4 : 0);
+      if (kind) data.writeUInt32LE(kind, 0);
       return done(null, { data });
     };
     return fake;
@@ -119,6 +121,19 @@ describe('X11 uncoveredArea', () => {
   it('is null for a dock away from the edges, or with no dock atoms at all', async () => {
     expect(await area({ 10: {}, 40: { geometry: [1920, 500, 1920, 20], dock: true } }, [10, 40], [10])).to.equal(null);
     expect(await area({ 10: {}, 40: { geometry: [1920, 0, 1920, 20], dock: true } }, [10, 40], [10], { atoms: false })).to.equal(null);
+  });
+
+  it('says which window covers it, and whether only notification popups do', async () => {
+    const x11 = windows => new X11(client(windows, Object.keys(windows).map(Number)), 1);
+    const popups = x11({ 10: {}, 50: { geometry: [3400, 30, 350, 95], popup: true } });
+    expect(await popups.uncoveredArea(monitor, [10])).to.equal(null);
+    expect(popups).to.include({ covering: 50, passing: true });
+    const both = x11({ 10: {}, 50: { geometry: [3400, 30, 350, 95], popup: true }, 60: { geometry: [1920, 0, 800, 600] } });
+    expect(await both.uncoveredArea(monitor, [10])).to.equal(null);
+    expect(both).to.include({ covering: 60, passing: false });
+    const clear = x11({ 10: {} });
+    expect(await clear.uncoveredArea(monitor, [10])).to.deep.equal(monitor);
+    expect(clear).to.include({ covering: null, passing: false });
   });
 
   it('is null when none of its own windows is a top-level', async () => {

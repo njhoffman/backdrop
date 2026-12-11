@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.104.1] - 2026-12-11
+
+### Fixed
+
+- A visualizer preset screenshot no longer waits forever behind notification popups: covered only by them, the daemon
+  looks again 5 s later rather than 30 s, which with projectM's notification at each of its presets never came clear.
+  A screenshot that waits says why in the log once (what stands in the way, or the window covering the monitor).
+
 ## [3.104.0] - 2026-12-11
 
 ### Added

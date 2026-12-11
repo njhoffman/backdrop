@@ -56,6 +56,59 @@ describe('PresetShots', () => {
 
   const grabs = () => execs.filter(([file]) => file === 'nice');
 
+  it('says once why a preset waits for its screenshot: what stands in the way, or the window covering each monitor', async () => {
+    const notes = [];
+    shots.logger = { ...silentLogger, info: (message, details) => notes.push([message, details]) };
+    areas['DP-2'] = null;
+    manager.x11 = async fn => fn({
+      topLevel: async id => id + 1, windowName: async () => 'projectM DP-2',
+      uncoveredArea: async function () { this.covering = 0xabc; return null; }
+    });
+    await shots.check();
+    time = 30000;
+    await shots.check();
+    time = 35000;
+    await shots.check();
+    expect(notes).to.deep.equal([['Visualizer preset screenshot waits', { preset: 'ring', reason: 'every monitor covered',
+      covered: [{ monitor: 'DP-1', window: '0xabc', title: 'projectM DP-2' }, { monitor: 'DP-2', window: '0xabc', title: 'projectM DP-2' }] }]]);
+    // and a condition, once it has held for the delay
+    notes.length = 0;
+    manager.settings.preset = 'bars';
+    manager.audio.playing = false;
+    await shots.check();
+    time = 70000;
+    await shots.check();
+    await shots.check();
+    expect(notes).to.deep.equal([['Visualizer preset screenshot waits', { preset: 'bars', reason: 'no sound playing' }]]);
+  });
+
+  it('looks again at the next tick when only notification popups cover the monitors, not a delay later', async () => {
+    let popup = true;
+    areas['DP-2'] = null;
+    manager.x11 = async fn => fn({
+      topLevel: async id => id + 1,
+      uncoveredArea: async function (target) {
+        this.covering = popup ? 0x50 : null;
+        this.passing = popup;
+        return popup ? null : { x: target.x, y: 0, width: 1920, height: 1080 };
+      }
+    });
+    await shots.check();
+    time = 30000;
+    expect(await shots.check()).to.equal(false);
+    popup = false;
+    time = 35000;
+    expect(await shots.check()).to.equal(true);
+    // a window of the user's waits the delay
+    manager.settings.preset = 'bars';
+    popup = true;
+    manager.x11 = async fn => fn({ topLevel: async id => id + 1, uncoveredArea: async function () { this.covering = 0x60; this.passing = false; return null; } });
+    await shots.check();
+    time = 65000;
+    expect(await shots.check()).to.equal(false);
+    expect(shots.nextTry).to.equal(95000);
+  });
+
   it('takes one screenshot once the preset has been in force for 30 s, of a monitor nothing covers', async () => {
     expect(await shots.check()).to.equal(false);
     time = 29999;

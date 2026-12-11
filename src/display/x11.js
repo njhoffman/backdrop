@@ -174,13 +174,22 @@ export class X11 {
   // _NET_WM_WINDOW_TYPE_DOCK) along its top or bottom edge, or null when any other window viewable above the lowest
   // of own overlaps it, or when none of own is a top-level. Windows that vanish while being looked at are skipped.
   async uncoveredArea(monitor, own) {
+    // The window found covering it, for a caller to say which (PresetShots), null when none did; and whether only
+    // notification popups did, which go away by themselves (passing)
+    this.covering = null;
+    this.passing = false;
     const { children } = await call(this.client, 'QueryTree', this.root);
     const indexes = [...own].map(id => children.indexOf(id)).filter(index => index >= 0);
     if (!indexes.length) return null;
     const ownSet = new Set(own);
-    const dockAtoms = await this.dockAtoms();
+    const types = await this.windowTypes();
     let top = 0;
     let bottom = 0;
+    let popup = null;
+    const covered = window => {
+      this.covering = window;
+      return null;
+    };
     for (const window of children.slice(Math.min(...indexes) + 1)) {
       if (ownSet.has(window)) continue;
       const attributes = await call(this.client, 'GetWindowAttributes', window).catch(() => null);
@@ -190,24 +199,36 @@ export class X11 {
       if (!geometry) continue;
       const box = { x: geometry.xPos, y: geometry.yPos, width: geometry.width, height: geometry.height };
       if (!overlaps(box, monitor)) continue;
-      if (!dockAtoms || !await this.isDock(window, dockAtoms)) return null;
+      // A popup still covers, but the rest is looked at, to tell whether it is all that does
+      if (types?.notification && await this.hasType(window, types.type, types.notification)) {
+        popup ??= window;
+        continue;
+      }
+      if (!types?.dock || !await this.hasType(window, types.type, types.dock)) return covered(window);
       if (box.y <= monitor.y) top = Math.max(top, box.y + box.height - monitor.y);
       else if (box.y + box.height >= monitor.y + monitor.height) bottom = Math.max(bottom, monitor.y + monitor.height - box.y);
-      else return null;
+      else return covered(window);
+    }
+    if (popup) {
+      this.passing = true;
+      return covered(popup);
     }
     const height = monitor.height - top - bottom;
     return height > 0 ? { x: monitor.x, y: monitor.y + top, width: monitor.width, height } : null;
   }
 
-  // The atoms for telling a dock, or null when no program ever created them
-  async dockAtoms() {
+  // The atoms for telling a dock or a notification popup (each null when no program ever created it), or null without
+  // _NET_WM_WINDOW_TYPE
+  async windowTypes() {
     const type = await call(this.client, 'InternAtom', true, '_NET_WM_WINDOW_TYPE');
+    if (!type) return null;
     const dock = await call(this.client, 'InternAtom', true, '_NET_WM_WINDOW_TYPE_DOCK');
-    return type && dock ? { type, dock } : null;
+    const notification = await call(this.client, 'InternAtom', true, '_NET_WM_WINDOW_TYPE_NOTIFICATION');
+    return { type, dock: dock || null, notification: notification || null };
   }
 
-  // Whether a top-level window, or a direct child where a window manager's frame holds it, is a dock
-  async isDock(top, { type, dock }) {
+  // Whether a top-level window, or a direct child where a window manager's frame holds it, has a window type
+  async hasType(top, type, wanted) {
     const candidates = [top];
     const tree = await call(this.client, 'QueryTree', top).catch(() => null);
     if (tree) candidates.push(...tree.children);
@@ -215,7 +236,7 @@ export class X11 {
       const property = await call(this.client, 'GetProperty', 0, window, type, ANY_PROPERTY_TYPE, 0, 16).catch(() => null);
       const data = property?.data;
       if (!data?.length) continue;
-      for (let offset = 0; offset + 4 <= data.length; offset += 4) if (data.readUInt32LE(offset) === dock) return true;
+      for (let offset = 0; offset + 4 <= data.length; offset += 4) if (data.readUInt32LE(offset) === wanted) return true;
     }
     return false;
   }
