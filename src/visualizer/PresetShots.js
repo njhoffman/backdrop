@@ -61,7 +61,8 @@ export class PresetShots {
   }
 
   // The preset the conditions hold for now, or null: wanted, not suspended for the load, no menu changes, sound
-  // playing (or no way to tell, with audio: fifo) and an instance running with its window found
+  // playing (or no way to tell, with audio: fifo), no instance idling in silence and an instance running with its
+  // window found
   current() {
     return this.blocker() === null ? this.manager.settings.preset : null;
   }
@@ -74,6 +75,9 @@ export class PresetShots {
     if (Object.keys(manager.live ?? {}).length) return 'menu changes over the preset';
     const playing = manager.settings.audio === 'fifo' ? manager.audio.playing !== false : manager.audio.playing === true;
     if (!playing) return 'no sound playing';
+    // An instance paused for silence of its own (GLava's setidle, milkglass's --idle) draws nothing, or black: the sound
+    // here can still be playing while a relayed stream is quiet between songs
+    if ([...manager.entries.values()].some(entry => entry.idle && manager.current(entry))) return 'an instance idles in silence';
     return this.monitorsShowing().length ? null : 'no instance running with its window found';
   }
 

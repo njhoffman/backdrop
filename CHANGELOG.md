@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.104.2] - 2026-12-11
+
+### Fixed
+
+- A visualizer preset screenshot is no longer taken while an instance idles in silence, which left projectM's
+  screenshot black with only the lyrics: between songs a relayed stream goes quiet while the sound still counts as
+  playing.
+
 ## [3.104.1] - 2026-12-11
 
 ### Fixed

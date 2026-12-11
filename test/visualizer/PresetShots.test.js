@@ -82,6 +82,20 @@ describe('PresetShots', () => {
     expect(notes).to.deep.equal([['Visualizer preset screenshot waits', { preset: 'bars', reason: 'no sound playing' }]]);
   });
 
+  it('waits while an instance idles in silence, the 30 s again once it draws', async () => {
+    const entry = manager.entries.get('DP-2\tmain');
+    entry.idle = true;
+    await shots.check();
+    time = 40000;
+    expect(await shots.check()).to.equal(false);
+    expect(shots.blocker()).to.equal('an instance idles in silence');
+    entry.idle = false;
+    time = 45000;
+    expect(await shots.check()).to.equal(false);
+    time = 75000;
+    expect(await shots.check()).to.equal(true);
+  });
+
   it('looks again at the next tick when only notification popups cover the monitors, not a delay later', async () => {
     let popup = true;
     areas['DP-2'] = null;

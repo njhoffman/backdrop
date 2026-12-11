@@ -1731,9 +1731,12 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
   Done (3.104.1): backdrop's own notification for each projectM preset (12 s, one per preset's 30 s) covered the monitor at
   each look, which came every 30 s in step with it. Covered only by notification popups, it looks again at the next 5 s tick;
   a screenshot that waits now says why at info (`Visualizer preset screenshot waits`, with the covering window).
-- [ ] **The projectM screenshot shows the lyrics over black.** (p3) [bug] (added 2026-12-11) The one taken of screensaver-projectm
+- [x] **The projectM screenshot shows the lyrics over black.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 16:09) The one taken of screensaver-projectm
   (2026-12-11 16:01) has milkglass's layer black. A dark preset or one mid-switch, or x11grab not catching milkglass's window
   (transparency, hidesWallpaper): take it again a few times and compare with what is on screen.
+  Done (3.104.2): x11grab catches milkglass fine. The black one was taken at 22:01:01 while milkglass idled in
+  silence (`--idle=10`, 22:00:51 to 22:01:03): the relayed stream was quiet between songs while the sound here still
+  counted as playing. A screenshot now waits while an instance idles in silence; the one taken again shows the preset.
 - [~] **See the sleeve 0.100 and 0.101 presets on the real desktop.** (p2) [test] (added 2026-12-11) The nine new lyrics presets have been seen only headless, over sleeve's demo song.
   Judge `lyrics-fade` over a real wallpaper (headless shows no see-through page), and the cost of the blur in
   `lyrics-frosted` and `lyrics-record`. Then decide whether the automatic preset may pick any (it does not now).
