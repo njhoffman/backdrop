@@ -149,7 +149,7 @@ off (`SHOWN_WHEN`: the particles' size without particles):
 | any | `outline_color` (a color), `keep_stereo` (two halves with setmirror's mono) | `BAR_OUTLINE`, `DISABLE_MONO` | bars |
 | any | `bar_alias`, `ring_alias` (higher is sharper) | `BAR_ALIAS_FACTOR`, `C_ALIAS_FACTOR` | radial |
 | 1.27.0 | `beat_flash` (0 to 1, how far colors flash toward white on a beat) | `BEAT_FLASH` | every module |
-| 1.27.0 | `bass_pulse` (pixels at full bass, scaled) | `BASS_PULSE` | radial, circle |
+| 1.27.0 (circle: 1.36.0) | `bass_pulse` (pixels at full bass, scaled) | `BASS_PULSE` | radial, circle |
 | 1.31.0 | `drift` (`random` or `palette`: what `palette.mode: drift` drifts between) | `DRIFT_STOPS` | every module |
 | 1.34.0 | `red_zone`, `peak_color`, `scale_color` (colors), `led_off` (0 to 1), `flip` | `RED_ZONE`, `PEAK_COLOR`, `SCALE_COLOR`, `LED_OFF`, `FLIP` | vu |
 | 1.36.0 | `bloom_color` (a color tinting the glow by its alpha, or `none`) | `BLOOM_COLOR` | every module |
@@ -184,7 +184,7 @@ poll finds nothing to move, and a `monitor` event (the monitor is gone) is logge
 or moves the instance. A live move sends both requests. Before 1.33, and for `visualizer check`'s 1x1 window, the box
 goes in pixels on the root window.
 
-From glava 1.35.0 (`colorBindings`) every module's palette reads `@fg` (bars, graph and radial `@fg2` too), each
+From glava 1.35.0 (`colorBindings`) every module's palette reads `@fg` (bars, graph, radial and, from 1.42, halo `@fg2` too), each
 keeping its default until its first value, so the adapter binds `fg`, `fg2` and `background` for every instance
 (`bindsColors`; `fg2` only where a stage reads it, not for circle, wave and vu, since glava 1.37 warns at each start
 and reload of a binding no stage reads, `pipedColorNames`) and leaves backdrop's own color define (`pipeDefine`) out: the module's own `COLOR`
@@ -211,19 +211,24 @@ one color too; a swatch or fixed colors picked over it clear it. Nothing notes w
 look matches (`styleOf`). All 25 passed `glava --check` on all seven modules (2026-12-10). The menu and page offer the modes
 and styles the installed GLava draws.
 
-The fork's later features are in `GLAVA_FEATURES` too but not used yet; each has a TODO.md item (section 9, "The
-glava fork's 1.18 to 1.24 features") saying what it would replace:
+#### What backdrop does not use
 
-| glava | Feature | Would replace |
+Checked against glava 1.49.1 (2026-12-11), whose modules are the seven backdrop has (`MODULES`). Where a row has work
+to do, TODO.md section 9 has the item:
+
+| glava | Feature | In backdrop |
 |---|---|---|
-| 1.18.0 | `--list=defines -m MODULE`: each setting of a module with its value and comment | the module options backdrop lists itself |
-| 1.21.0 | a piped binding keeps its default until its first value | the reason fixed colors are not piped: GLava drew nothing (0) until they arrived |
-| 1.33.0 | `#request setmonitor NAME` (an XRandR output, `primary`, or an index from the left) or `--monitor NAME`, with `setgeometry` in percent of that monitor (`setgeometry 0 75% 100% 25%`); GLava places its window again when monitors change, and `--status-fd` reports `placed` and `monitor` events | working out each monitor's geometry in pixels from xrandr and sending `setgeometry` again after a layout change |
-| 1.33.0 | a bare `--pipe` compiles everywhere: the default binding's uniforms are `_IN_0` and `_SET_0` (NVIDIA refused `_IN__`); a binding name starting with `_` or holding `__` is refused | `COMMANDS_BINDING` (`--pipe=backdrop:float`) and the warning against a bare `--pipe` |
-| 1.34.0 | the `vu` module: left and right VU meters, `STYLE NEEDLE` (analog dials, peak lamp) or `LEDS` (segmented ladders colored along `PALETTE`), 0 VU at `VU_REFERENCE` dBFS (`@vu_reference:-18`); sizes `METER_GAP`, `SEGMENT_GAP` as `PX` bindings; uniforms `vu_l`, `vu_r`, `peak_l`, `peak_r` (dBFS) for modules of one's own | nothing yet: a new module for the module list, the menu and `SCALED_DEFINES` |
-| 1.34.0 | `BLOOM` (percent, 0 off: a plain number, no binding), `BLOOM_RADIUS` (`PX(@bloom_radius:14)`) and `BLOOM_REACT` (`@bloom_react:60`, the share that follows the music's level) in every module: a glow pass at the end | nothing yet: a new option for every module |
-| 1.34.0 | `MIRROR_YX 1` in `graph` and `wave` as in `bars` (along the window's height); `graph`'s `INVERT 1` grows it from the right edge, `bars`' `FLIP 1` likewise | nothing yet: vertical placements along a monitor's left or right edge |
-| 1.48.0 | `--status-fd` sends `{"event":"key","key":"H","shift":1,"ctrl":0,"alt":0}` for each key pressed in a focused window; backdrop passes over events it does not know | nothing: backdrop's windows take no focus |
+| any | `setgravitystep`, `setsmoothfactor`, `setavgframes`, `setmirror`: how fast and how smoothly a module follows the sound, and both channels as one | only as the config's raw `requests`, a change of which restarts the instance |
+| any | `INVERT` in bars, radial and circle: the left and right channels swapped | no option (halo's is `flip`) |
+| any | modules of the user's own, in `~/.config/glava` | refused: `module` takes `MODULES`, and the empty `--config-dir` hides them |
+| 1.18.0 | `--list=defines -m MODULE`: each setting of a module, tab-separated with its value and comment | the module options are written out in `settings.js`, with nothing to say when glava gains one |
+| 1.25.0 | gallery presets, 76 in 1.49.1, in `~/.local/share/glava/presets/*.preset` (`-m`, `-D`, `-r` and `--pipe` lines), and from 1.48.0 the user's own in `~/.config/glava/gallery/presets` | some rewritten as built-in presets; the files are not read (the color styles are) |
+| 1.26.0 | any `#request` on the pipe, applied at once (`setbg`, `setchannel`, `setautogain` and others) or at the next `#reload` | geometry, monitor, module, reference height, idle and frame rate; a changed `requests` or channel restarts |
+| 1.31.0 | `setautogain LEVEL` (0 to 1, 0 off), `setautogainattack` and `setautogainrelease` (seconds): the sound scaled so its peak follows LEVEL, live on the pipe. From 1.35.0 it leaves vu's meters alone | only as raw `requests` |
+| 1.36.0 | `CENTER_OFFSET_X`, `CENTER_OFFSET_Y` in circle | no option (radial's and halo's are `offset_x`, `offset_y`) |
+| 1.38.0 | for a binding no shader stage reads, a warning and the status event `pipe`, state `unused` | passed over; backdrop opens only the bindings it expects to be read |
+| 1.44.0 | halo's `FIT` (on by default): the ring and particles shrink to fit a small window | no option; on, as installed |
+| 1.48.0 | `--status-fd` sends `{"event":"key","key":"H","shift":1,"ctrl":0,"alt":0}` for each key pressed in a focused window | passed over, as every event it does not know: backdrop's windows take no focus |
 
 ### Background
 
