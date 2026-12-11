@@ -967,29 +967,30 @@ Categories: risk cleanup contract security
 Backdrop places GLava above its wallpaper and below every window, on each monitor, and drives its options. GLava stays
 the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
 
-- [ ] **GLava's gallery presets as a picker.** (p2) [feature] (added 2026-12-11) Read glava's 76 `*.preset` files as its color styles are read, instead of rewriting each look as a built-in.
+- [~] **GLava's gallery presets as a picker.** (p2) [feature] (added 2026-12-11) Read glava's 76 `*.preset` files as its color styles are read, instead of rewriting each look as a built-in.
       They are in `~/.local/share/glava/presets`, the user's own in `~/.config/glava/gallery/presets` (glava 1.48's preset editor saves there). A file is
       `# title:` and `# shows:` lines, then `-m`, `-D`, `-r` and `--pipe` lines: the module and defines make a live change, `setgeometry`, `setdecorated` and
       `setbg` are the gallery window's and dropped. `paletteStyles.js` has the reading. Decide what a file's own color define does under
       `palette.source: wallpaper`, which refuses raw ones. Looks with no built-in yet: the vertical and outward graphs, `bars-blocks`, `bars-beat`, `radial-ripples`,
       `radial-mist`, `circle-orb`, `halo-minibars`, `wave-neon` and more.
-- [ ] **Autogain.** (p2) [feature] (added 2026-12-11) glava 1.31's `setautogain LEVEL` (0 to 1, 0 off) scales the sound so quiet and loud tracks fill the window alike.
+- [~] **Autogain.** (p2) [feature] (added 2026-12-11) glava 1.31's `setautogain LEVEL` (0 to 1, 0 off) scales the sound so quiet and loud tracks fill the window alike.
       An instance option (`autogain`, with attack and release in seconds), the menu and the web page, gated on an `autogain: [1, 31, 0]` in `GLAVA_FEATURES`
       and sent live (`#request setautogain 0.6`). It suits a desktop whose volume changes; from glava 1.35 it leaves vu's meters alone.
-- [ ] **How GLava follows the sound.** (p3) [feature] (added 2026-12-11) Typed options, the menu and the web page for `setgravitystep` (how fast bars fall), `setsmoothfactor`, `setavgframes` and `setmirror`.
+- [~] **How GLava follows the sound.** (p3) [feature] (added 2026-12-11) Typed options, the menu and the web page for `setgravitystep` (how fast bars fall), `setsmoothfactor`, `setavgframes` and `setmirror`.
       They are only reachable as raw `requests` now. glava's `bars-heavy`, `bars-fine` and `bars-mono` presets show them. `keep_stereo` counts only with
       `setmirror`. They change on a `#reload`, so no restart is needed (next item).
-- [ ] **Change an instance's requests and channel without a restart.** (p3) [perf] (added 2026-12-11) From glava 1.26 the pipe takes every `#request`, at once or at the next `#reload`; backdrop restarts for both (`reloadLines`).
+- [~] **Change an instance's requests and channel without a restart.** (p3) [perf] (added 2026-12-11) From glava 1.26 the pipe takes every `#request`, at once or at the next `#reload`; backdrop restarts for both (`reloadLines`).
       At once: `setchannel`, `setautogain` and its two, `setbg`, `setidle`, `setframerate`. At the reload: the rest, though the audio ones restart
       glava's capture and the window ones make a new window, where a restart is as good. A request dropped from the config has no undo on the pipe: restart for that.
-- [ ] **Module options GLava has and backdrop lacks.** (p3) [contract] (added 2026-12-11) circle's `offset_x`/`offset_y` (glava 1.36), halo's `fit` (1.44), and the channels swapped (`INVERT`) in bars, radial and circle.
+- [x] **Module options GLava has and backdrop lacks.** (p3) [contract] (added 2026-12-11) (done 2026-12-11 14:45) circle's `offset_x`/`offset_y` (glava 1.36), halo's `fit` (1.44), and the channels swapped (`INVERT`) in bars, radial and circle.
       In `MODULE_OPTIONS`, `DEFINE_FEATURES` (the offsets for circle alone) and `moduleSettings.js`. Also: circle's `bass_pulse` is gated on 1.27 (`beatFlash`)
       and came in 1.36, so an older glava's `--check --strict` fails on it; and two `GLAVA_FEATURES` comments say "not used" of what is (`pipedSettings`) or lack a use (`listDefines`).
-- [ ] **Module options missing from the settings menu.** (p3) [feature] (added 2026-12-11) Options the config takes but the settings submenu and the web page do not show (`MODULE_SETTINGS` in `moduleSettings.js`).
+      Done (3.103.1): `flip` in radial and circle, `swap_channels` in bars (its `flip` is `FLIP`), circle's offsets and `bass_pulse` gated per module (`MODULE_DEFINE_FEATURES`), halo's `fit` on `haloFit`.
+- [~] **Module options missing from the settings menu.** (p3) [feature] (added 2026-12-11) Options the config takes but the settings submenu and the web page do not show (`MODULE_SETTINGS` in `moduleSettings.js`).
       graph: direction, outline, highlight, anti_alias, join_channels. radial: radius, line, bars, width, rotate, offsets. circle: radius, line, rotate, fill,
       smooth. wave: thicknesses. vu: style, reference, peak_lamp, segments, floor, gap, widths. halo: radius, line, sectors, particles, rotate, offsets. bars: width, gap, outline,
       direction, flip. Check first which the rest of the instance menu has; particles and sectors are there for radial and not halo.
-- [ ] **A test that the module options match glava.** (p3) [test] (added 2026-12-11) Nothing says when glava gains a setting: each release so far was read by hand.
+- [~] **A test that the module options match glava.** (p3) [test] (added 2026-12-11) Nothing says when glava gains a setting: each release so far was read by hand.
       For each module, `glava --list=defines -m MODULE` (1.18) against `MODULE_OPTIONS`, with a list of those left out on purpose (radial's `BAR_OUTLINE`);
       skipped without glava, as the other integration tests are. Also start each built-in GLava preset and fail on a `pipe` event of state `unused`
       (1.38: a binding no shader reads), which the manager passes over.
@@ -1718,7 +1719,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [x] **The error for an unknown sleeve style names only a few of those taken.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 12:47) `sleeveStyle` in `src/visualizer/settings.js` says `--art-*, --flow-*, --swirl-* or --lyrics-scrim*`.
   It has not followed the list since the lyric text, opacity and now panel names joined it, so a mistyped `--now-colour` reads as though no `--now-*` name
   were taken. Name the families, or the closest name.
-- [ ] **See the sleeve 0.100 and 0.101 presets on the real desktop.** (p2) [test] (added 2026-12-11) The nine new lyrics presets have been seen only headless, over sleeve's demo song.
+- [~] **See the sleeve 0.100 and 0.101 presets on the real desktop.** (p2) [test] (added 2026-12-11) The nine new lyrics presets have been seen only headless, over sleeve's demo song.
   Judge `lyrics-fade` over a real wallpaper (headless shows no see-through page), and the cost of the blur in
   `lyrics-frosted` and `lyrics-record`. Then decide whether the automatic preset may pick any (it does not now).
 - [ ] **Take up sleeve 0.102.0's answers to the contract notes.** (p2) [contract] (added 2026-12-11) Once sleeve 0.102.0 is on minerva, gate each on it.

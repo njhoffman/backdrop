@@ -158,6 +158,13 @@ off (`SHOWN_WHEN`: the particles' size without particles):
 | 1.36.0 | `draws` (`left`, `right`, `mix`: the channel the line follows) | `CHANNEL` | wave |
 | 1.39.0 | `inner` (the ring's inside, a color; piped as bg) | `INNER` | circle |
 | 1.46.0 | `bass_swell` (0.5: half as far again at full bass) | `BASS_SWELL` | all but vu |
+
+Module options with no place in the menus yet: `flip` in radial and circle and `swap_channels` in bars (`INVERT`: the
+left and right channels swapped, as graph's and halo's `flip`; bars' own `flip` is `FLIP`, the way they grow), circle's
+`offset_x`/`offset_y` (glava 1.36.0, as radial's) and halo's `fit` (1.44.0, on by default: the ring and the particles'
+rise drawn smaller to fit a small window). `test/visualizer/glavaDefines.integration.test.js` holds every module's
+options (`moduleOptionDefines`) to `glava --list=defines -m MODULE` (1.18.0), with the few left out on purpose, and
+compiles each built-in GLava preset with `--check`, failing on a binding no stage reads (1.38.0); it is skipped without glava.
 | 1.46.0 | `center` (`none`, `orb`, `ripples`, `wave`, `scope`, `mist`, `sparks`, `minibars`), `center_color`, `center_opacity`, `center_amplify`, `beat_ring` (percent) | `CENTER`, `CENTER_*`, `BEAT_RING` | halo, radial, circle |
 | 1.46.0 | `ring_amplify` (pixels, scaled) | `RING_AMPLIFY` | halo |
 | 1.46.0 | halo's `particles` (0 to 4, 0 off), `sectors`, `particle_size`, `particle_life`, `particle_shape`, `spread`, `beat_swell`, `smoke`, `smoke_color`, `smoke_speed`, `smoke_scale`, and `particle_lift`, `particle_gain`, `particle_color` | the same in capitals (`MODULE_DEFINE_FEATURES`) | radial |
@@ -219,15 +226,11 @@ to do, TODO.md section 9 has the item:
 | glava | Feature | In backdrop |
 |---|---|---|
 | any | `setgravitystep`, `setsmoothfactor`, `setavgframes`, `setmirror`: how fast and how smoothly a module follows the sound, and both channels as one | only as the config's raw `requests`, a change of which restarts the instance |
-| any | `INVERT` in bars, radial and circle: the left and right channels swapped | no option (halo's is `flip`) |
 | any | modules of the user's own, in `~/.config/glava` | refused: `module` takes `MODULES`, and the empty `--config-dir` hides them |
-| 1.18.0 | `--list=defines -m MODULE`: each setting of a module, tab-separated with its value and comment | the module options are written out in `settings.js`, with nothing to say when glava gains one |
 | 1.25.0 | gallery presets, 76 in 1.49.1, in `~/.local/share/glava/presets/*.preset` (`-m`, `-D`, `-r` and `--pipe` lines), and from 1.48.0 the user's own in `~/.config/glava/gallery/presets` | some rewritten as built-in presets; the files are not read (the color styles are) |
 | 1.26.0 | any `#request` on the pipe, applied at once (`setbg`, `setchannel`, `setautogain` and others) or at the next `#reload` | geometry, monitor, module, reference height, idle and frame rate; a changed `requests` or channel restarts |
 | 1.31.0 | `setautogain LEVEL` (0 to 1, 0 off), `setautogainattack` and `setautogainrelease` (seconds): the sound scaled so its peak follows LEVEL, live on the pipe. From 1.35.0 it leaves vu's meters alone | only as raw `requests` |
-| 1.36.0 | `CENTER_OFFSET_X`, `CENTER_OFFSET_Y` in circle | no option (radial's and halo's are `offset_x`, `offset_y`) |
 | 1.38.0 | for a binding no shader stage reads, a warning and the status event `pipe`, state `unused` | passed over; backdrop opens only the bindings it expects to be read |
-| 1.44.0 | halo's `FIT` (on by default): the ring and particles shrink to fit a small window | no option; on, as installed |
 | 1.48.0 | `--status-fd` sends `{"event":"key","key":"H","shift":1,"ctrl":0,"alt":0}` for each key pressed in a focused window | passed over, as every event it does not know: backdrop's windows take no focus |
 
 ### Background

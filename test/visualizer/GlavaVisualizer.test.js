@@ -276,6 +276,18 @@ describe('GlavaVisualizer', () => {
       expect(fork('1.40.0', { bars: { bloom: 50, bloom_color: 'none' } }).defineValues()).to.include({ BLOOM_COLOR: 'vec4(0.0)' });
     });
 
+    it('gates circle\'s bass pulse and offsets on glava 1.36, halo\'s fit on 1.44, and swaps the channels in any', () => {
+      const circle = { module: 'circle', circle: { bass_pulse: 10, offset_x: 0.1, offset_y: -0.1, flip: true } };
+      expect(fork('1.35.0', circle).defineValues()).to.not.have.any.keys('BASS_PULSE', 'CENTER_OFFSET_X', 'CENTER_OFFSET_Y');
+      expect(fork('1.35.0', circle).defineValues()).to.include({ INVERT: 1 });
+      expect(fork('1.36.0', circle).defineValues()).to.include.all.keys('BASS_PULSE', 'CENTER_OFFSET_X', 'CENTER_OFFSET_Y');
+      // radial's offsets are its own from the start
+      expect(fork('1.30.0', { module: 'radial', radial: { offset_x: 0.1, flip: true } }).defineValues()).to.include({ INVERT: 1 }).and.to.have.property('CENTER_OFFSET_X');
+      expect(fork('1.43.0', { module: 'halo', halo: { fit: false } }).defineValues()).to.not.have.property('FIT');
+      expect(fork('1.44.0', { module: 'halo', halo: { fit: false } }).defineValues()).to.include({ FIT: 0 });
+      expect(fork('1.26.0', { bars: { swap_channels: true, flip: true } }).defineValues()).to.include({ INVERT: 1, FLIP: 1 });
+    });
+
     it('writes halo\'s motion and smoke settings from glava 1.43 only', () => {
       const section = { module: 'halo', halo: { rise: 'inward', particle_shape: 'streak', smoke_speed: 0.4, smoke_scale: 60, smoke: 20 } };
       const names = ['RISE', 'PARTICLE_SHAPE', 'SMOKE_SPEED', 'SMOKE_SCALE'];

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- GLava module options: `flip` in radial and circle and `swap_channels` in bars (the left and right channels swapped),
+  circle's `offset_x` and `offset_y` (glava 1.36), and halo's `fit` (glava 1.44).
+
+### Fixed
+
+- circle's `bass_pulse` is written only for glava 1.36 or later, which brought it; an older glava's `visualizer check`
+  failed on it.
+
 ## [3.103.0] - 2026-12-11
 
 ### Added

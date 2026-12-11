@@ -342,6 +342,8 @@ const MODULE_OPTIONS = {
     colors: ['COLOR', (key, value) => gradientColor(key, value, 'd')],
     gradient: ['GRADIENT', 'count'],
     rotate: ['ROTATE', 'degrees'],
+    // The left and right channels swapped
+    flip: ['INVERT', 'flag'],
     outline_color: ['OUTLINE', 'background'],
     offset_x: ['CENTER_OFFSET_X', 'offset'],
     offset_y: ['CENTER_OFFSET_Y', 'offset'],
@@ -377,6 +379,10 @@ const MODULE_OPTIONS = {
     rotate: ['ROTATE', 'degrees'],
     fill: ['C_FILL', 'flag'],
     smooth: ['C_SMOOTH', 'flag'],
+    // The left and right channels swapped, and the ring moved off the window's center (glava 1.36, as radial's)
+    flip: ['INVERT', 'flag'],
+    offset_x: ['CENTER_OFFSET_X', 'offset'],
+    offset_y: ['CENTER_OFFSET_Y', 'offset'],
     ...RING_OPTIONS,
     // How far a beat ring goes, and the size of center sparks (pixels)
     spread: ['SPREAD', 'size'],
@@ -455,7 +461,9 @@ const MODULE_OPTIONS = {
     rotate: ['ROTATE', 'degrees'],
     flip: ['INVERT', 'flag'],
     offset_x: ['CENTER_OFFSET_X', 'offset'],
-    offset_y: ['CENTER_OFFSET_Y', 'offset']
+    offset_y: ['CENTER_OFFSET_Y', 'offset'],
+    // The ring and the particles' rise drawn smaller to fit a small window (glava 1.44; on by default)
+    fit: ['FIT', 'flag']
   }
 };
 MODULE_OPTIONS.graph.keep_stereo = ['DISABLE_MONO', 'flag'];
@@ -486,9 +494,21 @@ const SHARED_OPTIONS = {
 };
 for (const options of Object.values(MODULE_OPTIONS)) Object.assign(options, SHARED_OPTIONS);
 
-// The bars' options beyond barsDefines' own: its outline's color and keeping two halves with setmirror's mono
-const BARS_EXTRA_OPTIONS = { ...SHARED_OPTIONS, ...BASS_OPTIONS, outline_color: ['BAR_OUTLINE', 'background'], keep_stereo: ['DISABLE_MONO', 'flag'] };
+// The bars' options beyond barsDefines' own: its outline's color, keeping two halves with setmirror's mono, and the
+// left and right channels swapped (its flip is FLIP, the way the bars grow)
+const BARS_EXTRA_OPTIONS = {
+  ...SHARED_OPTIONS, ...BASS_OPTIONS, outline_color: ['BAR_OUTLINE', 'background'], keep_stereo: ['DISABLE_MONO', 'flag'],
+  swap_channels: ['INVERT', 'flag']
+};
 const BARS_OPTIONS = ['width', 'gap', 'outline', 'amplify', 'colors', 'gradient', 'direction', 'flip', 'vertical', ...Object.keys(BARS_EXTRA_OPTIONS)];
+
+// The #defines backdrop writes for a module's typed options (test/visualizer/glavaDefines.integration.test.js holds them
+// to `glava --list=defines`): bars' own from barsDefines, the rest from MODULE_OPTIONS
+const BARS_DEFINES = ['BAR_WIDTH', 'BAR_GAP', 'BAR_OUTLINE_WIDTH', 'AMPLIFY', 'GRADIENT', 'COLOR', 'DIRECTION', 'FLIP', 'MIRROR_YX'];
+export function moduleOptionDefines(module) {
+  if (module === 'bars') return [...BARS_DEFINES, ...Object.values(BARS_EXTRA_OPTIONS).map(([define]) => define)];
+  return Object.values(MODULE_OPTIONS[module] ?? {}).map(([define]) => define);
+}
 
 // Rejects keys of a mapping that are not in known, naming what is (key is the mapping's full key)
 function knownKeys(key, value, known, what) {

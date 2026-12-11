@@ -45,7 +45,7 @@ export const MODULE_SETTINGS = {
     ['particle_color', 'color', 'ringEffects', 'the sparks\' color'],
     ['smoke', 'percent', 'ringEffects', 'smoke drifting off the ring (0 off; a change reloads)'], ['smoke_color', 'color', 'ringEffects', 'the smoke\'s color'],
     ['smoke_speed', 'speed', 'ringEffects', 'how fast the smoke drifts (0 holds it still)', 1], ['smoke_scale', 'puff', 'ringEffects', 'the size of the smoke\'s puffs', 46]],
-  circle: [['bass_pulse', 'pixels', 'beatFlash', 'how far the ring grows with the bass'], ['inner', 'color', 'circleInner', 'the inside of the ring'],
+  circle: [['bass_pulse', 'pixels', 'moduleExtras', 'how far the ring grows with the bass'], ['inner', 'color', 'circleInner', 'the inside of the ring'],
     bassSwell('further the line reaches out'), ...CENTER_SETTINGS,
     ['spread', 'distance', 'ringEffects', 'how far a beat ring goes', 120], ['particle_size', 'particle', 'ringEffects', 'the size of the center\'s sparks', 5]],
   wave: [['draws', ['left', 'right', 'mix'], 'moduleExtras', 'the channel the line follows: mix averages both'], bassSwell('taller the wave grows')],

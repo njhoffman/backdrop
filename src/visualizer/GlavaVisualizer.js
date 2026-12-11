@@ -43,10 +43,11 @@ export const GLAVA_FEATURES = {
   softReload: [1, 23, 0],
   // every `#request` on the pipe, one that cannot change live (mod, setreference) kept for the next #reload
   reloadRequests: [1, 26, 0],
-  // --list=defines -m MODULE: a module's settings with their values and comments (not used: the contract is in
-  // docs/specs/visualizer.md)
+  // --list=defines -m MODULE: a module's settings with their values and comments (test/visualizer/glavaDefines
+  // .integration.test.js holds MODULE_OPTIONS to it)
   listDefines: [1, 18, 0],
-  // the modules' numeric settings as --pipe bindings (--pipe=amplify:float, then `amplify = 2.5`; not used)
+  // the modules' numeric settings as --pipe bindings (--pipe=amplify:float, then `amplify = 2.5`), bound only from
+  // pipedDefaults (pipesSettings)
   pipedSettings: [1, 19, 0],
   // a piped binding keeps its default until its first value, instead of 0 (nothing drawn)
   pipedDefaults: [1, 21, 0],
@@ -91,6 +92,8 @@ export const GLAVA_FEATURES = {
   moduleExtras: [1, 36, 0],
   // circle's INNER (the --pipe binding bg), and COLOR_MODE SPECTRUM and LEVEL coloring its line
   circleInner: [1, 39, 0],
+  // halo's FIT: the ring and the particles' rise shrink to fit a small window
+  haloFit: [1, 44, 0],
   // CENTER and its settings, BEAT_RING, BASS_SWELL, halo's RING_AMPLIFY, and halo's particles and smoke in radial
   ringEffects: [1, 46, 0]
 };
@@ -111,9 +114,11 @@ export const DEFINE_FEATURES = {
 };
 // Where a module got a define later than another (halo's, in radial and circle)
 const ringEffects = names => Object.fromEntries(names.map(name => [name, 'ringEffects']));
+// circle took radial's BASS_PULSE and offsets in 1.36 (moduleExtras)
 const MODULE_DEFINE_FEATURES = {
   radial: ringEffects(['PARTICLES', 'SECTORS', 'SPREAD', 'PARTICLE_SIZE', 'PARTICLE_LIFE', 'PARTICLE_SHAPE', 'BEAT_SWELL', 'SMOKE', 'SMOKE_COLOR', 'SMOKE_SPEED', 'SMOKE_SCALE']),
-  circle: ringEffects(['SPREAD', 'PARTICLE_SIZE'])
+  circle: { ...ringEffects(['SPREAD', 'PARTICLE_SIZE']), BASS_PULSE: 'moduleExtras', CENTER_OFFSET_X: 'moduleExtras', CENTER_OFFSET_Y: 'moduleExtras' },
+  halo: { FIT: 'haloFit' }
 };
 const FROM_START = { MIRROR_YX: ['bars'], DISABLE_MONO: ['bars'] };
 
