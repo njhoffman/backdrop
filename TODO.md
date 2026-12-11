@@ -1711,6 +1711,16 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [x] **Deal slow projectM presets again from backdrop.** (p3) [feature] (added 2026-12-10) (done 2026-12-10 15:27)
       milkglass's `retry-slow` (0.7.0) is reachable only over its stdin: an entry in the menu's `look` and a
       `visualizer projectm` command. Done (3.102.0).
+- [x] **Sleeve 0.100.0's container and lettering styles.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 12:47) Take up sleeve 0.100.0's new `--style` names: the contract, the allowlist, presets, menus and the web page.
+  Asked for by the sleeve session on charon (2026-12-11); sleeve 0.100.0 is tagged there and not pushed, and minerva has 0.99.2. An older sleeve refuses
+  the new `--now-*` names and its page does not start, so all of them go only to 0.100.0 or later (`SLEEVE_STYLE_SINCE` in
+  `src/visualizer/slots.js`). New looks: oval, frosted, side fade, record panel, depth, crawl.
+- [x] **The error for an unknown sleeve style names only a few of those taken.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 12:47) `sleeveStyle` in `src/visualizer/settings.js` says `--art-*, --flow-*, --swirl-* or --lyrics-scrim*`.
+  It has not followed the list since the lyric text, opacity and now panel names joined it, so a mistyped `--now-colour` reads as though no `--now-*` name
+  were taken. Name the families, or the closest name.
+- [ ] **See the sleeve 0.100 and 0.101 presets on the real desktop.** (p2) [test] (added 2026-12-11) The nine new lyrics presets have been seen only headless, over sleeve's demo song.
+  Judge `lyrics-fade` over a real wallpaper (headless shows no see-through page), and the cost of the blur in
+  `lyrics-frosted` and `lyrics-record`. Then decide whether the automatic preset may pick any (it does not now).
 
 ## 11. Two machines
 

@@ -182,6 +182,7 @@ export const LYRICS_WORD_LIFTS = { none: '0em', slight: '0.03em', lifted: '0.06e
 // the names. The lyrics background's (--lyrics-background-opacity) is left to the background opacity entry, which
 // sets the veil's strength and works with any sleeve, so the two do not multiply unseen.
 export const PART_OPACITIES_SINCE = [0, 78];
+// fallback: sleeve's own value, where it is not 1; since: the sleeve that first takes the name, where it is later
 export const PART_OPACITIES = [
   { name: 'lyrics', variable: '--lyrics-opacity', about: 'the lyrics as a whole: every line and the count-in dots' },
   { name: 'current line', variable: '--lyrics-current-opacity', about: 'the line being sung (every line for lyrics without timing)' },
@@ -189,9 +190,32 @@ export const PART_OPACITIES = [
   { name: 'past lines', variable: '--lyrics-past-opacity', about: 'the lines already sung' },
   { name: 'glow', variable: '--lyrics-glow-opacity', about: 'the glows of the current line, the sung words and the word being sung' },
   { name: 'page background', variable: '--background-opacity', about: 'the window\'s own background under the lyrics; nothing when it is transparent' },
+  ...[
+    ['sung words', '--lyrics-sung-opacity', 'the current line\'s words already sung and being sung'],
+    ['word', '--lyrics-word-opacity', 'the word being sung'],
+    ['words ahead', '--lyrics-ahead-opacity', 'the current line\'s words still to come'],
+    ['effects', '--lyrics-effects-opacity', 'the word effects\' flashes, ripples, trails and ball'],
+    ['translation', '--lyrics-translation-opacity', 'the translations', '0.75'],
+    ['count-in', '--lyrics-count-in-opacity', 'the dots counting in a line after a break'],
+    ['message', '--lyrics-message-opacity', 'messages in the lyrics\' place, such as no lyrics found'],
+    ['text shadow', '--lyrics-shadow-opacity', 'the text\'s shadow, over the strength worked out for it'],
+    ['whole cover', '--art-fit-opacity', 'the whole cover beside the lyrics, where a look shows one']
+  ].map(([name, variable, about, fallback = '1']) => ({ name, variable, about, fallback, since: [0, 100] })),
   { name: 'now panel', variable: '--now-opacity', about: 'the now-playing panel as a whole', now: true },
   { name: 'panel cover', variable: '--now-cover-opacity', about: 'the panel\'s cover', now: true },
-  { name: 'panel text', variable: '--now-text-opacity', about: 'the panel\'s text, seek bar and times', now: true }
+  { name: 'panel text', variable: '--now-text-opacity', about: 'the panel\'s text, seek bar and times', now: true },
+  ...[
+    ['title', '--now-title-opacity', 'the title'],
+    ['artist', '--now-artist-opacity', 'the artist'],
+    ['album', '--now-album-opacity', 'the album', '0.8'],
+    ['source', '--now-source-opacity', 'where the song plays from'],
+    ['seek bar', '--now-seek-opacity', 'the seek bar, its track included'],
+    ['seek track', '--now-track-opacity', 'the seek bar\'s track, behind the part played', '0.25'],
+    ['times', '--now-times-opacity', 'the times', '0.8'],
+    ['badge', '--now-badge-opacity', 'how the lyrics are timed, by the times', '0.75'],
+    ['panel shadow', '--now-shadow-opacity', 'the panel\'s text\'s shadow'],
+    ['panel backing', '--now-background-opacity', 'the panel\'s backing']
+  ].map(([name, variable, about, fallback = '1']) => ({ name, variable, about, fallback, now: true, since: [0, 100] }))
 ];
 // Soft lyrics backings (sleeve 0.79.0, which first draws them; older ones take the names and ignore them): the
 // background's shape (an ellipse fading out over the edge, for the scrim too), a blur of what shows behind it (the
@@ -254,6 +278,60 @@ export const HORIZONTAL_SINCE = [0, 97];
 export const LYRICS_ROW_GAPS = { tight: '1em', close: '1.75em', normal: '2.5em', wide: '4em', 'very wide': '6em' };
 export const LYRICS_FADES_SIDE = { none: '0%', short: '5%', normal: '10%', long: '20%', longest: '35%' };
 
+// The containers (sleeve 0.100.0): what the lyrics background and the now panel's backing can both be given, and how the
+// lyrics sit and fade inside theirs. Gradients, masks, shadows and borders are named looks; values keep to 100 characters
+export const CONTAINERS_SINCE = [0, 100];
+export const FALLOFFS = { linear: 'linear', smooth: 'smooth' };
+// Where the fill shows (#000) and hides, in place of the shape and edge
+export const MASKS = {
+  auto: 'auto', 'from left': 'linear-gradient(to right, #000 60%, #00000080 80%, transparent)',
+  'from right': 'linear-gradient(to left, #000 60%, #00000080 80%, transparent)',
+  'from top': 'linear-gradient(to bottom, #000 60%, #00000080 80%, transparent)',
+  'from bottom': 'linear-gradient(to top, #000 60%, #00000080 80%, transparent)',
+  band: 'linear-gradient(to right, transparent, #000 30%, #000 70%, transparent)', spot: 'radial-gradient(closest-side, #000 40%, transparent)'
+};
+export const GRADIENTS = {
+  none: 'none', glass: 'linear-gradient(160deg, #ffffff30, #ffffff00 45%)', floor: 'linear-gradient(to top, #000000c0, #00000000)',
+  night: 'linear-gradient(160deg, #1b2a4ae0, #0b0f1800 80%)', ember: 'linear-gradient(120deg, #ff6a8850, #2a3a8a30 70%)',
+  nebula: 'radial-gradient(closest-side, #4a2a6ac0, #1a1f4a60 60%, #0a0e1c00)'
+};
+export const SHADOWS = {
+  none: 'none', soft: '0 8px 24px #00000080', deep: '0 18px 40px #000000b0', wide: '0 16px 64px #000000c0',
+  'light glow': '0 0 40px #ffffff60', 'violet glow': '0 0 60px #8a6affa0'
+};
+export const INNER_SHADOWS = { none: 'none', soft: '0 0 40px 4px #00000080', deep: '0 0 80px 10px #000000a0', 'light rim': '0 0 24px 2px #ffffff40' };
+export const BORDERS = { none: 'none', faint: '1px solid #ffffff20', thin: '1px solid #ffffff40', bright: '2px solid #ffffff80', dark: '1px solid #00000080' };
+// Of what shows through a blurred background
+export const BLUR_SATURATIONS = ['0', '0.5', '1', '1.3', '1.6', '2'];
+export const BLUR_BRIGHTNESSES = ['0.5', '0.65', '0.8', '1', '1.2', '1.5'];
+export const LYRICS_MASKS = { auto: 'auto', on: 'on', off: 'off' };
+export const LYRICS_MASK_EDGES = { none: '0%', short: '8%', normal: 'max(var(--lyrics-background-edge), 25%)', wide: '35%', 'very wide': '50%' };
+export const LYRICS_MARGINS = { none: '0cqw', narrow: '4cqw', normal: '8cqw', wide: '14cqw', 'very wide': '20cqw' };
+export const LYRICS_ANCHORS = { auto: 'auto', high: '30%', middle: '50%', low: '62%', lowest: '75%' };
+export const VIGNETTES = ['0', '0.2', '0.4', '0.6', '0.8', '1'];
+// How the lyrics background mixes with the window behind it (sleeve 0.101.0)
+export const BLENDS_SINCE = [0, 101];
+export const LYRICS_BLENDS = ['normal', 'multiply', 'screen', 'overlay', 'soft-light', 'color-dodge'];
+
+// The lettering (sleeve 0.100.0): the lyrics' font and spacing, the lines not being sung and the plate behind the one
+// that is; and the panel's font and cover. Fonts are unquoted names, generic ones last, as a value holds no quotes
+export const FONTS = { own: 'inherit', serif: 'Georgia, serif', sans: 'sans-serif', mono: 'ui-monospace, monospace', script: 'cursive', display: 'fantasy' };
+export const FONT_STYLES = { normal: 'normal', italic: 'italic' };
+export const LYRICS_CASES = { 'as written': 'none', uppercase: 'uppercase', lowercase: 'lowercase', capitalize: 'capitalize' };
+export const LETTER_SPACINGS = { tight: '-0.02em', normal: 'normal', airy: '0.04em', wide: '0.08em', 'very wide': '0.16em' };
+export const LYRICS_LINE_GAPS = { tight: '0.1em', close: '0.2em', normal: '0.28em', wide: '0.5em', 'very wide': '0.8em' };
+export const LYRICS_OUTLINES = { none: '0px', thin: '2px #000000a0', medium: '3px #000000a0', thick: '5px #000000c0', light: '2px #ffffff80' };
+export const LYRICS_REST_SCALES = ['0.7', '0.82', '0.9', '0.94', '1'];
+export const LYRICS_REST_BLURS = { none: '0px', slight: '1px', soft: '3px', strong: '6px' };
+export const LYRICS_PLATES = {
+  none: 'none', shade: '#00000060', light: '#ffffff24', gold: '#ffd16630',
+  faded: 'linear-gradient(to right, #00000000, #00000090 30%, #00000090 70%, #00000000)'
+};
+export const LYRICS_TILTS = { none: '0deg', slight: '10deg', leaning: '18deg', crawl: '28deg' };
+export const NOW_COVER_CORNERS = { square: '0px', rounded: '6px', round: '16px', circle: '50%' };
+export const NOW_COVER_SHADOWS = { none: 'none', soft: '0 4px 18px rgba(0, 0, 0, 0.4)', deep: '0 10px 40px #000000b0', glow: '0 0 30px #ffffff60' };
+export const NOW_COVER_SPINS = { still: '0s', slow: '16s', record: '8s', fast: '3s' };
+
 // The --style names a sleeve takes only from a version, [name, version] (an older one refuses the whole --style, at
 // start and in ctl display alike): the opacities (0.78), the panel's look (0.80), the song fade (0.81) and the panel's
 // halo (0.82). The soft backings (0.79) are not here: older sleeves take their names and ignore them. The menu offers
@@ -265,12 +343,22 @@ export const SLEEVE_STYLE_SINCE = [
   [/^--now-halo(?:-size)?$/, NOW_HALO_SINCE],
   [/^--lyrics-count-in$/, COUNT_IN_SINCE],
   [/^--lyrics-backing-(?:size|opacity)$/, BACKING_VOCALS_SINCE],
-  [/^--lyrics-(?:row-gap|fade-side)$/, HORIZONTAL_SINCE]
+  [/^--lyrics-(?:row-gap|fade-side)$/, HORIZONTAL_SINCE],
+  // 0.100.0: an older sleeve refuses the panel's names and ignores the rest, which wait for it all the same
+  [/^--(?:lyrics|now)-background-(?:falloff|mask|gradient|shadow|inner-shadow|border|saturate|brightness)$/, CONTAINERS_SINCE],
+  [/^--now-background-(?:blur|opacity)$/, CONTAINERS_SINCE],
+  [/^--(?:lyrics-)?art-vignette$|^--art-fit-opacity$/, CONTAINERS_SINCE],
+  [/^--lyrics-(?:mask|mask-edge|margin|anchor|font|font-style|case|letter-spacing|line-gap|outline|rest-scale|rest-blur|current-background|tilt)$/, CONTAINERS_SINCE],
+  [/^--lyrics-(?:sung|word|ahead|effects|translation|count-in|message|shadow)-opacity$/, CONTAINERS_SINCE],
+  [/^--now-(?:title|artist|album|source|seek|track|times|badge|shadow)-opacity$/, CONTAINERS_SINCE],
+  [/^--now-(?:font|letter-spacing|cover-radius|cover-shadow|cover-spin)$/, CONTAINERS_SINCE],
+  [/^--lyrics-background-blend$/, BLENDS_SINCE]
 ];
 
-// A part's opacity from its style value (a number, or a percentage), 1 when unset or not a number, as sleeve reads it
-export function partOpacity(value) {
-  if (value === undefined || value === null || value === '') return 1;
+// A part's opacity from its style value (a number, or a percentage): sleeve's own when unset, 1 when not a number, as
+// sleeve reads it
+export function partOpacity(value, fallback = 1) {
+  if (value === undefined || value === null || value === '') return Number(fallback);
   const text = String(value).trim();
   const number = text.endsWith('%') ? Number(text.slice(0, -1)) / 100 : Number(text);
   return Number.isFinite(number) ? Math.min(1, Math.max(0, number)) : 1;

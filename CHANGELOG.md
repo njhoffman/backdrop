@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.103.0] - 2026-12-11
+
+### Added
+- Nine lyrics presets: `lyrics-oval`, `lyrics-frosted`, `lyrics-fade`, `lyrics-record`, `lyrics-depth` and `lyrics-crawl`
+  (sleeve 0.100), and `lyrics-neon`, `lyrics-typed` and `lyrics-focus` (sleeve 0.101).
+- The lyrics background and the now panel's backing take gradients, masks, shadows, borders and frosted glass, from the
+  menu's `backing`, the web page or `sleeve.style`; the lyrics background also a blend mode (sleeve 0.101).
+- A `lettering` menu for the lyrics: font, case, spacing, outline, the size and blur of the other lines, and a tilt.
+- The now panel's font, and a `cover` menu for its cover's corners, shadow and turning like a record.
+- An opacity for each remaining part of the lyrics page and the now panel.
+- The word effects `flicker`, `jitter`, `type` and `focus` (sleeve 0.101).
+
+### Fixed
+- The error for an unknown name in `sleeve.style` names every kind it takes, not only a few.
+- Lyrics pages start again whenever the sleeve they load from turns out older than the one here in what it takes.
+
 ## [3.102.1] - 2026-12-10
 
 ### Fixed

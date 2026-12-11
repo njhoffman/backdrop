@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { visualizerSettings } from '../../src/visualizer/settings.js';
 import { STYLE_GROUPS, styleFields } from '../../src/visualizer/styleFields.js';
 
 const look = (sleeve = {}) => ({ engine: 'sleeve', sleeve: { now: 'full', style: {}, ...sleeve } });
@@ -71,5 +72,30 @@ describe('styleFields', () => {
     expect(byId(styleFields(look(), '0.81.0')).now_halo.disabled).to.equal('needs sleeve 0.82.0 or later (found 0.81.0)');
     expect(byId(styleFields(look(), '0.82.0')).now_halo_size.disabled).to.equal('turn the halo on first');
     expect(byId(styleFields(look({ style: { '--now-halo': '0.7' } }), '0.82.0')).now_halo_size.disabled).to.equal(null);
+  });
+
+  it('offers the containers and lettering from sleeve 0.100.0, every choice a value the config takes', () => {
+    const fields = styleFields(look({ background: 'cover', lyrics_background: '#00000080', style: { '--lyrics-background-blur': '8px' } }), '0.101.0');
+    expect(new Set(fields.map(item => item.id)).size).to.equal(fields.length);
+    for (const item of fields) {
+      for (const { name, changes } of item.choices) {
+        if (changes) expect(() => visualizerSettings({ engine: 'sleeve', sleeve: changes.sleeve }), `${item.id} ${name}`).to.not.throw();
+      }
+    }
+    const now = byId(fields);
+    expect(now.saturate.disabled).to.equal(null);
+    expect(now.vignette.disabled).to.equal(null);
+    // sleeve's own value can be picked again
+    expect(now.opacity_now_track_opacity.current).to.equal('0.25');
+    expect(now.opacity_now_track_opacity.choices.map(choice => choice.name)).to.include('0.25').and.not.include('own');
+    expect(byId(styleFields(look(), '0.101.0')).gradient.disabled).to.equal('pick a background first');
+    // The panel's gradient is a backing without a color, and the rest of the backing goes with it
+    const bare = byId(styleFields(look(), '0.101.0'));
+    expect(bare.now_backing_gradient.disabled).to.equal(null);
+    expect(bare.now_backing_border.disabled).to.equal('pick a backing color first');
+    expect(byId(styleFields(look({ style: { '--now-background-gradient': 'linear-gradient(to top, #000000c0, #00000000)' } }), '0.101.0')).now_backing_border.disabled).to.equal(null);
+    const old = byId(styleFields(look({ lyrics_background: '#00000080' }), '0.100.0'));
+    expect(old.gradient.disabled).to.equal(null);
+    expect(old.blend.disabled).to.equal('needs sleeve 0.101.0 or later (found 0.100.0)');
   });
 });

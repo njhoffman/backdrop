@@ -25,7 +25,9 @@ export const SLEEVE_SUNG_STYLE = /^--lyrics-sung-(?:color|glow)$/;
 // 0.77.0)
 export const SLEEVE_WORD_STYLE = /^--lyrics-(?:current-color|word-color|word-glow|word-scale|word-lift|pulse-glow|swell-size)$/;
 // Effects over the word style (sleeve 0.77.0), any of them together; none for none
-export const SLEEVE_WORD_EFFECTS = ['pulse', 'ripple', 'wave', 'swell', 'spotlight', 'bounce', 'rise', 'trail'];
+export const SLEEVE_WORD_EFFECTS = ['pulse', 'ripple', 'wave', 'swell', 'spotlight', 'bounce', 'rise', 'trail', 'flicker', 'jitter', 'type', 'focus'];
+// The effects a sleeve takes only from 0.101.0; an older one refuses the whole list, and the page would not start
+export const SLEEVE_LATER_EFFECTS = ['flicker', 'jitter', 'type', 'focus'];
 // How the words being sung show (sleeve 0.67.0) and how the fill moves through each (0.69.0): the page's own options,
 // like the alignment
 export const SLEEVE_WORDS = ['fill', 'word', 'pop', 'underline', 'none'];
@@ -45,6 +47,11 @@ const SLEEVE_STYLE_NAME = new RegExp([
   '^--lyrics-count-in$', '^--lyrics-row-gap$', '^--lyrics-fade-side$', '^--lyrics-backing-(?:size|opacity)$',
   // The now panel's own styling (0.80.0)
   '^--now-(?:text-scale|cover-scale|color|color-dim|glow|weight|title-weight|halo|halo-size)$', '^--song-fade$', '^--now-background(?:-padding|-radius|-edge|-shape)?$',
+  // The containers, the lettering, the rest of the opacities and the panel's font and cover (0.100.0)
+  '^--now-background-(?:opacity|mask|falloff|gradient|shadow|inner-shadow|border|blur|saturate|brightness)$',
+  '^--now-(?:title|artist|album|source|seek|track|times|badge|shadow)-opacity$', '^--now-(?:font|letter-spacing|cover-radius|cover-shadow|cover-spin)$',
+  '^--lyrics-(?:sung|word|ahead|effects|translation|count-in|message|shadow)-opacity$',
+  '^--lyrics-(?:mask|mask-edge|margin|anchor|font|font-style|case|letter-spacing|line-gap|outline|rest-scale|rest-blur|current-background|tilt)$',
   `^(?:${SLEEVE_TEXT_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_BACKGROUND_STYLE.source.slice(1, -1)})$`,
   `^(?:${SLEEVE_SUNG_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_WORD_STYLE.source.slice(1, -1)})$`
 ].join('|'));
@@ -747,7 +754,7 @@ function sleeveStyle(key, raw) {
   const style = {};
   for (const [name, value] of Object.entries(raw)) {
     const at = `${key}.${name}`;
-    if (!SLEEVE_STYLE_NAME.test(name) || SLEEVE_STYLE_COMPUTED.includes(name)) fail(at, 'a variable sleeve takes (--art-*, --flow-*, --swirl-* or --lyrics-scrim*)', name);
+    if (!SLEEVE_STYLE_NAME.test(name) || SLEEVE_STYLE_COMPUTED.includes(name)) fail(at, 'a variable sleeve takes (the --art-*, --flow-*, --swirl-*, --lyrics-* and --now-* names in docs/specs/sleeve.md, --background-opacity or --song-fade)', name);
     if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) fail(at, 'a string or a number', value);
     const textValue = String(value).trim();
     if (!SLEEVE_STYLE_VALUE.test(textValue) || /url\s*\(/i.test(textValue)) fail(at, 'letters, digits, spaces and . , % ( ) # + - only', value);

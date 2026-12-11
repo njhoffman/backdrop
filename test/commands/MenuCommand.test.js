@@ -1561,7 +1561,7 @@ describe('MenuCommand', () => {
       expect(words.title).to.deep.equal(crumbs('customize', 'lyrics', 'words'));
       // Opened with trail alone on
       const effects = shown.find(menu => menu.prompt === 'effects');
-      expect(effects.entries.map(entry => entry.label)).to.deep.equal(['none', 'pulse', 'ripple', 'wave', 'swell', 'spotlight', 'bounce', 'rise', 'trail']);
+      expect(effects.entries.map(entry => entry.label)).to.deep.equal(['none', 'pulse', 'ripple', 'wave', 'swell', 'spotlight', 'bounce', 'rise', 'trail', 'flicker', 'jitter', 'type', 'focus']);
       expect(effects.entries.filter(entry => entry.active).map(entry => entry.label)).to.deep.equal(['trail']);
       expect(requests).to.deep.equal([
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-current-color': '#ffd166' } } } } },
@@ -2088,7 +2088,7 @@ describe('MenuCommand', () => {
         { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { lyrics_area: '33%x100%+0+0', now: 'full' } } } }
       ]);
       expect(captions(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['enabled', 'full', 'left', 'opacity 0.8', 'behind: none', 'opacity 1', 'edge hard', 'corners square', 'vertical', 'size 1', 'text auto', 'coming auto', 'glow none',
-        'line auto', 'song fade normal', 'backing plain', 'text 700', 'part opacity', 'words fill']);
+        'line auto', 'song fade normal', 'backing plain', 'text 700', 'lettering plain', 'part opacity', 'words fill']);
     });
 
     it('steps the veil\'s strength, and keeps it when another worked-out veil or cover is picked', async () => {
@@ -2114,7 +2114,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'background ▸', 'dark veil', 'text size ▸', '1.5', 'text color ▸', 'warm', 'glow ▸', 'soft', null, null, null];
       await open().open({ page: 'visualizer' });
       const lyrics = shown.find(menu => menu.prompt === 'lyrics');
-      expect(captions(lyrics).slice(-15, -6)).to.deep.equal(['behind: faded cover', 'opacity 0.6', 'edge hard', 'corners square', 'vertical', 'size 1', 'text own', 'coming auto', 'glow none']);
+      expect(captions(lyrics).slice(-16, -7)).to.deep.equal(['behind: faded cover', 'opacity 0.6', 'edge hard', 'corners square', 'vertical', 'size 1', 'text own', 'coming auto', 'glow none']);
       const background = shown.find(menu => menu.prompt === 'lyrics background');
       expect(background.entries.map(entry => entry.label)).to.deep.equal(['none', 'light shade', 'dark veil', 'deep veil', 'light veil', 'cover', 'faded cover', 'soft cover']);
       expect(background.entries.find(entry => entry.active).label).to.equal('faded cover');
@@ -2132,7 +2132,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', 'size ▸', '2', { stepOn: 'margin ▸', step: 1 }, { stepOn: 'position ▸', step: 1 }, null, null, null, null];
       await open({ fork: true }).open({ page: 'visualizer' });
       const panel = shown.find(menu => menu.prompt === 'now panel');
-      expect(panel.entries.map(entry => entry.key)).to.deep.equal(['m', 'p', 's', 'g', 'o', 't', 'c', 'r', 'd', 'w', 'e', 'i', 'a', 'z', 'b']);
+      expect(panel.entries.map(entry => entry.key)).to.deep.equal(['m', 'p', 's', 'g', 'o', 't', 'c', 'r', 'd', 'w', 'e', 'i', 'a', 'z', 'b', undefined, undefined, undefined]);
       // A size the config holds as a number still shows as the choice it is
       expect(captions(panel).slice(0, 5)).to.deep.equal(['full', 'top-left', 'size 1.2', 'margin normal', 'panel opacity']);
       expect(shown.find(menu => menu.prompt === 'panel size').entries.find(entry => entry.active).label).to.equal('1.2');
@@ -2149,7 +2149,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', null, null, null, null];
       await open({ fork: true }).open({ page: 'visualizer' });
       const bare = shown.find(menu => menu.prompt === 'now panel');
-      expect(bare.entries.map(entry => Boolean(entry.disabled))).to.deep.equal([false, ...Array(14).fill(true)]);
+      expect(bare.entries.map(entry => Boolean(entry.disabled))).to.deep.equal([false, ...Array(17).fill(true)]);
       expect(entryOf(bare, 'size ▸').about).to.equal('the panel\'s size; the layout lyrics shows no panel');
     });
 
@@ -2187,7 +2187,9 @@ describe('MenuCommand', () => {
       const lyrics = shown.find(menu => menu.prompt === 'lyrics');
       expect(entryOf(lyrics, 'part opacity ▸').about).to.include('past lines 0.4');
       const parts = shown.find(menu => menu.prompt === 'opacity');
-      expect(parts.entries.map(entry => entry.caption)).to.deep.equal(['lyrics 1', 'current line 1', 'coming lines 1', 'past lines 0.4', 'glow 1', 'page background 1']);
+      expect(parts.entries.slice(0, 6).map(entry => entry.caption)).to.deep.equal(['lyrics 1', 'current line 1', 'coming lines 1', 'past lines 0.4', 'glow 1', 'page background 1']);
+      // The later ones wait for sleeve 0.100.0, at sleeve's own value
+      expect(entryOf(parts, 'translation ▸')).to.include({ caption: 'translation 0.75', disabled: true, about: 'needs sleeve 0.100.0 or later (found 0.78.0)' });
       expect(requests).to.deep.equal([
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-glow-opacity': '0.6' } } } } },
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-past-opacity': '0.5' } } } } }
@@ -2198,7 +2200,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', 'opacity ▸', { stepOn: 'panel cover ▸', step: -1 }, null, null, null, null, null];
       await open({ sleeveVersion: async () => '0.78.0', fork: true }).open({ page: 'visualizer' });
       const panel = shown.find(menu => menu.prompt === 'opacity');
-      expect(panel.entries.map(entry => entry.caption)).to.deep.equal(['now panel 1', 'panel cover 0.5', 'panel text 1']);
+      expect(panel.entries.slice(0, 3).map(entry => entry.caption)).to.deep.equal(['now panel 1', 'panel cover 0.5', 'panel text 1']);
       expect(requests).to.deep.equal([{ visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--now-cover-opacity': '0.4' } } } } }]);
 
       // An older sleeve refuses the names: both stay in place, disabled
@@ -2216,10 +2218,10 @@ describe('MenuCommand', () => {
         null, null, null, null, null];
       await open({ sleeveVersion: async () => '0.80.0', fork: true }).open({ page: 'visualizer' });
       const panel = shown.find(menu => menu.prompt === 'now panel');
-      expect(captions(panel).slice(5)).to.deep.equal(['text 1', 'cover 1', 'color gold', 'dim auto', 'glow none', 'weight 400', 'title 700', 'halo off', 'halo size normal', 'backing none']);
+      expect(captions(panel).slice(5)).to.deep.equal(['text 1', 'cover 1', 'color gold', 'dim auto', 'glow none', 'weight 400', 'title 700', 'halo off', 'halo size normal', 'backing none', 'cover rounded', 'font own', 'spacing normal']);
       const backing = shown.find(menu => menu.prompt === 'panel backing');
       // No backing color yet: the rest of it waits for one
-      expect(backing.entries.map(entry => Boolean(entry.disabled))).to.deep.equal([false, true, true, true, true]);
+      expect(backing.entries.slice(0, 5).map(entry => Boolean(entry.disabled))).to.deep.equal([false, true, true, true, true]);
       expect(requests).to.deep.equal([
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--now-cover-scale': '1.5' } } } } },
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--now-glow': '6px' } } } } },
@@ -2275,8 +2277,9 @@ describe('MenuCommand', () => {
       await open({ sleeveVersion: async () => '0.79.0', fork: true }).open({ page: 'visualizer' });
       expect(entryOf(shown.find(menu => menu.prompt === 'lyrics'), 'backing ▸').caption).to.equal('backing halo soft');
       const backing = shown.find(menu => menu.prompt === 'backing');
-      expect(backing.entries.map(entry => entry.caption)).to.deep.equal(['rectangle', 'blur none', 'halo soft', 'size normal']);
-      expect(backing.entries.map(entry => entry.key)).to.deep.equal(['s', 'b', 'a', 'z']);
+      expect(backing.entries.slice(0, 4).map(entry => entry.caption)).to.deep.equal(['rectangle', 'blur none', 'halo soft', 'size normal']);
+      expect(backing.entries.slice(0, 4).map(entry => entry.key)).to.deep.equal(['s', 'b', 'a', 'z']);
+      expect(entryOf(backing, 'gradient ▸')).to.include({ disabled: true, about: 'needs sleeve 0.100.0 or later (found 0.79.0)' });
       expect(requests).to.deep.equal([
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-background-shape': 'ellipse' } } } } },
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-background-blur': '8px' } } } } },
@@ -2288,11 +2291,40 @@ describe('MenuCommand', () => {
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full' } }]);
       picks = ['customize ▸', 'lyrics ▸', 'backing ▸', null, null, null, null];
       await open({ sleeveVersion: async () => '0.79.0', fork: true }).open({ page: 'visualizer' });
-      expect(shown.find(menu => menu.prompt === 'backing').entries.map(entry => Boolean(entry.disabled))).to.deep.equal([false, true, false, true]);
+      expect(shown.find(menu => menu.prompt === 'backing').entries.slice(0, 4).map(entry => Boolean(entry.disabled))).to.deep.equal([false, true, false, true]);
       shown.length = 0;
       picks = ['customize ▸', 'lyrics ▸', null, null, null];
       await open({ sleeveVersion: async () => '0.78.0', fork: true }).open({ page: 'visualizer' });
       expect(entryOf(shown.find(menu => menu.prompt === 'lyrics'), 'backing ▸')).to.include({ disabled: true, about: 'needs sleeve 0.79.0 or later (found 0.78.0)' });
+    });
+
+    it('sets the containers, lettering, panel cover and later opacities from sleeve 0.100.0, no menu binding a key twice', async () => {
+      vis.instances = ['page'];
+      config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', background: 'cover', lyrics_background: '#00000080' } }]);
+      picks = ['customize ▸', 'lyrics ▸', 'backing ▸', 'shadow ▸', 'deep', { stepOn: 'blend ▸', step: 1 }, null,
+        'lettering ▸', 'tilt ▸', 'crawl', { stepOn: "other lines' size ▸", step: -1 }, null,
+        'part opacity ▸', { stepOn: 'translation ▸', step: 1 }, null,
+        'now panel ▸', 'cover ▸', { stepOn: 'spin ▸', step: 1 }, null, 'backing ▸', 'gradient ▸', 'ember', null, null, null, null, null];
+      await open({ sleeveVersion: async () => '0.101.0', fork: true }).open({ page: 'visualizer' });
+      const style = (name, value) => ({ visualizer_set: { instance: 'page', changes: { sleeve: { style: { [name]: value } } } } });
+      expect(requests).to.deep.equal([
+        style('--lyrics-background-shadow', '0 18px 40px #000000b0'), style('--lyrics-background-blend', 'multiply'), style('--lyrics-tilt', '28deg'),
+        style('--lyrics-rest-scale', '0.9'), style('--lyrics-translation-opacity', '0.85'), style('--now-cover-spin', '16s'),
+        style('--now-background-gradient', 'linear-gradient(120deg, #ff6a8850, #2a3a8a30 70%)')
+      ]);
+      for (const prompt of ['backing', 'lettering', 'panel cover', 'panel backing', 'now panel']) {
+        const keys = ['q', ...shown.find(menu => menu.prompt === prompt).entries.map(entry => entry.key).filter(Boolean)];
+        expect(new Set(keys).size, prompt).to.equal(keys.length);
+        // rofi has 16, one of them Escape's in a kept rofi
+        if (prompt !== 'now panel') expect(keys.length, prompt).to.be.at.most(15);
+        expect(keys.filter(key => 'hjkl'.includes(key)), prompt).to.deep.equal([]);
+      }
+      expect(entryOf(shown.find(menu => menu.prompt === 'backing'), 'blur saturation ▸').about).to.include('turn the blur on first');
+
+      shown.length = 0;
+      picks = ['customize ▸', 'lyrics ▸', null, null, null];
+      await open({ sleeveVersion: async () => '0.99.2', fork: true }).open({ page: 'visualizer' });
+      expect(entryOf(shown.find(menu => menu.prompt === 'lyrics'), 'lettering ▸')).to.include({ disabled: true, about: 'needs sleeve 0.100.0 or later (found 0.99.2)' });
     });
 
     it('adds a sleeve page for the veil alone when the preset has none', async () => {

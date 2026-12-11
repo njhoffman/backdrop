@@ -282,6 +282,37 @@ describe('SleeveVisualizer', () => {
       expect(await sent('0.82.0')).to.have.members(Object.keys(style));
     });
 
+    it('passes the containers and lettering from sleeve 0.100.0, and the blend and later word effects from 0.101.0', async () => {
+      const style = { '--lyrics-color': '#ffffff', '--now-background-blur': '8px', '--now-title-opacity': '0.5', '--lyrics-mask': 'on', '--lyrics-background-border': 'none', '--lyrics-background-blend': 'multiply', '--lyrics-background-blur': '8px' };
+      const sent = async (at, effects) => {
+        const adapter = adapterFor({ style, lyrics_word_effects: effects }, version(at));
+        await adapter.prepare();
+        const { args } = adapter.command(monitor, geometry);
+        const change = adapter.displayChange(monitor, { look: { style, lyricsWordEffects: effects } });
+        expect(change.wordEffects, at).to.equal(args[args.indexOf('--lyrics-word-effects') + 1]);
+        const styles = args.filter(arg => arg.startsWith('--style')).map(arg => arg.split('=')[1]);
+        expect(Object.keys(change.style)).to.deep.equal(styles);
+        return { styles, effects: change.wordEffects };
+      };
+      const old = ['--lyrics-color', '--lyrics-background-blur'];
+      expect(await sent('0.99.2', 'trail flicker')).to.deep.equal({ styles: old, effects: 'trail' });
+      // None left of them: none, so that those before do not stay
+      expect((await sent('0.99.2', 'focus')).effects).to.equal('none');
+      expect((await sent('0.100.0', 'type')).styles).to.have.members(Object.keys(style).filter(name => name !== '--lyrics-background-blend'));
+      expect(await sent('0.101.0', 'trail flicker')).to.deep.equal({ styles: Object.keys(style), effects: 'trail flicker' });
+    });
+
+    it('tells a page apart by each version that takes a style name, so a sleeved found older restarts it', async () => {
+      const features = async at => {
+        const adapter = adapterFor({}, version(at));
+        await adapter.prepare();
+        return adapter.features;
+      };
+      const all = await Promise.all(['0.77.0', '0.78.0', '0.80.0', '0.81.0', '0.82.0', '0.99.2', '0.100.0', '0.101.0'].map(features));
+      expect(new Set(all).size).to.equal(all.length);
+      expect(await features('0.98.0')).to.equal(await features('0.99.2'));
+    });
+
     it('passes the count-in from sleeve 0.70.0 and the backing vocals\' names from 0.72.0', async () => {
       const style = { '--lyrics-weight': '600', '--lyrics-count-in': '2s', '--lyrics-backing-size': '1em', '--lyrics-backing-opacity': '0.4' };
       const sent = async at => {

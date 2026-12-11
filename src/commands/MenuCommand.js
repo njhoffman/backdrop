@@ -21,16 +21,16 @@ import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { SETTING_COLORS, SETTING_STEPS, STEP_LIMITS, SWATCHES, moduleSettings } from '../visualizer/moduleSettings.js';
 import { styleFields } from '../visualizer/styleFields.js';
-import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
+import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_LATER_EFFECTS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { PERIOD_MODES, fixedPalette, paletteModes, readStyles, styleChanges, styleOf } from '../visualizer/paletteStyles.js';
 import { presetPictures, projectmFolders } from '../visualizer/projectmPresets.js';
 import { projectmPresetPath } from '../visualizer/ProjectmVisualizer.js';
 import { wallpapersOf } from '../display/wallpapers.js';
-import { TEXT_STYLE_SINCE, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { CONTAINERS_SINCE, TEXT_STYLE_SINCE, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/state.js';
 import { GLAVA_FEATURES, glavaAtLeast, readGlavaVersion } from '../visualizer/GlavaVisualizer.js';
 import { pageSleeveVersion } from '../visualizer/sleeveVersion.js';
-import { versionAtLeast } from '../visualizer/SleeveVisualizer.js';
+import { LATER_EFFECTS_SINCE, versionAtLeast } from '../visualizer/SleeveVisualizer.js';
 import { readWebInfo, webAddress } from '../web/info.js';
 
 // Opens an address in the desktop's browser, without waiting for it
@@ -264,7 +264,11 @@ const WORD_EFFECT_ABOUT = {
   spotlight: 'the other lines dim and blur, and the line\'s other words dim while one is sung (the costliest on a weak GPU)',
   bounce: 'a ball hops over the line, landing on each word as it starts',
   rise: 'the words still to come sit lower and fainter, and rise into place as each starts',
-  trail: 'the words just sung keep a glow that fades after them'
+  trail: 'the words just sung keep a glow that fades after them',
+  flicker: 'the word catches like a neon tube as it starts',
+  jitter: 'the word shakes while it is sung',
+  type: 'the words come in as they are sung; with the ease steps, letter by letter as if typed',
+  focus: 'lines blur the further they are from the one sung'
 };
 const PICK_ICONS = {
   module: 'module', 'palette mode': 'colors', style: 'colors', now: 'module', cover: 'module', 'lyrics background': 'veil', 'text color': 'colors', 'sung color': 'colors',
@@ -1647,7 +1651,13 @@ export class MenuCommand {
       setting('now_halo_size', 'z', VISUALIZER_ICONS.lyrics, current => `halo size ${current}`, 'how far the halo reaches past the text; larger is softer'),
       since(panel({ icon: VISUALIZER_ICONS.veil, label: 'backing ▸', caption: `backing ${backing}`, key: 'b',
         about: value(backing, 'a backing behind the panel: its color, padding, corners, edge and shape; the auto colors are worked out over it'),
-        run: () => this.nowBackingMenu(instance) }, 'the panel\'s backing'), NOW_STYLE_SINCE)
+        run: () => this.nowBackingMenu(instance) }, 'the panel\'s backing'), NOW_STYLE_SINCE),
+      // No keys from here: rofi's 16 are taken (the arrows and h j k l reach them). From sleeve 0.100.0
+      since(panel({ icon: VISUALIZER_ICONS.module, label: 'cover ▸', caption: `cover ${fields.now_cover_corners.current}`,
+        about: value(fields.now_cover_corners.current, 'the panel\'s cover: its corners, shadow, and whether it turns like a record'),
+        run: () => this.nowCoverMenu(instance) }, 'the panel\'s cover'), CONTAINERS_SINCE),
+      setting('now_font', undefined, VISUALIZER_ICONS.lyrics, current => `font ${current}`, 'the panel text\'s font'),
+      setting('now_letter_spacing', undefined, VISUALIZER_ICONS.lyrics, current => `spacing ${current}`, 'the space between the panel text\'s letters')
     ];
   }
 
@@ -1743,6 +1753,10 @@ export class MenuCommand {
       gated({ icon: VISUALIZER_ICONS.lyrics, label: 'text ▸', caption: `text ${this.textSummary(style)}`,
         about: value(this.textSummary(style), 'the lyric text itself: its weights, the fades and clear strips at the top and bottom, the scrim behind it, the count-in after a break, the backing vocals and two word effects\' sizes'),
         run: () => this.textMenu(instance) }, TEXT_STYLE_SINCE),
+      // No key, as corners: the font, spacing and outline, the other lines and the tilt
+      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'lettering ▸', caption: `lettering ${this.letteringSummary(style)}`,
+        about: value(this.letteringSummary(style), 'the font, case, spacing and outline, the size and blur of the other lines, a plate behind the one sung, and a tilt'),
+        run: () => this.letteringMenu(instance) }, CONTAINERS_SINCE),
       // No key, as corners: the lines, the glow and the page's background, each apart
       gated({ icon: VISUALIZER_ICONS.opacity, label: 'part opacity ▸', caption: 'part opacity',
         about: value(this.opacitySummary(style, false), 'an opacity for each part: the lyrics, the current, coming and past lines, the glow and the page\'s background'),
@@ -1752,6 +1766,68 @@ export class MenuCommand {
         step: this.fieldEntry(instance, fields.words, { caption: String, about: '' }).step,
         run: () => this.wordsMenu(instance) }, [0, 67])
     ];
+  }
+
+  // A menu of one instance's fields: entriesOf gives its entries from the look in force, and message what it says above
+  async fieldsMenu(instance, { prompt, title, columns, message, entriesOf }) {
+    for (;;) {
+      const state = await this.control.state();
+      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const look = instanceLook(this.config.get().visualizer, options, instance);
+      const entries = entriesOf(this.fieldsOf(look), look);
+      const picked = await this.show({ prompt, title, message: escapeMarkup(message(look.sleeve.style ?? {})), columns, entries, keys: [QUIT_KEY] });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
+      const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
+      if (!entry || entry.disabled) continue;
+      const result = await this.attempt(entry.run);
+      if (result.quit) return result;
+    }
+  }
+
+  // The panel's cover (sleeve 0.100.0)
+  nowCoverMenu(instance) {
+    const choice = (fields, id, label, key, text) => this.fieldEntry(instance, fields[id], { key, label, icon: VISUALIZER_ICONS.module,
+      caption: current => `${label} ${current}`, about: `${text}. Shift+H and Shift+L step it`, what: `the cover's ${label}`, pick: `cover ${label}` });
+    return this.fieldsMenu(instance, {
+      prompt: 'panel cover', title: crumbs('customize', 'now panel', 'cover'), columns: 3, message: () => 'the panel\'s cover',
+      entriesOf: fields => [
+        choice(fields, 'now_cover_corners', 'corners', 'n', 'how round the cover\'s corners are: circle for a record'),
+        choice(fields, 'now_cover_shadow', 'shadow', 'd', 'the cover\'s shadow on the panel'),
+        choice(fields, 'now_cover_spin', 'spin', 's', 'the cover turning while the song plays: record takes 8 s a turn')
+      ]
+    });
+  }
+
+  // The lettering changed from sleeve's own, e.g. "font serif, tilt slight"; "plain" for none
+  letteringSummary(style) {
+    const names = ['font', 'font-style', 'case', 'letter-spacing', 'line-gap', 'outline', 'rest-scale', 'rest-blur', 'current-background', 'tilt', 'margin', 'anchor'];
+    const set = names.filter(name => style[`--lyrics-${name}`] !== undefined).map(name => (name === 'current-background' ? 'plate' : name.replace('-', ' ')));
+    return set.length ? set.join(', ') : 'plain';
+  }
+
+  // The lyrics' lettering (sleeve 0.100.0): fonts and spacing, the lines not being sung, and where the lines stand
+  letteringMenu(instance) {
+    const choice = (fields, id, key, caption, text) => this.fieldEntry(instance, fields[id], { key, icon: VISUALIZER_ICONS.lyrics, caption,
+      about: `${text}. Shift+H and Shift+L step it`, what: fields[id].label.toLowerCase(), pick: fields[id].label.toLowerCase() });
+    return this.fieldsMenu(instance, {
+      prompt: 'lettering', title: crumbs('customize', 'lyrics', 'lettering'), columns: 4, message: style => `lettering: ${this.letteringSummary(style)}`,
+      entriesOf: fields => [
+        choice(fields, 'font', 'f', current => `font ${current}`, 'the lyrics\' font: own keeps the page\'s'),
+        choice(fields, 'font_style', 'i', current => `style ${current}`, 'upright or italic'),
+        choice(fields, 'case', 'c', current => `case ${current}`, 'the lyrics in capitals, small letters or as they are written'),
+        choice(fields, 'letter_spacing', 's', current => `spacing ${current}`, 'the space between letters'),
+        choice(fields, 'line_gap', 'g', current => `line gap ${current}`, 'the space above and below each line'),
+        choice(fields, 'outline', 'o', current => `outline ${current}`, 'an outline around the letters, behind their fill'),
+        choice(fields, 'rest_scale', 'z', current => `others ${current}x`, 'the size of every line but the one being sung'),
+        choice(fields, 'rest_blur', 'b', current => `others' blur ${current}`, 'a blur on every line but the one being sung'),
+        choice(fields, 'plate', 'p', current => `plate ${current}`, 'a color or gradient behind the line being sung'),
+        choice(fields, 'tilt', 't', current => `tilt ${current}`, 'the lyrics leaning back into the distance, like a film\'s opening crawl'),
+        choice(fields, 'margin', 'm', current => `margin ${current}`, 'the space at either side of the lyrics in their area: very wide keeps them inside an ellipse'),
+        choice(fields, 'anchor', 'a', current => `height ${current}`, 'how far down its area the line being sung stands')
+      ]
+    });
   }
 
   // The now panel's backing (sleeve 0.80.0): its color, then how far it reaches, its corners, edge and shape
@@ -1770,10 +1846,20 @@ export class MenuCommand {
         choice('now_backing_padding', 'padding', 'a', 'how far the backing reaches past the panel'),
         choice('now_backing_corners', 'corners', 'n', 'how round the backing\'s corners are'),
         choice('now_backing_edge', 'edge', 'f', 'how far in from each side the backing fades in: hard has a sharp border'),
-        choice('now_backing_shape', 'shape', 's', 'a rectangle, or the largest ellipse in the backing\'s box, fading over the edge')
+        choice('now_backing_shape', 'shape', 's', 'a rectangle, or the largest ellipse in the backing\'s box, fading over the edge'),
+        // From sleeve 0.100.0
+        choice('now_backing_gradient', 'gradient', 'g', 'a gradient over the backing\'s color; it shows without one too'),
+        choice('now_backing_blur', 'blur', 'b', 'frosts the page\'s cover behind the backing; nothing on an overlay over the desktop, and costly under a moving cover'),
+        choice('now_backing_border', 'border', 'o', 'a line around the backing'),
+        choice('now_backing_shadow', 'shadow', 'd', 'a shadow of the backing on the page'),
+        choice('now_backing_inner_shadow', 'inner shadow', 'i', 'a shadow inside the backing\'s edges'),
+        choice('now_backing_mask', 'mask', 'm', 'where the backing shows and where it thins out, in place of its shape and edge'),
+        choice('now_backing_falloff', 'falloff', 'w', 'how the edge fades: smooth eases in and out with no visible line'),
+        choice('now_backing_saturate', 'blur saturation', undefined, 'how colorful the cover is through the blur'),
+        choice('now_backing_brightness', 'blur brightness', undefined, 'how bright the cover is through the blur')
       ];
       const picked = await this.show({ prompt: 'panel backing', title: crumbs('customize', 'now panel', 'backing'),
-        message: escapeMarkup(`backing: ${background}`), columns: entries.length, entries, keys: [QUIT_KEY] });
+        message: escapeMarkup(`backing: ${background}`), columns: 5, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
       if (picked.again) continue;
@@ -1801,7 +1887,7 @@ export class MenuCommand {
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const entries = this.backingEntries(instance, look);
       const picked = await this.show({ prompt: 'backing', title: crumbs('customize', 'lyrics', 'backing'),
-        message: escapeMarkup(`backing: ${this.backingSummary(look.sleeve.style ?? {})}`), columns: entries.length, entries, keys: [QUIT_KEY] });
+        message: escapeMarkup(`backing: ${this.backingSummary(look.sleeve.style ?? {})}`), columns: 5, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
       if (picked.again) continue;
@@ -1816,11 +1902,25 @@ export class MenuCommand {
     const fields = this.fieldsOf(look);
     const choice = (id, key, caption, text, what) => this.fieldEntry(instance, fields[id], { key, icon: VISUALIZER_ICONS.veil, caption,
       about: `${text}. Shift+H and Shift+L step it`, what, pick: fields[id].label.toLowerCase() });
+    const background = (id, key, text) => choice(id, key, current => `${fields[id].label.toLowerCase()} ${current}`, text, `the background's ${fields[id].label.toLowerCase()}`);
     return [
       choice('shape', 's', String, 'the background and scrim as a rectangle, or as an ellipse fading out over the edge (a wide or fade out edge softens it)', 'the background\'s shape'),
       choice('blur', 'b', current => `blur ${current}`, 'blurs what shows behind the lyrics background, the window\'s cover (frosted glass); nothing on an overlay over the desktop, and costly under a moving cover', 'the background\'s blur'),
       choice('halo', 'a', current => `halo ${current}`, 'a soft pill behind each row of the words in their shadow color, at this alpha; it works over any wallpaper', 'the halo'),
-      choice('halo_size', 'z', current => `size ${current}`, 'how far the halo reaches past the words; larger is softer', 'the halo\'s size')
+      choice('halo_size', 'z', current => `size ${current}`, 'how far the halo reaches past the words; larger is softer', 'the halo\'s size'),
+      // From sleeve 0.100.0, the blend from 0.101.0; the last have no key, as rofi has 16
+      background('gradient', 'g', 'a gradient over the background\'s fill'),
+      background('border', 'o', 'a line around the background, following an ellipse'),
+      background('shadow', 'd', 'a shadow of the background on the page; it needs room between the lyrics and the page\'s edge'),
+      background('inner_shadow', 'i', 'a shadow inside the background\'s edges'),
+      background('mask', 'm', 'where the background shows and where it thins out, in place of its shape and edge; the lyrics fade with it'),
+      background('falloff', 'f', 'how the edge fades: smooth eases in and out with no visible line'),
+      background('blend', 'e', 'how the background mixes with the page\'s cover behind it; other than normal, its blur shows nothing'),
+      choice('lyrics_mask', 't', current => `lyrics mask ${current}`, 'the lyrics fading out with their background\'s shape: auto behind an ellipse or a mask', 'the lyrics mask'),
+      choice('lyrics_mask_edge', 'w', current => `mask edge ${current}`, 'how far in from the background\'s edge the lyrics start to fade', 'the lyrics mask\'s edge'),
+      background('saturate', undefined, 'how colorful the cover is through the blur'),
+      background('brightness', undefined, 'how bright the cover is through the blur'),
+      choice('vignette', 'v', current => `vignette ${current}`, 'the page\'s cover darker toward its corners', 'the cover\'s vignette')
     ];
   }
 
@@ -1873,8 +1973,8 @@ export class MenuCommand {
 
   // The parts' opacities that are not 1, e.g. "past lines 0.5, glow 0.6", or "all 1"
   opacitySummary(style, now) {
-    const set = PART_OPACITIES.filter(part => Boolean(part.now) === now && partOpacity(style[part.variable]) !== 1)
-      .map(part => `${part.name} ${partOpacity(style[part.variable])}`);
+    const set = PART_OPACITIES.filter(part => Boolean(part.now) === now && partOpacity(style[part.variable], part.fallback) !== Number(part.fallback ?? 1))
+      .map(part => `${part.name} ${partOpacity(style[part.variable], part.fallback)}`);
     return set.length ? set.join(', ') : 'all 1';
   }
 
@@ -1889,22 +1989,23 @@ export class MenuCommand {
       const style = look.sleeve.style ?? {};
       const toChanges = variable => (picked, current) => ({ sleeve: { style: { [variable]: String(stepValue(picked, current, { min: 0, max: 1 })) } } });
       const entries = PART_OPACITIES.filter(part => Boolean(part.now) === now).map(part => {
-        const current = partOpacity(style[part.variable]);
-        return {
+        const current = partOpacity(style[part.variable], part.fallback);
+        const entry = {
           icon: VISUALIZER_ICONS.opacity, label: `${part.name} ▸`, caption: `${part.name} ${current}`,
           about: `now <b>${current}</b>  ·  ${escapeMarkup(`${part.about}, 0 to 1. Shift+H and Shift+L step it by 0.1`)}`,
           step: delta => this.changeVisualizer(instance, toChanges(part.variable)(delta > 0 ? '+0.1' : '-0.1', current)),
-          run: () => this.visualizerStep(instance, 'opacity', OPACITIES, nowLook => partOpacity(nowLook.sleeve.style?.[part.variable]), toChanges(part.variable))
+          run: () => this.visualizerStep(instance, 'opacity', OPACITIES, nowLook => partOpacity(nowLook.sleeve.style?.[part.variable], part.fallback), toChanges(part.variable))
         };
+        return this.lyricsKit(instance, look).gated(entry, part.since ?? PART_OPACITIES_SINCE);
       });
       const where = now ? 'now panel' : 'lyrics';
       const picked = await this.show({ prompt: 'opacity', title: crumbs('customize', where, 'opacity'),
-        message: escapeMarkup(`opacity: ${this.opacitySummary(style, now)}`), columns: entries.length, entries, keys: [QUIT_KEY] });
+        message: escapeMarkup(`opacity: ${this.opacitySummary(style, now)}`), columns: 5, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
       if (picked.again) continue;
       const entry = entries[picked];
-      if (!entry) continue;
+      if (!entry || entry.disabled) continue;
       const result = await this.attempt(entry.run);
       if (result.quit) return result;
     }
@@ -1965,20 +2066,21 @@ export class MenuCommand {
       const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const on = wordEffectsOf(look.sleeve.lyrics_word_effects);
+      const { gated } = this.lyricsKit(instance, look);
       const entries = [
         { icon: VISUALIZER_ICONS.power, label: 'none', active: !on.length, effects: [],
           about: escapeMarkup(on.length ? 'turns every effect off' : 'in force: no effects, the word style alone') },
-        ...SLEEVE_WORD_EFFECTS.map(effect => ({
+        ...SLEEVE_WORD_EFFECTS.map(effect => gated({
           icon: VISUALIZER_ICONS.module, label: effect, active: on.includes(effect),
           effects: on.includes(effect) ? on.filter(name => name !== effect) : [...on, effect],
           about: `${on.includes(effect) ? '<b>on</b>' : 'off'}  ·  ${escapeMarkup(WORD_EFFECT_ABOUT[effect])}`
-        }))
+        }, SLEEVE_LATER_EFFECTS.includes(effect) ? LATER_EFFECTS_SINCE : WORD_LOOKS_SINCE))
       ];
       const picked = await this.show({ prompt: 'effects', title: crumbs('customize', 'lyrics', 'words', 'effects'),
         message: escapeMarkup(`effects: ${on.join(' ') || 'none'}`), columns: 5, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
-      if (picked.again || !Number.isInteger(picked) || !entries[picked]) continue;
+      if (picked.again || !Number.isInteger(picked) || !entries[picked] || entries[picked].disabled) continue;
       const next = SLEEVE_WORD_EFFECTS.filter(name => entries[picked].effects.includes(name)).join(' ') || 'none';
       await this.changeVisualizer(instance, { sleeve: { lyrics_word_effects: next } });
     }

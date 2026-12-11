@@ -69,6 +69,14 @@ function sunamu({ sharp = false, tint = false, style = {} } = {}) {
   };
 }
 
+// A panel with the rest of an instance's style (a spread would let one `style` replace the other)
+const styled = (panel, style) => ({ ...panel, style: { ...panel.style, ...style } });
+const STRIP = nowPanel('strip', 'bottom-center', 3);
+// The middle of the page, clear of a strip along the bottom
+const MIDDLE = { lyrics_area: '60%x86%+20%+0', lyrics_align: 'center' };
+// One sleeve page over the whole monitor, over the wallpaper (palette) or in its place
+const page = (sleeve, palette = null) => [{ name: 'lyrics', engine: 'sleeve', opacity: 1, ...(palette ? { palette } : {}), placement: { anchor: 'fill' }, sleeve }];
+
 const PRESETS = {
   // Short, thin bars along the bottom, mostly see-through
   subtle: {
@@ -544,6 +552,83 @@ const PRESETS = {
       } },
       { name: 'wave', module: 'wave', opacity: 0.6, placement: { anchor: 'bottom', width: '100%', height: '25%' }, wave: { color: '#33aacc' } }
     ]
+  },
+  // sleeve 0.100.0's containers and lettering, and 0.101.0's word effects; an older sleeve shows the same layouts plain
+  'lyrics-oval': {
+    description: 'Lyrics on a soft oval of the track\'s cover, fading out with it, the cover darker around it (sleeve 0.100)',
+    wallpaper: false,
+    instances: page({
+      lyrics_area: '64%x80%+18%+2%', lyrics_align: 'center', background: 'cover', lyrics_background: 'cover@0.8', ...styled(STRIP, {
+        '--art-dim': '0.7', '--lyrics-art-dim': '0.35', '--lyrics-background-shape': 'ellipse', '--lyrics-background-edge': '40%',
+        '--lyrics-background-falloff': 'smooth', '--lyrics-margin': '20cqw', '--lyrics-anchor': '50%'
+      })
+    })
+  },
+  // The blur needs the cover behind it, still: a moving one is blurred again every frame
+  'lyrics-frosted': {
+    description: 'Lyrics on a pane of frosted glass over the track\'s sharp cover (sleeve 0.100)',
+    wallpaper: false,
+    instances: page({
+      lyrics_area: '56%x70%+22%+8%', lyrics_align: 'center', background: 'cover', cover: 'sharp', lyrics_background: '#ffffff14', ...styled(STRIP, {
+        '--lyrics-background-radius': '28px', '--lyrics-background-blur': '16px', '--lyrics-background-saturate': '1.6',
+        '--lyrics-background-brightness': '0.8', '--lyrics-background-border': '1px solid #ffffff40', '--lyrics-background-shadow': '0 18px 40px #000000b0',
+        '--lyrics-background-gradient': 'linear-gradient(160deg, #ffffff30, #ffffff00 45%)', '--lyrics-mask': 'on', '--lyrics-mask-edge': '8%'
+      })
+    })
+  },
+  'lyrics-fade': {
+    description: 'The wallpaper, darkened from the left under the lyrics and thinning out toward the right, a now-playing card in the corner (sleeve 0.100)',
+    instances: page({
+      lyrics_area: '62%x100%+0+0', background: 'transparent', lyrics_background: '#05070ce0', ...styled(nowPanel('full', 'bottom-right', 2, '38%x100%+62%+0'), {
+        '--lyrics-background-mask': 'linear-gradient(to right, #000 60%, #00000080 80%, transparent)'
+      })
+    }, WALLPAPER_COLORS)
+  },
+  'lyrics-record': {
+    description: 'The cover turning like a record on a glass panel beside the lyrics, its colors behind (sleeve 0.100)',
+    wallpaper: false,
+    instances: page({
+      lyrics_area: '60%x100%+40%+0', background: 'cover', cover: 'blurred', ...styled(nowPanel('full', 'center-left', 3, '40%x100%+0+0'), {
+        '--now-margin': '96px', '--now-background': '#10182880', '--now-background-radius': '16px', '--now-background-blur': '16px',
+        '--now-background-gradient': 'linear-gradient(120deg, #ff6a8850, #2a3a8a30 70%)', '--now-background-border': '1px solid #ffffff40',
+        '--now-cover-radius': '50%', '--now-cover-spin': '8s'
+      })
+    })
+  },
+  'lyrics-depth': {
+    description: 'The wallpaper under a veil, every line but the one being sung small and out of focus (sleeve 0.100)',
+    instances: page({
+      ...MIDDLE, background: 'auto', ...styled(STRIP, { '--lyrics-scale': '1.2', '--lyrics-rest-scale': '0.82', '--lyrics-rest-blur': '3px', '--lyrics-past-opacity': '0.5', '--lyrics-coming-opacity': '0.8' })
+    }, WALLPAPER_COLORS)
+  },
+  'lyrics-crawl': {
+    description: 'Gold capitals leaning back into the distance on black, like a film\'s opening crawl (sleeve 0.100)',
+    wallpaper: false,
+    instances: page({
+      now: 'lyrics', lyrics_align: 'center', background: '#05060a', style: {
+        '--lyrics-tilt': '28deg', '--lyrics-case': 'uppercase', '--lyrics-color': '#ffd166', '--lyrics-letter-spacing': '0.04em', '--lyrics-scale': '1.5',
+        '--lyrics-anchor': '62%', '--lyrics-margin': '8cqw'
+      }
+    })
+  },
+  'lyrics-neon': {
+    description: 'Words catching like neon tubes, pink and cyan on near black (sleeve 0.101)',
+    wallpaper: false,
+    instances: page({
+      ...MIDDLE, background: '#07060d', lyrics_word_effects: 'trail flicker',
+      ...styled(STRIP, { '--lyrics-sung-color': '#ff4fd8', '--lyrics-sung-glow': '14px', '--lyrics-word-color': '#5ff4ff', '--lyrics-word-glow': '16px' })
+    })
+  },
+  'lyrics-typed': {
+    description: 'The wallpaper under a veil, the words typed letter by letter as they are sung (sleeve 0.101)',
+    instances: page({
+      ...MIDDLE, lyrics_align: 'left', background: 'auto', lyrics_word_ease: 'steps', lyrics_word_effects: 'type', ...styled(STRIP, { '--lyrics-font': 'ui-monospace, monospace' })
+    }, WALLPAPER_COLORS)
+  },
+  'lyrics-focus': {
+    description: 'The track\'s cover, blurred, the lines softer the further they are from the one being sung (sleeve 0.101)',
+    wallpaper: false,
+    instances: page({ ...MIDDLE, background: 'cover', cover: 'blurred', lyrics_word_effects: 'focus', ...STRIP })
   }
 };
 

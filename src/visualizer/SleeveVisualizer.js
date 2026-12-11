@@ -2,7 +2,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { run } from '../display/Monitors.js';
 import { DEFAULT_VEIL, scaleVeil, veilStrength } from './palette.js';
-import { SLEEVE_BACKGROUND_STYLE, SLEEVE_NO_LYRICS, SLEEVE_SUNG_STYLE, SLEEVE_TEXT_STYLE, SLEEVE_WORD_STYLE } from './settings.js';
+import { SLEEVE_BACKGROUND_STYLE, SLEEVE_LATER_EFFECTS, SLEEVE_NO_LYRICS, SLEEVE_SUNG_STYLE, SLEEVE_TEXT_STYLE, SLEEVE_WORD_STYLE, wordEffectsOf } from './settings.js';
 import { HORIZONTAL_SINCE, SLEEVE_STYLE_SINCE } from './slots.js';
 
 // The first sleeve with --lyrics-area, --now-area, --background and --map-below
@@ -33,6 +33,8 @@ const SUNG_STYLE_VERSION = [0, 68];
 const WORD_EASE_VERSION = [0, 69];
 // The first with --lyrics-word-effects and the current line's and the word's own looks in --style (SLEEVE_WORD_STYLE)
 const WORD_LOOKS_VERSION = [0, 77];
+// The first with SLEEVE_LATER_EFFECTS among its word effects
+export const LATER_EFFECTS_SINCE = [0, 101];
 // The first whose display change can stand in for a page's start options (--replace) rather than only add to them
 const REPLACE_VERSION = [0, 94];
 
@@ -123,9 +125,17 @@ export class SleeveVisualizer {
   get directs() { return this.known(HORIZONTAL_SINCE); }
   get replaces() { return this.known(REPLACE_VERSION); }
 
+  // The word effects this sleeve takes: an older one refuses a list holding a later effect. Without one left, none, so
+  // that the ones before do not stay
+  wordEffects(effects) {
+    if (!effects || this.known(LATER_EFFECTS_SINCE)) return effects;
+    return wordEffectsOf(effects).filter(name => !SLEEVE_LATER_EFFECTS.includes(name)).join(' ') || 'none';
+  }
+
   // What the gates give now, to tell whether a version learned later changes what a page was started with
   get features() {
-    return [this.layer, this.styled, this.nowStyled, this.layouts, this.noLyrics, this.textStyled, this.lyricsLayer, this.words, this.sungStyled, this.wordEase, this.wordLooks, this.replaces, this.directs].join();
+    return [this.layer, this.styled, this.nowStyled, this.layouts, this.noLyrics, this.textStyled, this.lyricsLayer, this.words, this.sungStyled, this.wordEase, this.wordLooks, this.replaces, this.directs, this.known(LATER_EFFECTS_SINCE),
+      ...SLEEVE_STYLE_SINCE.map(([, since]) => this.known(since))].join();
   }
 
   // now, nowPosition and lyricsArea as this sleeve takes them
@@ -209,7 +219,7 @@ export class SleeveVisualizer {
         ...(this.directs && lyricsDirection ? ['--lyrics-direction', lyricsDirection] : []),
         ...(this.words && lyricsWords ? ['--lyrics-words', lyricsWords] : []),
         ...(this.wordEase && lyricsWordEase ? ['--lyrics-word-ease', lyricsWordEase] : []),
-        ...(this.wordLooks && lyricsWordEffects ? ['--lyrics-word-effects', lyricsWordEffects] : []),
+        ...(this.wordLooks && lyricsWordEffects ? ['--lyrics-word-effects', this.wordEffects(lyricsWordEffects)] : []),
         ...(lyricsArea ? ['--lyrics-area', lyricsArea] : []),
         ...(nowArea ? ['--now-area', nowArea] : []),
         ...(background ? ['--background', background] : []),
@@ -253,7 +263,7 @@ export class SleeveVisualizer {
       ...(this.directs && look?.lyricsDirection ? { direction: look.lyricsDirection } : {}),
       ...(this.words && look?.lyricsWords ? { words: look.lyricsWords } : {}),
       ...(this.wordEase && look?.lyricsWordEase ? { wordEase: look.lyricsWordEase } : {}),
-      ...(this.wordLooks && look?.lyricsWordEffects ? { wordEffects: look.lyricsWordEffects } : {}),
+      ...(this.wordLooks && look?.lyricsWordEffects ? { wordEffects: this.wordEffects(look.lyricsWordEffects) } : {}),
       ...(fitted.lyricsArea ? { lyricsArea: fitted.lyricsArea } : {}),
       ...(look?.nowArea ? { nowArea: look.nowArea } : {}),
       ...(look?.background ? { background: look.background } : {}),
