@@ -1721,6 +1721,11 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [ ] **See the sleeve 0.100 and 0.101 presets on the real desktop.** (p2) [test] (added 2026-12-11) The nine new lyrics presets have been seen only headless, over sleeve's demo song.
   Judge `lyrics-fade` over a real wallpaper (headless shows no see-through page), and the cost of the blur in
   `lyrics-frosted` and `lyrics-record`. Then decide whether the automatic preset may pick any (it does not now).
+- [ ] **Take up sleeve 0.102.0's answers to the contract notes.** (p2) [contract] (added 2026-12-11) Once sleeve 0.102.0 is on minerva, gate each on it.
+  It is tagged on charon and not pushed (2026-12-11). `sleeve styles --json` gives every variable's default:
+  read them there rather than copy the non-1 opacities into `PART_OPACITIES` (`src/visualizer/slots.js`). The mask
+  edge's `normal` becomes `auto` (`LYRICS_MASK_EDGES`), keeping the expression for 0.100 and 0.101. The lyrics gradient
+  shows with no lyrics background, so `styleFields` can drop "pick a background first" for it.
 
 ## 11. Two machines
 
