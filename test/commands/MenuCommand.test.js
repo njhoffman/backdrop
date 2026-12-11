@@ -1121,6 +1121,16 @@ describe('MenuCommand', () => {
       config.set('visualizer', { enabled: true, bars: { amplify: 300 } });
     });
 
+    it('reads sleeve\'s style defaults with its version, once, and counts a part\'s opacity as set against them', async () => {
+      const asked = [];
+      const menu = open({ sleeveVersion: async () => '0.102.0', sleeveDefaults: async version => { asked.push(version); return { '--now-album-opacity': '0.5' }; } });
+      await menu.readSleeve();
+      await menu.readSleeve();
+      expect(asked).to.deep.equal(['0.102.0']);
+      expect(menu.opacitySummary({ '--now-album-opacity': '0.8' }, true)).to.equal('album 0.8');
+      expect(menu.opacitySummary({ '--now-album-opacity': '0.5' }, true)).to.equal('all 1');
+    });
+
     it('opens from the main menu with z and as `menu visualizer`, about presets, with the settings under customize', async () => {
       picks = [{ key: 'z' }, 'customize ▸', null, null, { key: 'q' }];
       await open().open();

@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { pageSleeveVersion, readInstalledSleeve, sleeveCommand } from '../../src/visualizer/sleeveVersion.js';
+import { pageSleeveVersion, readInstalledSleeve, readStyleDefaults, sleeveCommand } from '../../src/visualizer/sleeveVersion.js';
 
 describe('sleeveVersion', () => {
   it('takes the configured sleeve command from the section, an instance or a preset, else sleeve', () => {
@@ -24,5 +24,17 @@ describe('sleeveVersion', () => {
     expect(await pageSleeveVersion({}, '/run', { exec: exec('0.79.0'), readStateFile: state('0.80.1') })).to.equal('0.79.0');
     expect(await pageSleeveVersion({}, '/run', { exec: exec('0.88.0'), readStateFile: async () => { throw new Error('ENOENT'); } })).to.equal('0.88.0');
     expect(await pageSleeveVersion({}, '/run', { exec: exec(null), readStateFile: state('0.80.1') })).to.equal('0.80.1');
+  });
+
+  it('reads sleeve\'s style defaults from 0.102.0, null before it, on a failure or for output not an object', async () => {
+    const asked = [];
+    const exec = says => (file, args, options, done) => { asked.push([file, ...args]); return says instanceof Error ? done(says) : done(null, says); };
+    expect(await readStyleDefaults('sleeve', '0.101.0', { exec: exec('{}') })).to.equal(null);
+    expect(asked).to.deep.equal([]);
+    expect(await readStyleDefaults('/opt/sleeve', '0.102.0', { exec: exec('{ "--art-opacity": "0.6" }') })).to.deep.equal({ '--art-opacity': '0.6' });
+    expect(asked).to.deep.equal([['/opt/sleeve', 'styles', '--json']]);
+    expect(await readStyleDefaults('sleeve', '0.103.0', { exec: exec(new Error('no such command')) })).to.equal(null);
+    expect(await readStyleDefaults('sleeve', '0.103.0', { exec: exec('[1]') })).to.equal(null);
+    expect(await readStyleDefaults('sleeve', '0.103.0', { exec: exec('not json') })).to.equal(null);
   });
 });

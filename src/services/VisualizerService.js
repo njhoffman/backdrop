@@ -11,7 +11,7 @@ import { readGlavaVersion } from '../visualizer/GlavaVisualizer.js';
 import { SWATCHES, moduleFields } from '../visualizer/moduleSettings.js';
 import { paletteFields, readStyles } from '../visualizer/paletteStyles.js';
 import { presetFields, readPresets } from '../visualizer/galleryPresets.js';
-import { pageSleeveVersion } from '../visualizer/sleeveVersion.js';
+import { pageSleeveVersion, readStyleDefaults, sleeveCommand } from '../visualizer/sleeveVersion.js';
 import { STYLE_GROUPS, styleFields } from '../visualizer/styleFields.js';
 import {
   ANCHORS, MODULES, PALETTE_PICKS, PROJECTM_TRAITS, commandSetting, deepMerge, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, instanceLook, instanceRaw, lookAsPreset, presetInfo, presetsOf, presetSummary, visualizerSettings
@@ -33,11 +33,13 @@ const installedGlava = () => readGlavaVersion((file, args) => new Promise((resol
 export class VisualizerService {
   // reload: read the config file's visualizer section again before each call, for a long-running caller (the web
   // server) that must see presets saved since it started and edits made by hand
-  // sleeveVersion: reads the sleeve version the pages take options by (null without one), for the page's sleeve fields
-  constructor({ config, database, logger, control, send = sendControl, reload = false, sleeveVersion = null, glavaVersion = installedGlava, glavaStyles = readStyles, glavaPresets = readPresets, now = () => Date.now() }) {
+  // sleeveVersion: reads the sleeve version the pages take options by (null without one), for the page's sleeve fields;
+  // sleeveDefaults: reads sleeve's style defaults given that version (null before 0.102.0)
+  constructor({ config, database, logger, control, send = sendControl, reload = false, sleeveVersion = null, sleeveDefaults = null, glavaVersion = installedGlava, glavaStyles = readStyles, glavaPresets = readPresets, now = () => Date.now() }) {
     this.config = config;
     // The configured sleeve's, or the older of it and a relay server's sleeved the daemon follows
     this.readSleeveVersion = sleeveVersion ?? (() => pageSleeveVersion(this.config.get().visualizer ?? {}, this.config.get().paths?.runtime));
+    this.readSleeveDefaults = sleeveDefaults ?? (version => readStyleDefaults(sleeveCommand(this.config.get().visualizer ?? {}), version));
     this.now = now;
     this.sleeveRead = null;
     this.readGlavaVersion = glavaVersion;
@@ -53,7 +55,8 @@ export class VisualizerService {
   // The installed sleeve's version, read again after SLEEVE_VERSION_MS
   async sleeveVersion() {
     if (!this.sleeveRead || this.now() - this.sleeveRead.at > SLEEVE_VERSION_MS) {
-      this.sleeveRead = { at: this.now(), version: await this.readSleeveVersion().catch(() => null) };
+      const version = await this.readSleeveVersion().catch(() => null);
+      this.sleeveRead = { at: this.now(), version, defaults: await this.readSleeveDefaults(version).catch(() => null) };
     }
     return this.sleeveRead.version;
   }
@@ -130,7 +133,7 @@ export class VisualizerService {
         name, look, changed: Boolean(options.live[name]), sent: sent(name),
         // What each monitor's milkglass shows, while one runs: [{ monitor, preset, file, locked, rating?, undo?, looks? }]
         projectm: projectmOf(state, name),
-        fields: look.engine === 'sleeve' ? styleFields(look, sleeveVersion) : look.colorOption && glavaVersion ? [...presetFields(look, gallery), ...paletteFields(look, glavaVersion, styles), ...moduleFields(look, glavaVersion)] : null,
+        fields: look.engine === 'sleeve' ? styleFields(look, sleeveVersion, this.sleeveRead?.defaults ?? null) : look.colorOption && glavaVersion ? [...presetFields(look, gallery), ...paletteFields(look, glavaVersion, styles), ...moduleFields(look, glavaVersion)] : null,
         yaml: { settings: toYaml(instanceRaw(section, options, name)), live: options.live[name] ? toYaml(options.live[name]) : '' }
       })),
       choices: {

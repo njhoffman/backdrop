@@ -31,7 +31,7 @@ describe('VisualizerService', () => {
     await fs.remove(dir);
   });
 
-  const make = (config = makeConfig({ 'paths.runtime': dir }), options = {}) => new VisualizerService({ config, logger: silentLogger, control, send, sleeveVersion: async () => '0.81.0', glavaVersion: async () => null, ...options });
+  const make = (config = makeConfig({ 'paths.runtime': dir }), options = {}) => new VisualizerService({ config, logger: silentLogger, control, send, sleeveVersion: async () => '0.81.0', sleeveDefaults: async () => null, glavaVersion: async () => null, ...options });
 
   it('describes each instance\'s look, the presets and the choices', async () => {
     const view = await make().describe();
@@ -127,6 +127,16 @@ describe('VisualizerService', () => {
     expect(reads).to.equal(2);
     await make(makeConfig({ 'paths.runtime': dir }), { sleeveVersion }).describe();
     expect(reads).to.equal(2);
+  });
+
+  it('gives the fields sleeve\'s style defaults, read with its version', async () => {
+    const asked = [];
+    const config = makeConfig({ 'paths.runtime': dir, 'visualizer.instances': [{ name: 'page', engine: 'sleeve' }] });
+    state.visualizer.instances = ['page'];
+    const service = make(config, { sleeveVersion: async () => '0.102.0', sleeveDefaults: async version => { asked.push(version); return { '--now-album-opacity': '0.5' }; } });
+    const [page] = (await service.describe()).instances;
+    expect(asked).to.deep.equal(['0.102.0']);
+    expect(page.fields.find(item => item.id === 'opacity_now_album_opacity').current).to.equal('0.5');
   });
 
   it('describes the config\'s visualizer while the daemon is stopped, and refuses changes then', async () => {

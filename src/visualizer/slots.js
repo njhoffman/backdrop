@@ -306,6 +306,17 @@ export const BLUR_SATURATIONS = ['0', '0.5', '1', '1.3', '1.6', '2'];
 export const BLUR_BRIGHTNESSES = ['0.5', '0.65', '0.8', '1', '1.2', '1.5'];
 export const LYRICS_MASKS = { auto: 'auto', on: 'on', off: 'off' };
 export const LYRICS_MASK_EDGES = { none: '0%', short: '8%', normal: 'max(var(--lyrics-background-edge), 25%)', wide: '35%', 'very wide': '50%' };
+// sleeve 0.102.0 takes `auto` for its default edge (25%, or the background's edge when more), where an earlier one
+// needs the expression; either is read back as normal
+export const MASK_EDGE_AUTO_SINCE = [0, 102];
+export function lyricsMaskEdges(auto) {
+  return auto ? { ...LYRICS_MASK_EDGES, normal: 'auto' } : LYRICS_MASK_EDGES;
+}
+export function maskEdgeName(value) {
+  return value === 'auto' || value === LYRICS_MASK_EDGES.normal ? 'normal' : choiceName(LYRICS_MASK_EDGES, value, 'normal');
+}
+// From sleeve 0.102.0 the lyrics gradient shows with no lyrics background, as the panel's does
+export const BARE_GRADIENT_SINCE = [0, 102];
 export const LYRICS_MARGINS = { none: '0cqw', narrow: '4cqw', normal: '8cqw', wide: '14cqw', 'very wide': '20cqw' };
 export const LYRICS_ANCHORS = { auto: 'auto', high: '30%', middle: '50%', low: '62%', lowest: '75%' };
 export const VIGNETTES = ['0', '0.2', '0.4', '0.6', '0.8', '1'];
@@ -354,6 +365,13 @@ export const SLEEVE_STYLE_SINCE = [
   [/^--now-(?:font|letter-spacing|cover-radius|cover-shadow|cover-spin)$/, CONTAINERS_SINCE],
   [/^--lyrics-background-blend$/, BLENDS_SINCE]
 ];
+
+// A part's opacity when the look leaves it unset: sleeve's own default, from `sleeve styles --json` (defaults, sleeve
+// 0.102.0) or else the one copied here
+export function partFallback(part, defaults) {
+  const given = defaults?.[part.variable];
+  return given !== undefined && given !== null && given !== '' ? String(given) : part.fallback ?? '1';
+}
 
 // A part's opacity from its style value (a number, or a percentage): sleeve's own when unset, 1 when not a number, as
 // sleeve reads it

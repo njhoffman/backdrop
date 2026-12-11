@@ -15,7 +15,7 @@ import {
   partOpacity, songFadeChanges, withGradients, TEXT_STYLE_SINCE, COUNT_IN_SINCE, BACKING_VOCALS_SINCE, LYRICS_WEIGHTS, LYRICS_FADES_SIDE, LYRICS_FADES_TOP, LYRICS_ROW_GAPS, HORIZONTAL_SINCE,
   LYRICS_FADES_BOTTOM, LYRICS_CLEARS, LYRICS_SCRIM_BLURS, LYRICS_SCRIM_EDGES, LYRICS_COUNT_INS, BACKING_VOCAL_SIZES, BACKING_VOCAL_OPACITIES,
   LYRICS_SWELL_SIZES, LYRICS_PULSE_GLOWS, BLENDS_SINCE, BLUR_BRIGHTNESSES, BLUR_SATURATIONS, BORDERS, CONTAINERS_SINCE, FALLOFFS, FONT_STYLES, FONTS, GRADIENTS,
-  INNER_SHADOWS, LETTER_SPACINGS, LYRICS_ANCHORS, LYRICS_BLENDS, LYRICS_CASES, LYRICS_LINE_GAPS, LYRICS_MARGINS, LYRICS_MASK_EDGES, LYRICS_MASKS, LYRICS_OUTLINES,
+  INNER_SHADOWS, LETTER_SPACINGS, LYRICS_ANCHORS, LYRICS_BLENDS, LYRICS_CASES, LYRICS_LINE_GAPS, LYRICS_MARGINS, LYRICS_MASKS, MASK_EDGE_AUTO_SINCE, BARE_GRADIENT_SINCE, lyricsMaskEdges, maskEdgeName, partFallback, LYRICS_OUTLINES,
   LYRICS_PLATES, LYRICS_REST_BLURS, LYRICS_REST_SCALES, LYRICS_TILTS, MASKS, NOW_COVER_CORNERS, NOW_COVER_SHADOWS, NOW_COVER_SPINS, SHADOWS, VIGNETTES
 } from './slots.js';
 
@@ -67,8 +67,8 @@ function containerFields(group, prefix, part, look, { off, blurOff }) {
 }
 
 // The fields for a sleeve instance's look, gated on the installed sleeve's version (null when unknown: every gated
-// field then needs its version)
-export function styleFields(look, sleeveVersion) {
+// field then needs its version). defaults: sleeve's own value of each style variable (`sleeve styles --json`), or null
+export function styleFields(look, sleeveVersion, defaults = null) {
   const css = look.sleeve.style ?? {};
   const gradients = versionAtLeast(sleeveVersion, LYRIC_GRADIENTS_SINCE);
   const textColors = withGradients(LYRICS_COLORS, gradients);
@@ -76,7 +76,11 @@ export function styleFields(look, sleeveVersion) {
   const sungColors = withGradients(LYRICS_SUNG_COLORS, gradients);
   const background = choiceName(LYRICS_BACKGROUNDS, look.sleeve.lyrics_background, 'none');
   const strength = String(strengthOf(look.sleeve.lyrics_background) ?? 1);
-  const noBackground = background === 'none' ? 'pick a background first' : null;
+  // The background's strength is its color's; the rest of it also holds a gradient alone, from sleeve 0.102.0
+  const noColor = background === 'none' ? 'pick a background first' : null;
+  const bareGradient = versionAtLeast(sleeveVersion, BARE_GRADIENT_SINCE) && choiceName(GRADIENTS, css['--lyrics-background-gradient'], 'none') !== 'none';
+  const noBackground = bareGradient ? null : noColor;
+  const maskEdgeAuto = versionAtLeast(sleeveVersion, MASK_EDGE_AUTO_SINCE);
   const panelShown = look.sleeve.now === 'lyrics' ? 'the layout lyrics shows no panel' : null;
   const nowBacking = choiceName(NOW_BACKGROUNDS, css['--now-background'], 'none');
   // A gradient shows with no backing color under it (sleeve 0.100.0)
@@ -87,7 +91,7 @@ export function styleFields(look, sleeveVersion) {
   const effects = wordEffectsOf(look.sleeve.lyrics_word_effects);
   const effectOff = name => (effects.includes(name) ? null : `turn the ${name} word effect on first`);
   // A lyrics background stands in for the scrim
-  const scrimOff = background === 'none' ? null : 'a lyrics background stands in for the scrim';
+  const scrimOff = noBackground ? null : 'a lyrics background stands in for the scrim';
   // A column's fades are at its top and bottom, a row's at its sides
   const direction = look.sleeve.lyrics_direction ?? 'vertical';
   const columnOnly = direction === 'horizontal' ? 'a row of lyrics fades at its sides' : null;
@@ -95,7 +99,7 @@ export function styleFields(look, sleeveVersion) {
   const fields = [
     field('lyrics', 'lyrics_background', 'Background', LYRICS_BACKGROUNDS, background, value => ({ sleeve: { lyrics_background: value } })),
     field('lyrics', 'background_opacity', 'Background opacity', asChoices(BACKGROUND_STRENGTHS), strength,
-      value => ({ sleeve: { lyrics_background: withStrength(look.sleeve.lyrics_background, Number(value)) } }), { disabled: noBackground }),
+      value => ({ sleeve: { lyrics_background: withStrength(look.sleeve.lyrics_background, Number(value)) } }), { disabled: noColor }),
     styleField('lyrics', 'edge', 'Edge', '--lyrics-background-edge', LYRICS_EDGES, look, 'hard', { disabled: noBackground }),
     styleField('lyrics', 'corners', 'Corners', '--lyrics-background-radius', LYRICS_CORNERS, look, 'square', { disabled: noBackground }),
     field('lyrics', 'direction', 'Direction', asChoices(SLEEVE_DIRECTIONS), direction, value => ({ sleeve: { lyrics_direction: value } }), { since: HORIZONTAL_SINCE }),
@@ -154,16 +158,18 @@ export function styleFields(look, sleeveVersion) {
     styleField('backing', 'halo_size', 'Halo size', '--lyrics-halo-size', LYRICS_HALO_SIZES, look, 'normal',
       { since: SOFT_BACKINGS_SINCE, disabled: halo === 'off' ? 'turn the halo on first' : null }),
 
-    ...containerFields('backing', '', 'lyrics', look, { off: noBackground, blurOff: blurred('--lyrics-background-blur') ? null : 'turn the blur on first' }),
+    ...containerFields('backing', '', 'lyrics', look, { off: noBackground, blurOff: blurred('--lyrics-background-blur') ? null : 'turn the blur on first' })
+      // The gradient is a background by itself from sleeve 0.102.0
+      .map(item => (item.id === 'gradient' && versionAtLeast(sleeveVersion, BARE_GRADIENT_SINCE) ? { ...item, disabled: null } : item)),
     valueField('backing', 'blend', 'Blend', '--lyrics-background-blend', LYRICS_BLENDS, look, 'normal', { since: BLENDS_SINCE, disabled: noBackground }),
     styleField('backing', 'lyrics_mask', 'Lyrics mask', '--lyrics-mask', LYRICS_MASKS, look, 'auto', { since: CONTAINERS_SINCE }),
-    styleField('backing', 'lyrics_mask_edge', 'Lyrics mask edge', '--lyrics-mask-edge', LYRICS_MASK_EDGES, look, 'normal',
-      { since: CONTAINERS_SINCE, disabled: css['--lyrics-mask'] === 'off' ? 'turn the lyrics mask on first' : null }),
+    field('backing', 'lyrics_mask_edge', 'Lyrics mask edge', lyricsMaskEdges(maskEdgeAuto), maskEdgeName(css['--lyrics-mask-edge']),
+      value => style('--lyrics-mask-edge', value), { since: CONTAINERS_SINCE, disabled: css['--lyrics-mask'] === 'off' ? 'turn the lyrics mask on first' : null }),
     valueField('backing', 'vignette', 'Cover vignette', '--art-vignette', VIGNETTES, look, '0',
       { since: CONTAINERS_SINCE, disabled: coverShown(look) ? null : 'the page\'s background shows no cover' }),
 
     ...PART_OPACITIES.map(part => field(part.now ? 'now panel' : 'opacity', `opacity_${part.variable.slice(2).replace(/-/g, '_')}`,
-      `${part.name[0].toUpperCase()}${part.name.slice(1)} opacity`, asChoices(opacitySteps(part.fallback ?? 1)), String(partOpacity(css[part.variable], part.fallback)),
+      `${part.name[0].toUpperCase()}${part.name.slice(1)} opacity`, asChoices(opacitySteps(partFallback(part, defaults))), String(partOpacity(css[part.variable], partFallback(part, defaults))),
       value => style(part.variable, value), { since: part.since ?? PART_OPACITIES_SINCE, disabled: part.now ? panelShown : null })),
 
     field('now panel', 'now_size', 'Size', asChoices(NOW_SIZES), String(css['--now-scale'] ?? '1'), value => style('--now-scale', value), { disabled: panelShown }),

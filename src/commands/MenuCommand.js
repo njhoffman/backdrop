@@ -27,10 +27,10 @@ import { presetChanges, presetOf, readPresets } from '../visualizer/galleryPrese
 import { presetPictures, projectmFolders } from '../visualizer/projectmPresets.js';
 import { projectmPresetPath } from '../visualizer/ProjectmVisualizer.js';
 import { wallpapersOf } from '../display/wallpapers.js';
-import { CONTAINERS_SINCE, TEXT_STYLE_SINCE, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { CONTAINERS_SINCE, TEXT_STYLE_SINCE, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partFallback, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/state.js';
 import { GLAVA_FEATURES, glavaAtLeast, readGlavaVersion } from '../visualizer/GlavaVisualizer.js';
-import { pageSleeveVersion } from '../visualizer/sleeveVersion.js';
+import { pageSleeveVersion, readStyleDefaults, sleeveCommand } from '../visualizer/sleeveVersion.js';
 import { LATER_EFFECTS_SINCE, versionAtLeast } from '../visualizer/SleeveVisualizer.js';
 import { readWebInfo, webAddress } from '../web/info.js';
 
@@ -901,6 +901,8 @@ export class MenuCommand {
     resignal = signal => process.kill(process.pid, signal),
     openUrl = openInBrowser, startWeb = startWebServer, webInfo = runtimeDir => readWebInfo(runtimeDir), rofiVersion = readRofiFork, fork,
     sleeveVersion = null,
+    // sleeve's own default of each style variable (`sleeve styles --json`, from sleeve 0.102.0), given its version
+    sleeveDefaults = null,
     // The installed glava's version, read once when a GLava instance's menu opens: bloom needs 1.34
     glavaVersion = () => readGlavaVersion((file, args) => new Promise((resolve, reject) => execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout))))),
     // The color styles it draws (paletteStyles.js), and its gallery's presets (galleryPresets.js)
@@ -915,6 +917,8 @@ export class MenuCommand {
     // sleeved), read once when the lyrics slot opens: its word options need 0.67.0 to 0.69.0
     this.readSleeveVersion = sleeveVersion ?? (() => pageSleeveVersion(this.config.get().visualizer ?? {}, this.config.get().paths?.runtime));
     this.sleeveVersion = undefined;
+    this.readSleeveDefaults = sleeveDefaults ?? (version => readStyleDefaults(sleeveCommand(this.config.get().visualizer ?? {}), version));
+    this.sleeveDefaults = null;
     // The rofi fork's build (rofiFork), read when the menu opens: from FORK_SINCE the panel is forkView
     this.rofiVersion = rofiVersion;
     // fork: whether the menus are built for the fork's view (details, previews, steps), for an injected view
@@ -1503,7 +1507,7 @@ export class MenuCommand {
       const look = slot.instance ? instanceLook(section, options, slot.instance) : null;
       const on = slotOn(slot, look);
       const context = { slot, look, on, instances, section, options };
-      if (slot.slot === 'lyrics' && this.sleeveVersion === undefined) this.sleeveVersion = await this.readSleeveVersion();
+      if (slot.slot === 'lyrics') await this.readSleeve();
       if (slot.engine === 'glava') await this.readGlava();
       const entries = slot.slot === 'veil' ? this.veilEntries(context) : [
         { icon: VISUALIZER_ICONS.power, label: on ? 'disable' : 'enable', caption: on ? 'enabled' : 'disabled', key: 'e', active: on,
@@ -1664,10 +1668,17 @@ export class MenuCommand {
     ];
   }
 
+  // The sleeve version the pages take options by and its style defaults, read once a menu
+  async readSleeve() {
+    if (this.sleeveVersion !== undefined) return;
+    this.sleeveVersion = await this.readSleeveVersion();
+    this.sleeveDefaults = await this.readSleeveDefaults(this.sleeveVersion).catch(() => null);
+  }
+
   // A sleeve instance's settings as styleFields gives them (src/visualizer/styleFields.js), by id: the value in force,
   // the choices with their changes, and why one is disabled; the web Visualizer page draws the same
   fieldsOf(look) {
-    return Object.fromEntries(styleFields(look, this.sleeveVersion).map(item => [item.id, item]));
+    return Object.fromEntries(styleFields(look, this.sleeveVersion, this.sleeveDefaults).map(item => [item.id, item]));
   }
 
   // A menu entry from one of those fields, with this menu's own touches: its key, icon, label (the field's, lowercase,
@@ -1976,15 +1987,15 @@ export class MenuCommand {
 
   // The parts' opacities that are not 1, e.g. "past lines 0.5, glow 0.6", or "all 1"
   opacitySummary(style, now) {
-    const set = PART_OPACITIES.filter(part => Boolean(part.now) === now && partOpacity(style[part.variable], part.fallback) !== Number(part.fallback ?? 1))
-      .map(part => `${part.name} ${partOpacity(style[part.variable], part.fallback)}`);
+    const set = PART_OPACITIES.filter(part => Boolean(part.now) === now && partOpacity(style[part.variable], partFallback(part, this.sleeveDefaults)) !== Number(partFallback(part, this.sleeveDefaults)))
+      .map(part => `${part.name} ${partOpacity(style[part.variable], partFallback(part, this.sleeveDefaults))}`);
     return set.length ? set.join(', ') : 'all 1';
   }
 
   // An opacity for each part of the lyrics page (now false) or of the now panel (now true), from sleeve 0.78.0: each a
   // step menu, and Shift+H and Shift+L step the highlighted one by 0.1
   async opacityMenu(instance, now) {
-    if (this.sleeveVersion === undefined) this.sleeveVersion = await this.readSleeveVersion();
+    await this.readSleeve();
     for (;;) {
       const state = await this.control.state();
       const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
@@ -1992,12 +2003,13 @@ export class MenuCommand {
       const style = look.sleeve.style ?? {};
       const toChanges = variable => (picked, current) => ({ sleeve: { style: { [variable]: String(stepValue(picked, current, { min: 0, max: 1 })) } } });
       const entries = PART_OPACITIES.filter(part => Boolean(part.now) === now).map(part => {
-        const current = partOpacity(style[part.variable], part.fallback);
+        const fallback = partFallback(part, this.sleeveDefaults);
+        const current = partOpacity(style[part.variable], fallback);
         const entry = {
           icon: VISUALIZER_ICONS.opacity, label: `${part.name} ▸`, caption: `${part.name} ${current}`,
           about: `now <b>${current}</b>  ·  ${escapeMarkup(`${part.about}, 0 to 1. Shift+H and Shift+L step it by 0.1`)}`,
           step: delta => this.changeVisualizer(instance, toChanges(part.variable)(delta > 0 ? '+0.1' : '-0.1', current)),
-          run: () => this.visualizerStep(instance, 'opacity', OPACITIES, nowLook => partOpacity(nowLook.sleeve.style?.[part.variable], part.fallback), toChanges(part.variable))
+          run: () => this.visualizerStep(instance, 'opacity', OPACITIES, nowLook => partOpacity(nowLook.sleeve.style?.[part.variable], fallback), toChanges(part.variable))
         };
         return this.lyricsKit(instance, look).gated(entry, part.since ?? PART_OPACITIES_SINCE);
       });

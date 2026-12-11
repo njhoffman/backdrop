@@ -98,4 +98,33 @@ describe('styleFields', () => {
     expect(old.gradient.disabled).to.equal(null);
     expect(old.blend.disabled).to.equal('needs sleeve 0.101.0 or later (found 0.100.0)');
   });
+
+  it('sends auto for the normal lyrics mask edge from sleeve 0.102.0, the expression before, and reads either back as normal', () => {
+    const edge = (version, value) => byId(styleFields(look({ style: value ? { '--lyrics-mask-edge': value } : {} }), version)).lyrics_mask_edge;
+    expect(edge('0.101.0').choices.find(choice => choice.name === 'normal').changes)
+      .to.deep.equal({ sleeve: { style: { '--lyrics-mask-edge': 'max(var(--lyrics-background-edge), 25%)' } } });
+    expect(edge('0.102.0').choices.find(choice => choice.name === 'normal').changes).to.deep.equal({ sleeve: { style: { '--lyrics-mask-edge': 'auto' } } });
+    expect(['0.101.0', '0.102.0'].flatMap(version => [undefined, 'auto', 'max(var(--lyrics-background-edge), 25%)', '35%'].map(value => edge(version, value).current)))
+      .to.deep.equal(['normal', 'normal', 'normal', 'wide', 'normal', 'normal', 'normal', 'wide']);
+  });
+
+  it('takes a lyrics gradient alone as a background from sleeve 0.102.0, whose opacity stays the color\'s', () => {
+    const gradient = { style: { '--lyrics-background-gradient': 'linear-gradient(#000000c0, #00000000)' } };
+    const now = byId(styleFields(look(gradient), '0.102.0'));
+    expect([now.gradient, now.edge, now.corners, now.falloff, now.blend, now.blur].map(item => item.disabled)).to.deep.equal([null, null, null, null, null, null]);
+    expect(now.background_opacity.disabled).to.equal('pick a background first');
+    expect(now.scrim_blur.disabled).to.equal('a lyrics background stands in for the scrim');
+    // with neither, only the gradient can be picked; before 0.102.0 it waits on a background as the rest
+    const none = byId(styleFields(look(), '0.102.0'));
+    expect([none.gradient.disabled, none.edge.disabled, none.scrim_blur.disabled]).to.deep.equal([null, 'pick a background first', null]);
+    const old = byId(styleFields(look(gradient), '0.101.0'));
+    expect([old.gradient.disabled, old.edge.disabled]).to.deep.equal(['pick a background first', 'pick a background first']);
+  });
+
+  it('takes each part\'s opacity default from sleeve\'s styles where given, else its own copy', () => {
+    const fields = byId(styleFields(look(), '0.102.0', { '--lyrics-translation-opacity': '0.6', '--now-album-opacity': '' }));
+    expect(fields.opacity_lyrics_translation_opacity.current).to.equal('0.6');
+    expect(fields.opacity_now_album_opacity.current).to.equal('0.8');
+    expect(byId(styleFields(look(), '0.102.0')).opacity_lyrics_translation_opacity.current).to.equal('0.75');
+  });
 });

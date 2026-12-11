@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.105.0] - 2026-12-11
+
+### Changed
+
+- With sleeve 0.102.0, a lyrics gradient alone is a background: the lyrics background's edge, corners, falloff,
+  shadows, border, blur and blend can be set for it without a background color (only the background's opacity still
+  needs one), in the menu and on the web page.
+- With sleeve 0.102.0, a part's opacity left unset shows sleeve's own default, read from `sleeve styles --json`.
+- With sleeve 0.102.0, the normal lyrics mask edge is sent as `auto`; a look saved either way shows it as normal.
+
 ## [3.104.2] - 2026-12-11
 
 ### Fixed
