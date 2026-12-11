@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.103.1] - 2026-12-11
+
 ### Added
 
 - GLava module options: `flip` in radial and circle and `swap_channels` in bars (the left and right channels swapped),
   circle's `offset_x` and `offset_y` (glava 1.36), and halo's `fit` (glava 1.44).
+- A test that holds every GLava module's options to `glava --list=defines`, and compiles each built-in GLava preset
+  failing on a binding no shader reads; skipped without glava.
 
 ### Fixed
 

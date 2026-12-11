@@ -990,10 +990,10 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       graph: direction, outline, highlight, anti_alias, join_channels. radial: radius, line, bars, width, rotate, offsets. circle: radius, line, rotate, fill,
       smooth. wave: thicknesses. vu: style, reference, peak_lamp, segments, floor, gap, widths. halo: radius, line, sectors, particles, rotate, offsets. bars: width, gap, outline,
       direction, flip. Check first which the rest of the instance menu has; particles and sectors are there for radial and not halo.
-- [~] **A test that the module options match glava.** (p3) [test] (added 2026-12-11) Nothing says when glava gains a setting: each release so far was read by hand.
+- [x] **A test that the module options match glava.** (p3) [test] (added 2026-12-11) (done 2026-12-11 14:49) Nothing says when glava gains a setting: each release so far was read by hand.
       For each module, `glava --list=defines -m MODULE` (1.18) against `MODULE_OPTIONS`, with a list of those left out on purpose (radial's `BAR_OUTLINE`);
       skipped without glava, as the other integration tests are. Also start each built-in GLava preset and fail on a `pipe` event of state `unused`
-      (1.38: a binding no shader reads), which the manager passes over.
+      (1.38: a binding no shader reads), which the manager passes over. Done (3.103.1): `test/visualizer/glavaDefines.integration.test.js`.
 - [ ] **Modules of the user's own.** (p3) [feature] (added 2026-12-11) `module` refuses any but the seven installed (`MODULES`), and the empty `--config-dir` hides `~/.config/glava`, where GLava looks for a user's.
       `glava --list=modules` names them (`user` beside `system`). Options would be `defines` alone, from `--list=defines`; colors piped only where its palette reads `@fg`.
       Ask whether it is wanted before building: no module of the user's exists on this machine.
