@@ -77,7 +77,7 @@ describe('MenuCommand', () => {
     // Nerd Font glyphs are private-use characters that editors can drop silently
     expect(shown[0].entries.every(entry => /[\u2605\uf000-\uf8ff]/.test(entry.icon))).to.be.true;
     expect(shown[0]).to.include({ title: 'ocean-waves.mp4', preview: '/cache/thumbnails/1.jpg', columns: 5 });
-    expect(shown[0].keys).to.deep.equal(['q', 'z', 'o', 'Tab', 'b', 't', 'r']);
+    expect(shown[0].keys).to.deep.equal(['q', 'z', 'o', 'Tab', 't']);
     expect(shown[0].message).to.equal(
       `#${playing.media.id}  video  <b>3840x2160</b>\n<b>0:18</b> · 25 fps · ★★☆ · DP-1\nocean, waves\n<b>speed 0.8</b>`);
     expect(flagged(shown[0], 'active')).to.deep.equal(['keep 2', 'speed ▸']);
@@ -125,10 +125,10 @@ describe('MenuCommand', () => {
     display.next.callsFake(async () => fs.writeJson(path.join(runtime, 'next-filters.json'), { pid: process.pid, tag: ['sky'] }));
     await command.open({ random: false, query: ['ocean waves'], tag: ['sunset', 'sea'] });
     expect(shown[0].status).to.deep.equal([
-      'random  <b>off</b>', 'playlist  <b>everything</b>  (t)', 'query  <b>"ocean waves"</b>', 'tags  <b>sunset, sea</b>', 'visualizer  <b>menu</b>  (z)', 'history  <b>played lately</b>  (r)', 'web  <b>off</b>  (o opens it)', 'monitor  <b>DP-1</b>  (Tab, b turns backdrop off here)'
+      'random  <b>off</b>', 'playlist  <b>everything</b>  (t, r there for history)', 'query  <b>"ocean waves"</b>', 'tags  <b>sunset, sea</b>', 'visualizer  <b>menu</b>  (z)', 'web  <b>off</b>  (o opens it)', 'monitor  <b>DP-1</b>  (Tab, b there turns backdrop off)'
     ]);
     // display.order defaults to random
-    expect(shown[1].status).to.deep.equal(['random  <b>on</b>', 'playlist  <b>everything</b>  (t)', 'tags  <b>sky</b>', 'visualizer  <b>menu</b>  (z)', 'history  <b>played lately</b>  (r)', 'web  <b>off</b>  (o opens it)', 'monitor  <b>DP-1</b>  (Tab, b turns backdrop off here)']);
+    expect(shown[1].status).to.deep.equal(['random  <b>on</b>', 'playlist  <b>everything</b>  (t, r there for history)', 'tags  <b>sky</b>', 'visualizer  <b>menu</b>  (z)', 'web  <b>off</b>  (o opens it)', 'monitor  <b>DP-1</b>  (Tab, b there turns backdrop off)']);
 
     // Opening without any keeps what is stored; a mistyped query fails before anything is stored
     await command.open();
@@ -140,7 +140,7 @@ describe('MenuCommand', () => {
     expect(await readNextFilters(runtime)).to.deep.equal({ tag: ['sky'] });
   });
 
-  it('shows what the monitor played lately with r, each item once, and plays one picked there again', async () => {
+  it('shows what the monitor played lately with r in the playlist menu, each item once, and plays one picked there again', async () => {
     const other = db.addMedia({ kind: 'video', source: 'local', source_id: 9, path: '/m/9.mp4', width: 3840, height: 2160 });
     const first = db.startPlay(playing.media.id, 'DP-1');
     db.endPlay(first, 30);
@@ -148,7 +148,7 @@ describe('MenuCommand', () => {
     db.startPlay(playing.media.id, 'DP-1');
     db.startPlay(other, 'HDMI-1');
     display.control.next = sinon.stub().resolves({});
-    picks = [{ key: 'r' }, `#${other}`, { key: 'q' }];
+    picks = [{ key: 't' }, { key: 'r' }, `#${other}`, { key: 'q' }];
     await command.open();
     const history = shown.find(menu => menu.prompt === 'history');
     expect(history.entries.map(entry => entry.label)).to.deep.equal([`#${playing.media.id}`, `#${other}`]);
@@ -176,7 +176,7 @@ describe('MenuCommand', () => {
     // Picking the tag in force again changes nothing
     expect(display.playlist.args.map(([options]) => options)).to.deep.equal([{ tag: ['ocean'] }, { tag: ['night'] }, { clear: true }]);
     expect(notifications.at(-1).at(-1)).to.include('Nothing tagged night fits DP-1, which play everything');
-    expect(shown.at(-1).status[1]).to.equal('playlist  <b>everything</b>  (t)');
+    expect(shown.at(-1).status[1]).to.equal('playlist  <b>everything</b>  (t, r there for history)');
   });
 
   it('sets the playlist to several checked tags on the fork from nh.51, the ones in force checked, everything dropping them', async () => {
@@ -211,7 +211,7 @@ describe('MenuCommand', () => {
     db.setSetting('playlist_filter', { tag: ['ocean'], query: ['sea'] });
     picks = [{ key: 'q' }];
     await command.open();
-    expect(shown[0].status[1]).to.equal('playlist  <b>tags ocean · query "sea"</b>  (t)');
+    expect(shown[0].status[1]).to.equal('playlist  <b>tags ocean · query "sea"</b>  (t, r there for history)');
   });
 
   it('clears the monitor picked with Tab, giving the first its windows back', async () => {
@@ -385,7 +385,7 @@ describe('MenuCommand', () => {
     display.control.state.resolves({ monitors: [monitors[0]] });
     picks = [];
     await command.open({ stay: true });
-    expect(shown.at(-1).keys).to.deep.equal(['q', 'z', 'o', 't', 'r']);
+    expect(shown.at(-1).keys).to.deep.equal(['q', 'z', 'o', 't']);
     expect(shown.at(-1).status.some(line => line.includes('monitor'))).to.be.false;
   });
 
@@ -1074,17 +1074,17 @@ describe('MenuCommand', () => {
       display.start = sinon.stub().resolves();
     });
 
-    it('opens without asking mpv, fades the buttons that need it, and turns the wallpaper on with w', async () => {
-      picks = [{ key: 'w' }, { key: 'q' }];
+    it('opens without asking mpv, fades the buttons that need it, and turns the wallpaper on with next\'s key', async () => {
+      picks = [{ key: 'n' }, { key: 'q' }];
       await command.open();
       const menu = shown[0];
       expect(display.control.selected.called).to.equal(false);
       expect(menu.message).to.equal('DP-1: wallpaper off');
       expect(menu.preview).to.equal(undefined);
       expect(menu.entries.filter(entry => entry.disabled).map(entry => entry.label))
-        .to.deep.equal(['next', 'keep 1', 'keep 2', 'keep 3', 'speed ▸', 'prev', 'skip', 'dim ▸']);
-      expect(menu.keys).to.include('w');
-      expect(menu.status[0]).to.equal('wallpaper  <b>off</b>  (w turns it on)');
+        .to.deep.equal(['keep 1', 'keep 2', 'keep 3', 'speed ▸', 'prev', 'skip', 'dim ▸']);
+      expect(menu.entries[0]).to.include({ label: 'wallpaper on', key: 'n' });
+      expect(menu.status[0]).to.equal('wallpaper  <b>off</b>  (n turns it on)');
       expect(display.start.calledOnceWith({ wallpaper: true })).to.equal(true);
       expect(notifications).to.deep.equal([]);
     });
@@ -1108,11 +1108,23 @@ describe('MenuCommand', () => {
     expect(notifications).to.deep.equal([]);
   });
 
-  it('turns backdrop off on the monitor under the pointer with b', async () => {
+  it('turns backdrop off on the highlighted monitor with b in the monitor picker', async () => {
     display.setMonitorOff = sinon.stub().resolves();
-    picks = [{ key: 'b' }];
+    picks = [{ key: 'Tab' }, menu => ({ key: 'b', index: menu.entries.findIndex(entry => entry.label === 'HDMI-1') }), { key: 'q' }];
     await command.open();
-    expect(display.setMonitorOff.calledOnceWith(sinon.match.object, 'DP-1', true)).to.be.true;
+    const picker = shown.find(menu => menu.prompt === 'monitor');
+    expect(picker.keys).to.deep.equal(['q', 'b']);
+    expect(picker.selected).to.equal(0);
+    expect(display.setMonitorOff.calledOnceWith(sinon.match.object, 'HDMI-1', true)).to.be.true;
+  });
+
+  it('keeps the main menu within the 15 keys a kept rofi binds, with two monitors and the wallpaper off', async () => {
+    display.control.state = sinon.stub().resolves({ monitors: monitors.map(monitor => ({ ...monitor, socket: null })) });
+    display.control.selected = sinon.stub().rejects(new Error('The wallpaper is off; turn it on with `backdrop start --wallpaper`'));
+    picks = [{ key: 'q' }];
+    await command.open();
+    const keys = new Set([...shown[0].entries.map(entry => entry.key).filter(Boolean), ...shown[0].keys]);
+    expect(keys.size).to.be.at.most(15);
   });
 
   it('still reports an mpv that does not answer while the wallpaper should be on', async () => {

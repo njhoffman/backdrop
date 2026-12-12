@@ -132,17 +132,17 @@ const ICONS = {
 // Keys every menu answers besides its buttons': q closes the menu from anywhere, Tab opens the monitor picker
 const QUIT_KEY = 'q';
 const MONITOR_KEY = 'Tab';
-// z opens the visualizer menu from the main one; w turns the wallpaper on while it is off
+// z opens the visualizer menu from the main one (while the wallpaper is off, next turns it on instead)
 const VISUALIZER_KEY = 'z';
-const WALLPAPER_KEY = 'w';
 // o opens the web interface's Now playing page: the running `backdrop web`'s, or a new one started for it
 const WEB_KEY = 'o';
 // t opens the playlist menu: the most used tags, one of which becomes the playlist
 const PLAYLIST_KEY = 't';
 const PLAYLIST_TAGS = 20;
-// b turns backdrop off on the monitor under the pointer, or on there again (with more than one monitor)
+// In the monitor picker (Tab): b turns backdrop off on the highlighted monitor, or on there again. The main menu has no
+// room for it: a kept rofi binds 15 keys, and its 10 buttons take 10.
 const OFF_KEY = 'b';
-// r opens the history: what the monitor played lately, one of which plays again
+// In the playlist menu (t): r opens the history, what the monitor played lately, one of which plays again
 const HISTORY_KEY = 'r';
 const HISTORY_PLAYS = 15;
 const ENTRY_POINT = fileURLToPath(new URL('../index.js', import.meta.url));
@@ -1198,21 +1198,20 @@ export class MenuCommand {
     const random = randomOrder(this.config.get().display, filters.random);
     const field = (name, value) => `${name}  <b>${escapeMarkup(value)}</b>`;
     const lines = [field('random', random ? 'on' : 'off')];
-    lines.push(`${field('playlist', describePlaylistFilter(getPlaylistFilter(this.database)) ?? 'everything')}  (${PLAYLIST_KEY})`);
+    lines.push(`${field('playlist', describePlaylistFilter(getPlaylistFilter(this.database)) ?? 'everything')}  (${PLAYLIST_KEY}, ${HISTORY_KEY} there for history)`);
     if (filters.query?.length) lines.push(field('query', filters.query.map(query => `"${query}"`).join(', ')));
     if (filters.tag?.length) lines.push(field('tags', filters.tag.join(', ')));
     if (filters.keywords?.length) lines.push(field('words', filters.keywords.join(', ')));
     if (filters.image_duration !== undefined) lines.push(field('images', formatSetting(filters.image_duration)));
     if (filters.video_duration !== undefined) lines.push(field('videos', formatSetting(filters.video_duration)));
     lines.push(`${field('visualizer', 'menu')}  (${VISUALIZER_KEY})`);
-    lines.push(`${field('history', 'played lately')}  (${HISTORY_KEY})`);
     const web = await this.webInfo(this.config.get().paths.runtime);
     lines.push(`${field('web', web ? `port ${web.port}` : 'off')}  (${WEB_KEY} opens it)`);
     if (monitors.length > 1) {
       const off = monitors.find(item => item.name === monitor)?.off;
-      lines.push(`${field('monitor', off ? `${monitor}, backdrop off` : monitor)}  (Tab, ${OFF_KEY} turns backdrop ${off ? 'on' : 'off'} here)`);
+      lines.push(`${field('monitor', off ? `${monitor}, backdrop off` : monitor)}  (Tab, ${OFF_KEY} there turns backdrop ${off ? 'on' : 'off'})`);
     }
-    if (monitors.find(item => item.name === monitor)?.socket === null) lines.unshift(`${field('wallpaper', 'off')}  (${WALLPAPER_KEY} turns it on)`);
+    if (monitors.find(item => item.name === monitor)?.socket === null) lines.unshift(`${field('wallpaper', 'off')}  (n turns it on)`);
     return lines;
   }
 
@@ -1305,15 +1304,18 @@ export class MenuCommand {
     });
     const speed = video ? media.speed : null;
     const entries = [
-      { icon: ICONS.next, label: 'next', key: 'n', disabled: off, about: escapeMarkup(off ? 'the wallpaper is off (w turns it on)' : `plays the next item on ${monitor}, by the playlist and order`),
-        run: () => done(this.display.next(target)) },
+      off
+        ? { icon: ICONS.image, label: 'wallpaper on', key: 'n', about: escapeMarkup('the wallpaper is off: turns it on again'),
+          run: () => done(this.display.start({ wallpaper: true })) }
+        : { icon: ICONS.next, label: 'next', key: 'n', about: escapeMarkup(`plays the next item on ${monitor}, by the playlist and order`),
+          run: () => done(this.display.next(target)) },
       keep(1), keep(2), keep(3),
       { icon: ICONS.speed, label: 'speed ▸', caption: video && media.speed !== 1 ? `speed ${media.speed}` : 'speed', key: 'v',
         disabled: !video, active: video && media.speed !== 1,
         about: escapeMarkup(video ? `the video's speed: ${speed}. Shift+H and Shift+L step it by 0.1, Enter opens the speeds and bounce` : 'only a video has a speed'),
         step: delta => this.display.speed(this.step('speed', delta > 0 ? '+0.1' : '-0.1', speed), shown),
         run: () => this.stepMenu(monitor, 'speed', SPEEDS) },
-      { icon: ICONS.prev, label: 'prev', key: 'p', disabled: off, about: escapeMarkup(off ? 'the wallpaper is off (w turns it on)' : `goes back to the item before on ${monitor}`),
+      { icon: ICONS.prev, label: 'prev', key: 'p', disabled: off, about: escapeMarkup(off ? 'the wallpaper is off (n turns it on)' : `goes back to the item before on ${monitor}`),
         run: () => done(this.display.prev({ monitor })) },
       { icon: ICONS.skip, label: 'skip', key: 's', disabled: !media, about: escapeMarkup(media ? 'rates it skipped, its file going to the trash, and plays the next' : none),
         run: () => done(this.rating.skip(shown)) },
@@ -1327,7 +1329,7 @@ export class MenuCommand {
         step: delta => this.display.dim(delta > 0 ? '+10' : '-10', shown),
         run: () => this.stepMenu(monitor, 'dim', DIMS) }
     ];
-    const keys = [QUIT_KEY, VISUALIZER_KEY, WEB_KEY, ...(monitors.length > 1 ? [MONITOR_KEY, OFF_KEY] : []), ...(off ? [WALLPAPER_KEY] : []), PLAYLIST_KEY, HISTORY_KEY];
+    const keys = [QUIT_KEY, VISUALIZER_KEY, WEB_KEY, ...(monitors.length > 1 ? [MONITOR_KEY] : []), PLAYLIST_KEY];
 
     const picked = await this.show({ prompt: 'backdrop', id: 'backdrop', title: item.title, message: item.message, preview: item.preview,
       status: await this.status(monitor, monitors), entries, keys, columns: MAIN_COLUMNS, crumb: item.title });
@@ -1335,15 +1337,8 @@ export class MenuCommand {
     if (picked.again) return {};
     if (picked.key === MONITOR_KEY) return this.attempt(() => this.monitorMenu(monitor));
     if (picked.key === VISUALIZER_KEY) return this.attempt(() => this.visualizerMenu(monitor));
-    if (picked.key === WALLPAPER_KEY) return this.attempt(() => done(this.display.start({ wallpaper: true })));
     if (picked.key === WEB_KEY) return this.attempt(() => this.openWeb());
-    if (picked.key === OFF_KEY) {
-      const state = await this.control.state();
-      const here = (state.monitors ?? []).find(item => item.name === monitor);
-      return this.attempt(() => done(this.display.setMonitorOff(state, monitor, !here?.off)));
-    }
-    if (picked.key === PLAYLIST_KEY) return this.attempt(() => this.playlistMenu());
-    if (picked.key === HISTORY_KEY) return this.attempt(() => this.historyMenu(monitor));
+    if (picked.key === PLAYLIST_KEY) return this.attempt(() => this.playlistMenu(monitor));
     const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
     if (!entry || entry.disabled) return {};
     return this.attempt(entry.run);
@@ -1404,7 +1399,7 @@ export class MenuCommand {
   // checked (Shift+Return), the ones in force checked from the start, and Enter plays the items with all of them;
   // elsewhere a pick is one tag. A filter set elsewhere with a query or words shows in the message, and picking tags
   // replaces it. A monitor the tags leave empty plays everything, which a notification says.
-  async playlistMenu() {
+  async playlistMenu(monitor) {
     const filter = getPlaylistFilter(this.database);
     const multi = Boolean(this.current?.show?.multi);
     // The tags in force, when tags are all the filter holds: what a pick that changes nothing would be
@@ -1416,12 +1411,13 @@ export class MenuCommand {
       ...tags.map(({ tag, count }) => ({ icon: ICONS.tag, label: tag, caption: `${tag}  ${count}`, active: plays(tag), checked: inForce.includes(tag),
         about: escapeMarkup(`${plays(tag) ? 'playing now: ' : 'plays only '}the ${count} item${count === 1 ? '' : 's'} tagged ${tag}${multi ? '; Shift+Return checks it with others' : ''}`) }))
     ];
-    const how = multi ? 'Shift+Return checks several tags, Enter plays the items with all of them' : 'a tag plays only items with it; backdrop playlist combines them';
+    const how = `${multi ? 'Shift+Return checks several tags, Enter plays the items with all of them' : 'a tag plays only items with it; backdrop playlist combines them'}; ${HISTORY_KEY}: what played lately`;
     const message = escapeMarkup(`playlist: ${describePlaylistFilter(filter) ?? 'everything'}  (${how})`);
     const picked = await this.show({ prompt: 'playlist', title: `playlist  ·  play only ${multi ? 'some tags' : 'one tag'}`, message,
-      columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY], ...(multi ? { multi: true } : { filter: true }) });
+      columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY, ...(monitor ? [HISTORY_KEY] : [])], ...(multi ? { multi: true } : { filter: true }) });
     if (picked === null || picked.again) return {};
     if (picked.key === QUIT_KEY) return { quit: true };
+    if (picked.key === HISTORY_KEY) return this.historyMenu(monitor);
     const indexes = picked.checked ?? (Number.isInteger(picked) ? [picked] : []);
     if (!indexes.length) return {};
     // everything among the checked ones drops the filter
@@ -1461,13 +1457,20 @@ export class MenuCommand {
 
   async monitorMenu(current) {
     const { monitors } = await this.control.state();
-    const message = escapeMarkup(`Target for the menu's actions: ${current}`);
+    const message = escapeMarkup(`Target for the menu's actions: ${current}  (${OFF_KEY} turns backdrop off or on again on the highlighted monitor)`);
     const picked = await this.show({ prompt: 'monitor', title: 'monitor', message, columns: monitors.length,
+      selected: Math.max(0, monitors.findIndex(monitor => monitor.name === current)),
       entries: monitors.map(monitor => ({ icon: ICONS.monitor, label: monitor.name, active: monitor.name === current,
-        about: escapeMarkup(`${monitor.name === current ? 'the target now' : 'makes it the target'}${monitor.width ? `: ${monitor.width}x${monitor.height}` : ''}${monitor.socket === null ? ', wallpaper off' : ''}`) })),
-      keys: [QUIT_KEY] });
+        about: escapeMarkup(`${monitor.name === current ? 'the target now' : 'makes it the target'}${monitor.width ? `: ${monitor.width}x${monitor.height}` : ''}${monitor.off ? ', backdrop off' : monitor.socket === null ? ', wallpaper off' : ''}`) })),
+      keys: [QUIT_KEY, OFF_KEY] });
     if (picked === null || picked.again) return {};
     if (picked.key === QUIT_KEY) return { quit: true };
+    if (picked.key === OFF_KEY) {
+      const target = monitors[Number.isInteger(picked.index) ? picked.index : monitors.findIndex(monitor => monitor.name === current)];
+      if (!target) return {};
+      const state = await this.control.state();
+      return done(this.display.setMonitorOff(state, target.name, !target.off));
+    }
     return { monitor: monitors[picked].name };
   }
 

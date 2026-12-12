@@ -487,7 +487,7 @@ its own menu (`oneMonitorMenu`): `backdrop` (`b`) turns backdrop off or on there
 its own (`m`, stepped like load's): on a monitor, every submenu reads that preset's look with its changes
 (`lookOptions`, `monitorLive`) and sends changes as `NAME@MONITOR` and `@look@MONITOR` (`targetName`), which
 `VisualizerService.change` checks with the monitors' presets the daemon has. The target ends with customize. In the
-main menu, with more than one monitor, `b` turns backdrop off on the monitor under the pointer, or on there again;
+monitor picker (Tab in the main menu), `b` turns backdrop off on the highlighted monitor, or on there again;
 the status line says so beside Tab.
 
 ### Screenshots

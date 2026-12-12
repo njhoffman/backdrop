@@ -82,7 +82,7 @@ use and decoder per monitor, encodes, offload and the web address.`,
   history: {
     summary: 'Show what the monitors played lately, newest first',
     description: `Each item a monitor showed, with when it began, how long it stayed and its rating. The menu's history page
-and the web Library's played sort play one again.`,
+(r in the menu's playlist page) and the web Library's played sort play one again.`,
     examples: [
       ['backdrop history', 'The last 20 plays on every monitor'],
       ['backdrop history -m DP-1 -n 50', 'The last 50 on DP-1']
