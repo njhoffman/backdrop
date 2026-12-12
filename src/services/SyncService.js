@@ -5,7 +5,7 @@ import { spawn as spawnProcess } from 'child_process';
 import fs from 'fs-extra';
 import { FileLock } from '../utils/fileLock.js';
 import { syncLockPath, syncStatusPath } from '../display/runtimeFiles.js';
-import { applyEntries, applyPending, entriesAfter, mediaForItem, seenVector } from '../sync/log.js';
+import { applyEntries, applyPending, compactSeen, entriesAfter, mediaForItem, seenVector } from '../sync/log.js';
 
 // Rating sync with another machine (docs/specs/sync.md): `backdrop sync` runs the client, `backdrop sync --serve` the
 // other end over SSH. Both apply what they are sent, then move files to where their status puts them and update their
@@ -128,6 +128,7 @@ export class SyncService {
       // first sync never runs past the client's timeout
       const { applied, touched } = applyEntries(this.database, entries);
       writeLine(output, { type: 'done', applied });
+      compactSeen(this.database, hello.seen);
       const moved = await this.follow([...touched, ...this.stranded(touched)]);
       this.logger.info('Sync served', { peer: hello.name ?? hello.host, received: applied, moved });
       return { applied, moved };
@@ -188,6 +189,7 @@ export class SyncService {
       const done = await reader.next();
       if (done?.type !== 'done') throw await failed('it did not confirm');
       child.stdin.end();
+      compactSeen(this.database, hello.seen);
       return { peer_name: hello.name ?? null, received: received.applied, sent: outgoing.length, moved: received.moved };
     } finally {
       clearTimeout(timer);

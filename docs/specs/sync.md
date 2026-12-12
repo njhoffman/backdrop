@@ -30,6 +30,9 @@ before they synced.
   An item's status comes from its latest rating by `created_at`, then id, wherever it was made.
 - **Undo** removes the rating its `origin` names, wherever that rating was made, and the status follows.
 - **Speed and bounce**: the latest `created_at` wins (the host id breaks a tie).
+- **Time**: a change made here is stamped no earlier than a second past the newest change to its item already in the
+  log, so a clock running behind the other machine's cannot put it before one it follows. Ratings in the same second
+  are ordered by their origin (host, then seq), which both machines hold alike, never by local row ids.
 - **An item the machine lacks**: a Pexels (or other source) item gets a row with no file from the entry's `media`
   fields, so a skip stops it being downloaded, and a keep queues it for download (`sync.download_kept`). A local import
   stays an entry not yet applied (`applied = 0`) until a file with that sha256 is imported here, which applies it.
@@ -45,6 +48,10 @@ JSON lines on stdin and stdout:
 2. server: the same hello, with `entries`, every entry the client has not seen
 3. client applies them, then sends `{ type: 'entries', entries }`, every entry the server has not seen
 4. server applies them and answers `{ type: 'done', applied }`
+
+After the confirmation each side drops the bulk of the rating entries the other's hello said it holds (variants, tags,
+attribution: most of an entry), keeping what names the item. A new entry kind raises `SYNC_PROTOCOL`: machines on
+different protocols refuse at the hello, so neither drops entries the other cannot read.
 
 Both sides move files and update their own daemon's playlists as they apply. Downloads of kept items wait for each
 machine's own `backdrop sync` (the server side would hold the session open), which downloads the kept items of a

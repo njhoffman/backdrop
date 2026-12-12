@@ -3,6 +3,9 @@
 
 import { SYNCED_MEDIA_FIELDS } from '../database/DatabaseManager.js';
 
+// A new kind needs SYNC_PROTOCOL (SyncService.js) raised with it: an older machine drops entries of a kind it does not
+// know, and the newer one's seen mark passes them, so they would never be sent again. Machines on different protocols
+// refuse to sync at the hello instead, keeping every entry until both run the new version.
 export const SYNC_KINDS = ['rating', 'undo', 'speed', 'bounce'];
 const HOST = /^[\w-]{1,64}$/;
 const TIME = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/;
@@ -18,6 +21,24 @@ export function entriesAfter(database, seen = {}) {
   const hosts = database.db.prepare('SELECT DISTINCT host FROM sync_log ORDER BY host').all().map(row => row.host);
   const after = database.db.prepare('SELECT host, seq, kind, item, payload, created_at FROM sync_log WHERE host = ? AND seq > ? ORDER BY seq');
   return hosts.flatMap(host => after.all(host, Number(seen[host]) || 0)).map(row => ({ ...row, payload: JSON.parse(row.payload) }));
+}
+
+// The other machine has seen these entries (its hello's seen), so no machine needs their item's source fields to make
+// a row any more: a rating entry keeps what names the item (source, id, kind, size, hash) and drops the bulk
+// (variants, tags, attribution: most of an entry). Entries not applied here keep everything. Returns how many shrank.
+export function compactSeen(database, seen = {}) {
+  const shrink = database.db.prepare(`
+    UPDATE sync_log SET payload = json_remove(payload, '$.media.variants', '$.media.tags', '$.media.author', '$.media.page_url', '$.media.preview_url', '$.media.original_name')
+    WHERE host = ? AND seq <= ? AND kind = 'rating' AND applied = 1
+      AND (json_extract(payload, '$.media.variants') IS NOT NULL OR json_extract(payload, '$.media.tags') IS NOT NULL
+        OR json_extract(payload, '$.media.author') IS NOT NULL OR json_extract(payload, '$.media.page_url') IS NOT NULL
+        OR json_extract(payload, '$.media.preview_url') IS NOT NULL OR json_extract(payload, '$.media.original_name') IS NOT NULL)
+  `);
+  let shrunk = 0;
+  for (const [host, seq] of Object.entries(seen ?? {})) {
+    if (HOST.test(host) && Number.isInteger(seq)) shrunk += Number(shrink.run(host, seq).changes);
+  }
+  return shrunk;
 }
 
 // An entry as another machine sent it: checked before anything of it is stored

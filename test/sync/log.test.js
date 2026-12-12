@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { DatabaseManager, syncItem } from '../../src/database/DatabaseManager.js';
-import { applyEntries, applyPending, entriesAfter, seenVector, validEntry } from '../../src/sync/log.js';
+import { SYNC_KINDS, applyEntries, applyPending, compactSeen, entriesAfter, seenVector, validEntry } from '../../src/sync/log.js';
 
 // Two machines' databases, and an exchange both ways as `backdrop sync` makes it
 function machine() {
@@ -154,6 +154,50 @@ describe('sync log', () => {
     expect(minerva.getMediaBySource('pexels', '9')).to.equal(null);
     expect(minerva.getMedia(imported)).to.include({ status: 'kept', speed: 0.5 });
     expect(minerva.getMedia(original).status).to.equal('kept');
+  });
+
+  it('stamps a change here past the newest one known for the item, so a slow clock does not lose it', () => {
+    const a = minerva.addMedia(pexels(12));
+    const ahead = new Date(Date.now() + 3600_000).toISOString().replace('T', ' ').slice(0, 19);
+    applyEntries(minerva, [{ host: 'abc', seq: 1, kind: 'rating', item: 'pexels:12', created_at: ahead, payload: { rating: 0 } }]);
+    expect(minerva.getMedia(a).status).to.equal('skipped');
+    minerva.addRating(a, 2);
+    expect(minerva.getMedia(a).status).to.equal('kept');
+    expect(minerva.getLatestRating(a).created_at > ahead).to.equal(true);
+  });
+
+  it('decides a tie in one second the same way on both machines, by origin', () => {
+    const at = '2026-12-12 10:00:00';
+    const entries = [
+      { host: 'aaa', seq: 1, kind: 'rating', item: 'pexels:13', created_at: at, payload: { rating: 0, media: { kind: 'video', source: 'pexels', source_id: '13' } } },
+      { host: 'bbb', seq: 1, kind: 'rating', item: 'pexels:13', created_at: at, payload: { rating: 2, media: { kind: 'video', source: 'pexels', source_id: '13' } } }
+    ];
+    applyEntries(minerva, entries);
+    // charon gets them in two syncs, the other order: its row ids are the other way round
+    applyEntries(charon, [entries[1]]);
+    applyEntries(charon, [entries[0]]);
+    // Applied in another order (other row ids), the same rating decides
+    expect(minerva.getMediaBySource('pexels', '13').status).to.equal(charon.getMediaBySource('pexels', '13').status);
+    expect(minerva.getMediaBySource('pexels', '13').status).to.equal('kept');
+  });
+
+  it('keeps its kinds to the protocol: a new kind raises SYNC_PROTOCOL, so an older machine refuses rather than drops it', async () => {
+    const { SYNC_PROTOCOL } = await import('../../src/services/SyncService.js');
+    expect({ protocol: SYNC_PROTOCOL, kinds: SYNC_KINDS }).to.deep.equal({ protocol: 1, kinds: ['rating', 'undo', 'speed', 'bounce'] });
+  });
+
+  it('drops the bulk of rating entries the other machine has seen, keeping what names the item', () => {
+    const a = minerva.addMedia({ ...pexels(14), variants: [{ url: 'https://x', width: 1, height: 1 }], tags: ['sea'], author: 'someone', sha256: 'cd'.repeat(32) });
+    minerva.addRating(a, 2);
+    const host = minerva.syncHost();
+    const payload = () => JSON.parse(minerva.db.prepare('SELECT payload FROM sync_log WHERE host = ?').get(host).payload);
+    expect(compactSeen(minerva, { [host]: 0 })).to.equal(0);
+    expect(payload().media.variants).to.have.length(1);
+    expect(compactSeen(minerva, { [host]: 1 })).to.equal(1);
+    expect(payload()).to.deep.include({ rating: 2 });
+    expect(payload().media).to.include({ source: 'pexels', source_id: '14', sha256: 'cd'.repeat(32) });
+    expect(payload().media).to.not.have.any.keys('variants', 'tags', 'author');
+    expect(compactSeen(minerva, { [host]: 1 })).to.equal(0);
   });
 
   it('takes only the source fields of an item it lacks, whatever the peer sends', () => {

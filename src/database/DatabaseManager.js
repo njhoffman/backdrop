@@ -218,6 +218,10 @@ export function ratingPayload(rating, media, { backfill = false } = {}) {
 }
 
 // Now, as SQLite's CURRENT_TIMESTAMP writes it (UTC, to the second)
+// The order that makes a rating an item's latest: its time, then its origin (host, then seq), which both machines
+// hold alike, so a tie in one second decides the same on each; the row id last, for ratings from before sync
+const LATEST_RATING = "created_at DESC, substr(origin, 1, instr(origin, ':') - 1) DESC, CAST(substr(origin, instr(origin, ':') + 1) AS INTEGER) DESC, id DESC";
+
 export function sqlNow(date = new Date()) {
   return date.toISOString().replace('T', ' ').slice(0, 19);
 }
@@ -344,7 +348,17 @@ export class DatabaseManager {
 
   // Adds a change made here to the sync log (docs/specs/sync.md); returns its HOST:SEQ, or null for an item that is
   // not synced (a local import not yet hashed)
-  logChange(kind, media, payload, createdAt = sqlNow()) {
+  // When a change made here to an item happens: now, or a second past the newest change to it already logged, when
+  // a clock running behind the other machine's would put this one before it
+  changeTime(media) {
+    const now = sqlNow();
+    const item = syncItem(media);
+    const newest = item ? this.db.prepare('SELECT MAX(created_at) AS at FROM sync_log WHERE item = ?').get(item)?.at : null;
+    if (!newest || newest < now) return now;
+    return sqlNow(new Date(Date.parse(`${newest.replace(' ', 'T')}Z`) + 1000));
+  }
+
+  logChange(kind, media, payload, createdAt = this.changeTime(media)) {
     const item = syncItem(media);
     if (!item) return null;
     const host = this.syncHost();
@@ -617,7 +631,7 @@ export class DatabaseManager {
     }
 
     return this.transaction(() => {
-      const createdAt = sqlNow();
+      const createdAt = this.changeTime(this.getMedia(mediaId));
       const fields = { rating, orientation: orientationOf(resolution), resolution };
       const origin = this.logChange('rating', this.getMedia(mediaId), ratingPayload(fields, this.getMedia(mediaId)), createdAt);
       const result = this.db.prepare(`
@@ -633,7 +647,7 @@ export class DatabaseManager {
   // The rating that decides an item's status: its latest by created_at (then id), wherever it was made, as statusOf
   // takes it; except leaves one rating out (the one undo takes back)
   getLatestRating(mediaId, { except = null } = {}) {
-    return this.db.prepare('SELECT * FROM ratings WHERE media_id = ? AND id IS NOT ? ORDER BY created_at DESC, id DESC LIMIT 1').get(mediaId, except) ?? null;
+    return this.db.prepare(`SELECT * FROM ratings WHERE media_id = ? AND id IS NOT ? ORDER BY ${LATEST_RATING} LIMIT 1`).get(mediaId, except) ?? null;
   }
 
   // The status an item's ratings give: its latest by created_at (then id), wherever it was made; new with none.
@@ -645,7 +659,7 @@ export class DatabaseManager {
 
   // Every item's latest rating, as a Map of media id to 0-3 (display.rating_weights)
   latestRatings() {
-    const rows = this.db.prepare('SELECT r.media_id, r.rating FROM ratings r WHERE r.id = (SELECT id FROM ratings WHERE media_id = r.media_id ORDER BY created_at DESC, id DESC LIMIT 1)').all();
+    const rows = this.db.prepare(`SELECT r.media_id, r.rating FROM ratings r WHERE r.id = (SELECT id FROM ratings WHERE media_id = r.media_id ORDER BY ${LATEST_RATING} LIMIT 1)`).all();
     return new Map(rows.map(row => [row.media_id, row.rating]));
   }
 
@@ -976,7 +990,7 @@ export class DatabaseManager {
   // as getMedia gives it and its latest rating (0-3, or null). monitor: only that one.
   recentPlays({ monitor = null, limit = 20 } = {}) {
     const rows = this.db.prepare(`
-      SELECT p.*, (SELECT rating FROM ratings WHERE media_id = p.media_id ORDER BY created_at DESC, id DESC LIMIT 1) AS rating
+      SELECT p.*, (SELECT rating FROM ratings WHERE media_id = p.media_id ORDER BY ${LATEST_RATING} LIMIT 1) AS rating
       FROM plays p ${monitor ? 'WHERE p.monitor = ?' : ''} ORDER BY p.id DESC LIMIT ?
     `).all(...(monitor ? [monitor, limit] : [limit]));
     return rows.map(row => ({ ...row, media: this.getMedia(row.media_id) })).filter(row => row.media);

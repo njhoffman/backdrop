@@ -506,9 +506,8 @@ async function startXvfb(attempts = 3) {
       const view = forkView([], spawnRofi, FORK_THEME, { persist: true, multiSelect: true, socketPath });
       try {
         const names = ['everything', 'ocean', 'night', 'forest'];
-        const several = view({ prompt: 'playlist', multi: true, keys: ['q'],
-          entries: names.map(label => ({ label, icon: null, checked: label === 'ocean' })) });
-        await waitForRofi();
+        const { result: several } = await startShown(() => view({ prompt: 'playlist', multi: true, keys: ['q'],
+          entries: names.map(label => ({ label, icon: null, checked: label === 'ocean' })) }));
         await sleep(300);
         // night is the third row: the grid's first row holds them all, so Right moves along it
         xdotool(['key', 'Right', 'Right']);

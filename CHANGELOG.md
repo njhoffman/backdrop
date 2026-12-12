@@ -26,10 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A sync moves the files of items rated on the other machine that an interrupted sync left in the wrong folder.
 - Undo puts the file where the status after it puts it, counting the other machine's ratings, and no longer refuses a file a sync moved; lists, history and JSON show the rating that decides the status.
 - A rating from the other machine lands on the item here that holds the file (one imported from a copy, or a duplicate's original) instead of adding a row without one.
+- Rating sync: a change made on a machine whose clock runs behind is no longer ordered before the change it follows, and two ratings in the same second decide the same status on both machines.
 
 ### Changed
 
 - A relative path in the config file (`paths.*`, `library.import_dirs`) is relative to the config file's folder, so the daemon and every command agree on it.
+- Rating sync drops the bulk (variants, tags, attribution) of rating entries both machines hold, so the log grows by a few hundred bytes per change.
 
 ### Added
 
