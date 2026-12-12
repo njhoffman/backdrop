@@ -369,6 +369,25 @@ describe('AutoPreset', () => {
       expect(preset.summary()).to.include({ preset: 'radials', waiting: false });
     });
 
+    it('gives a song skipped to after a pause longer than the grace the whole grace again', async () => {
+      const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, songGrace: 8 });
+      const { preset, hooks } = auto(daemon);
+      preset.begin();
+      await hooks.screensaver(true);
+      await hooks.lyrics(playback('playing'));
+      await hooks.lyrics(song('a', [{ text: 'la' }]));
+      daemon.presets.splice(0, daemon.presets.length - 1);
+      await hooks.lyrics(playback('paused'));
+      await clock.tickAsync(30000);
+      // Paused past the grace, the look stays (it is the same pick); then skipped to b, whose lyrics load
+      await hooks.lyrics(looking('b'));
+      expect(daemon.presets).to.deep.equal(['lyrics-veil']);
+      await clock.tickAsync(7000);
+      expect(daemon.presets).to.deep.equal(['lyrics-veil']);
+      await hooks.lyrics(song('b', [{ text: 'la' }]));
+      expect(daemon.presets).to.deep.equal(['lyrics-veil']);
+    });
+
     it('never waits on a change of view, or for the first pick', async () => {
       const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, songGrace: 8 });
       const { preset, hooks } = auto(daemon);

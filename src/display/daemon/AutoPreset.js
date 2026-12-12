@@ -344,8 +344,17 @@ export class AutoPreset {
     const monitorsChange = JSON.stringify(monitorChoices) !== JSON.stringify(daemon.visualizers.autoMonitorPresets ?? {});
     const changes = choice && daemon.visualizers.active && (choice.preset !== daemon.visualizers.presetOverride || monitorsChange);
     // The grace counts from the song stopping or changing, whether or not the pick differed then
-    if (this.unsettled) this.unsettledSince ??= this.now();
-    else this.unsettledSince = null;
+    // A new track after the grace ran out (paused longer, then skipped while paused) starts the clock again, so the new
+    // song's lyrics get the whole grace to load; a new track within it keeps counting from the stop
+    if (this.unsettled) {
+      const over = this.unsettledSince !== null && this.now() - this.unsettledSince >= this.songGrace * 1000;
+      if (over && this.unsettledTrack !== this.track) this.unsettledSince = null;
+      this.unsettledSince ??= this.now();
+      this.unsettledTrack = this.track;
+    } else {
+      this.unsettledSince = null;
+      this.unsettledTrack = undefined;
+    }
     // Between songs a different pick waits, the last one standing meanwhile
     if (changes && this.waitsForSong(moment.view)) {
       daemon.logger.debug?.('Automatic preset waits for the song to settle', { preset: choice.preset, lyrics: moment.lyrics, music: moment.music });
