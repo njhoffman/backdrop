@@ -34,7 +34,9 @@ export class WebCommand {
       process.once('SIGTERM', resolve);
     }),
     alive = processAlive,
-    open = openInBrowser
+    open = openInBrowser,
+    // Under systemd (JOURNAL_STREAM: stdout goes to the journal) the address is printed without its token
+    journal = Boolean(process.env.JOURNAL_STREAM)
   } = {}) {
     this.config = config;
     this.database = database;
@@ -44,6 +46,7 @@ export class WebCommand {
     this.until = until;
     this.alive = alive;
     this.open = open;
+    this.journal = journal;
   }
 
   get infoPath() {
@@ -58,7 +61,7 @@ export class WebCommand {
   async run(options = {}) {
     const existing = await this.running();
     if (existing) {
-      out.info(`Already serving (pid ${existing.pid}) at ${address(existing.port, existing.token)}`);
+      out.info(`Already serving (pid ${existing.pid}) at ${address(existing.port, this.journal ? null : existing.token)}`);
       if (options.open) this.open(address(existing.port, existing.token));
       return null;
     }
@@ -81,9 +84,15 @@ export class WebCommand {
     // version: `backdrop restart --if-stale` restarts a server on an older one
     await fs.writeJson(this.infoPath, { pid: process.pid, port, token, version: this.version }, { mode: 0o600 });
     if (port !== wanted) out.warn(`Port ${wanted} is taken; serving on ${port} instead`);
-    out.success('Serving the web interface; open this address (it carries this run\'s token), Ctrl-C stops it:');
-    // On its own line and unstyled, so it copies whole
-    out.print(address(port, token));
+    if (this.journal) {
+      // The journal keeps what is printed and others may read it: the address without its token, which web.json (0600)
+      // keeps for `backdrop web --open` and the menu
+      out.success(`Serving the web interface at ${address(port, null)}; backdrop web --open opens it with this run's token`);
+    } else {
+      out.success('Serving the web interface; open this address (it carries this run\'s token), Ctrl-C stops it:');
+      // On its own line and unstyled, so it copies whole
+      out.print(address(port, token));
+    }
     if (options.open) this.open(address(port, token));
     this.logger.info('Web interface started', { port, pid: process.pid });
     try {

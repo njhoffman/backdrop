@@ -39,11 +39,11 @@ describe('WebCommand', () => {
   });
 
   // The server stands in with the port it was asked for, or busy's port when that one is taken
-  function command({ busy = null, alive = () => false, opened = [] } = {}) {
+  function command({ busy = null, alive = () => false, opened = [], journal = false } = {}) {
     let release;
     stop = () => release();
     return new WebCommand(config, db, silentLogger, {
-      alive,
+      alive, journal,
       open: url => opened.push(url),
       until: () => new Promise(resolve => { release = resolve; }),
       createServer: options => {
@@ -68,6 +68,20 @@ describe('WebCommand', () => {
     expect(await running).to.equal(7737);
     expect(servers[0].closed).to.equal(true);
     expect(await fs.pathExists(webPath(config.get().paths.runtime))).to.equal(false);
+  });
+
+  it('keeps the token out of what it prints under systemd, whose journal others may read, but opens with it', async () => {
+    const opened = [];
+    const running = command({ journal: true, opened }).run({ open: true });
+    await until(() => lines.some(line => String(line).includes('Serving the web interface')));
+    expect(lines.join('\n')).to.not.include('token=');
+    expect(lines.join('\n')).to.include('http://127.0.0.1:7737/');
+    expect(opened[0]).to.include('token=');
+    stop();
+    await running;
+    await fs.outputJson(webPath(config.get().paths.runtime), { pid: 1, port: 7737, token: 'abc' });
+    await command({ alive: pid => pid === 1, journal: true }).run();
+    expect(lines.at(-1)).to.include('at http://127.0.0.1:7737/').and.not.include('abc');
   });
 
   it('says when the port was taken and which one it uses', async () => {
