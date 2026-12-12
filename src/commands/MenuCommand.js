@@ -150,7 +150,7 @@ const VISUALIZER_ICONS = {
   position: '\uf047', colors: '\uf1fc', reset: '\uf0e2', save: '\uf0c7', instance: '\uf001', fps: '\uf0e4', duration: '\uf017',
   auto: '\uf0d0', prefer: '\uf0ec', customize: '\uf1de', look: '\uf03a', rule: '\uf0e7', view: '\uf2d2', lyrics: '\uf130',
   music: '\uf001', image: '\uf1c5', veil: '\uf0c2', projectm: '\uf0eb', glava: '\uf080',
-  next: '\uf051', previous: '\uf048', lock: '\uf023'
+  next: '\uf051', previous: '\uf048', lock: '\uf023', monitor: '\uf108'
 };
 
 // The look's wallpaper in words: disabled, the user's own playlist, or a wallpaper preset's name
@@ -2624,31 +2624,60 @@ export class MenuCommand {
   // preset's screenshot (PresetShots.js) and description; i on one shows it in full, the screenshot as the banner
   // and the grid without pictures, until Escape or i on it again. x lists the presets saved in the config to delete
   // one, when there is one besides the active.
+  // With more than one monitor the first row is the target, stepped with Shift+H and Shift+L (or Enter) through all and
+  // each monitor: for a monitor a pick gives it its own preset (VisualizerService.setMonitorPreset), and `as all` gives
+  // it the one for every monitor again. Rows say which monitors have them. A switch of target keeps what was tried, and
+  // Escape goes back to what the target had when it was taken.
   async presetMenu(state, section, active) {
     // The screensaver's own look only while it is on
     const reserved = this.visualizer.reserved(state);
     const names = Object.keys(presetsOf(section)).filter(name => !reserved.includes(name) || name === active);
-    const values = [null, ...names];
     const details = await this.visualizer.presetDetails();
     const none = { description: 'No preset: the visualizer section as the config file sets it', summary: presetSummary(section, null), shot: null };
-    const about = name => (name === null ? none : details[name] ?? { description: null, summary: null, shot: null });
+    const asAll = { description: 'The preset for every monitor on this one too', summary: null, shot: null };
+    // The monitors the daemon shows, each a target besides every monitor (null)
+    const targets = [null, ...(state.monitors ?? []).map(monitor => monitor.name)];
+    const assigned = { ...(state.visualizer?.monitorPresets ?? {}) };
+    let target = null;
+    let all = active;
+    // What the target had when it was taken, which Escape goes back to, and what it has now
+    let opened = active;
     let current = active;
     // The value under inspection (an index into values), or null for the grid of pictures
     let inspected = null;
     for (;;) {
-      const tried = current !== active;
-      const offset = tried ? 1 : 0;
-      const deletable = Object.keys(section.presets ?? {}).filter(name => name !== current && name !== section.preset);
+      const values = [null, ...names];
+      const about = name => (name === null ? (target ? asAll : none) : details[name] ?? { description: null, summary: null, shot: null });
+      const tried = current !== opened;
+      const targeting = targets.length > 2;
+      const offset = (targeting ? 1 : 0) + (tried ? 1 : 0);
+      const deletable = Object.keys(section.presets ?? {}).filter(name => name !== current && name !== section.preset && !Object.values(assigned).includes(name));
       // On the rofi fork each button carries its preset's description as its details and its screenshot as the banner
       // while highlighted; elsewhere the names alone, and i shows one in full
       const described = name => (this.fork ? { about: presetAbout(name, about(name)), preview: about(name).shot?.path ?? NO_SHOT } : {});
+      // The monitors with a preset of their own, by preset
+      const holders = name => Object.keys(assigned).filter(monitor => assigned[monitor] === name).sort();
+      const label = name => (name === null ? (target ? 'as all' : 'none') : name);
+      const takeTarget = next => {
+        target = next;
+        opened = current = target ? assigned[target] ?? null : all;
+        inspected = null;
+      };
+      const stepTarget = delta => takeTarget(targets[(targets.indexOf(target) + delta + targets.length) % targets.length]);
       const entries = [
-        ...(tried ? [{ icon: VISUALIZER_ICONS.save, label: 'keep', caption: `keep ${current ?? 'none'}`, ...described(current),
-          ...(this.fork ? { about: `${escapeMarkup(`keeps ${current ?? 'none'}, which the automatic preset then holds`)}\n${presetAbout(current, about(current))}` } : {}) }] : []),
+        ...(targeting ? [{ icon: VISUALIZER_ICONS.monitor, label: `monitor: ${target ?? 'all'}`, caption: 'monitor', detail: target ?? 'all', active: target !== null,
+          about: escapeMarkup(`the preset for ${target ?? 'every monitor'}; Shift+H and Shift+L (or Enter) step through all, ${targets.slice(1).join(', ')}`),
+          step: delta => stepTarget(delta), target: true }] : []),
+        ...(tried ? [{ icon: VISUALIZER_ICONS.save, label: 'keep', caption: `keep ${label(current)}`, ...described(current),
+          ...(this.fork && !target ? { about: `${escapeMarkup(`keeps ${current ?? 'none'}, which the automatic preset then holds`)}\n${presetAbout(current, about(current))}` } : {}) }] : []),
         // One line each on the fork, the picture being the banner's; else under the same icon
-        ...values.map(name => ({ icon: this.fork ? null : VISUALIZER_ICONS.look, label: name ?? 'none', active: name === current, ...described(name) }))
+        ...values.map(name => {
+          const on = name === null ? [] : holders(name);
+          return { icon: this.fork ? null : VISUALIZER_ICONS.look, label: label(name), active: name === current, ...(on.length ? { detail: on.join(', ') } : {}), ...described(name) };
+        })
       ];
-      const hint = tried ? `trying ${current ?? 'none'}: pick it again or keep to keep it, Escape for ${active ?? 'none'}` : `preset: ${active ?? 'none'}`;
+      const where = target ? ` on ${target}` : '';
+      const hint = tried ? `trying ${label(current)}${where}: pick it again or keep to keep it, Escape for ${label(opened)}` : `preset${where}: ${label(opened)}`;
       const keys = [...(this.fork ? [] : [`${INSPECT_KEY} describes the one under the cursor`]), ...(deletable.length ? [`${DELETE_KEY} deletes a saved one`] : [])].join(', ');
       const menu = { prompt: 'load', crumb: 'presets', title: crumbs('presets'), message: escapeMarkup(keys ? `${hint}  (${keys})` : hint),
         columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY, ...(this.fork ? [] : [INSPECT_KEY]), ...(deletable.length ? [DELETE_KEY] : [])], filter: true };
@@ -2659,29 +2688,48 @@ export class MenuCommand {
           inspected = null;
           continue;
         }
-        if (tried) await this.visualizer.setPreset(active);
+        if (tried) await this.applyPreset(target, opened);
         return {};
       }
       if (picked.key === QUIT_KEY) return { quit: true };
-      if (picked.again) continue;
+      if (picked.again) {
+        // A step of the target row ran in show; what it took in is read here
+        continue;
+      }
       if (picked.key === DELETE_KEY) return this.deletePresetMenu(deletable);
       if (picked.key === INSPECT_KEY) {
         const index = Number.isInteger(picked.index) ? picked.index - offset : -1;
         if (index >= 0) inspected = index === inspected ? null : index;
         continue;
       }
+      if (entries[picked]?.target) {
+        stepTarget(1);
+        continue;
+      }
       const index = picked - offset;
-      const name = tried && picked === 0 ? current : values[index];
+      const name = tried && picked === offset - 1 ? current : values[index];
       if (name === current) {
-        // Kept: only now does the automatic preset hold it (a try is not a choice)
-        if (tried && name !== null) await this.visualizer.holdPreset(name);
+        // Kept: only now does the automatic preset hold it (a try is not a choice); it drives every monitor but the
+        // ones with their own
+        if (tried && name !== null && !target) await this.visualizer.holdPreset(name);
         return {};
       }
-      await this.visualizer.setPreset(name);
+      await this.applyPreset(target, name);
       current = name;
+      if (target) {
+        if (name === null) delete assigned[target];
+        else assigned[target] = name;
+      } else {
+        all = name;
+      }
       // An inspection follows the pick, so what is tried is what is described
       if (inspected !== null) inspected = values.indexOf(name);
     }
+  }
+
+  // The preset for every monitor (target null), or a monitor's own (name null: the one for every monitor there again)
+  applyPreset(target, name) {
+    return target ? this.visualizer.setMonitorPreset(target, name) : this.visualizer.setPreset(name);
   }
 
   // The preset menu's inspection of one preset: its name, description and summary as the message, then how its moving

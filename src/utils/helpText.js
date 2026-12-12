@@ -370,10 +370,11 @@ the menu, opens the visualizer menu: load and save presets, each instance's look
   visualizer: {
     summary: 'Switch, reload and check the visualizer presets',
     description: `Live changes to the running daemon's visualizer. A preset switched to stays until the daemon restarts or
---clear; auto lets the daemon pick one from the music and the wallpaper (docs/specs/visualizer.md).`,
+--clear; with -m it shows on that monitor alone, the others keeping theirs, and the screensaver shows its own
+everywhere until it ends. auto picks the preset from the music and the wallpaper (docs/specs/visualizer.md).`,
     usage: [
       'backdrop visualizer reload [--check]',
-      'backdrop visualizer preset [NAME | --next | --clear]',
+      'backdrop visualizer preset [NAME | --next | --clear] [-m MONITOR]',
       'backdrop visualizer check',
       'backdrop visualizer auto [on | off | toggle]',
       'backdrop visualizer prefer [cover | wallpaper | toggle]',
@@ -394,6 +395,7 @@ the menu, opens the visualizer menu: load and save presets, each instance's look
     examples: [
       ['backdrop visualizer preset', 'List the presets, the active one starred'],
       ['backdrop visualizer preset lyrics-veil', 'Switch to lyrics-veil'],
+      ['backdrop visualizer preset lyrics-stage -m HDMI-0', 'Show lyrics-stage on HDMI-0 alone'],
       ['backdrop visualizer auto on', 'Let the daemon pick the preset'],
       ['backdrop visualizer reload --check', 'Check everything, then apply the edited config']
     ],

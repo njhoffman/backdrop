@@ -111,6 +111,9 @@ export class ControlRequests {
       await this.daemon.visualizers.setPreset(request.preset);
       this.daemon.logger.info('Visualizer preset', this.daemon.visualizers.summary());
     }
+    // `backdrop visualizer preset NAME -m MONITOR` and the menu's load preset with a monitor as target: that monitor's own
+    // preset, or with preset null the one for every monitor again
+    if (request.monitor_preset) await this.monitorPreset(request.monitor_preset);
     // Kept in the menu's load (only there, not a preset tried or one from the CLI): the automatic preset leaves it
     // until the next song or change of view
     if (typeof request.hold === 'string') this.daemon.autoPreset.pickedByHand(request.hold);
@@ -151,10 +154,29 @@ export class ControlRequests {
     this.daemon.logger.info(on ? 'Wallpaper on' : 'Wallpaper off');
   }
 
+  async monitorPreset({ monitor, preset = null }) {
+    const { daemon } = this;
+    if (typeof monitor !== 'string' || !monitor || (preset !== null && typeof preset !== 'string')) {
+      daemon.logger.warn('Monitor preset refused', { monitor, preset, reason: 'a monitor name and a preset name or null' });
+      return;
+    }
+    if (preset !== null && reservedPresets(daemon.config.get(), Boolean(daemon.screensaver.active)).includes(preset)) {
+      daemon.logger.warn('Monitor preset refused', { monitor, preset, reason: reservedMessage(preset) });
+      return;
+    }
+    try {
+      await daemon.visualizers.setMonitorPreset(monitor, preset);
+      daemon.logger.info(preset ? 'Monitor preset' : 'Monitor preset cleared', { monitor, preset });
+    } catch (error) {
+      daemon.logger.error('Monitor preset refused', { monitor, preset, error: error.message });
+    }
+  }
+
+  // On each monitor whose look shows it (Daemon.showsWallpaperOn)
   async startWallpapers() {
     for (const monitor of [...this.daemon.monitors.values()]) {
       if (this.daemon.stopping) return;
-      if (!this.daemon.screens.has(monitor.name)) await this.daemon.startWallpaper(monitor);
+      if (!this.daemon.screens.has(monitor.name) && (this.daemon.showsWallpaperOn?.(monitor.name) ?? true)) await this.daemon.startWallpaper(monitor);
     }
   }
 
@@ -177,7 +199,7 @@ export class ControlRequests {
     this.daemon.logger.info('Durations', { image: this.imageDuration(), video: this.videoDuration() });
     for (const screen of [...this.daemon.screens.values()]) {
       try {
-        await screen.client.setProperty('image-display-duration', this.imageDuration());
+        await screen.client.setProperty('image-display-duration', this.imageDuration(screen.monitor.name));
       } catch (error) {
         this.daemon.logger.warn('Failed to set image duration', { monitor: screen.monitor.name, error: error.message });
       }
@@ -186,7 +208,7 @@ export class ControlRequests {
         try {
           const elapsed = (this.daemon.now() - (screen.loadedAt ?? this.daemon.now())) / 1000;
           const position = await screen.client.getProperty('time-pos').catch(() => 0);
-          const duration = this.videoDuration();
+          const duration = this.videoDuration(screen.monitor.name);
           for (const [name, value] of Object.entries(streamLimits(screen.stream, duration && Math.max(duration - elapsed, 0.001), position))) {
             await screen.client.setProperty(name, value);
           }
@@ -198,11 +220,16 @@ export class ControlRequests {
   }
 
   // The visualizer preset's wallpaper first (daemon/WallpaperPresets.js), then what next and the menu set, then the config
-  imageDuration() {
-    return this.daemon.wallpaperPreset?.image_duration ?? this.daemon.durations.image_duration ?? this.daemon.config.get().display.image_duration;
+  wallpaperPreset(monitor) {
+    return monitor && this.daemon.wallpaperPresetOn ? this.daemon.wallpaperPresetOn(monitor) : this.daemon.wallpaperPreset;
   }
 
-  videoDuration() {
-    return validVideoDuration(this.daemon.wallpaperPreset?.video_duration ?? this.daemon.durations.video_duration ?? this.daemon.config.get().display.video_duration ?? 0);
+  // monitor: the name of the monitor whose wallpaper preset counts (wallpaperPresetOn), else the one for every monitor
+  imageDuration(monitor) {
+    return this.wallpaperPreset(monitor)?.image_duration ?? this.daemon.durations.image_duration ?? this.daemon.config.get().display.image_duration;
+  }
+
+  videoDuration(monitor) {
+    return validVideoDuration(this.wallpaperPreset(monitor)?.video_duration ?? this.daemon.durations.video_duration ?? this.daemon.config.get().display.video_duration ?? 0);
   }
 }

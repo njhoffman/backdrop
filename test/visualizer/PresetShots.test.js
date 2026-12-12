@@ -150,6 +150,14 @@ describe('PresetShots', () => {
     expect(grabs()).to.have.length(1);
   });
 
+  it('leaves out a monitor given its own preset, which shows another look', async () => {
+    manager.settings.monitorPresets = { 'DP-2': 'wave' };
+    await shots.check();
+    time = 30000;
+    expect(await shots.check()).to.equal(false);
+    expect(execs.filter(([kind]) => kind === 'look').map(([, name]) => name)).to.deep.equal(['DP-1']);
+  });
+
   it('looks again every 30 s while every monitor is covered', async () => {
     areas['DP-2'] = null;
     await shots.check();

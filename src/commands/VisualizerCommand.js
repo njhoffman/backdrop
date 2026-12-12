@@ -102,23 +102,28 @@ export class VisualizerCommand {
     this.report(current, 'Reloaded the visualizer');
   }
 
-  // Without a name, lists the presets and marks the active one. A name, --next (the one after the active, in
-  // the order listed) or --clear (back to visualizer.preset) switches the running daemon until it restarts.
-  async preset(name, { next = false, clear = false } = {}) {
+  // Without a name, lists the presets and marks the active one and each monitor's own. A name, --next (the one after
+  // the active, in the order listed) or --clear (back to visualizer.preset) switches the running daemon until it
+  // restarts; with --monitor, that monitor's own preset (--clear: the one for every monitor there again).
+  async preset(name, { next = false, clear = false, monitor } = {}) {
     const section = this.config.get().visualizer;
     const names = Object.keys(presetsOf(section));
     const state = await readState(this.runtimeDir);
     const active = state?.visualizer?.preset ?? section?.preset ?? null;
+    const assigned = state ? state.visualizer?.monitorPresets ?? {} : section?.monitor_presets ?? {};
     // The screensaver's own look, unless it is on
     const reserved = reservedPresets(this.config.get(), Boolean(state?.screensaver?.active));
     if (!name && !next && !clear) {
       for (const preset of names) {
         const note = reserved.includes(preset) ? fmt.dim('  (screensaver only)') : '';
-        out.print(`${preset === active ? fmt.bold(`* ${preset}`) : `  ${preset}`}${note}`);
+        const monitors = Object.keys(assigned).filter(key => assigned[key] === preset).sort();
+        const on = monitors.length ? fmt.dim(`  (${monitors.join(', ')})`) : '';
+        out.print(`${preset === active ? fmt.bold(`* ${preset}`) : `  ${preset}`}${on}${note}`);
       }
-      out.detail('Switch with `backdrop visualizer preset <name>`, `--next`, or `--clear` for visualizer.preset');
+      out.detail('Switch with `backdrop visualizer preset NAME`, `--next`, or `--clear` for visualizer.preset; `-m MONITOR` for one monitor');
       return;
     }
+    if (monitor !== undefined) return this.monitorPreset(monitor, clear ? null : name, { next, state, names, reserved, assigned, active });
     const choices = names.filter(preset => !reserved.includes(preset));
     const target = clear ? null : name ?? choices[(choices.indexOf(active) + 1) % choices.length];
     if (target && reserved.includes(target)) throw new Error(reservedMessage(target));
@@ -132,6 +137,28 @@ export class VisualizerCommand {
       kill: this.kill, timeout: this.timeout, logfile: this.config.get().paths.logfile
     });
     this.report(current, target ? `Preset ${target}` : 'Preset cleared');
+  }
+
+  // A monitor's own preset (null: the one for every monitor there again), until the daemon restarts
+  async monitorPreset(monitor, name, { next, state, names, reserved, assigned, active }) {
+    const section = this.config.get().visualizer;
+    if (next) {
+      const choices = names.filter(preset => !reserved.includes(preset));
+      name = choices[(choices.indexOf(assigned[monitor] ?? active) + 1) % choices.length];
+    }
+    if (name && reserved.includes(name)) throw new Error(reservedMessage(name));
+    // Checks the names before the daemon sees them
+    visualizerSettings(section, { monitorPresets: name ? { ...assigned, [monitor]: name } : {} });
+    if (!state) {
+      out.info('Daemon not running; set visualizer.monitor_presets to start with a preset on a monitor');
+      return;
+    }
+    const known = (state.monitors ?? []).map(item => item.name);
+    if (!known.includes(monitor)) throw new Error(`No monitor ${monitor}; the daemon shows ${known.join(', ') || 'none'}`);
+    const current = await sendControl(this.runtimeDir, state, { monitor_preset: { monitor, preset: name } }, {
+      kill: this.kill, timeout: this.timeout, logfile: this.config.get().paths.logfile
+    });
+    this.report(current, name ? `Preset ${name} on ${monitor}` : `Preset on ${monitor} cleared`);
   }
 
   // `backdrop visualizer auto [on|off|toggle]`: the automatic preset (src/display/daemon/AutoPreset.js) on or off, kept
@@ -227,6 +254,7 @@ export class VisualizerCommand {
     out.success(`${title}${shown}${silenced ? fmt.dim('  (waiting for sound)') : ''}`);
     for (const monitor of state.monitors) {
       const instances = monitor.visualizers ?? (monitor.visualizer ? [monitor.visualizer] : []);
+      if (monitor.preset) out.print(`  ${fmt.bold(monitor.name)} ${fmt.dim(`its own preset ${monitor.preset}`)}`);
       if (!instances.length) out.print(`  ${fmt.bold(monitor.name)} ${fmt.dim('no visualizer')}`);
       for (const item of instances) out.print(`  ${fmt.bold(monitor.name)} ${item.instance ?? 'main'}: ${item.module} at ${item.geometry}`);
     }

@@ -134,6 +134,7 @@ visualizer:                # see docs/specs/visualizer.md; checked at daemon sta
   screenshots: true        # a screenshot of each preset after 30 s of it with sound, on a monitor no window covers (menu, web page)
   preset: null             # active preset at start; `backdrop visualizer preset` switches until the daemon restarts
   preset_elsewhere: null   # preset in place of a look with lyrics while a song plays on another device (silent here); see visualizer.md
+  monitor_presets: {}      # a preset of its own per monitor at start, {HDMI-0: lyrics-stage}; see "A preset per monitor" in visualizer.md
   auto:
     rules: []              # the automatic preset's own rules, tried before the built-in ones (src/visualizer/autoRules.js):
                            #   - when: { view: screensaver, lyrics: true, prefer: cover, image: [grayscale] }

@@ -12,7 +12,7 @@ import { presetAnalysis, presetInfo } from './presetInfo.js';
 import { projectmPresetPath, REDEALS } from './ProjectmVisualizer.js';
 import { SleevedWatcher } from './sleeved.js';
 import { SleevePages, changedLook, droppedLook, lostStartOption, styleChange } from './SleevePages.js';
-import { deepMerge, defaultPipe, fileLook, layoutFor, lookInstances, resolveGeometry, visualizerSettings } from './settings.js';
+import { deepMerge, defaultPipe, fileLook, layoutFor, lookInstances, lookOf, lookOfInstance, lookOn, resolveGeometry, visualizerSettings } from './settings.js';
 import { notifyLoad, notifyMode } from '../utils/notify.js';
 import { settlesWithin } from '../utils/wait.js';
 
@@ -116,6 +116,14 @@ export function onMonitor(geometry, monitor) {
 
 const entryKey = (monitorName, instanceName) => `${monitorName}\t${instanceName}`;
 
+// The settings an instance's adapter works from: for one of a monitor's own preset, that look's silence settings over
+// the section's (a GLava or milkglass idling itself follows them)
+export function settingsFor(settings, instance) {
+  if (!instance?.monitor) return settings;
+  const look = lookOfInstance(settings, instance);
+  return { ...settings, onlyWhilePlaying: look.onlyWhilePlaying, silenceGrace: look.silenceGrace };
+}
+
 // What GLava reads when it starts, so a change to it needs a restart. Left out: each instance's opacity (a
 // window property), how colors are picked from the wallpaper (palette.pick and min_contrast, sent over the
 // pipe), wallpaper, wallpaper_dim, fade_ms and screenshots, which running instances take as they are, and the preset names. The
@@ -128,7 +136,7 @@ const entryKey = (monitorName, instanceName) => `${monitorName}\t${instanceName}
 function startSettings(settings, soft = new Set(), bound = new Set(), told = new Map()) {
   // only_while_playing and an instance's visible start and stop instances (sync), restarting none; silence_grace is the
   // audio watcher's, started again for it (watchAudio), and a GLava pausing itself takes it live (takeLive)
-  const { preset, presets, instances, wallpaperDim, wallpaper, wallpaperPreset, fadeMs, onlyWhilePlaying, silenceGrace, screenshots, glava, ...shared } = settings;
+  const { preset, presets, instances, wallpaperDim, wallpaper, wallpaperPreset, fadeMs, onlyWhilePlaying, silenceGrace, screenshots, glava, monitorPresets, monitorLooks, ...shared } = settings;
   return JSON.stringify({
     ...shared,
     // The frame rates go live, or decide a restart themselves (runsWith)
@@ -236,7 +244,7 @@ export class VisualizerManager {
     this.readGlavaVersion = glavaVersion;
     this.glavaVersion = null;
     // The music dim last reported to onMusicDim
-    this.reportedDim = 0;
+    this.reportedDim = JSON.stringify([0, {}]);
     this.entries = new Map();
     this.adapters = new Map();
     this.settings = null;
@@ -259,6 +267,10 @@ export class VisualizerManager {
     // Instance and error pairs already reported by giveUp, until the next reload
     this.failureNotified = new Set();
     this.presetOverride = undefined;
+    // Monitors given their own preset ({ monitor: name }; undefined: visualizer.monitor_presets), until the daemon exits,
+    // and whether the screensaver holds them off (it shows its look on every monitor)
+    this.monitorPresets = undefined;
+    this.monitorPresetsHeld = false;
     // The relay's sink monitor while this machine is an audio client, over source: auto (setRelaySource)
     this.relaySource = null;
     // The server's sleeved while the audio relay follows its lyrics ({ url, socket, page }), or null (setSleevedRoute)
@@ -316,7 +328,7 @@ export class VisualizerManager {
   async makeAdapters(settings, instances, prepared = true) {
     // Read again each time, so a glava installed since is used as it is
     if (instances.some(instance => instance.engine === 'glava')) this.glavaVersion = await this.readGlavaVersion(this.exec);
-    const adapters = new Map(instances.map(instance => [instance.name, this.create(settings, instance, {
+    const adapters = new Map(instances.map(instance => [instance.name, this.create(settingsFor(settings, instance), instance, {
       runtimeDir: this.config.get().paths.runtime, exec: this.exec, versions: this.versions,
       route: () => this.sleevedRoute, sleevedVersion: () => this.sleevedVersion, glavaVersion: () => this.glavaVersion
     })]));
@@ -326,13 +338,37 @@ export class VisualizerManager {
 
   // Whether the look in use leaves no use for the wallpaper (visualizer.wallpaper: false). An instance that cannot run
   // brings it back, or a missing sleeve would leave a bare desktop.
+  // A monitor's own preset (monitorPresets) decides it there: hidesWallpaperOn
   get hidesWallpaper() {
-    return this.active && this.settings?.wallpaper === false && ![...this.entries.values()].some(entry => entry.failed);
+    return this.hidesWallpaperOn(null);
+  }
+
+  // The same for one monitor: the look it shows hides the wallpaper, and none of its instances failed; with null,
+  // the look for every monitor and any failure
+  hidesWallpaperOn(monitor) {
+    if (!this.active || lookOn(this.settings, monitor).wallpaper !== false) return false;
+    return ![...this.entries.values()].some(entry => entry.failed && (monitor === null || entry.monitor.name === monitor));
+  }
+
+  // The monitors whose look hides the wallpaper now, for the daemon
+  get hiddenWallpapers() {
+    return [...this.monitors.keys()].filter(name => this.hidesWallpaperOn(name)).sort();
   }
 
   // The wallpaper preset the look in force names (visualizer.wallpaper: <name>), while the visualizer is on; null else
   get wallpaperPreset() {
     return this.active ? this.settings?.wallpaperPreset ?? null : null;
+  }
+
+  // The wallpaper presets the monitors' own presets name, by monitor, beside the one for every monitor (wallpaperPreset)
+  get monitorWallpaperPresets() {
+    if (!this.active) return {};
+    return Object.fromEntries(Object.entries(this.settings?.monitorLooks ?? {}).map(([monitor, look]) => [monitor, look.wallpaperPreset ?? null]));
+  }
+
+  // The looks in force: the one for every monitor and each monitor's own
+  get looks() {
+    return [lookOf(this.settings), ...Object.values(this.settings?.monitorLooks ?? {})];
   }
 
   // Whether a wanted instance takes its colors from the song's cover (palette.source: cover) while the visualizer is on
@@ -415,15 +451,17 @@ export class VisualizerManager {
     }
     this.scheduleTint();
     const preset = this.wallpaperPreset;
-    if (preset !== this.reportedPreset) {
-      this.reportedPreset = preset;
-      this.onWallpaperPreset(preset);
+    const monitors = this.monitorWallpaperPresets;
+    const presets = JSON.stringify([preset, monitors]);
+    if (presets !== this.reportedPreset) {
+      this.reportedPreset = presets;
+      this.onWallpaperPreset(preset, monitors);
     }
-    const hides = this.hidesWallpaper;
+    const hides = JSON.stringify(this.hiddenWallpapers);
     if (hides === this.reportedHides) return;
     const first = this.reportedHides === undefined;
     this.reportedHides = hides;
-    if (!first) this.onWallpaper(hides);
+    if (!first) this.onWallpaper(this.hiddenWallpapers);
   }
 
   // Whether instances should run: switched on, or enabled in the config
@@ -436,9 +474,23 @@ export class VisualizerManager {
     return this.enabled && this.prepared;
   }
 
-  // Stopped because the audio source has been silent past visualizer.silence_grace
+  // Stopped because the audio source has been silent past visualizer.silence_grace (the look for every monitor's)
   get silenced() {
-    return Boolean(this.settings?.onlyWhilePlaying) && this.audio.playing === false;
+    return this.silencedBy(lookOf(this.settings));
+  }
+
+  // The same for an instance, by the look it belongs to (a monitor's own preset's, or the one for every monitor)
+  silencedFor(instance) {
+    return this.silencedBy(lookOfInstance(this.settings, instance));
+  }
+
+  silencedBy(look) {
+    return Boolean(look.onlyWhilePlaying) && this.audio.playing === false;
+  }
+
+  // Whether a look stops its instances in silence (only_while_playing), for the audio watcher
+  get followsSilence() {
+    return this.looks.some(look => look.onlyWhilePlaying);
   }
 
   // Whether sleeve's pages show: always with sound, and in silence only while sleeved says a song plays
@@ -446,18 +498,33 @@ export class VisualizerManager {
     return !this.silenced || this.songPlaying;
   }
 
-  // How far to dim the wallpaper (0-100) while the visualizer is on and its audio source plays, else 0
+  sleeveShownFor(instance) {
+    return !this.silencedFor(instance) || this.songPlaying;
+  }
+
+  // How far to dim the wallpaper (0-100) while the visualizer is on and its audio source plays, else 0: the look for
+  // every monitor's visualizer.wallpaper_dim (musicDimOn gives a monitor's)
   get musicDim() {
-    const dim = this.settings?.wallpaperDim ?? 0;
+    return this.musicDimOn(null);
+  }
+
+  musicDimOn(monitor) {
+    const dim = lookOn(this.settings, monitor).wallpaperDim ?? 0;
     return dim && this.active && !this.stopping && this.audio.playing === true ? dim : 0;
   }
 
-  // Tells the daemon when musicDim changed
+  // The music dim of each monitor that has its own preset, for state.json (the others take musicDim)
+  get musicDims() {
+    return Object.fromEntries(Object.keys(this.settings?.monitorLooks ?? {}).map(monitor => [monitor, this.musicDimOn(monitor)]));
+  }
+
+  // Tells the daemon when the music dim changed, on any monitor
   noteMusicDim() {
     const dim = this.musicDim;
-    if (dim === this.reportedDim) return;
-    this.reportedDim = dim;
-    this.logger.info(dim ? 'Music playing, wallpaper dimmed' : 'Wallpaper dim restored', { dim });
+    const dims = JSON.stringify([dim, this.musicDims]);
+    if (dims === this.reportedDim) return;
+    this.reportedDim = dims;
+    this.logger.info(dim || Object.values(this.musicDims).some(Boolean) ? 'Music playing, wallpaper dimmed' : 'Wallpaper dim restored', { dim, monitors: this.musicDims });
     const failed = error => this.logger.error('Failed to dim the wallpaper for music', { error: error.message });
     try {
       Promise.resolve(this.onMusicDim(dim)).catch(failed);
@@ -469,7 +536,7 @@ export class VisualizerManager {
   // Root-window geometry for an instance on a monitor, or null when it does not run there now
   wanted(instance, monitor) {
     // sleeve hides for silence rather than stopping, since a start takes about 2 s
-    if (!this.active || this.suspended || !instance.visible || (this.silenced && instance.engine !== 'sleeve' && !this.idlesItself(instance))) return null;
+    if (!this.active || this.suspended || !instance.visible || (this.silencedFor(instance) && instance.engine !== 'sleeve' && !this.idlesItself(instance))) return null;
     // The costliest by far, and the first to go under load; milkglass slows down instead (ProjectmVisualizer.framerate)
     if (instance.engine === 'projectm' && this.lightened && !this.adapters.get(instance.name)?.takesCommands) return null;
     const layout = layoutFor(instance, monitor.name);
@@ -616,7 +683,36 @@ export class VisualizerManager {
 
   // The same for the look chosen, without the one for a song on another device over it
   chosenOptions(live = this.live) {
-    return { live, ...(this.presetOverride === undefined ? {} : { preset: this.presetOverride }) };
+    const monitors = this.monitorPresetsHeld ? {} : this.monitorPresets;
+    return { live, ...(this.presetOverride === undefined ? {} : { preset: this.presetOverride }), ...(monitors === undefined ? {} : { monitorPresets: monitors }) };
+  }
+
+  // The monitors given their own preset: by setMonitorPreset, else visualizer.monitor_presets
+  get assignedPresets() {
+    return this.monitorPresets ?? this.config.get().visualizer?.monitor_presets ?? {};
+  }
+
+  // Gives a monitor its own preset (null: the one for every monitor again), until the daemon exits. A preset that does
+  // not exist is refused before anything changes. While the screensaver holds them it is kept for after.
+  async setMonitorPreset(monitor, name) {
+    const next = { ...this.assignedPresets };
+    if (name === null) delete next[monitor];
+    else next[monitor] = name;
+    visualizerSettings(this.config.get().visualizer, { ...this.settingsOptions(), monitorPresets: next });
+    if (this.monitorPresetsHeld) {
+      this.monitorPresets = next;
+      return;
+    }
+    await this.changePreset(() => { this.monitorPresets = next; });
+  }
+
+  // The screensaver shows its look on every monitor (held), and the monitors' own presets come back after; switches only
+  // when what shows differs, since the screensaver's own preset switch may have taken it in already
+  async holdMonitorPresets(held) {
+    this.monitorPresetsHeld = held;
+    const shows = Object.keys(this.settings?.monitorPresets ?? {}).length > 0;
+    const wanted = !held && Object.keys(this.assignedPresets).length > 0;
+    if (this.active && shows !== wanted) await this.changePreset(() => {});
   }
 
   // Whether the chosen look gives way to visualizer.preset_elsewhere: it has a sleeve page to follow songs with, so
@@ -704,11 +800,11 @@ export class VisualizerManager {
   // colors picked again
   // fade goes to recolor: how the colors change (fadeColors)
   async takeLive(next, fade = {}) {
-    const idling = settings => [settings?.onlyWhilePlaying, settings?.silenceGrace];
+    const idling = settings => [settings?.onlyWhilePlaying, settings?.silenceGrace, settings?.monitorLooks];
     const idleChanged = JSON.stringify(idling(this.settings)) !== JSON.stringify(idling(next));
     this.settings = next;
     // The adapters' settings too, for what they work out live from them (the frame rate, idling)
-    for (const adapter of this.adapters.values()) adapter.settings = next;
+    for (const [name, adapter] of this.adapters) adapter.settings = settingsFor(next, next.instances.find(instance => instance.name === name));
     this.applyFramerates();
     // A GLava pausing itself in silence (1.39) takes a new only_while_playing or silence_grace at once; turned off, it
     // shows again if it was idle
@@ -717,7 +813,7 @@ export class VisualizerManager {
         const lines = entry.adapter?.idleLines?.() ?? [];
         if (!lines.length || !this.current(entry)) continue;
         this.sendCommands(entry, lines);
-        if (!next.onlyWhilePlaying && entry.idle) {
+        if (!lookOfInstance(next, entry.instance).onlyWhilePlaying && entry.idle) {
           entry.idle = false;
           this.placeMonitor(entry.monitor.name).catch(error => this.logger.warn('Cannot place the visualizer window', { instance: entry.instance.name, error: error.message }));
         }
@@ -1011,7 +1107,7 @@ export class VisualizerManager {
       this.oneSpeakerInstances(this.settings?.instances ?? []).length > 0;
     // A preset's screenshot waits for sound, so the visualizer has something to draw
     const shots = Boolean(this.settings?.screenshots && this.settings?.preset) && this.settings?.audio === 'pulseaudio';
-    const wanted = Boolean(this.settings?.onlyWhilePlaying || this.settings?.wallpaperDim || followsOutput || shots || (this.elsewhereApplies && this.settings?.audio === 'pulseaudio')) && this.active && !this.stopping;
+    const wanted = Boolean(this.followsSilence || this.looks.some(look => look.wallpaperDim) || followsOutput || shots || (this.elsewhereApplies && this.settings?.audio === 'pulseaudio')) && this.active && !this.stopping;
     const { source, silenceGrace } = this.settings ?? {};
     const current = this.audio.watcher;
     if (current && wanted && current.source === source && current.grace === silenceGrace * 1000) {
@@ -1031,7 +1127,7 @@ export class VisualizerManager {
     });
     this.audio.watcher = watcher;
     this.audio.playing = await watcher.start();
-    if (this.audio.playing === false && this.settings?.onlyWhilePlaying) this.logger.info('Audio is silent, visualizer waits for it');
+    if (this.audio.playing === false && this.followsSilence) this.logger.info('Audio is silent, visualizer waits for it');
     this.noteMusicDim();
   }
 
@@ -1041,11 +1137,11 @@ export class VisualizerManager {
     this.noteMusicDim();
     // First, so a look that comes or goes with the sound is not stopped and started for it as well
     await this.followElsewhere();
-    if (!this.settings?.onlyWhilePlaying) return;
+    if (!this.followsSilence) return;
     // Through the daemon's queue, as sleeved's hello: a sync beside a reload or preset switch would start the old
     // look's instances with the old adapters, which the reload's own sync then keeps
     await this.enqueue(async () => {
-      if (this.audio.watcher !== watcher || this.stopping || this.audio.playing !== playing || !this.settings?.onlyWhilePlaying) return;
+      if (this.audio.watcher !== watcher || this.stopping || this.audio.playing !== playing || !this.followsSilence) return;
       this.logger.info(playing ? 'Audio playing, visualizer starts' : 'Audio silent, visualizer stops');
       try {
         this.showSleeve();
@@ -2120,11 +2216,17 @@ export class VisualizerManager {
       silenced: this.silenced,
       suspended: this.suspended,
       hidesWallpaper: this.hidesWallpaper,
+      // The monitors whose look hides the wallpaper (a monitor's own preset may, beside the one for every monitor)
+      hiddenWallpapers: this.hiddenWallpapers,
+      // The monitors given their own preset (setMonitorPreset, else visualizer.monitor_presets), kept while the
+      // screensaver shows its look everywhere; state.json monitors have the preset each shows alone
+      monitorPresets: this.assignedPresets,
       compositor: this.compositor,
       // Instances that said they draw without the GPU ("monitor/instance"), for backdrop doctor
       software: [...this.entries.values()].filter(entry => entry.software).map(entry => `${entry.monitor.name}/${entry.instance.name}`),
       // How far the wallpaper is dimmed for music now (visualizer.wallpaper_dim), for `backdrop dim`
       musicDim: this.musicDim,
+      musicDims: this.musicDims,
       // The visualizer menu's changes, by instance
       live: this.live,
       // The version the followed sleeved gave (a relay server's), which the menu and web page gate options by too

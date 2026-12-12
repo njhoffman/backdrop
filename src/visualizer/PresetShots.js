@@ -91,10 +91,12 @@ export class PresetShots {
     this.logger.info('Visualizer preset screenshot waits', { preset, reason, ...details });
   }
 
-  // The monitors with a running instance whose window is found, in the daemon's order
+  // The monitors with a running instance whose window is found, in the daemon's order; not one given its own preset,
+  // which shows another look than the preset in force
   monitorsShowing() {
-    const names = new Set([...this.manager.entries.values()].filter(entry => entry.window && this.manager.current(entry)).map(entry => entry.monitor.name));
-    return [...this.manager.monitors.keys()].filter(name => names.has(name));
+    const own = this.manager.settings?.monitorPresets ?? {};
+    const names = new Set([...this.manager.entries.values()].filter(entry => entry.window && this.manager.current(entry) && !entry.instance?.monitor).map(entry => entry.monitor.name));
+    return [...this.manager.monitors.keys()].filter(name => names.has(name) && !Object.hasOwn(own, name));
   }
 
   // What a screenshot shows: the preset and its look as the file sets it (the manager's fileLook), so editing the

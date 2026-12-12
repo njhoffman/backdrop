@@ -173,6 +173,7 @@ class BackdropApp {
       // `backdrop restart` passes the preset that was in force, so the new daemon starts on it itself
       .addOption(new Option('--preset <name>').hideHelp())
       .addOption(new Option('--no-preset').hideHelp())
+      .addOption(new Option('--monitor-presets <json>').hideHelp())
       .action(this.action(options => display.daemon(options)));
 
     const partOptions = command => command
@@ -410,8 +411,9 @@ class BackdropApp {
       .argument('<action>', VISUALIZER_ACTIONS.join(' or '))
       .argument('[name]', 'Preset to switch to, until the daemon restarts; with auto, on, off or toggle; with prefer, cover, wallpaper or toggle; with projectm, next, previous, lock, unlock, skip, 1, 2, 3, unrate, undo or retry-slow')
       .option('--next', 'Switch to the preset after the active one')
-      .option('--clear', 'Go back to visualizer.preset')
+      .option('--clear', 'Go back to visualizer.preset (with -m, the monitor to the preset for all)')
       .option('--check', 'With reload: check every instance and preset first, and reload only if all run')
+      .option('-m, --monitor <MONITOR>', 'With preset: that monitor\'s own preset, until the daemon restarts')
       .action(this.action((action, name, options) => visualizer.run(action, name, options)));
     program.command('screensaver').description('Show nothing but the wallpaper and visualizers on an empty workspace, until asked to stop: on, off, toggle (the default) or status')
       .addArgument(new Argument('[action]', 'What to do').choices(SCREENSAVER_ACTIONS).default('toggle'))

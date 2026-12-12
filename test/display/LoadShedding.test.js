@@ -72,7 +72,8 @@ describe('Load shedding', () => {
     load = 0;
     time = 1_000_000;
     visualizers = {
-      override: null, on: false,
+      override: null, on: false, hidesWallpaper: false,
+      hidesWallpaperOn() { return this.hidesWallpaper; },
       get active() { return this.override ?? this.on; },
       setEnabled: async on => { visualizers.override = on; },
       setSuspended: async on => { calls.push(['suspended', on]); },

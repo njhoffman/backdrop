@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.108.0] - 2026-12-12
+
+### Added
+
+- A visualizer preset per monitor: `backdrop visualizer preset NAME -m MONITOR` shows that preset on one monitor while
+  the others keep theirs, and `--clear -m MONITOR` gives the monitor back. The menu's load preset has a target row,
+  stepped with Shift+H and Shift+L through all and each monitor, and marks which monitor has which preset.
+  `visualizer.monitor_presets` sets the ones the daemon starts with; the rest last until it restarts, and
+  `backdrop restart` carries them. A monitor's own preset decides its wallpaper (hidden, a wallpaper preset),
+  stopping in silence and the music dim there. The screensaver shows its look on every monitor and the assignments
+  come back when it ends; the automatic preset drives the monitors without one.
+
 ## [3.107.1] - 2026-12-12
 
 ### Changed

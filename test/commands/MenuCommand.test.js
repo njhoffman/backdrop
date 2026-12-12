@@ -1110,6 +1110,11 @@ describe('MenuCommand', () => {
       }
       if (change.visualizer_reset) vis.live = {};
       if (change.preset !== undefined) vis.preset = change.preset;
+      if (change.monitor_preset) {
+        const { monitor, preset } = change.monitor_preset;
+        vis.monitorPresets = { ...(vis.monitorPresets ?? {}), [monitor]: preset };
+        if (preset === null) delete vis.monitorPresets[monitor];
+      }
       if (typeof change.visualizer === 'boolean') vis.enabled = change.visualizer;
       return { monitors, visualizer: vis };
     };
@@ -1545,10 +1550,41 @@ describe('MenuCommand', () => {
       expect(requests).to.deep.equal([{ preset: 'ring' }, { preset: 'wave' }, { preset: null }]);
       const loads = shown.filter(menu => menu.prompt === 'load');
       expect(loads[0]).to.include({ title: 'visualizer  ›  presets' });
-      expect(loads[0].entries[0].label).to.equal('none');
-      expect(loads[2].entries[0].caption).to.equal('keep wave');
+      // The target first, with two monitors
+      expect(loads[0].entries.slice(0, 2).map(entry => entry.label)).to.deep.equal(['monitor: all', 'none']);
+      expect(loads[2].entries[1].caption).to.equal('keep wave');
       expect(loads[2].message).to.include('trying wave');
       expect(vis.preset).to.equal(null);
+    });
+
+    it('gives one monitor its own preset with the target row, marks who has what, and goes back on Escape', async () => {
+      vis.monitorPresets = { 'DP-1': 'wave' };
+      picks = ['load preset ▸', { stepOn: 'monitor: all', step: 1 }, 'ring', 'party', null, null, null];
+      await open().open({ page: 'visualizer' });
+      const loads = shown.filter(menu => menu.prompt === 'load');
+      expect(entryOf(loads[0], 'wave')).to.include({ detail: 'DP-1' });
+      // Stepped to DP-1: its own preset is current, and none means the one for every monitor
+      expect(loads[1].entries.slice(0, 2).map(entry => entry.label)).to.deep.equal(['monitor: DP-1', 'as all']);
+      expect(entryOf(loads[1], 'wave').active).to.equal(true);
+      expect(loads[1].message).to.include('preset on DP-1: wave');
+      expect(loads[3].message).to.include('trying party on DP-1');
+      // Escape goes back to what DP-1 had
+      expect(requests).to.deep.equal([
+        { monitor_preset: { monitor: 'DP-1', preset: 'ring' } }, { monitor_preset: { monitor: 'DP-1', preset: 'party' } }, { monitor_preset: { monitor: 'DP-1', preset: 'wave' } }
+      ]);
+      expect(vis.preset).to.equal(null);
+    });
+
+    it('steps the target with Enter too, through every monitor and back to all, and clears one with as all', async () => {
+      vis.monitorPresets = { 'HDMI-1': 'ring' };
+      // as all is tried, then picked again to keep it
+      picks = ['load preset ▸', 'monitor: all', 'monitor: DP-1', 'as all', 'as all', null];
+      await open().open({ page: 'visualizer' });
+      const loads = shown.filter(menu => menu.prompt === 'load');
+      expect(loads.map(menu => menu.entries[0].label)).to.deep.equal(['monitor: all', 'monitor: DP-1', 'monitor: HDMI-1', 'monitor: HDMI-1']);
+      expect(loads[3].entries[1].caption).to.equal('keep as all');
+      expect(requests).to.deep.equal([{ monitor_preset: { monitor: 'HDMI-1', preset: null } }]);
+      expect(vis.monitorPresets).to.deep.equal({});
     });
 
     it('lists presets by name alone, describing one with its screenshot in the info window with i', async () => {
@@ -1561,7 +1597,7 @@ describe('MenuCommand', () => {
       const [grid, ring, wave, tried, back] = shown.filter(menu => menu.prompt === 'load');
       // No screenshots or descriptions in the buttons, however many presets have one
       for (const menu of [grid, back]) {
-        expect(menu.entries.filter(item => item.image || item.detail)).to.deep.equal([]);
+        expect(menu.entries.filter(item => !item.target && (item.image || item.detail))).to.deep.equal([]);
         expect(menu.title).to.equal('visualizer  ›  presets');
       }
       expect(grid.message).to.include('i describes the one under the cursor');

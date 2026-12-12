@@ -30,31 +30,40 @@ export function getChosenMode(database) {
 }
 
 // The mode in force: the daemon's hold while the system load is high (see daemon/LoadShedding.js), else the kind of the
-// visualizer preset's wallpaper (getWallpaperPreset), else the chosen one
-export function getMode(database) {
-  return getModeHold(database) ?? getWallpaperPreset(database)?.mode ?? getChosenMode(database);
+// visualizer preset's wallpaper (getWallpaperPreset; monitor: the one that monitor's own preset names), else the chosen one
+export function getMode(database, monitor) {
+  return getModeHold(database) ?? getWallpaperPreset(database, { monitor })?.mode ?? getChosenMode(database);
 }
 
 // The wallpaper a visualizer preset names (display.wallpapers, daemon/WallpaperPresets.js), laid over the chosen mode,
 // the playlist filter and the durations while that preset is in force: { name, pid, mode (or null for the chosen),
 // filter (null: everything), image_duration, video_duration }. Stored with the daemon's pid like the load hold, so one
 // left by a crashed daemon counts for nothing; the user's own choices stay apart and apply again when it is cleared.
+// Stored as { look, monitors, pid }: the look for every monitor, and for each monitor given its own visualizer preset
+// the one that names (null: none, the user's own choices there). A stored look without `look` is the form before 3.108.
 export const WALLPAPER_PRESET = 'wallpaper_preset';
 
-export function getWallpaperPreset(database, { alive = running } = {}) {
+// monitor: a monitor or its name, for the look there
+export function getWallpaperPreset(database, { alive = running, monitor } = {}) {
   const stored = database.getSetting(WALLPAPER_PRESET, null);
   if (!stored || typeof stored !== 'object' || !Number.isInteger(stored.pid) || !alive(stored.pid)) return null;
-  return { ...stored, mode: MODES.includes(stored.mode) ? stored.mode : null };
+  const name = typeof monitor === 'string' ? monitor : monitor?.name;
+  const monitors = stored.monitors && typeof stored.monitors === 'object' ? stored.monitors : {};
+  const look = name && Object.hasOwn(monitors, name) ? monitors[name] : 'look' in stored ? stored.look : stored;
+  if (!look || typeof look !== 'object') return null;
+  const { look: _look, monitors: _monitors, ...rest } = look;
+  return { ...rest, pid: stored.pid, mode: MODES.includes(look.mode) ? look.mode : null };
 }
 
-export function setWallpaperPreset(database, look, pid = process.pid) {
-  database.setSetting(WALLPAPER_PRESET, look ? { ...look, pid } : null);
+// monitors: { monitor name: look or null } for the monitors given their own visualizer preset
+export function setWallpaperPreset(database, look, pid = process.pid, monitors = {}) {
+  database.setSetting(WALLPAPER_PRESET, look || Object.keys(monitors).length ? { look: look ?? null, monitors, pid } : null);
 }
 
 // The filter the playlist follows: the preset's wallpaper's while one applies (null when it plays everything), else the
-// user's own (`backdrop playlist`)
-export function activePlaylistFilter(database) {
-  const preset = getWallpaperPreset(database);
+// user's own (`backdrop playlist`); monitor: on that monitor
+export function activePlaylistFilter(database, monitor) {
+  const preset = getWallpaperPreset(database, { monitor });
   return preset ? preset.filter ?? null : getPlaylistFilter(database);
 }
 
@@ -86,7 +95,7 @@ export function setModeHold(database, mode, pid = process.pid) {
 export function displayMode(database, monitor, { allowUpscale = false } = {}) {
   const chosen = getChosenMode(database);
   // The first that applies and has something here: the load's hold, then the preset's kind
-  for (const mode of [getModeHold(database), getWallpaperPreset(database)?.mode]) {
+  for (const mode of [getModeHold(database), getWallpaperPreset(database, { monitor })?.mode]) {
     if (mode && (mode === chosen || eligibleMedia(database, mode, monitor, { allowUpscale }).length)) return mode;
   }
   return chosen;
@@ -148,7 +157,7 @@ function findFilters(filter) {
 // eligible item, since a blank screen is worse than the whole library. Returns { media, filter (null without one),
 // fallback (whether the filter matched nothing here) }. exclude: ids the daemon dropped for this run (mpv hung on them,
 // Daemon.onHung), listed in state.json `dropped`; filter: one to use instead of the stored one (null for none).
-export function playlistMatch(database, mode, monitor, { allowUpscale = false, exclude, filter = activePlaylistFilter(database) } = {}) {
+export function playlistMatch(database, mode, monitor, { allowUpscale = false, exclude, filter = activePlaylistFilter(database, monitor) } = {}) {
   const filters = { kind: MODE_KINDS[mode], status: DISPLAY_STATUSES, downloaded: true };
   if (!allowUpscale) {
     filters.minWidth = monitor.width;

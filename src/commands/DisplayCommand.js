@@ -20,6 +20,29 @@ function colorText(colors) {
   return [Object.values(rest).map(short).join(' to '), background ? `background ${short(background)}` : ''].filter(Boolean).join(', ');
 }
 
+// --monitor-presets: a JSON mapping of monitor names to preset names
+function parseMonitorPresets(text) {
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new Error(`--monitor-presets takes a JSON mapping of monitors to presets, not ${text}`);
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.values(value).some(name => typeof name !== 'string')) {
+    throw new Error(`--monitor-presets takes a JSON mapping of monitors to presets, not ${text}`);
+  }
+  return value;
+}
+
+// Why the wallpaper is off on some or every monitor for the looks shown there, or '' (state.json visualizer)
+function hiddenOn(state) {
+  const visualizer = state.visualizer ?? {};
+  const hidden = visualizer.hiddenWallpapers ?? (visualizer.hidesWallpaper ? (state.monitors ?? []).map(monitor => monitor.name) : []);
+  if (!hidden.length) return '';
+  const all = (state.monitors ?? []).every(monitor => hidden.includes(monitor.name));
+  return all ? ' (the preset hides it)' : ` on ${hidden.join(', ')} (the preset there hides it)`;
+}
+
 export class DisplayCommand {
   constructor(config, database, logger, { service, version = null, ...options } = {}) {
     this.config = config;
@@ -55,7 +78,9 @@ export class DisplayCommand {
       .run({
         wallpaper: options.wallpaper ?? true, visualizer: options.visualizer ?? null,
         // --preset NAME starts on that preset, --no-preset on none; neither, on visualizer.preset
-        ...(options.preset === undefined ? {} : { preset: options.preset === false ? null : options.preset })
+        ...(options.preset === undefined ? {} : { preset: options.preset === false ? null : options.preset }),
+        // --monitor-presets JSON: the monitors' own presets in force before (backdrop restart)
+        ...(options.monitorPresets === undefined ? {} : { monitorPresets: parseMonitorPresets(options.monitorPresets) })
       });
   }
 
@@ -123,9 +148,9 @@ export class DisplayCommand {
   describeParts(state) {
     const visualizer = state.visualizer?.enabled && !state.visualizer.error;
     const held = state.load?.level === 'off' ? ' (held by load)' : '';
-    const hidden = state.visualizer?.hidesWallpaper ? ' (the preset hides it)' : '';
+    const hidden = hiddenOn(state);
     return [
-      `wallpaper ${state.wallpaper === false ? 'off' : `${held || hidden ? 'off' : 'on'}${held || hidden}`}`,
+      `wallpaper ${state.wallpaper === false ? 'off' : held ? `off${held}` : hidden.startsWith(' on ') ? `on, off${hidden}` : `${hidden ? 'off' : 'on'}${hidden}`}`,
       `visualizer ${visualizer ? `${held ? 'off' : 'on'}${held}` : 'off'}`
     ].join(', ');
   }

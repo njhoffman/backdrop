@@ -1,9 +1,60 @@
 import { expect } from 'chai';
-import { SLEEVE_COVERS, glavaFramerate, applyLive, coverShown, instanceLook, layoutFor, lookAsPreset, lookInstances, lookWallpaper, presetInfo, presetSummary, presetsOf, resolveGeometry, visualizerSettings, enginesOf, resolveArea } from '../../src/visualizer/settings.js';
+import { SLEEVE_COVERS, glavaFramerate, applyLive, liveTarget, lookOn, lookOfInstance, coverShown, instanceLook, layoutFor, lookAsPreset, lookInstances, lookWallpaper, presetInfo, presetSummary, presetsOf, resolveGeometry, visualizerSettings, enginesOf, resolveArea } from '../../src/visualizer/settings.js';
 import { BUILTIN_PRESETS } from '../../src/visualizer/presets.js';
 import { makeConfig } from '../helpers/fakes.js';
 
 describe('visualizer settings', () => {
+  describe('a preset per monitor', () => {
+    const composed = (section = {}, options = {}) => visualizerSettings(section, { preset: 'bars', monitorPresets: { 'HDMI-0': 'lyrics-stage' }, ...options });
+
+    it('takes the monitor out of the main look and runs its own preset\'s instances there alone', () => {
+      const settings = composed();
+      const bars = settings.instances.find(instance => instance.name === 'bars');
+      expect(layoutFor(bars, 'HDMI-0')).to.equal(null);
+      expect(layoutFor(bars, 'DP-0')).to.not.equal(null);
+      const own = settings.instances.filter(instance => instance.monitor === 'HDMI-0');
+      expect(own.map(instance => instance.name)).to.deep.equal(['lyrics@HDMI-0', 'bars@HDMI-0', 'ring@HDMI-0']);
+      for (const instance of own) {
+        expect(layoutFor(instance, 'HDMI-0')).to.not.equal(null);
+        expect(layoutFor(instance, 'DP-0')).to.equal(null);
+      }
+      expect(settings.monitorPresets).to.deep.equal({ 'HDMI-0': 'lyrics-stage' });
+    });
+
+    it('decides the wallpaper, silence and music dim per monitor', () => {
+      const settings = composed({ wallpaper_dim: 20 });
+      expect(lookOn(settings, 'HDMI-0')).to.include({ preset: 'lyrics-stage', wallpaper: false, onlyWhilePlaying: true, wallpaperDim: 20 });
+      expect(lookOn(settings, 'DP-0')).to.include({ preset: 'bars', wallpaper: true, onlyWhilePlaying: false });
+      const lyrics = settings.instances.find(instance => instance.name === 'lyrics@HDMI-0');
+      expect(lookOfInstance(settings, lyrics).preset).to.equal('lyrics-stage');
+      expect(lookOfInstance(settings, settings.instances[0]).preset).to.equal('bars');
+    });
+
+    it('takes visualizer.monitor_presets unless the daemon gives its own, and none leaves the look as it was', () => {
+      expect(visualizerSettings({ monitor_presets: { 'DP-0': 'ring' } }).monitorPresets).to.deep.equal({ 'DP-0': 'ring' });
+      expect(visualizerSettings({ monitor_presets: { 'DP-0': 'ring' } }, { monitorPresets: {} }).monitorPresets).to.deep.equal({});
+      const plain = visualizerSettings({}, { preset: 'bars' });
+      expect(plain.monitorLooks).to.deep.equal({});
+      expect(plain.instances[0].monitors).to.not.have.property('except');
+    });
+
+    it('refuses a preset that does not exist, or a monitor name with @', () => {
+      expect(() => visualizerSettings({}, { monitorPresets: { 'DP-0': 'nope' } })).to.throw('monitor_presets.DP-0');
+      expect(() => visualizerSettings({}, { monitorPresets: { 'a@b': 'ring' } })).to.throw('without @');
+      expect(() => visualizerSettings({ monitor_presets: ['ring'] })).to.throw('mapping of monitor names');
+      expect(() => visualizerSettings({ presets: { mine: { monitor_presets: {} } } })).to.throw('left out of a preset');
+    });
+
+    it('lays the menu\'s changes of a monitor\'s instance on that monitor alone', () => {
+      expect(liveTarget('bars@HDMI-0')).to.deep.equal({ name: 'bars', monitor: 'HDMI-0' });
+      expect(liveTarget('@look')).to.deep.equal({ name: '@look', monitor: null });
+      expect(liveTarget('@look@HDMI-0')).to.deep.equal({ name: '@look', monitor: 'HDMI-0' });
+      const settings = composed({}, { live: { 'bars@HDMI-0': { opacity: 0.3 }, bars: { opacity: 0.6 } } });
+      expect(settings.instances.find(instance => instance.name === 'bars@HDMI-0').opacity).to.equal(0.3);
+      expect(settings.instances.find(instance => instance.name === 'bars').opacity).to.equal(0.6);
+    });
+  });
+
   const monitor = { name: 'DP-3', x: 1920, y: 0, width: 2560, height: 1440 };
   // The single instance a section without instances describes
   const main = section => visualizerSettings(section).instances[0];

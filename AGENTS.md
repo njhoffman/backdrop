@@ -155,7 +155,8 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   `docs/specs/visualizer.md`. `settings.js` checks the `visualizer` section and resolves placement; engines are
   adapters (`index.js`, `GlavaVisualizer`, `SleeveVisualizer`, `ProjectmVisualizer`, one per instance, `engine` per instance; GLava's use the glava fork's features by the version `glava --version` gives, `GLAVA_FEATURES`) with `prepare()` and `command(monitor, geometry)`, sleeve's also `display()` (`sleeve ctl display`) and `colorLines()`; projectM's runs milkglass when installed (`takesCommands`: presets, frame rate and preset time over stdin, events on fd 3), else projectMSDL;
   the section holds `instances` (defaults from the section itself) and `presets` (`presets.js` ships built-in ones,
-  laid over with `deepMerge`); `audio.js` follows `pactl subscribe` for `only_while_playing`; `VisualizerManager`
+  laid over with `deepMerge`); a monitor can have a preset of its own (`monitor_presets`, `setMonitorPreset`, `composeMonitors`:
+  its instances run as `NAME@MONITOR`, and `lookOn` gives what the monitor's look decides: wallpaper, silence, dim); `audio.js` follows `pactl subscribe` for `only_while_playing`; `VisualizerManager`
   (a preset switch, `switchLook`, keeps the instances `keptBy` finds in both looks running) owns the processes and places each window directly above its monitor's wallpaper with its opacity
   (`src/display/x11.js`, the `x11` package) after every visualizer or wallpaper start, and on the window changes and
   `_BACKDROP_OVERLAY` marks `src/display/X11Watcher.js` reports over one long-lived X connection (tests turn it off

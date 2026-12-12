@@ -216,6 +216,16 @@ export class VisualizerService {
     return this.send(state, { preset: name });
   }
 
+  // Gives a monitor its own preset (null: the one for every monitor there again), checked before the daemon sees it
+  async setMonitorPreset(monitor, name) {
+    await this.refresh();
+    const state = await this.state();
+    if (name && this.reserved(state).includes(name)) throw new Error(reservedMessage(name));
+    const assigned = state.visualizer?.monitorPresets ?? {};
+    if (name) visualizerSettings(this.section, { monitorPresets: { ...assigned, [monitor]: name } });
+    return this.send(state, { monitor_preset: { monitor, preset: name } });
+  }
+
   // A request for an instance's projectM presets (VisualizerManager.projectm). A rating is for the preset showing on
   // monitor, which file names, so one that changed meanwhile is not rated by mistake.
   async projectm(instance, { command, rating = null, monitor = null, file = null }) {

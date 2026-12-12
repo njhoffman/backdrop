@@ -451,6 +451,33 @@ has one. A preset without one shows a summary made from its instances over the s
 draws and where, `bars bottom · radial center`, a repeat counted, `no wallpaper` for a look that hides it). Saving
 the look over the preset in force keeps its description; under another name the new preset has none.
 
+### A preset per monitor
+
+A monitor can show a preset of its own (2026-12-12, `backdrop visualizer preset NAME -m MONITOR`, the menu's load
+preset with that monitor as its target, or `visualizer.monitor_presets` for the ones the daemon starts with). The
+settings are composed in `visualizerSettings` (`composeMonitors`): the look for every monitor runs its instances with
+`monitors.except` naming the monitors given their own, and each of those presets' instances run on their monitor alone,
+named `NAME@MONITOR` and carrying `monitor`; the menu's live changes to one are kept under that name, and a whole-look
+change under `@look@MONITOR` (`liveTarget`). The section's own settings (audio, source, fades, GLava's) stay the look's
+for every monitor; what a look decides for a whole monitor follows the monitor's own (`lookOn`, `monitorLooks`): the
+wallpaper hidden (`hidesWallpaperOn`, which the daemon starts and stops each monitor's mpv by), a wallpaper preset
+(the daemon's `monitorWallpaperPresets`, stored with the look for every monitor in the `wallpaper_preset` setting, so
+the playlist, mode and durations follow it there), `only_while_playing` and `silence_grace` (each instance by the look it
+belongs to, `silencedFor`, and an adapter's settings, `settingsFor`) and `wallpaper_dim` (`musicDimOn`).
+
+An assignment lasts until the daemon exits; `backdrop restart` carries the ones that differ from
+`visualizer.monitor_presets` (`--monitor-presets`, hidden, or `monitor_preset` requests to a daemon its unit
+restarted). The screensaver shows its look on every monitor: entering it holds the assignments
+(`holdMonitorPresets`), which come back when it ends, and a change meanwhile waits for then. The automatic preset
+switches the look for every monitor, so it drives the monitors without one of their own. Screenshots are taken only on
+a monitor showing the preset in force (`PresetShots.monitorsShowing`). state.json's `visualizer.monitorPresets` has the
+assignments, and each monitor's `preset` and `wallpaper_preset` what it shows.
+
+In the menu's load preset (`presetMenu`), with more than one monitor, the first row is the target (`monitor: all`),
+stepped with Shift+H and Shift+L or Enter through all and each monitor. For a monitor, a pick tries that preset there
+and `as all` gives it the look for every monitor again; rows name the monitors that have them. A switch of target keeps
+what was tried, and Escape goes back to what the target had when it was taken.
+
 ### Screenshots
 
 With `screenshots: true` (the default; a shared key, so no preset sets it), the daemon keeps a picture of each preset

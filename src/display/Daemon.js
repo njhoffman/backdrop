@@ -22,7 +22,8 @@ import { entryPath, playsBounce } from './bounce.js';
 import { Bounce, UNAVAILABLE } from './daemon/Bounce.js';
 import { WallpaperFade, FADE_STEP_MS as WALLPAPER_FADE_STEP_MS } from './daemon/WallpaperFade.js';
 import { Smooth } from './daemon/Smooth.js';
-import { WallpaperPresets } from './daemon/WallpaperPresets.js';
+import { presetsOf } from '../visualizer/settings.js';
+import { WallpaperPresets, lookOn } from './daemon/WallpaperPresets.js';
 import { notifyMode, notifyPlaying, notifyPreset, notifyError, notifyLoad } from '../utils/notify.js';
 import { outputTail } from './outputTail.js';
 import { VisualizerManager, formatGeometry } from '../visualizer/VisualizerManager.js';
@@ -259,6 +260,8 @@ export class Daemon {
     this.durations = {};
     // The wallpaper preset the look in force names, resolved (daemon/WallpaperPresets.js), or null
     this.wallpaperPreset = null;
+    // The same for the monitors given their own visualizer preset, by monitor (null: that preset names none)
+    this.monitorWallpaperPresets = {};
     this.wallpaperPresets = new WallpaperPresets(this);
     // Concerns kept in their own modules (src/display/daemon/), each given this daemon
     this.controls = new ControlRequests(this);
@@ -302,7 +305,7 @@ export class Daemon {
       sleevedWatcher: followSleeved,
       onOverlays: name => this.onOverlays(name),
       onWallpaper: () => this.enqueue(() => this.syncWallpaper()),
-      onWallpaperPreset: name => this.enqueue(() => this.wallpaperPresets.follow(name)),
+      onWallpaperPreset: (name, monitors) => this.enqueue(() => this.wallpaperPresets.follow(name, monitors)),
       // An instance took its colors from the cover (palette.source: cover), or the last stopped: follow sleeved for it
       onCoverColors: wanted => (wanted ? this.nowPlaying.use('colors') : this.nowPlaying.release('colors')),
       onSongs: wanted => {
@@ -359,7 +362,7 @@ export class Daemon {
 
   // preset: the visualizer preset to start on (null for none), as `backdrop restart` passes the one in force; a preset
   // kept for the screensaver is not taken, since the screensaver is off at start
-  async startUp({ wallpaper = true, visualizer = null, preset } = {}) {
+  async startUp({ wallpaper = true, visualizer = null, preset, monitorPresets } = {}) {
     this.rotateLog();
     // A daemon that died without stopping leaves its wallpapers and visualizers running; end them first
     await this.reap(this.runtimeDir);
@@ -387,6 +390,13 @@ export class Daemon {
       this.visualizers.presetOverride = preset;
       this.logger.info('Starting on the preset in force before', { preset });
     }
+    // `backdrop restart`: the monitors' own presets in force before
+    if (monitorPresets) {
+      // Only the presets the config still has: one gone since would otherwise keep the whole visualizer off
+      const names = Object.keys(presetsOf(this.config.get().visualizer ?? {}));
+      this.visualizers.monitorPresets = Object.fromEntries(Object.entries(monitorPresets).filter(([, name]) => names.includes(name)));
+      this.logger.info('Starting on the monitors\' own presets in force before', { monitorPresets });
+    }
     await this.screensaver.begin();
     await this.load.begin();
     this.encodesPaused = this.readEncodesPaused();
@@ -398,7 +408,7 @@ export class Daemon {
       await this.visualizers.configure();
       for (const monitor of monitors) {
         this.monitors.set(monitor.name, monitor);
-        if (this.showsWallpaper) await this.startScreen(monitor);
+        if (this.showsWallpaperOn(monitor.name)) await this.startScreen(monitor);
       }
     } catch (error) {
       await this.stop();
@@ -441,19 +451,31 @@ export class Daemon {
     this.every(IDLE_CHECK_MS, () => this.enqueue(() => this.screensaver.checkIdle()));
   }
 
-  // Wanted by the user and allowed by the system load
+  // Wanted by the user and allowed by the system load (a look may still hide it on a monitor: showsWallpaperOn)
   get showsWallpaper() {
-    return this.wallpaper && !this.load.off && !this.visualizers.hidesWallpaper;
+    return this.wallpaper && !this.load.off;
   }
 
-  // Follows a preset that hides the wallpaper or stops doing so
+  // The same on one monitor, where the look shown there may hide it
+  showsWallpaperOn(name) {
+    return this.showsWallpaper && !this.visualizers.hidesWallpaperOn?.(name);
+  }
+
+  // The wallpaper preset in force on a monitor: its own visualizer preset's, else the one for every monitor
+  wallpaperPresetOn(name) {
+    return lookOn({ look: this.wallpaperPreset, monitors: this.monitorWallpaperPresets }, name);
+  }
+
+  // Follows a preset that hides the wallpaper or stops doing so, on each monitor
   async syncWallpaper() {
     if (this.stopping) return;
+    const hidden = [...this.screens.values()].filter(screen => !this.showsWallpaperOn(screen.monitor.name));
+    for (const screen of hidden) this.screens.delete(screen.monitor.name);
+    await Promise.all(hidden.map(screen => this.stopScreen(screen)));
     if (this.showsWallpaper) {
+      const started = this.screens.size;
       await this.controls.startWallpapers();
-      await this.visualizers.restackAll();
-    } else {
-      await this.controls.stopWallpapers();
+      if (this.screens.size !== started) await this.visualizers.restackAll();
     }
     await this.writeState();
   }
@@ -524,7 +546,7 @@ export class Daemon {
       if (this.monitors.has(monitor.name) || this.stopping) continue;
       this.logger.info('Monitor added', { monitor: monitor.name, geometry: geometry(monitor) });
       this.monitors.set(monitor.name, monitor);
-      if (this.showsWallpaper && !await this.startWallpaper(monitor)) {
+      if (this.showsWallpaperOn(monitor.name) && !await this.startWallpaper(monitor)) {
         // Left out so the next poll tries again
         this.monitors.delete(monitor.name);
       }
@@ -569,12 +591,12 @@ export class Daemon {
     return this.controls.apply();
   }
 
-  imageDuration() {
-    return this.controls.imageDuration();
+  imageDuration(monitor) {
+    return this.controls.imageDuration(monitor);
   }
 
-  videoDuration() {
-    return this.controls.videoDuration();
+  videoDuration(monitor) {
+    return this.controls.videoDuration(monitor);
   }
 
   // Re-reads the durations next and the menu stored and applies them to what plays now: the image's
@@ -733,7 +755,7 @@ export class Daemon {
       }
 
       for (const screen of this.screens.values()) {
-        if (this.playingStreams(this.screenMode(screen.monitor))) continue;
+        if (this.playingStreams(this.screenMode(screen.monitor), screen.monitor)) continue;
         const added = await appendToPlaylist(screen.client, {
           database: this.database, config: this.config.get(), mode: this.screenMode(screen.monitor), monitor: screen.monitor, mediaIds: imported,
           exclude: this.dropped
@@ -881,7 +903,7 @@ export class Daemon {
   async loadScreenPlaylist(screen) {
     const mode = this.screenMode(screen.monitor);
     // A wallpaper preset of streams plays them in place of the library, while the monitor shows video
-    const streams = this.playingStreams(mode);
+    const streams = this.playingStreams(mode, screen.monitor);
     if (streams) {
       const count = await loadStreams(screen.client, { streams: streams.streams, shuffle: streams.shuffle });
       screen.playlistFallback = null;
@@ -892,7 +914,7 @@ export class Daemon {
       config: this.config.get(),
       mode,
       monitor: screen.monitor,
-      imageDuration: this.imageDuration(),
+      imageDuration: this.imageDuration(screen.monitor.name),
       exclude: this.dropped
     });
     if (!count) {
@@ -916,9 +938,9 @@ export class Daemon {
     notifyLoad(message, { logger: this.logger });
   }
 
-  // The wallpaper preset in force when it is one of streams and the mode is video, else null
-  playingStreams(mode) {
-    const preset = this.wallpaperPreset;
+  // The wallpaper preset in force on a monitor when it is one of streams and the mode is video, else null
+  playingStreams(mode, monitor) {
+    const preset = this.wallpaperPresetOn(monitor.name);
     return preset?.streams?.length && mode === 'video' ? preset : null;
   }
 
@@ -927,7 +949,7 @@ export class Daemon {
   async syncScreenPlaylist(screen) {
     const mode = this.screenMode(screen.monitor);
     // Streams are no library items, so what is eligible does not change them
-    if (this.playingStreams(mode)) return;
+    if (this.playingStreams(mode, screen.monitor)) return;
     const { removed, added, count } = await syncPlaylist(screen.client, {
       database: this.database, config: this.config.get(), mode, monitor: screen.monitor, exclude: this.dropped
     });
@@ -985,7 +1007,7 @@ export class Daemon {
   // Brightness is set on every load because mpv keeps it from the previous file.
   async onFileLoaded(screen, filename) {
     const filePath = entryPath(filename);
-    const stream = streamFor(this.wallpaperPreset?.streams, filename);
+    const stream = streamFor(this.wallpaperPresetOn(screen.monitor.name)?.streams, filename);
     if (stream) return this.onStreamLoaded(screen, stream, filename);
     screen.stream = null;
     const media = this.database.getMediaByPath(filePath);
@@ -1043,9 +1065,9 @@ export class Daemon {
     try {
       await screen.client.setProperty('contrast', contrastFor(this.shownDim(null)));
       await screen.client.setProperty('speed', stream.speed);
-      if (this.wallpaperPreset?.shuffle !== false) screen.entryId = await reshuffleOnWrap(screen.client, screen.entryId);
+      if (this.wallpaperPresetOn(screen.monitor.name)?.shuffle !== false) screen.entryId = await reshuffleOnWrap(screen.client, screen.entryId);
       const position = await screen.client.getProperty('time-pos').catch(() => 0);
-      for (const [name, value] of Object.entries(streamLimits(stream, this.videoDuration(), position))) {
+      for (const [name, value] of Object.entries(streamLimits(stream, this.videoDuration(screen.monitor.name), position))) {
         await screen.client.setProperty(name, value);
       }
     } catch (error) {
@@ -1127,7 +1149,7 @@ export class Daemon {
   // elapsed: seconds the item has played, when the duration changes while it plays; position: mpv's time-pos, when the speed did
   async applyLimits(screen, media, { elapsed = 0, position } = {}) {
     try {
-      const timeout = this.videoDuration();
+      const timeout = this.videoDuration(screen.monitor.name);
       // A bounce plays the video forwards and backwards, so one pass is twice the video
       const played = media && screen.bouncing ? { ...media, duration: media.duration * 2 } : media;
       const limits = media || this.screenMode(screen.monitor) !== 'video' ? playbackLimits(played, timeout, elapsed, position) : { 'loop-file': 'inf', end: 'none' };
@@ -1135,7 +1157,7 @@ export class Daemon {
         await screen.client.setProperty(name, value);
       }
       // The fade out is timed from what is left to play
-      this.wallpaperFade.schedule(screen, plannedPlay(played, limits, { imageDuration: this.imageDuration(), position: position ?? 0 }));
+      this.wallpaperFade.schedule(screen, plannedPlay(played, limits, { imageDuration: this.imageDuration(screen.monitor.name), position: position ?? 0 }));
     } catch (error) {
       this.logger.warn('Failed to set video duration', { monitor: screen.monitor.name, error: error.message });
     }
@@ -1240,7 +1262,7 @@ export class Daemon {
       this.retries.delete(name);
       this.enqueue(async () => {
         const monitor = this.monitors.get(name);
-        if (this.stopping || !monitor || this.screens.has(name) || !this.showsWallpaper) return;
+        if (this.stopping || !monitor || this.screens.has(name) || !this.showsWallpaperOn(name)) return;
         this.logger.info('Trying a given-up monitor again', { monitor: name });
         if (await this.startWallpaper(monitor)) {
           this.visualizers.restack(name);
@@ -1301,6 +1323,9 @@ export class Daemon {
         gpuMemory,
         // The wallpaper preset's stream playing, { url, title, speed }, in place of a library item
         stream,
+        // The visualizer preset given to this monitor alone, and the wallpaper preset in force here
+        preset: this.visualizers.settings?.monitorPresets?.[monitor.name] ?? null,
+        wallpaper_preset: this.wallpaperPresetOn(monitor.name)?.name ?? null,
         // Every instance on the monitor, and the first as visualizer for readers of 2.20.0-2.24.0 state
         visualizers: this.visualizers.describe(monitor.name),
         visualizer: this.visualizers.describe(monitor.name)[0] ?? null,

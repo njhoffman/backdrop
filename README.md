@@ -144,6 +144,7 @@ backdrop completion zsh > "${fpath[1]}/_backdrop"  # Install it for zsh, then re
 source <(backdrop completion bash)            # Load it in bash
 backdrop visualizer preset                    # List the presets, the active one starred
 backdrop visualizer preset lyrics-veil        # Switch to lyrics-veil
+backdrop visualizer preset lyrics-stage -m HDMI-0  # Show lyrics-stage on HDMI-0 alone
 backdrop visualizer auto on                   # Let the daemon pick the preset
 backdrop visualizer reload --check            # Check everything, then apply the edited config
 backdrop screensaver                          # Toggle it

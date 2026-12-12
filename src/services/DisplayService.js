@@ -32,6 +32,12 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // The daemon and what its monitors play: starting and stopping it or its parts, navigation, the mode, per-item
 // speed, dim and bounce, and the status, returning data rather than printing it, for the CLI (DisplayCommand), the
 // menu and the web interface (docs/specs/web.md, D6). Commands that switch what plays announce it (display.notify).
+// Whether two { monitor: preset } mappings hold the same pairs
+function sameMapping(a, b) {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key => a[key] === b[key]);
+}
+
 export class DisplayService {
   constructor({
     config, database, logger, control, offload = null,
@@ -84,6 +90,7 @@ export class DisplayService {
       : [];
     // restart: the preset that was in force (null: none)
     if (options.preset !== undefined) flags.push(...(options.preset === null ? ['--no-preset'] : ['--preset', options.preset]));
+    if (options.monitorPresets !== undefined) flags.push('--monitor-presets', JSON.stringify(options.monitorPresets));
     const child = this.spawnProcess(process.execPath, [ENTRY_POINT, 'daemon', ...flags], { detached: true, stdio: 'ignore' });
     child.unref();
 
@@ -138,12 +145,18 @@ export class DisplayService {
     const visualizer = Boolean(state.visualizer?.enabled);
     // The chosen preset, not one laid over it (preset_elsewhere)
     const preset = chosenPreset(state);
-    if (await this.unitActive(DAEMON_UNIT)) return this.restartUnit(state, { wallpaper, visualizer, preset, section });
+    // The monitors' own presets, when they differ from visualizer.monitor_presets (which a new daemon starts on)
+    const assigned = state.visualizer?.monitorPresets ?? {};
+    const monitorPresets = sameMapping(assigned, section.monitor_presets ?? {}) ? undefined : assigned;
+    if (await this.unitActive(DAEMON_UNIT)) return this.restartUnit(state, { wallpaper, visualizer, preset, section, monitorPresets });
     await this.stop({});
     // Without parts the start gives the wallpaper and visualizer.enabled; others are named. The preset in force goes to
     // the new daemon's command line, which starts on it: no request after the start that a slow switch could outlast.
     const same = wallpaper && visualizer === Boolean(section.enabled);
-    await this.start({ ...(same ? {} : { wallpaper, visualizer }), ...(visualizer && preset !== (section.preset ?? null) ? { preset } : {}) });
+    await this.start({
+      ...(same ? {} : { wallpaper, visualizer }), ...(visualizer && preset !== (section.preset ?? null) ? { preset } : {}),
+      ...(monitorPresets ? { monitorPresets } : {})
+    });
     return { from: state.version ?? null };
   }
 
@@ -151,7 +164,7 @@ export class DisplayService {
   // exit, which Restart=on-failure leaves) and run on in this command's cgroup, out of `systemctl --user stop`'s reach,
   // with the unit's next start refused on daemon.lock. The unit starts it on the config, so the parts and preset in
   // force come back as requests once it runs.
-  async restartUnit(state, { wallpaper, visualizer, preset, section }) {
+  async restartUnit(state, { wallpaper, visualizer, preset, section, monitorPresets }) {
     await this.exec('systemctl', ['--user', 'restart', DAEMON_UNIT]);
     let current = null;
     const deadline = Date.now() + this.timeout;
@@ -167,6 +180,14 @@ export class DisplayService {
     if (Boolean(current.visualizer?.enabled) !== visualizer) parts.visualizer = visualizer;
     if (Object.keys(parts).length) current = await this.setParts(current, parts);
     if (current && visualizer && preset !== (chosenPreset(current) ?? section.preset ?? null)) current = await this.send(current, { preset });
+    // Each monitor's own preset as it was: set where it differs, cleared where the config gives one it did not have
+    if (current && monitorPresets) {
+      const now = current.visualizer?.monitorPresets ?? {};
+      for (const monitor of new Set([...Object.keys(now), ...Object.keys(monitorPresets)])) {
+        const wanted = monitorPresets[monitor] ?? null;
+        if ((now[monitor] ?? null) !== wanted) current = await this.send(current, { monitor_preset: { monitor, preset: wanted } });
+      }
+    }
     return { from: state.version ?? null, unit: DAEMON_UNIT };
   }
 
@@ -253,7 +274,9 @@ export class DisplayService {
       // { level, value, window, limit, resume_below }, or null with the load section off
       load: state?.load ?? null,
       // The active preset has visualizer.wallpaper: false, so mpv is stopped whatever wallpaper says
-      wallpaper_hidden: Boolean(state?.visualizer?.hidesWallpaper)
+      wallpaper_hidden: Boolean(state?.visualizer?.hidesWallpaper),
+      // The monitors whose own look hides it (a preset given to one monitor may)
+      wallpaper_hidden_on: state?.visualizer?.hiddenWallpapers ?? []
     };
     // The screensaver's state while the daemon runs; the running `backdrop web` (its port, never its token)
     const screensaver = state?.screensaver ?? null;
@@ -340,7 +363,8 @@ export class DisplayService {
   // Returns { mode, held, counts, running, playing }, playing being null when nothing reloaded.
   async mode(requested, options = {}) {
     const running = await this.control.state({ required: false });
-    const shows = running && running.wallpaper !== false && running.load?.level !== 'off' && !running.visualizer?.hidesWallpaper;
+    const shows = running && running.wallpaper !== false && running.load?.level !== 'off' && !running.visualizer?.hidesWallpaper
+      && !(running.visualizer?.hiddenWallpapers ?? []).includes(options.monitor ?? '');
     const playing = shows ? await this.control.switchTo(options.monitor, () => this.control.mode(requested)) : null;
     const { mode, held, counts } = playing?.result ?? await this.control.mode(requested);
     if (playing) await this.announce(playing);

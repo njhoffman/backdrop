@@ -235,6 +235,39 @@ describe('VisualizerCommand', () => {
       await command().run('preset', 'wave');
       expect(lines.at(-1)).to.include('Daemon not running; set visualizer.preset');
     });
+
+    it('gives one monitor its own preset, clears it, and lists which monitor has which', async () => {
+      await running({ preset: 'bars', monitorPresets: { 'DP-3': 'ring' } });
+      await command().run('preset');
+      expect(lines.slice(0, 5)).to.deep.equal(['  subtle', '* bars', '  graph', '  radials', '  ring  (DP-3)']);
+      answer = async () => {
+        const request = await fs.readJson(controlPath(dir));
+        setTimeout(() => state({ enabled: true, error: null, generation: 2, preset: 'bars', monitorPresets: { 'DP-3': request.monitor_preset.preset } }, {
+          control: signals.length,
+          monitors: [{ name: 'DP-3', preset: request.monitor_preset.preset, visualizers: [{ instance: 'lyrics@DP-3', module: 'sleeve', geometry: '2560x1440+0+0' }] }]
+        }), 5);
+      };
+      lines.length = 0;
+      await command().run('preset', 'lyrics-stage', { monitor: 'DP-3' });
+      expect(await fs.readJson(controlPath(dir))).to.deep.equal({ pid: process.pid, monitor_preset: { monitor: 'DP-3', preset: 'lyrics-stage' } });
+      expect(lines.slice(0, 2)).to.deep.equal(['Preset lyrics-stage on DP-3', '  DP-3 its own preset lyrics-stage']);
+      await command().run('preset', undefined, { monitor: 'DP-3', clear: true });
+      expect(await fs.readJson(controlPath(dir))).to.deep.equal({ pid: process.pid, monitor_preset: { monitor: 'DP-3', preset: null } });
+      // --next steps from the monitor's own preset, or the active one without
+      await command().run('preset', undefined, { monitor: 'DP-3', next: true });
+      expect((await fs.readJson(controlPath(dir))).monitor_preset).to.deep.equal({ monitor: 'DP-3', preset: 'graph' });
+    });
+
+    it('refuses an unknown monitor or preset before signalling, and advises the config key when stopped', async () => {
+      await running();
+      expect(await command().run('preset', 'ring', { monitor: 'DP-9' }).catch(error => error.message)).to.equal('No monitor DP-9; the daemon shows DP-3');
+      expect(await command().run('preset', 'loud', { monitor: 'DP-3' }).catch(error => error.message)).to.include('monitor_presets.DP-3');
+      expect(await command().run('preset', 'screensaver', { monitor: 'DP-3' }).catch(error => error.message)).to.include('screensaver');
+      expect(signals).to.deep.equal([]);
+      await fs.remove(statePath(dir));
+      await command().run('preset', 'ring', { monitor: 'DP-3' });
+      expect(lines.at(-1)).to.include('set visualizer.monitor_presets');
+    });
   });
 
   describe('check', () => {

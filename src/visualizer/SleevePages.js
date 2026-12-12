@@ -99,14 +99,14 @@ export class SleevePages {
   noteSong(playing) {
     if (playing === this.manager.songPlaying) return;
     this.manager.songPlaying = playing;
-    if (this.manager.silenced) this.show();
+    if (this.manager.followsSilence) this.show();
     void this.manager.followElsewhere();
   }
 
   // Shows or hides every running sleeve page for sleeveShown, when that changed since it was last told
   show() {
-    const shown = this.manager.sleeveShown;
     for (const entry of this.sleeveEntries) {
+      const shown = this.manager.sleeveShownFor(entry.instance);
       if (entry.shown === shown) continue;
       entry.shown = shown;
       this.display(entry, { visible: shown });
@@ -117,7 +117,7 @@ export class SleevePages {
   // silence. Harmless when it has forgotten nothing, as at the first hello.
   remind() {
     for (const entry of this.sleeveEntries) {
-      entry.shown = this.manager.sleeveShown;
+      entry.shown = this.manager.sleeveShownFor(entry.instance);
       this.display(entry, { ...(entry.replaced ? { replace: true } : {}), look: this.shownLook(entry.instance.sleeve, entry), ...(entry.shown ? {} : { visible: false }) });
     }
   }
@@ -137,7 +137,7 @@ export class SleevePages {
     // Lyric colors from the wallpaper are not in the start options (they are not known by name there)
     const colored = wallpaperLyrics(instance.sleeve);
     if (colored) this.relyric(entry, { send: false });
-    entry.shown = this.manager.sleeveShown;
+    entry.shown = this.manager.sleeveShownFor(instance);
     this.display(entry, { reset: true, ...(entry.shown ? {} : { visible: false }), ...(covered || colored ? { look: this.shownLook(instance.sleeve, entry) } : {}) });
   }
 

@@ -138,11 +138,11 @@ export const DEFAULT_TINT_AMOUNT = 0.25;
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // Settings shared by every instance, which an instance cannot set for itself
-const SHARED_KEYS = ['enabled', 'wallpaper', 'reference_height', 'audio', 'source', 'glava', 'preset', 'presets', 'instances', 'only_while_playing', 'silence_grace', 'fade_ms', 'wallpaper_dim', 'latency_ms', 'screenshots', 'auto', 'preset_elsewhere'];
+const SHARED_KEYS = ['enabled', 'wallpaper', 'reference_height', 'audio', 'source', 'glava', 'preset', 'presets', 'instances', 'only_while_playing', 'silence_grace', 'fade_ms', 'wallpaper_dim', 'latency_ms', 'screenshots', 'auto', 'preset_elsewhere', 'monitor_presets'];
 // Settings of one visualizer; at the top of the section they are the defaults every instance inherits
 const INSTANCE_KEYS = ['name', 'engine', 'visible', 'sleeve', 'projectm', 'lavfi', 'module', 'monitors', 'placement', 'rect', 'opacity', 'background', 'palette', 'channel', 'autogain', 'sound', 'defines', 'requests', ...MODULES];
 // What a preset cannot change
-const PRESET_EXCLUDED = ['enabled', 'preset', 'presets', 'screenshots', 'auto', 'preset_elsewhere'];
+const PRESET_EXCLUDED = ['enabled', 'preset', 'presets', 'screenshots', 'auto', 'preset_elsewhere', 'monitor_presets'];
 
 // Objects merge recursively; lists and scalars from the override replace the base
 export function deepMerge(base, override) {
@@ -219,6 +219,7 @@ function rect(key, value) {
 }
 
 // all, a list of monitor names, or a mapping of names to true or to their own placement/rect
+// (A composed look adds `except`: the monitors given to their own preset, where the instance does not run; composeMonitors)
 function monitors(value, layout, prefix = '') {
   if (value === 'all') return { all: true, overrides: {} };
   if (Array.isArray(value)) {
@@ -1436,9 +1437,11 @@ export function lookAsPreset(section = {}, { preset, live } = {}) {
 // checked, so a mistake in one shows before it is used. Returns { enabled, engine, audio, source,
 // onlyWhilePlaying, silenceGrace, wallpaperDim, latencyMs, glava, instances: [{ name, module, opacity, layout, monitors,
 // palette, pipe, defines, requests }], preset, presets }.
-export function visualizerSettings(section = {}, { preset, live } = {}) {
+// monitorPresets ({ monitor: preset name }, else visualizer.monitor_presets) gives those monitors their own preset
+// (composeMonitors). The result has monitorPresets and monitorLooks for them (lookOn reads a monitor's).
+export function visualizerSettings(section = {}, { preset, live, monitorPresets } = {}) {
   if (!isObject(section)) fail('', 'a mapping', section);
-  const base = Object.fromEntries(Object.entries(section).filter(([key]) => key !== 'presets' && key !== 'preset'));
+  const base = Object.fromEntries(Object.entries(section).filter(([key]) => !['presets', 'preset', 'monitor_presets'].includes(key)));
   const presets = presetsOf(section);
   const settings = normalize(base, '');
   for (const [name, value] of Object.entries(describedPresets(section))) {
@@ -1452,13 +1455,88 @@ export function visualizerSettings(section = {}, { preset, live } = {}) {
   }
   autoRules(section.auto, Object.keys(presets));
   elsewherePreset(section, Object.keys(presets));
+  const assigned = assignedPresets(monitorPresets === undefined ? section.monitor_presets ?? {} : monitorPresets, presets);
+  const own = mainLive(live);
   const active = preset !== undefined ? preset : section.preset ?? null;
+  let main;
   if (active === null) {
-    const current = live && Object.keys(live).length ? normalize(applyLive(base, live), '') : settings;
-    return { ...current, preset: null, presets: Object.keys(presets) };
+    main = { ...(own && Object.keys(own).length ? normalize(applyLive(base, own), '') : settings), preset: null, presets: Object.keys(presets) };
+  } else {
+    if (!presets[active]) fail('preset', `one of the presets (${Object.keys(presets).join(', ')})`, active);
+    main = { ...normalize(applyLive(deepMerge(base, presets[active]), own), `presets.${active}.`), preset: active, presets: Object.keys(presets) };
   }
-  if (!presets[active]) fail('preset', `one of the presets (${Object.keys(presets).join(', ')})`, active);
-  return { ...normalize(applyLive(deepMerge(base, presets[active]), live), `presets.${active}.`), preset: active, presets: Object.keys(presets) };
+  return composeMonitors(main, assigned, monitor => {
+    const name = assigned[monitor];
+    return normalize(applyLive(deepMerge(base, presets[name]), monitorLive(live, monitor)), `presets.${name}.`);
+  });
+}
+
+// What a look decides for a whole monitor rather than per instance: the wallpaper (shown, hidden or a wallpaper preset),
+// the instances stopping in silence and the music dim
+export function lookOf(settings) {
+  const { preset = null, wallpaper = true, wallpaperPreset = null, onlyWhilePlaying = false, silenceGrace = 10, wallpaperDim = 0 } = settings ?? {};
+  return { preset, wallpaper, wallpaperPreset, onlyWhilePlaying, silenceGrace, wallpaperDim };
+}
+
+// The look a monitor shows: its own preset's, or the one for every monitor
+export function lookOn(settings, monitor) {
+  return settings?.monitorLooks?.[monitor] ?? lookOf(settings);
+}
+
+// The look an instance belongs to: a monitor's own preset's (its instances carry `monitor`), else the one for every monitor
+export function lookOfInstance(settings, instance) {
+  return instance?.monitor ? lookOn(settings, instance.monitor) : lookOf(settings);
+}
+
+// visualizer.monitor_presets, or the daemon's own: { monitor name: preset name }, each a preset there is
+function assignedPresets(value, presets) {
+  if (value === null) return {};
+  if (!isObject(value)) fail('monitor_presets', 'a mapping of monitor names to presets', value);
+  for (const [monitor, name] of Object.entries(value)) {
+    if (!monitor.trim() || monitor.includes('@')) fail('monitor_presets', 'monitor names without @', monitor);
+    if (typeof name !== 'string' || !presets[name]) fail(`monitor_presets.${monitor}`, `one of the presets (${Object.keys(presets).join(', ')})`, name);
+  }
+  return value;
+}
+
+// The menu's live changes are kept by instance name; an instance of a monitor's own preset is NAME@MONITOR, and that
+// look's whole-look changes @look@MONITOR. { name, monitor } of a key (monitor null for the look for every monitor).
+export function liveTarget(key) {
+  const at = key.lastIndexOf('@');
+  return at > 0 ? { name: key.slice(0, at), monitor: key.slice(at + 1) } : { name: key, monitor: null };
+}
+
+function mainLive(live) {
+  if (!live) return live;
+  return Object.fromEntries(Object.entries(live).filter(([key]) => liveTarget(key).monitor === null));
+}
+
+function monitorLive(live, monitor) {
+  if (!live) return live;
+  return Object.fromEntries(Object.entries(live).flatMap(([key, changes]) => {
+    const target = liveTarget(key);
+    return target.monitor === monitor ? [[target.name, changes]] : [];
+  }));
+}
+
+// The look for every monitor with the monitors given their own preset taken out of its instances, and each of those
+// presets' instances on its monitor alone, named NAME@MONITOR and carrying `monitor`. The section's own settings (audio,
+// fades, GLava's) stay the main look's; what a look decides per monitor is in monitorLooks.
+function composeMonitors(main, assigned, settingsOf) {
+  const monitors = Object.keys(assigned);
+  if (!monitors.length) return { ...main, monitorPresets: {}, monitorLooks: {} };
+  const instances = main.instances.map(instance => ({ ...instance, monitors: { ...instance.monitors, except: monitors } }));
+  const monitorLooks = {};
+  for (const monitor of monitors) {
+    const own = settingsOf(monitor);
+    monitorLooks[monitor] = lookOf({ ...own, preset: assigned[monitor] });
+    for (const instance of own.instances) {
+      const layout = layoutFor(instance, monitor);
+      if (!layout) continue;
+      instances.push({ ...instance, name: `${instance.name}@${monitor}`, monitor, monitors: { all: false, overrides: { [monitor]: layout } } });
+    }
+  }
+  return { ...main, instances, monitorPresets: { ...assigned }, monitorLooks };
 }
 
 // The engines the section runs as written, with its chosen preset laid over it. Tolerant, for `backdrop doctor`,
@@ -1483,6 +1561,7 @@ export function followsOneSpeaker(section = {}, presetNames = []) {
 
 // An instance's layout on a monitor, or null when it does not run there
 export function layoutFor(instanceSettings, name) {
+  if (instanceSettings.monitors.except?.includes(name)) return null;
   if (instanceSettings.monitors.overrides[name]) return instanceSettings.monitors.overrides[name];
   return instanceSettings.monitors.all ? instanceSettings.layout : null;
 }

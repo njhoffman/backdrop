@@ -54,4 +54,34 @@ describe('WallpaperPresets', () => {
     expect(daemon.wallpaperPreset).to.equal(null);
     expect(notifications.at(-1).at(-1)).to.include('No wallpaper preset named "gone"');
   });
+
+  it('gives a monitor with its own visualizer preset that preset\'s wallpaper, loading only the monitors it changes', async () => {
+    setMode(db, 'image');
+    const presets = new WallpaperPresets(daemon);
+    await presets.follow(null, { 'DP-2': '3 star videos' });
+    expect(daemon.wallpaperPreset).to.equal(null);
+    expect(daemon.monitorWallpaperPresets['DP-2']).to.include({ name: '3 star videos', mode: 'video' });
+    expect(calls).to.deep.equal(['load DP-2', 'durations', 'state']);
+    expect(getMode(db)).to.equal('image');
+    expect(getMode(db, 'DP-2')).to.equal('video');
+    expect(getWallpaperPreset(db, { monitor: { name: 'DP-2' } }).filter).to.deep.equal({ stars: 3 });
+    expect(getWallpaperPreset(db, { monitor: 'DP-1' })).to.equal(null);
+    // The look for every monitor names one, the monitor's own preset none: that monitor keeps the user's choices
+    calls.length = 0;
+    await presets.follow('3 star videos', { 'DP-2': null });
+    expect(calls).to.deep.equal(['load DP-1', 'load DP-2', 'durations', 'state']);
+    calls.length = 0;
+    await presets.follow('3 star videos', {});
+    expect(calls).to.deep.equal(['load DP-2', 'durations', 'state']);
+    await presets.follow('3 star videos', { 'DP-2': null });
+    expect(getMode(db, 'DP-1')).to.equal('video');
+    expect(getMode(db, 'DP-2')).to.equal('image');
+    presets.clear();
+    expect(getWallpaperPreset(db, { monitor: 'DP-2' })).to.equal(null);
+  });
+
+  it('reads a preset stored before 3.108, with no look or monitors', () => {
+    db.setSetting('wallpaper_preset', { name: 'old', mode: 'video', filter: null, pid: process.pid });
+    expect(getWallpaperPreset(db, { monitor: 'DP-1' })).to.include({ name: 'old', mode: 'video' });
+  });
 });

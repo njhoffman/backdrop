@@ -200,6 +200,38 @@ describe('DisplayService', () => {
       await service.start({ preset: 'ring' });
       await service.start({ visualizer: true, preset: null });
       expect(spawned).to.deep.equal([['daemon', '--preset', 'ring'], ['daemon', '--no-wallpaper', '--visualizer', '--no-preset']]);
+      spawned.length = 0;
+      await service.start({ monitorPresets: { 'HDMI-0': 'lyrics-stage' } });
+      expect(spawned).to.deep.equal([['daemon', '--monitor-presets', '{"HDMI-0":"lyrics-stage"}']]);
+    });
+
+    it('carries the monitors\' own presets across a restart when they differ from visualizer.monitor_presets', async () => {
+      config.set('visualizer.enabled', true);
+      config.set('visualizer.monitor_presets', { 'DP-0': 'ring' });
+      const service = make({ exec: sinon.stub().rejects(new Error('inactive')), kill: sinon.stub(), timeout: 50, sendRequest: sinon.stub() });
+      service.stop = sinon.stub().resolves({ action: 'stopped' });
+      service.start = sinon.stub().resolves({ action: 'started', state: { pid: 78 } });
+      await writeDaemonState(dir, { pid: process.pid, version: '2.94.0', wallpaper: true, visualizer: { enabled: true, preset: null, monitorPresets: { 'HDMI-0': 'lyrics-stage' } } });
+      await service.restartDaemon(await readState(dir));
+      expect(service.start.firstCall.args[0]).to.deep.equal({ monitorPresets: { 'HDMI-0': 'lyrics-stage' } });
+      // The same as the config: the new daemon starts on it anyway
+      await writeDaemonState(dir, { pid: process.pid, version: '2.94.0', wallpaper: true, visualizer: { enabled: true, preset: null, monitorPresets: { 'DP-0': 'ring' } } });
+      await service.restartDaemon(await readState(dir));
+      expect(service.start.secondCall.args[0]).to.deep.equal({});
+    });
+
+    it('asks a daemon its unit restarted for each monitor\'s own preset in force before', async () => {
+      config.set('visualizer.enabled', true);
+      config.set('visualizer.monitor_presets', { 'DP-0': 'ring' });
+      const sent = [];
+      const exec = sinon.stub().callsFake(async (file, args) => {
+        if (args.includes('restart')) await writeDaemonState(dir, { pid: process.ppid, version: '2.94.3', wallpaper: true, visualizer: { enabled: true, preset: null, monitorPresets: { 'DP-0': 'ring' } } });
+        return '';
+      });
+      const service = make({ exec, kill: sinon.stub(), timeout: 2000, sendRequest: async (runtime, current, change) => { sent.push(change); return current; } });
+      await writeDaemonState(dir, { pid: process.pid, version: '2.94.0', wallpaper: true, visualizer: { enabled: true, preset: null, monitorPresets: { 'HDMI-0': 'lyrics-stage' } } });
+      await service.restartDaemon(await readState(dir));
+      expect(sent).to.deep.equal([{ monitor_preset: { monitor: 'DP-0', preset: null } }, { monitor_preset: { monitor: 'HDMI-0', preset: 'lyrics-stage' } }]);
     });
 
     it('leaves a daemon and web server on this version alone with --if-stale, and says when none runs', async () => {

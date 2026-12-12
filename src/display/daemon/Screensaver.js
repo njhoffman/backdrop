@@ -249,6 +249,8 @@ export class Screensaver {
     const { workspace, preset, on_enter: onEnter, on_leave: onLeave } = this.settings;
     const restore = await enterWorkspaces(workspace ?? DEFAULT_WORKSPACE, { run, logger });
     this.saved = { preset: visualizers.presetOverride, wasOn: visualizers.active };
+    // Its look shows on every monitor: the monitors' own presets wait until it ends (taken in by the switch below)
+    visualizers.monitorPresetsHeld = true;
     await fs.writeJson(screensaverPath(runtimeDir), { restore, onLeave: onLeave ?? [] });
     this.active = { trigger, since: this.daemon.now() };
     logger.info('Screensaver on', { trigger, preset });
@@ -270,6 +272,7 @@ export class Screensaver {
       logger.error('Screensaver visualizer failed', { preset: this.shown, error: error.message });
     }
     await this.daemon.autoPreset?.screensaverChanged();
+    await visualizers.holdMonitorPresets?.(true).catch(error => logger.error('Screensaver visualizer failed', { error: error.message }));
   }
 
   // Whether the automatic preset picks the looks (visualizer auto on): the screensaver then leaves them to it
@@ -294,8 +297,10 @@ export class Screensaver {
     await restoreDesktop(runtimeDir, { run, logger });
     // A daemon on its way out stops them anyway
     if (stopping) return;
+    if (visualizers.monitorPresetsHeld !== undefined) visualizers.monitorPresetsHeld = false;
     try {
       if (this.settings.preset && !this.automatic) await visualizers.setPreset(preset);
+      await visualizers.holdMonitorPresets?.(false);
       if (!wasOn) await visualizers.setEnabled(false);
     } catch (error) {
       logger.error('Screensaver visualizer failed', { error: error.message });
