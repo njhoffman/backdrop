@@ -1023,10 +1023,15 @@ export class Daemon {
 
   // Applies the stored speed and dim and remembers the item so a restart resumes it.
   // Brightness is set on every load because mpv keeps it from the previous file.
+  // Loads in quick succession (a fast next, a run of files that fail) each start a handler: one whose load another has
+  // replaced stops at its next step, so its limits (loop-file and end are global to mpv) never land after the newer one's
+  // and its notification, bounce and smoothing are not for an item gone.
   async onFileLoaded(screen, filename) {
+    const load = screen.loads = (screen.loads ?? 0) + 1;
+    const stale = () => screen.loads !== load || !this.screens.has(screen.monitor.name);
     const filePath = entryPath(filename);
     const stream = streamFor(this.wallpaperPresetOn(screen.monitor.name)?.streams, filename);
-    if (stream) return this.onStreamLoaded(screen, stream, filename);
+    if (stream) return this.onStreamLoaded(screen, stream, filename, stale);
     screen.stream = null;
     const media = this.database.getMediaByPath(filePath);
     screen.media = media;
@@ -1045,12 +1050,15 @@ export class Daemon {
     } catch (error) {
       this.logger.warn('Failed to set contrast', { monitor: screen.monitor.name, error: error.message });
     }
+    if (stale()) return;
     try {
       screen.entryId = await reshuffleOnWrap(screen.client, screen.entryId);
     } catch (error) {
       this.logger.warn('Failed to reshuffle playlist', { monitor: screen.monitor.name, error: error.message });
     }
+    if (stale()) return;
     await this.applyLimits(screen, media, carried === null ? {} : { elapsed: (this.now() - carried) / 1000, position: 0 });
+    if (stale()) return;
     if (!media) {
       this.logger.warn('Playing file not in library', { monitor: screen.monitor.name, path: filePath });
       return;
@@ -1064,19 +1072,22 @@ export class Daemon {
       } catch (error) {
         this.logger.warn('Failed to set speed', { monitor: screen.monitor.name, error: error.message });
       }
+      if (stale()) return;
     }
     await this.notify(screen, media);
+    if (stale()) return;
     if (this.visualizers.wantsWallpaperColors?.(screen.monitor.name)) this.sampleScreen(screen.monitor.name);
     // Sampled and picked again in the background, so a load never waits on it
     this.autoPreset.wallpaperLoaded(screen.monitor.name).catch(error => this.logger.warn('Automatic preset failed', { error: error.message }));
     this.prefetchThumbnails(screen, media);
     await this.bounce.onLoaded(screen, media);
+    if (stale()) return;
     await this.smoothing.onLoaded(screen, media, filename);
   }
 
   // A stream of the wallpaper preset began: its speed, how long it plays, and the colors the visualizer takes from it.
   // There is no library item, so nothing is rated, dimmed, bounced or smoothed.
-  async onStreamLoaded(screen, stream, filename) {
+  async onStreamLoaded(screen, stream, filename, stale = () => false) {
     Object.assign(screen, { media: null, stream, bouncing: false, filename, loadedAt: this.now(), fade: null });
     // Up from black as for a library item: next/prev fade out before switching, and mpv keeps the brightness
     this.wallpaperFade.loaded(screen).catch(error => this.logger.warn('Wallpaper fade failed', { monitor: screen.monitor.name, error: error.message }));
@@ -1085,6 +1096,7 @@ export class Daemon {
       await screen.client.setProperty('speed', stream.speed);
       if (this.wallpaperPresetOn(screen.monitor.name)?.shuffle !== false) screen.entryId = await reshuffleOnWrap(screen.client, screen.entryId);
       const position = await screen.client.getProperty('time-pos').catch(() => 0);
+      if (stale()) return;
       for (const [name, value] of Object.entries(streamLimits(stream, this.videoDuration(screen.monitor.name), position))) {
         await screen.client.setProperty(name, value);
       }

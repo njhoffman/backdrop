@@ -677,6 +677,31 @@ describe('Daemon', () => {
       expect(client.properties.brightness).to.equal(0);
     });
 
+    it('drops the rest of a load\'s handling once a newer load replaced it, so the newer item\'s speed and limits stand', async () => {
+      db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/a.mp4', speed: 0.5 });
+      db.addMedia({ kind: 'video', source: 'local', source_id: 2, path: '/m/b.mp4', speed: 0.9 });
+      const { client } = clients[1];
+      const setProperty = client.setProperty.bind(client);
+      let release;
+      let held = false;
+      // The first load's contrast waits until the second load is done
+      client.setProperty = (name, value) => {
+        if (name === 'contrast' && !held) {
+          held = true;
+          return new Promise(resolve => { release = () => resolve(setProperty(name, value)); });
+        }
+        return setProperty(name, value);
+      };
+      await load(1, '/m/a.mp4');
+      await load(1, '/m/b.mp4');
+      expect(client.properties.speed).to.equal(0.9);
+      release();
+      await tick();
+      await tick();
+      expect(client.properties.speed).to.equal(0.9);
+      expect(daemon.screens.get('HDMI-1').media.path).to.equal('/m/b.mp4');
+    });
+
     it('applies the stored speed and remembers the video per mode and monitor', async () => {
       const id = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/v.mp4', speed: 0.6 });
       await load(1, '/m/v.mp4');
