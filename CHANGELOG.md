@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.114.0] - 2026-12-12
+
 ### Fixed
 
 - `backdrop stop` and SIGTERM no longer wait for good on the screensaver, the audio relay or the reversed and smoothed copies when a task in the daemon's queue is stuck.
