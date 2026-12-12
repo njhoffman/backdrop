@@ -43,25 +43,76 @@ export class Importer {
     this.lock = lock ?? new ImportLock(importLockPath(config));
   }
 
+  // The media files under each import folder (or each file given), sorted. Hidden names are skipped, and so is anything
+  // in the library's own media and trash folders.
   async findFiles(dirs) {
     const { media, trash } = this.config.get().paths;
     const files = [];
 
     for (const dir of dirs) {
-      if (!await fs.pathExists(dir)) {
+      let stat;
+      try {
+        stat = await fs.promises.stat(dir);
+      } catch {
         this.logger.warn('Import directory does not exist', { dir });
         continue;
       }
-      const entries = await fs.promises.readdir(dir, { recursive: true, withFileTypes: true });
-      for (const entry of entries) {
-        const file = path.join(entry.parentPath, entry.name);
-        const hidden = path.relative(dir, file).split(path.sep).some(part => part.startsWith('.'));
-        if (hidden || !MEDIA_EXTENSIONS.includes(path.extname(entry.name).toLowerCase())
-          || isInside(file, media) || isInside(file, trash)) continue;
-        if (entry.isFile() || (entry.isSymbolicLink() && await this.linksToFile(file, { media, trash }))) files.push(file);
+      // One file given (backdrop import ~/Downloads/clip.mp4)
+      if (!stat.isDirectory()) {
+        if (stat.isFile() && MEDIA_EXTENSIONS.includes(path.extname(dir).toLowerCase()) && !isInside(dir, media) && !isInside(dir, trash)) files.push(dir);
+        else this.logger.warn('Not a media file to import', { file: dir });
+        continue;
       }
+      await this.walk(dir, dir, files, { media, trash, visited: new Set() });
     }
     return [...new Set(files)].sort();
+  }
+
+  // Collects a folder's media files, its subfolders' too. A folder that cannot be read is logged and skipped, not
+  // the whole import. A linked folder is followed once per real folder (a loop ends there), and not when it holds
+  // the import folder itself (a link to .. or ~) or lies in the library's media or trash.
+  async walk(root, dir, files, context) {
+    const { media, trash, visited } = context;
+    let real;
+    try {
+      real = await fs.promises.realpath(dir);
+    } catch (error) {
+      this.logger.warn('Skipped a broken link in an import folder', { file: dir, error: error.message });
+      return;
+    }
+    if (visited.has(real) || isInside(real, media) || isInside(real, trash)) return;
+    visited.add(real);
+    let entries;
+    try {
+      entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    } catch (error) {
+      this.logger.warn('Skipped a folder the import cannot read', { dir, error: error.message });
+      return;
+    }
+    // In name order, so which of two links to one folder is followed does not depend on the filesystem
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await this.walk(root, file, files, context);
+      } else if (entry.isSymbolicLink()) {
+        const target = await fs.promises.stat(file).catch(() => null);
+        if (target?.isDirectory()) {
+          const targetReal = await fs.promises.realpath(file).catch(() => null);
+          if (targetReal && isInside(await fs.promises.realpath(root), targetReal)) {
+            this.logger.warn('Skipped a link to a folder holding the import folder', { file, target: targetReal });
+            continue;
+          }
+          await this.walk(root, file, files, context);
+        } else if (MEDIA_EXTENSIONS.includes(path.extname(entry.name).toLowerCase()) && await this.linksToFile(file, { media, trash })) {
+          files.push(file);
+        }
+      } else if (entry.isFile() && MEDIA_EXTENSIONS.includes(path.extname(entry.name).toLowerCase())
+        && !isInside(file, media) && !isInside(file, trash)) {
+        files.push(file);
+      }
+    }
   }
 
   // A link in an import folder (a curated folder of links, say) is imported when it reaches a regular file outside

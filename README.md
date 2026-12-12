@@ -107,6 +107,7 @@ backdrop copies                               # List the copies and what is wron
 backdrop copies --sync                        # Have the daemon make them right
 backdrop import                               # Import library.import_dirs
 backdrop import ~/Pictures/walls              # Import one folder
+backdrop import ~/Downloads/clip.mp4          # Import one file
 backdrop import --retry                       # Check files once unsupported, too small or failed again
 backdrop remove --current                     # Delete the item playing under the pointer
 backdrop remove 42                            # Delete item 42 (backdrop current shows the id)

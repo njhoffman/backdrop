@@ -218,11 +218,13 @@ daemon delete stale, unwanted and too-small copies and make the wanted ones agai
   },
   import: {
     summary: 'Copy local media into the library',
-    description: `Imports from the folders given, or from library.import_dirs. The daemon also imports on every start
-and, with library.watch_imports, when a folder changes. Files already imported and unchanged are skipped.`,
+    description: `Imports from the folders and files given, or from library.import_dirs. The daemon also imports on every
+start and, with library.watch_imports, when a folder changes. Files already imported and unchanged are skipped. A
+folder that cannot be read is skipped; a linked folder is followed once, never one holding the import folder.`,
     examples: [
       ['backdrop import', 'Import library.import_dirs'],
       ['backdrop import ~/Pictures/walls', 'Import one folder'],
+      ['backdrop import ~/Downloads/clip.mp4', 'Import one file'],
       ['backdrop import --retry', 'Check files once unsupported, too small or failed again']
     ],
     seeAlso: ['backdrop rescan', 'backdrop remove']

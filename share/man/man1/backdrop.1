@@ -591,11 +591,11 @@ Have the daemon make them right
 \fBbackdrop\fR \fBimport\fR [\fIDIRS...\fR] [switches]
 Copy local media into the library.
 .IP
-Imports from the folders given, or from library.import_dirs. The daemon also imports on every start and, with library.watch_imports, when a folder changes. Files already imported and unchanged are skipped.
+Imports from the folders and files given, or from library.import_dirs. The daemon also imports on every start and, with library.watch_imports, when a folder changes. Files already imported and unchanged are skipped. A folder that cannot be read is skipped; a linked folder is followed once, never one holding the import folder.
 .RS
 .TP
 \fIDIRS...\fR
-Directories to import from
+Folders or media files to import from
 .TP
 \fB\-\-retry\fR
 Check files once recorded as unsupported, too small or failed again, though unchanged
@@ -614,6 +614,13 @@ Import library.import_dirs
 backdrop import ~/Pictures/walls
 .fi
 Import one folder
+.RE
+.PP
+.RS
+.nf
+backdrop import ~/Downloads/clip.mp4
+.fi
+Import one file
 .RE
 .PP
 .RS

@@ -306,7 +306,7 @@ class BackdropApp {
     program
       .command('import')
       .description('Copy approved local media into the library (default: library.import_dirs)')
-      .argument('[dirs...]', 'Directories to import from')
+      .argument('[dirs...]', 'Folders or media files to import from')
       .option('--retry', 'Check files once recorded as unsupported, too small or failed again, though unchanged')
       .action(this.action((dirs, options) => importer.import(dirs, options)));
 

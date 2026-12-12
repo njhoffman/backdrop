@@ -22,10 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An error or load notification whose message starts with a dash is shown instead of failing.
 - `current`, `next`, `mode`, `keep`/`skip --next` and the web page give `bounce_state` with the playing item, and `rating.at` is ISO UTC everywhere in the JSON.
 - The web Search page fetches a picture asked for twice at once only once and writes it whole, and the daily purge removes the pictures of results downloaded or removed.
+- An import folder with an unreadable subfolder imports the rest instead of failing, and a linked folder is followed once, never one holding the import folder (a link to `..` or `~`) or inside the library.
 
 ### Changed
 
 - A relative path in the config file (`paths.*`, `library.import_dirs`) is relative to the config file's folder, so the daemon and every command agree on it.
+
+### Added
+
+- `backdrop import FILE` imports a single media file.
 
 ## [3.113.2] - 2026-12-12
 

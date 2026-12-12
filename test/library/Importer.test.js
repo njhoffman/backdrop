@@ -132,6 +132,44 @@ describe('Importer', () => {
     expect(await fs.readFile(item.path, 'utf8')).to.equal('image 1920x1080');
   });
 
+  it('follows a linked folder once, never one holding the import folder or inside the library', async () => {
+    const elsewhere = path.join(tempDir, 'elsewhere');
+    await fs.outputFile(path.join(elsewhere, 'a.png'), 'image 1920x1080 a');
+    await write('own.png', 'image 1920x1080 own');
+    await fs.symlink(elsewhere, path.join(source, 'linked'));
+    await fs.symlink(elsewhere, path.join(source, 'again'));
+    await fs.symlink(tempDir, path.join(source, 'up'));
+    await fs.symlink(source, path.join(source, 'self'));
+    const media = path.join(tempDir, 'library', 'media');
+    await fs.outputFile(path.join(media, 'local-1.png'), 'image 1920x1080 lib');
+    await fs.symlink(media, path.join(source, 'lib'));
+
+    const files = await importer.findFiles([source]);
+
+    expect(files.map(file => path.relative(source, file))).to.deep.equal(['again/a.png', 'own.png']);
+  });
+
+  it('skips a folder it cannot read and imports the rest', async function () {
+    if (process.getuid?.() === 0) this.skip();
+    await write('ok.png', 'image 1920x1080');
+    const locked = path.join(source, 'locked');
+    await fs.outputFile(path.join(locked, 'x.png'), 'image 1920x1080 x');
+    await fs.chmod(locked, 0o000);
+    try {
+      const summary = await run();
+      expect(summary.scanned).to.equal(1);
+    } finally {
+      await fs.chmod(locked, 0o755);
+    }
+  });
+
+  it('imports a single media file given in place of a folder', async () => {
+    const file = await write('one.png', 'image 1920x1080');
+    const summary = await importer.importDirs([file]);
+    expect(summary.imported).to.have.length(1);
+    expect(db.getMedia(summary.imported[0]).original_name).to.equal('one.png');
+  });
+
   it('removes its partial copy when the copy fails', async () => {
     await write('a.png', 'image 1920x1080');
     const copy = fs.copy;
