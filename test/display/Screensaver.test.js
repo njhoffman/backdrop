@@ -66,7 +66,7 @@ describe('Screensaver', () => {
     expect(i3()).to.include(`mode ${I3_MODE}`);
     expect(hooks()).to.deep.equal(['hide']);
     expect(daemon.visualizers.changes).to.deep.equal([['preset', 'screensaver']]);
-    expect(saver.summary()).to.deep.equal({ active: true, trigger: 'key', since: 1000 });
+    expect(saver.summary()).to.deep.equal({ active: true, trigger: 'key', since: 1000, preset_before: null });
   });
 
   it('puts everything back on leaving, focus on the workspace that had it', async () => {

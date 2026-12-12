@@ -161,8 +161,11 @@ export class Screensaver {
     return this.daemon.config.get().screensaver ?? {};
   }
 
+  // preset_before: the preset it took over, which it gives back on leaving (a restart meanwhile starts on it)
   summary() {
-    return this.active ? { active: true, ...this.active } : { active: false };
+    if (!this.active) return { active: false };
+    const before = this.saved?.preset === undefined ? this.daemon.config.get().visualizer?.preset ?? null : this.saved.preset;
+    return { active: true, ...this.active, ...(this.saved ? { preset_before: before } : {}) };
   }
 
   async begin() {

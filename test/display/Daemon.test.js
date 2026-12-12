@@ -7,7 +7,7 @@ import path from 'path';
 import os from 'os';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { childrenPath, processStart } from '../../src/display/children.js';
-import { Daemon, MOTION_SCRIPT, buildCommand, defaultGpuApi, defaultHwdec, readState, statePath, nextFiltersPath, controlPath, controlRequestPath, isProcessRunning } from '../../src/display/Daemon.js';
+import { Daemon, MOTION_SCRIPT, buildCommand, defaultGpuApi, defaultHwdec, readState, statePath, nextFiltersPath, controlPath, controlRequestPath, isProcessRunning, queuedFrom, QUEUE_SLOW_MS } from '../../src/display/Daemon.js';
 import { lastMediaKey, setMode } from '../../src/display/Playlist.js';
 import { FakeMpvClient, FakeChild, makeConfig, silentLogger, LISTMONITORS_TWO, writeDaemonState } from '../helpers/fakes.js';
 import { lifecycleNotifications, notifications } from '../helpers/setup.js';
@@ -124,6 +124,38 @@ describe('Daemon', () => {
     daemon.nowPlaying.track = 'mpd:e';
     await daemon.songPulse();
     expect(pulses).to.equal(3);
+  });
+
+  describe('the queue', () => {
+    it('names the code that queued a task, past Daemon.enqueue', () => {
+      const stack = 'Error\n    at Daemon.enqueue (file:///x/src/display/Daemon.js:1700:5)\n    at enqueue (file:///x/src/display/Daemon.js:316:20)\n'
+        + '    at async VisualizerManager.setElsewhere (file:///x/src/visualizer/VisualizerManager.js:806:16)\n';
+      expect(queuedFrom(stack)).to.equal('VisualizerManager.setElsewhere VisualizerManager.js:806');
+      expect(queuedFrom('Error\n    at file:///x/src/display/daemon/Schedule.js:46:51\n')).to.equal('Schedule.js:46');
+      expect(queuedFrom('')).to.equal('unknown');
+    });
+
+    it('says once which task has held the queue too long, and names it on failure', async () => {
+      let clock = 0;
+      const warnings = [];
+      const errors = [];
+      const daemon = makeDaemon({ now: () => clock, logger: { ...silentLogger, warn: (message, meta) => warnings.push([message, meta]), error: (message, meta) => errors.push([message, meta]) } });
+      let finish;
+      daemon.enqueue(() => new Promise(resolve => { finish = resolve; }), 'stuck task');
+      const after = daemon.enqueue(() => {}, 'next');
+      await new Promise(resolve => setImmediate(resolve));
+      daemon.checkQueue();
+      expect(warnings).to.deep.equal([]);
+      clock = QUEUE_SLOW_MS + 1000;
+      daemon.checkQueue();
+      daemon.checkQueue();
+      expect(warnings).to.deep.equal([['A daemon task has not finished: every request after it waits', { task: 'stuck task', seconds: 31 }]]);
+      finish();
+      await after;
+      expect(daemon.queueTask).to.equal(null);
+      await daemon.enqueue(() => { throw new Error('boom'); }, 'failing');
+      expect(errors).to.deep.equal([['Daemon request failed', { error: 'boom', task: 'failing' }]]);
+    });
   });
 
   describe('playlist filter', () => {

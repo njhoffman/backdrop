@@ -63,6 +63,23 @@ describe('AutoPreset', () => {
     expect(tasks).to.have.length(1);
   });
 
+  it('does not wait in the daemon queue for its own pick, queued behind the song message that asked for it', async () => {
+    const { daemon } = fakeDaemon();
+    // A serial queue, as the daemon's
+    let queue = Promise.resolve();
+    daemon.enqueue = fn => (queue = queue.then(fn));
+    let listener;
+    const nowPlaying = { subscribe: fn => { listener = fn; }, use() {}, release() {} };
+    const preset = new AutoPreset(daemon, { nowPlaying });
+    const decide = sinon.stub(preset, 'decide').resolves();
+    // NowPlaying tells its listeners from a queued task, awaiting each
+    const told = daemon.enqueue(async () => { await listener('music'); return 'told'; });
+    const settled = await Promise.race([told, new Promise(resolve => setTimeout(() => resolve('held'), 200))]);
+    expect(settled).to.equal('told');
+    await queue;
+    expect(decide.callCount).to.equal(1);
+  });
+
   it('learns about lyrics from the server\'s sleeved while the audio relay follows it', async () => {
     const { daemon } = fakeDaemon();
     const watchers = [];

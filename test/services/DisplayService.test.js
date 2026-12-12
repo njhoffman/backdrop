@@ -151,6 +151,17 @@ describe('DisplayService', () => {
       expect(result.web).to.deep.equal({ from: null });
     });
 
+    it('restarts a daemon in the screensaver on the preset the screensaver took over', async () => {
+      config.set('visualizer.enabled', true);
+      const service = make({ exec: sinon.stub().rejects(new Error('inactive')), kill: sinon.stub(), timeout: 50 });
+      service.stop = sinon.stub().resolves({ action: 'stopped' });
+      service.start = sinon.stub().resolves({ action: 'started', state: { pid: 78 } });
+      await writeDaemonState(dir, { pid: process.pid, version: '3.112.0', visualizer: { enabled: true, preset: 'screensaver', chosen: 'screensaver' },
+        screensaver: { active: true, trigger: 'key', since: 1, preset_before: 'testing' } });
+      await service.restart({ ifStale: true, version: '3.112.1' });
+      expect(service.start.firstCall.args[0]).to.deep.equal({ preset: 'testing' });
+    });
+
     it('restarts a web server through its systemd unit when that runs it, and starts a plain daemon plainly', async () => {
       // Only the web server's unit is active
       const exec = sinon.stub().callsFake(async (file, args) => {

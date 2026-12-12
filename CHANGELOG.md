@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.112.2] - 2026-12-12
+
+### Fixed
+
+- The screensaver can always be left again: with the automatic preset following the music, a change of play state made the daemon wait on itself, so every request after it (leaving the screensaver, the menu, the CLI) timed out with "The daemon did not answer" and the screens stayed covered. The same wait kept a monitor's wallpaper from coming back in the screensaver.
+- `backdrop restart` in the screensaver starts on the preset the screensaver took over, rather than none (state.json's `screensaver.preset_before`).
+
+### Added
+
+- The daemon logs which task holds its queue when one runs over 30 s, naming the code that queued it.
+
 ## [3.112.1] - 2026-12-12
 
 ### Fixed

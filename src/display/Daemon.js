@@ -39,6 +39,19 @@ import { settlesWithin } from '../utils/wait.js';
 import { daemonLockPath, statePath, nextFiltersPath } from './runtimeFiles.js';
 import { FileLock } from '../utils/fileLock.js';
 import { Screensaver, IDLE_CHECK_MS, reservedPresets } from './daemon/Screensaver.js';
+
+// A queued task running longer than this is logged with where it was queued from; checked this often
+export const QUEUE_SLOW_MS = 30_000;
+const QUEUE_CHECK_MS = 10_000;
+
+// The first stack line outside Daemon.enqueue: the file and line of the code that queued a task (src/... :LINE)
+export function queuedFrom(stack = '') {
+  const lines = stack.split('\n').slice(1).map(line => line.trim());
+  const caller = lines.find(line => !/\benqueue\b/.test(line)) ?? lines[0] ?? '';
+  const where = /([^/\s(]+\.js):(\d+)/.exec(caller);
+  const name = /^at (?:async )?([\w.$<>]+) /.exec(caller)?.[1];
+  return where ? `${name ? `${name} ` : ''}${where[1]}:${where[2]}` : 'unknown';
+}
 import { AutoPreset } from './daemon/AutoPreset.js';
 import { NowPlaying } from './daemon/NowPlaying.js';
 import { ControlRequests } from './daemon/ControlRequests.js';
@@ -471,6 +484,7 @@ export class Daemon {
     this.every(this.loadInterval, () => this.enqueue(() => this.load.check()));
     this.every(this.powerInterval(), () => this.enqueue(() => this.power.check()));
     this.every(IDLE_CHECK_MS, () => this.enqueue(() => this.screensaver.checkIdle()));
+    this.every(QUEUE_CHECK_MS, () => this.checkQueue());
   }
 
   // Wanted by the user and allowed by the system load (a look may still hide it on a monitor: showsWallpaperOn)
@@ -1571,7 +1585,7 @@ export class Daemon {
     // The queue's last check, but not for ever: one hung task (an X request, a visualizer switch) must not keep the
     // wallpapers up, so a stop or SIGTERM goes on after a while
     if (this.reconciling && !await settlesWithin(this.reconciling, this.stopGrace * 2)) {
-      this.logger.warn('Stopping without waiting for the daemon queue: a task in it did not finish', { waitedMs: this.stopGrace * 2 });
+      this.logger.warn('Stopping without waiting for the daemon queue: a task in it did not finish', { waitedMs: this.stopGrace * 2, task: this.queueTask?.label ?? null });
     }
 
     await this.screensaver.leave();
@@ -1691,9 +1705,26 @@ export class Daemon {
   }
 
   // Signal handlers run one at a time
-  enqueue(task) {
-    this.queue = this.queue.then(task).catch(error => this.logger.error('Daemon request failed', { error: error.message }));
+  // label: what the task is, for the log when it runs too long; by default the file and line that queued it
+  enqueue(task, label = queuedFrom(new Error().stack)) {
+    this.queue = this.queue.then(() => {
+      const running = { label, since: this.now() };
+      this.queueTask = running;
+      return Promise.resolve().then(task).finally(() => {
+        if (this.queueTask === running) this.queueTask = null;
+      });
+    }).catch(error => this.logger.error('Daemon request failed', { error: error.message, task: label }));
     return this.queue;
+  }
+
+  // Says once which task holds the queue past QUEUE_SLOW_MS: every request after it waits, the CLIs time out
+  checkQueue() {
+    const running = this.queueTask;
+    if (!running || running.warned) return;
+    const ms = this.now() - running.since;
+    if (ms < QUEUE_SLOW_MS) return;
+    running.warned = true;
+    this.logger.warn('A daemon task has not finished: every request after it waits', { task: running.label, seconds: Math.round(ms / 1000) });
   }
 
   // Runs until SIGINT/SIGTERM, or until a control request leaves nothing on. An uncaught error stops

@@ -41,7 +41,12 @@ export class AutoPreset {
   } = {}) {
     Object.assign(this, { daemon, now, workspaceWatcher });
     this.nowPlaying = nowPlaying ?? new NowPlaying(daemon, follow);
-    this.nowPlaying.subscribe(kind => (kind === 'cover' ? undefined : this.queueDecide()));
+    // Queued, not awaited: NowPlaying tells its listeners from inside the daemon queue (a song or music message),
+    // so waiting there for a task queued behind it would hold the queue for ever (2026-12-12: the screensaver could
+    // not be left)
+    this.nowPlaying.subscribe(kind => {
+      if (kind !== 'cover') this.queueDecide().catch(error => this.daemon.logger.warn('Automatic preset failed', { error: error.message }));
+    });
     // Outputs whose visible workspace has no windows, while a rule names view: empty; null until i3 has said (every
     // monitor counts as covered), and the watcher that follows them
     this.empty = null;
