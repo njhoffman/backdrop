@@ -574,10 +574,12 @@ function buttonMarkup(entry, { faded = true } = {}) {
   const clean = text => escapeMarkup(text).replace(/\|/g, '¦');
   const caption = clean(entry.caption ?? entry.label);
   const key = entry.key ? `<span alpha="55%">${escapeMarkup(entry.key)}</span>  ` : '';
-  // No glyph line for an entry with a picture, or one that leaves out its icon (plain: one line, the fork's preset names)
-  const glyph = entry.image || entry.icon === null ? '' : `<span font_size="x-large">${entry.icon || ' '}</span>\n`;
+  // No glyph line for an entry with a picture, or one that leaves out its icon (plain: one line, the fork's preset names);
+  // an inline icon goes before the caption at its size, so the button stays one line
+  const inline = Boolean(entry.inlineIcon && entry.icon);
+  const glyph = entry.image || entry.icon === null || inline ? '' : `<span font_size="x-large">${entry.icon || ' '}</span>\n`;
   const detail = entry.detail ? `\n<span font_size="small" alpha="70%">${clean(entry.detail)}</span>` : '';
-  const text = `${glyph}${key}${entry.active ? `<b>${caption}</b>` : caption}${detail}`;
+  const text = `${glyph}${inline ? `${entry.icon}  ` : ''}${key}${entry.active ? `<b>${caption}</b>` : caption}${detail}`;
   return entry.disabled && faded ? `<span alpha="35%">${text}</span>` : text;
 }
 
@@ -660,7 +662,7 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
     const { lines, columns } = gridOf(menu);
     const images = menu.entries.some(entry => entry.image);
     // Lines a button takes: its glyph (unless every one leaves it out), key and caption, and its detail line
-    const glyphs = menu.entries.some(entry => entry.icon !== null);
+    const glyphs = menu.entries.some(entry => entry.icon !== null && !entry.inlineIcon);
     const height = (glyphs ? 3 : 1) + (menu.entries.some(entry => entry.detail) ? 1 : 0) - (images && menu.entries.every(entry => entry.image) ? 1 : 0);
     const pictures = menu.entries.some(entry => entry.preview);
     const message = menu.message?.trim() ? menu.message : null;
@@ -2877,10 +2879,12 @@ export class MenuCommand {
       };
       const stepTarget = delta => takeTarget(targets[(targets.indexOf(target) + delta + targets.length) % targets.length]);
       const entries = [
-        ...(targeting ? [{ icon: VISUALIZER_ICONS.monitor, label: `monitor: ${target ?? 'all'}`, caption: 'monitor', detail: target ?? 'all', active: target !== null,
+        // Icon and value on one line: with a glyph line, a caption and a detail, every button of the grid would be four
+        // lines tall and the grid would run off the screen
+        ...(targeting ? [{ icon: VISUALIZER_ICONS.monitor, inlineIcon: this.fork, label: `monitor: ${target ?? 'all'}`, caption: target ?? 'all', active: target !== null,
           about: escapeMarkup(`the preset for ${target ?? 'every monitor'}; Shift+H and Shift+L (or Enter) step through all, ${targets.slice(1).join(', ')}`),
           step: delta => stepTarget(delta), target: true }] : []),
-        ...(tried ? [{ icon: VISUALIZER_ICONS.save, label: 'keep', caption: `keep ${label(current)}`, ...described(current),
+        ...(tried ? [{ icon: VISUALIZER_ICONS.save, inlineIcon: this.fork, label: 'keep', caption: `keep ${label(current)}`, ...described(current),
           ...(this.fork && !target ? { about: `${escapeMarkup(`keeps ${current ?? 'none'}, which the automatic preset then holds`)}\n${presetAbout(current, about(current))}` } : {}) }] : []),
         // One line each on the fork, the picture being the banner's; else under the same icon
         ...values.map(name => {

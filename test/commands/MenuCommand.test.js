@@ -496,6 +496,19 @@ describe('MenuCommand', () => {
       expect(plain.calls[0].args).to.not.include('-sort');
     });
 
+    it('fork: an inline icon keeps a button to its caption line, so a grid of them is two lines tall with details', async () => {
+      const { spawn, calls } = fakeSpawn(0, '0 \n');
+      await forkView([], spawn)({
+        prompt: 'load', entries: [
+          { icon: 'M', inlineIcon: true, label: 'monitor: DP-1', caption: 'DP-1' },
+          { icon: null, label: 'ring', detail: 'DP-1, HDMI-1' }
+        ]
+      });
+      const { args } = calls[0];
+      expect(args[args.indexOf('-eh') + 1]).to.equal('2');
+      expect(calls[0].input().split('|')[0]).to.match(/^M {2}DP-1\0/);
+    });
+
     it('fork: each button\'s details, the path as breadcrumbs, the status line, disabled and stepping rows', async () => {
       const { spawn, calls } = fakeSpawn(0, '1 \n');
       const forked = { ...menu, path: ['a "b".mp4', 'speed/dim'], entries: [

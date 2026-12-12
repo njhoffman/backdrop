@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A song skipped to after a pause longer than `visualizer.auto.song_grace` gets the whole grace for its lyrics to load, instead of dropping at once to a look without lyrics.
 - A lyrics page change (shown or hidden, the veil, lyric colors) that sleeved did not answer in time is sent again through `sleeve ctl` instead of being lost until sleeved restarts.
 
+### Changed
+
+- The load preset menu fits on the screen: its monitor and keep buttons show their icon beside the value on one line, so every button is at most two lines tall (the name, and the monitors holding it).
+
 ## [3.111.0] - 2026-12-12
 
 ### Fixed
