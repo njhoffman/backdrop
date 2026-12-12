@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When xwinwrap dies on its own, its mpv is ended too rather than left decoding, and the cleanup after a crash finds an mpv whose xwinwrap is gone.
 - After a daemon killed with SIGKILL, a new process reusing its pid no longer makes `start` think it still runs, leaving its wallpapers up.
 - Dropping a file that failed to play no longer removes another playlist entry when a `next` moved entries at the same moment.
+- A request the daemon cannot apply (`backdrop next`, `stop -m`, a menu action) reports the daemon's error at once instead of waiting 15 s and saying the daemon did not answer.
 
 ## [3.110.0] - 2026-12-12
 

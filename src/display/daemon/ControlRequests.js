@@ -16,8 +16,8 @@ export class ControlRequests {
   // SIGUSR1: applies every pending request, oldest first: one file per request (control-<id>.json, written by
   // sendControl) and the single control.json of CLIs before 2.38.2. Each is { pid, wallpaper, visualizer,
   // durations, preset, ... }, each part optional, and is applied only when pid is this daemon's. The ids of
-  // handled requests go into state.json for the CLIs waiting on them; a request that fails is left out, so its
-  // CLI reports that the daemon did not answer. With neither part left on, the daemon stops.
+  // handled requests go into state.json for the CLIs waiting on them; a request that fails goes into its failed list
+  // with the error, which its CLI reports at once. With neither part left on, the daemon stops.
   async apply() {
     if (this.daemon.stopping) return;
     const pending = await this.pending();
@@ -34,6 +34,7 @@ export class ControlRequests {
         await this.applyRequest(request);
       } catch (error) {
         this.daemon.logger.error('Control request failed', { error: error.message });
+        if (id) this.daemon.failedRequests = [...this.daemon.failedRequests, { id, error: error.message }].slice(-HANDLED_KEPT);
         continue;
       }
       this.daemon.controlGeneration++;

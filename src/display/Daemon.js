@@ -253,6 +253,8 @@ export class Daemon {
     // the latest ones, so a CLI waits for its own request rather than for any
     this.controlGeneration = 0;
     this.handledRequests = [];
+    // Requests that failed, { id, error }, so their CLIs report the error rather than wait
+    this.failedRequests = [];
     // Hangs per media id this run, and the ids dropped after HANGS_TO_DROP of them (onHung)
     this.hangs = new Map();
     this.dropped = new Set();
@@ -1374,7 +1376,7 @@ export class Daemon {
     // version tells the CLI this daemon reloads the visualizer on SIGHUP, and control that it applies
     // control requests on SIGUSR1, rather than dying from either signal; handled that it reads one file per request
     await fs.writeJson(temporary, {
-      pid: process.pid, started: this.processStarted ??= processStart(process.pid), version, wallpaper: this.wallpaper, monitors_off: [...this.monitorsOff].sort(), wallpaper_preset: this.wallpaperPreset?.name ?? null, load: this.load.summary(), control: this.controlGeneration, handled: this.handledRequests, monitors,
+      pid: process.pid, started: this.processStarted ??= processStart(process.pid), version, wallpaper: this.wallpaper, monitors_off: [...this.monitorsOff].sort(), wallpaper_preset: this.wallpaperPreset?.name ?? null, load: this.load.summary(), control: this.controlGeneration, handled: this.handledRequests, failed: this.failedRequests, monitors,
       // The least a wallpaper is dimmed now (the music and night dims), for `backdrop dim`
       dim_floor: this.dims.shownDim(null),
       visualizer: this.visualizers.summary(), auto: this.autoPreset.summary(), screensaver: this.screensaver.summary(), smoothing: this.smoothing.summary(), bounce: this.bounce.summary(),

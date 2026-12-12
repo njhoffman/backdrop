@@ -72,6 +72,16 @@ describe('sendControl', () => {
     expect(await pendingIds()).to.deep.equal([]);
   });
 
+  it('reports the error of a request the daemon could not apply at once, rather than waiting', async () => {
+    await writeState({ handled: [] });
+    const state = { pid: process.pid, control: 0, handled: [] };
+    const kill = async () => { await writeState({ control: 1, handled: [], failed: [{ id: 'mine', error: 'No monitor HDMI-9' }] }); };
+    const started = Date.now();
+    const error = await sendControl(dir, state, { monitor_off: { monitor: 'HDMI-9', off: true } }, { kill, id: 'mine', timeout: 5000 }).catch(caught => caught);
+    expect(error.message).to.equal('No monitor HDMI-9');
+    expect(Date.now() - started).to.be.below(1000);
+  });
+
   it('withdraws the request when the signal fails', async () => {
     const kill = () => { throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' }); };
     const error = await sendControl(dir, { pid: process.pid, control: 0, handled: [] }, { wallpaper: true }, { kill, id: 'x' }).catch(caught => caught);

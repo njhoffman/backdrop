@@ -47,6 +47,9 @@ export async function sendControl(runtimeDir, state, change, { kill = process.ki
   const deadline = Date.now() + timeout;
   let current = state;
   while (current && !handled(current)) {
+    // Refused: the daemon's error, at once
+    const failure = perRequest && current.failed?.find(item => item.id === id);
+    if (failure) throw new Error(failure.error);
     if (Date.now() > deadline) {
       await withdraw();
       throw new Error(`The daemon did not answer${logfile ? `; see ${logfile}` : ''}`);

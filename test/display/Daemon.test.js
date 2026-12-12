@@ -1722,11 +1722,12 @@ describe('Daemon', () => {
       await daemon.applyControl();
 
       // control.json first, then by name: the visualizer turned on, the wallpaper off, then the visualizer off
-      // would leave nothing, so the stop check waits until all were applied; 3-c failed and is not listed
+      // would leave nothing, so the stop check waits until all were applied; 3-c failed and is listed apart, with why
       await daemon.stopped;
       expect(calls.filter(call => Array.isArray(call) && call[0] === 'visualizer')).to.deep.equal([['visualizer', true], ['visualizer', false]]);
       expect(await readState(tempDir)).to.be.null;
       expect(daemon.handledRequests).to.deep.equal(['1-a', '2-b']);
+      expect(daemon.failedRequests).to.deep.equal([{ id: '3-c', error: 'durations broke' }]);
       expect(daemon.controlGeneration).to.equal(3);
       expect((await fs.readdir(tempDir)).filter(name => name.includes('control'))).to.deep.equal(['.control-4-d.json.tmp']);
     });
