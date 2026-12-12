@@ -1457,15 +1457,27 @@ describe('MenuCommand', () => {
       display.control.state = sinon.stub().callsFake(async () => ({
         monitors, visualizer: vis, auto: { enabled: true, moment: { view: 'screensaver', lyrics: false, music: true, prefer: 'cover', image: ['grayscale', 'dark'] } }
       }));
-      // lyrics: false -> any; image: any -> grayscale; then save
+      // lyrics: none -> timed; image: any -> grayscale; then save
       picks = [{ key: 'a' }, { key: 'y' }, { key: 'i' }, { key: 's' }, null];
       await open().open({ page: 'visualizer' });
       const rule = shown.filter(menu => menu.prompt === 'save auto');
       expect(rule[0].title).to.equal('visualizer  ›  save auto  ›  ring');
-      expect(rule[0].entries.map(entry => entry.detail)).to.deep.equal(['screensaver', 'no lyrics', 'any', 'playing', 'follows cover', 'any', 'ring']);
+      expect(rule[0].entries.map(entry => entry.detail)).to.deep.equal(['screensaver', 'any monitor', 'no lyrics', 'playing', 'follows cover', 'any', 'ring']);
       expect(rule[0].message).to.include('<b>the screensaver, no lyrics, music playing, the cover preferred</b>').and.include('a new rule');
-      expect(rule.at(-1).entries.map(entry => entry.detail)).to.deep.equal(['screensaver', 'any', 'any', 'playing', 'follows cover', 'grayscale', 'ring']);
-      expect(config.get().visualizer.auto.rules).to.deep.equal([{ when: { view: 'screensaver', music: true, prefer: 'cover', image: 'grayscale' }, preset: 'ring' }]);
+      expect(rule.at(-1).entries.map(entry => entry.detail)).to.deep.equal(['screensaver', 'any monitor', 'timed (lines or words)', 'playing', 'follows cover', 'grayscale', 'ring']);
+      expect(config.get().visualizer.auto.rules).to.deep.equal([{ when: { view: 'screensaver', music: true, prefer: 'cover', image: 'grayscale', lyrics: true }, preset: 'ring' }]);
+    });
+
+    it('saves a rule for one monitor\'s empty workspace, with lines but no word times', async () => {
+      vis.preset = 'ring';
+      display.control.state = sinon.stub().callsFake(async () => ({ monitors, visualizer: vis, auto: { enabled: true, moment: { view: 'desktop', lyrics: true } } }));
+      // view: desktop -> empty; monitor: any -> primary -> secondary; lyrics: timed -> lines; then save
+      picks = [{ key: 'a' }, { key: 'v' }, { key: 'o' }, { key: 'o' }, { key: 'y' }, { key: 's' }, null];
+      await open().open({ page: 'visualizer' });
+      const rule = shown.filter(menu => menu.prompt === 'save auto');
+      expect(rule.at(-1).entries.slice(0, 3).map(entry => entry.detail)).to.deep.equal(['empty workspace', 'secondary monitor', 'lines only']);
+      expect(rule.at(-1).message).to.include('an empty workspace, a secondary monitor, lyrics, no word times');
+      expect(config.get().visualizer.auto.rules).to.deep.equal([{ when: { view: 'empty', monitor: 'secondary', lyrics: true, words: false }, preset: 'ring' }]);
       expect(await fs.readFile(configFile, 'utf8')).to.include('# kept').and.include('auto:');
       expect(requests.at(-1)).to.deep.equal({ reload_config: true });
     });

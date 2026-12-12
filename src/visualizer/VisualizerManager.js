@@ -54,6 +54,12 @@ const PIPE_GAP_MS = 100;
 const FADE_STEP_MS = 40;
 // Whether an X request failed for a window that is no longer there
 const windowGone = error => /bad window/i.test(error?.message ?? '');
+// Whether two { monitor: preset } mappings name the same presets
+function sameMapping(a = {}, b = {}) {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key => a[key] === b[key]);
+}
+
 // What glava's --print-window prints
 const WINDOW_ID = /^0x[0-9a-f]+$/i;
 // The engines that record the visualizer's audio source
@@ -271,6 +277,9 @@ export class VisualizerManager {
     // and whether the screensaver holds them off (it shows its look on every monitor)
     this.monitorPresets = undefined;
     this.monitorPresetsHeld = false;
+    // The automatic preset's picks for monitors whose pick differs from the primary's (AutoPreset), under the ones given
+    // by hand; the screensaver does not hold them off, since its look is the automatic preset's then
+    this.autoMonitorPresets = {};
     // Monitors backdrop is off on (`backdrop stop -m`): nothing runs there
     this.monitorsOff = new Set();
     // The relay's sink monitor while this machine is an audio client, over source: auto (setRelaySource)
@@ -691,7 +700,9 @@ export class VisualizerManager {
 
   // The same for the look chosen, without the one for a song on another device over it
   chosenOptions(live = this.live) {
-    const monitors = this.monitorPresetsHeld ? {} : this.monitorPresets;
+    const auto = this.autoMonitorPresets ?? {};
+    const monitors = Object.keys(auto).length ? { ...auto, ...(this.monitorPresetsHeld ? {} : this.assignedPresets) }
+      : this.monitorPresetsHeld ? {} : this.monitorPresets;
     return { live, ...(this.presetOverride === undefined ? {} : { preset: this.presetOverride }), ...(monitors === undefined ? {} : { monitorPresets: monitors }) };
   }
 
@@ -714,13 +725,32 @@ export class VisualizerManager {
     await this.changePreset(() => { this.monitorPresets = next; });
   }
 
+  // The automatic preset's pick: name for every monitor, and monitors' own picks ({ monitor: preset }) where they
+  // differ, in one switch. A preset that does not exist is refused before anything changes.
+  async setAutoPresets(name, monitors = {}) {
+    if (sameMapping(monitors, this.autoMonitorPresets)) return this.setPreset(name);
+    visualizerSettings(this.config.get().visualizer, { ...this.settingsOptions(), preset: name, monitorPresets: { ...monitors, ...this.assignedPresets } });
+    this.autoMonitorPresets = { ...monitors };
+    await this.setPreset(name);
+  }
+
+  // Only the monitors' automatic picks: none when automatic picking ends
+  async setAutoMonitorPresets(monitors) {
+    if (sameMapping(monitors, this.autoMonitorPresets)) return;
+    if (!this.active) {
+      this.autoMonitorPresets = { ...monitors };
+      return;
+    }
+    await this.changePreset(() => { this.autoMonitorPresets = { ...monitors }; });
+  }
+
   // The screensaver shows its look on every monitor (held), and the monitors' own presets come back after; switches only
   // when what shows differs, since the screensaver's own preset switch may have taken it in already
   async holdMonitorPresets(held) {
     this.monitorPresetsHeld = held;
-    const shows = Object.keys(this.settings?.monitorPresets ?? {}).length > 0;
-    const wanted = !held && Object.keys(this.assignedPresets).length > 0;
-    if (this.active && shows !== wanted) await this.changePreset(() => {});
+    const shows = this.settings?.monitorPresets ?? {};
+    const wanted = { ...this.autoMonitorPresets, ...(held ? {} : this.assignedPresets) };
+    if (this.active && !sameMapping(shows, wanted)) await this.changePreset(() => {});
   }
 
   // Whether the chosen look gives way to visualizer.preset_elsewhere: it has a sleeve page to follow songs with, so
@@ -2229,6 +2259,7 @@ export class VisualizerManager {
       // The monitors given their own preset (setMonitorPreset, else visualizer.monitor_presets), kept while the
       // screensaver shows its look everywhere; state.json monitors have the preset each shows alone
       monitorPresets: this.assignedPresets,
+      autoMonitorPresets: this.autoMonitorPresets,
       compositor: this.compositor,
       // Instances that said they draw without the GPU ("monitor/instance"), for backdrop doctor
       software: [...this.entries.values()].filter(entry => entry.software).map(entry => `${entry.monitor.name}/${entry.instance.name}`),

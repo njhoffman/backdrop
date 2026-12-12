@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { AUTO_RULES, choosePreset, describeWhen, imageStats, imageTags, inTimeRange, ruleFits, ruleProblem, timeRange, untilNextBoundary } from '../../src/visualizer/autoRules.js';
+import { AUTO_RULES, choosePreset, describeWhen, imageStats, imageTags, inTimeRange, ruleFits, ruleProblem, sameWhen, timeRange, untilNextBoundary } from '../../src/visualizer/autoRules.js';
 import { BUILTIN_PRESETS } from '../../src/visualizer/presets.js';
 
 const pixels = (rgb, count = 4) => Buffer.from(Array.from({ length: count }, () => rgb).flat());
@@ -110,7 +110,7 @@ describe('autoRules', () => {
   it('names only presets there are, and checks a rule\'s conditions', () => {
     const presets = Object.keys(BUILTIN_PRESETS);
     for (const rule of AUTO_RULES) expect(ruleProblem(rule, presets), rule.preset).to.equal(null);
-    expect(ruleProblem({ when: { view: 'tv' }, preset: 'ring' }, presets)).to.equal('when.view must be screensaver or desktop');
+    expect(ruleProblem({ when: { view: 'tv' }, preset: 'ring' }, presets)).to.equal('when.view must be screensaver, desktop, empty');
     expect(ruleProblem({ when: { image: 'sepia' }, preset: 'ring' }, presets)).to.match(/^when.image must be among/);
     expect(ruleProblem({ when: { lyrics: 'yes' }, preset: 'ring' }, presets)).to.equal('when.lyrics must be true or false');
     expect(ruleProblem({ when: { mood: 'calm' }, preset: 'ring' }, presets)).to.match(/^when.mood is not one of/);
@@ -127,5 +127,37 @@ describe('autoRules', () => {
       .to.deep.equal(['lyrics-blurred-soft-tinted', 'lyrics-frosted', 'lyrics-record', 'lyrics-blurred-soft-tinted', 'lyrics-record']);
     // a single preset whatever the turn
     expect(choosePreset({ ...moment, image: ['grayscale', 'mid'] }, AUTO_RULES, () => 2).preset).to.equal('lyrics-sharp-duotone');
+  });
+
+  describe('monitors and an empty workspace', () => {
+    const presets = ['ring', 'bars'];
+    it('fits a rule for the desktop on an empty workspace too, and one for empty only there', () => {
+      expect(ruleFits({ when: { view: 'desktop' }, preset: 'ring' }, { view: 'empty' })).to.equal(true);
+      expect(ruleFits({ when: { view: 'empty' }, preset: 'ring' }, { view: 'empty' })).to.equal(true);
+      expect(ruleFits({ when: { view: 'empty' }, preset: 'ring' }, { view: 'desktop' })).to.equal(false);
+      expect(ruleFits({ when: { view: 'empty' }, preset: 'ring' }, { view: 'screensaver' })).to.equal(false);
+      // The built-in desktop rule still takes an empty workspace when no rule of the user's does
+      expect(choosePreset({ view: 'empty' }).preset).to.equal('bars');
+    });
+
+    it('fits a rule for the primary or a secondary monitor only there, and any everywhere', () => {
+      const rule = monitor => ({ when: { view: 'screensaver', monitor }, preset: 'ring' });
+      expect(ruleFits(rule('primary'), { view: 'screensaver', monitor: 'primary' })).to.equal(true);
+      expect(ruleFits(rule('primary'), { view: 'screensaver', monitor: 'secondary' })).to.equal(false);
+      expect(ruleFits(rule('secondary'), { view: 'screensaver', monitor: 'secondary' })).to.equal(true);
+      expect(ruleFits(rule('any'), { view: 'screensaver', monitor: 'secondary' })).to.equal(true);
+      // A moment naming no monitor is the primary's
+      expect(ruleFits(rule('primary'), { view: 'screensaver' })).to.equal(true);
+    });
+
+    it('checks and describes the monitor and the empty view', () => {
+      expect(ruleProblem({ when: { monitor: 'left' }, preset: 'ring' }, presets)).to.equal('when.monitor must be primary, secondary, any');
+      expect(ruleProblem({ when: { view: 'empty', monitor: 'secondary' }, preset: 'ring' }, presets)).to.equal(null);
+      expect(describeWhen({ view: 'empty', monitor: 'secondary' })).to.equal('an empty workspace, a secondary monitor');
+      expect(describeWhen({ view: 'screensaver', monitor: 'primary' })).to.equal('the screensaver, the primary monitor');
+      expect(describeWhen({ view: 'desktop', monitor: 'any' })).to.equal('the desktop');
+      expect(sameWhen({ view: 'desktop', monitor: 'any' }, { view: 'desktop' })).to.equal(true);
+      expect(sameWhen({ view: 'desktop', monitor: 'primary' }, { view: 'desktop' })).to.equal(false);
+    });
   });
 });

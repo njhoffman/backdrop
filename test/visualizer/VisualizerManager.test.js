@@ -106,7 +106,7 @@ describe('VisualizerManager', () => {
     expect(spawned).to.have.length(0);
     expect(prepared).to.deep.equal([]);
     expect(manager.summary()).to.deep.equal({
-      enabled: false, error: null, generation: 1, preset: null, chosen: null, presets: ['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'wave-mix', 'glow-bars', 'glow-tinted', 'glow-ring', 'halo', 'halo-spectrum', 'halo-drift', 'halo-nova', 'halo-circle-mist', 'halo-scope', 'radial-inferno', 'radial-embers', 'radial-sparks', 'circle-wave', 'bars-bass', 'edge-bars', 'meters', 'meters-stacked', 'dials-stacked', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-ticker', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'lyrics-oval', 'lyrics-frosted', 'lyrics-fade', 'lyrics-record', 'lyrics-depth', 'lyrics-crawl', 'lyrics-neon', 'lyrics-typed', 'lyrics-focus'], instances: ['main'], silenced: false, suspended: false, hidesWallpaper: false, hiddenWallpapers: [], monitorPresets: {}, compositor: null, software: [], musicDim: 0, musicDims: {}, live: {}, sleevedVersion: null, sleevedSocket: null
+      enabled: false, error: null, generation: 1, preset: null, chosen: null, presets: ['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'wave-mix', 'glow-bars', 'glow-tinted', 'glow-ring', 'halo', 'halo-spectrum', 'halo-drift', 'halo-nova', 'halo-circle-mist', 'halo-scope', 'radial-inferno', 'radial-embers', 'radial-sparks', 'circle-wave', 'bars-bass', 'edge-bars', 'meters', 'meters-stacked', 'dials-stacked', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-ticker', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'lyrics-oval', 'lyrics-frosted', 'lyrics-fade', 'lyrics-record', 'lyrics-depth', 'lyrics-crawl', 'lyrics-neon', 'lyrics-typed', 'lyrics-focus'], instances: ['main'], silenced: false, suspended: false, hidesWallpaper: false, hiddenWallpapers: [], monitorPresets: {}, autoMonitorPresets: {}, compositor: null, software: [], musicDim: 0, musicDims: {}, live: {}, sleevedVersion: null, sleevedSocket: null
     });
 
     config.set('visualizer.enabled', true);
@@ -259,6 +259,26 @@ describe('VisualizerManager', () => {
       expect(manager.settings.monitorPresets).to.deep.equal({});
       await manager.holdMonitorPresets(false);
       expect(manager.settings.monitorPresets).to.deep.equal({ 'HDMI-1': 'bare', 'DP-3': 'dimmed' });
+      await manager.stop();
+    });
+
+    it('runs the automatic preset\'s own picks for monitors under the ones given by hand, through the screensaver too', async () => {
+      await manager.configure();
+      await manager.sync();
+      await manager.setAutoPresets('party', { 'HDMI-1': 'bare', 'DP-3': 'dimmed' });
+      expect(manager.presetOverride).to.equal('party');
+      expect(manager.settings.monitorPresets).to.deep.equal({ 'HDMI-1': 'bare', 'DP-3': 'dimmed' });
+      expect(manager.summary()).to.deep.include({ monitorPresets: {}, autoMonitorPresets: { 'HDMI-1': 'bare', 'DP-3': 'dimmed' } });
+      // A preset given by hand wins on its monitor
+      await manager.setMonitorPreset('DP-3', 'bare');
+      expect(manager.settings.monitorPresets).to.deep.equal({ 'HDMI-1': 'bare', 'DP-3': 'bare' });
+      // The screensaver holds back the hand's, not the automatic preset's
+      await manager.holdMonitorPresets(true);
+      expect(manager.settings.monitorPresets).to.deep.equal({ 'HDMI-1': 'bare', 'DP-3': 'dimmed' });
+      await manager.holdMonitorPresets(false);
+      expect(await manager.setAutoPresets('party', { 'HDMI-1': 'loud' }).catch(error => error.message)).to.include('monitor_presets.HDMI-1');
+      await manager.setAutoMonitorPresets({});
+      expect(manager.settings.monitorPresets).to.deep.equal({ 'DP-3': 'bare' });
       await manager.stop();
     });
 

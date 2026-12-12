@@ -235,6 +235,7 @@ export class VisualizerCommand {
     const picked = auto.held ? `${auto.held} ${fmt.dim('(picked by hand, until the next song or view)')}` : auto.preset ? `${auto.preset} ${fmt.dim(`(${auto.reason})`)}` : fmt.dim('nothing yet');
     out.print(`Automatic preset ${fmt.bold('on')}${follows}`);
     out.print(`  ${picked}`);
+    for (const [monitor, name] of Object.entries(auto.monitors ?? {})) out.print(`  ${name} ${fmt.dim(`on ${monitor} alone`)}`);
   }
 
   // The daemon went away (state.json removed) while a request waited for its answer

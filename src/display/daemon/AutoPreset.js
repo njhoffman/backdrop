@@ -1,4 +1,6 @@
-import { AUTO_RULES, choosePreset, imageStats, imageTags, minuteOfDay, ruleKey, ruleTimes, untilNextBoundary } from '../../visualizer/autoRules.js';
+import { AUTO_RULES, choosePreset, imageStats, imageTags, minuteOfDay, ruleKey, ruleTimes, untilNextBoundary, viewOf } from '../../visualizer/autoRules.js';
+import { DEFAULT_WORKSPACE, workspaceName } from '../../utils/workspace.js';
+import { WorkspaceWatcher } from '../WorkspaceWatcher.js';
 import { NowPlaying } from './NowPlaying.js';
 
 export { serverArtUrl } from './NowPlaying.js';
@@ -21,6 +23,10 @@ export const DEFAULT_SONG_GRACE = 10;
 // Between songs (playback stopped, or a new song whose lyrics sleeved is still looking for) a different pick waits up to
 // visualizer.auto.song_grace seconds, keeping the preset showing: the next song settling decides at once, and the grace
 // running out decides with what is known then. A change of view, and the first pick, never wait.
+// Rules are checked for each monitor (2026-12-12), with its own view (an empty workspace there, followed through i3
+// while a rule names view: empty), whether it is the primary and its own wallpaper: the primary monitor's pick is the
+// preset for every monitor, and another monitor whose pick differs gets it as its own (VisualizerManager's
+// setAutoPresets), under any preset given to it by hand.
 // How long past a time range's boundary the automatic preset decides again
 const CLOCK_SLACK_MS = 1000;
 
@@ -30,14 +36,19 @@ export class AutoPreset {
   constructor(daemon, {
     nowPlaying = null,
     now = () => Date.now(),
+    workspaceWatcher = options => new WorkspaceWatcher(options),
     ...follow
   } = {}) {
-    Object.assign(this, { daemon, now });
+    Object.assign(this, { daemon, now, workspaceWatcher });
     this.nowPlaying = nowPlaying ?? new NowPlaying(daemon, follow);
     this.nowPlaying.subscribe(kind => (kind === 'cover' ? undefined : this.decide()));
+    // Outputs whose visible workspace has no windows, while a rule names view: empty; null until i3 has said (every
+    // monitor counts as covered), and the watcher that follows them
+    this.empty = null;
     this.workspaces = null;
-    // Outputs whose visible workspace holds a window; null until i3 has said (every monitor counts as covered)
     this.choice = null;
+    // The monitors whose pick differs from the primary's: { monitor: preset }
+    this.monitorChoices = {};
     this.held = null;
     // Where each rule naming several presets is in its list ({ track, index } by ruleKey): the next song takes the next
     this.turns = new Map();
@@ -148,6 +159,32 @@ export class AutoPreset {
     this.clockTimer = null;
     this.unsettledSince = null;
     this.pickedView = null;
+    this.monitorChoices = {};
+    this.watchWorkspaces(false);
+  }
+
+  // Follows i3's workspaces while on and a rule names view: empty, and stops when none does
+  watchWorkspaces(wanted = this.running && this.rules.some(rule => viewOf(rule?.when?.view) === 'empty')) {
+    if (wanted === Boolean(this.workspaces)) return;
+    if (!wanted) {
+      this.workspaces.stop();
+      this.workspaces = null;
+      this.empty = null;
+      return;
+    }
+    const { daemon } = this;
+    const own = () => {
+      const config = daemon.config.get();
+      return [workspaceName(config.menu?.workspace), config.screensaver?.workspace ?? DEFAULT_WORKSPACE].filter(Boolean);
+    };
+    this.workspaces = this.workspaceWatcher({
+      spawn: daemon.spawn, exec: daemon.exec, logger: daemon.logger, own,
+      onChange: empty => {
+        this.empty = empty;
+        daemon.enqueue(() => this.decide());
+      }
+    });
+    this.workspaces.start().catch(error => daemon.logger.warn('Cannot follow i3 workspaces', { error: error.message }));
   }
 
   // `backdrop visualizer auto on|off|toggle`
@@ -160,6 +197,7 @@ export class AutoPreset {
       await this.decide();
     } else {
       this.end();
+      await this.daemon.visualizers.setAutoMonitorPresets?.({});
     }
   }
 
@@ -172,9 +210,21 @@ export class AutoPreset {
     await this.decide();
   }
 
-  // In the screensaver or on the desktop; windows over the desktop or none make no difference (2026-12-05)
+  // In the screensaver or on the desktop; on a monitor, the desktop with no windows on its workspace is empty (known
+  // only while a rule names it)
   get view() {
-    return this.daemon.screensaver?.active ? 'screensaver' : 'desktop';
+    return this.viewOn(this.primary);
+  }
+
+  viewOn(name) {
+    if (this.daemon.screensaver?.active) return 'screensaver';
+    return name && this.empty?.has(name) ? 'empty' : 'desktop';
+  }
+
+  // The primary monitor: xrandr's, else the first
+  get primary() {
+    const monitors = [...(this.daemon.monitors?.values() ?? [])];
+    return (monitors.find(monitor => monitor.primary) ?? monitors[0])?.name ?? null;
   }
 
   // A preset kept in the menu's load (a hold control request): it holds until the next song or a change of view
@@ -197,6 +247,13 @@ export class AutoPreset {
 
   // What the wallpaper is like: the first monitor's sample, or null while none is sampled
   get wallpaper() {
+    return this.wallpaperOn(null);
+  }
+
+  // A monitor's wallpaper, else the first sampled
+  wallpaperOn(monitor) {
+    const own = monitor ? this.daemon.samples.get(monitor)?.sample?.pixels : null;
+    if (own) return imageStats(own);
     for (const name of this.daemon.monitors.keys()) {
       const pixels = this.daemon.samples.get(name)?.sample?.pixels;
       if (pixels) return imageStats(pixels);
@@ -205,9 +262,17 @@ export class AutoPreset {
   }
 
   get moment() {
+    return this.momentOn(this.primary);
+  }
+
+  // The moment on one monitor: its view, whether it is the primary, and its own wallpaper
+  momentOn(name) {
     const prefer = this.prefer;
-    const stats = prefer === 'cover' ? this.cover : this.wallpaper;
-    return { view: this.view, lyrics: this.lyrics, words: this.words, music: this.music, prefer, image: imageTags(stats), stats, minute: minuteOfDay(this.now()) };
+    const stats = prefer === 'cover' ? this.cover : this.wallpaperOn(name);
+    return {
+      view: this.viewOn(name), monitor: name === null || name === this.primary ? 'primary' : 'secondary',
+      lyrics: this.lyrics, words: this.words, music: this.music, prefer, image: imageTags(stats), stats, minute: minuteOfDay(this.now())
+    };
   }
 
   // The index into a rule's presets for the song playing: the same through the song (and its pauses and gaps, while
@@ -245,10 +310,22 @@ export class AutoPreset {
       if (this.held.track === this.track && this.held.view === moment.view) return;
       this.held = null;
     }
+    this.watchWorkspaces();
     const choice = choosePreset(moment, this.rules, rule => this.turnOf(rule));
+    // The other monitors, each by its own moment; one that picks other than the primary takes its pick as its own
+    const primary = this.primary;
+    const monitorChoices = {};
+    if (choice) {
+      for (const name of daemon.monitors.keys()) {
+        if (name === primary) continue;
+        const own = choosePreset(this.momentOn(name), this.rules, rule => this.turnOf(rule));
+        if (own && own.preset !== choice.preset) monitorChoices[name] = own.preset;
+      }
+    }
     // A rule with a time of day may fit or stop fitting at its next boundary: decide again then
     this.scheduleClock();
-    const changes = choice && daemon.visualizers.active && choice.preset !== daemon.visualizers.presetOverride;
+    const monitorsChange = JSON.stringify(monitorChoices) !== JSON.stringify(daemon.visualizers.autoMonitorPresets ?? {});
+    const changes = choice && daemon.visualizers.active && (choice.preset !== daemon.visualizers.presetOverride || monitorsChange);
     // The grace counts from the song stopping or changing, whether or not the pick differed then
     if (this.unsettled) this.unsettledSince ??= this.now();
     else this.unsettledSince = null;
@@ -260,11 +337,13 @@ export class AutoPreset {
     // Nothing waits any more: this pick stands, or is the one showing
     this.clearGrace();
     this.choice = choice ? { ...choice, moment: { view: moment.view, lyrics: moment.lyrics, words: moment.words, music: moment.music, prefer: moment.prefer, image: moment.image } } : null;
+    this.monitorChoices = choice ? monitorChoices : {};
     if (choice) this.pickedView = moment.view;
     if (!changes) return;
-    daemon.logger.info('Automatic preset', { preset: choice.preset, reason: choice.reason, view: moment.view, lyrics: moment.lyrics, music: moment.music, prefer: moment.prefer, image: moment.image });
+    daemon.logger.info('Automatic preset', { preset: choice.preset, monitors: monitorChoices, reason: choice.reason, view: moment.view, lyrics: moment.lyrics, music: moment.music, prefer: moment.prefer, image: moment.image });
     try {
-      await daemon.visualizers.setPreset(choice.preset);
+      if (daemon.visualizers.setAutoPresets) await daemon.visualizers.setAutoPresets(choice.preset, monitorChoices);
+      else await daemon.visualizers.setPreset(choice.preset);
       await daemon.writeState();
     } catch (error) {
       daemon.logger.error('Automatic preset failed', { preset: choice.preset, error: error.message });
@@ -279,6 +358,7 @@ export class AutoPreset {
       preset: this.choice?.preset ?? null,
       reason: this.choice?.reason ?? null,
       held: this.held?.preset ?? null,
+      monitors: this.monitorChoices,
       waiting: Boolean(this.graceTimer),
       moment: this.choice?.moment ?? null
     };

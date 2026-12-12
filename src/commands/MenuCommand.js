@@ -220,7 +220,15 @@ export function crumbs(...parts) {
   return ['visualizer', ...parts].join('  ›  ');
 }
 
-const VIEW_WORDS = { screensaver: 'screensaver', desktop: 'desktop' };
+const VIEW_WORDS = { screensaver: 'screensaver', desktop: 'desktop', empty: 'empty workspace' };
+// save auto's one lyrics button: its values and the rule conditions each gives (lines only: no word times)
+const LYRICS_CHOICES = {
+  none: { words: 'no lyrics', when: { lyrics: false } },
+  timed: { words: 'timed (lines or words)', when: { lyrics: true } },
+  lines: { words: 'lines only', when: { lyrics: true, words: false } },
+  words: { words: 'word times', when: { lyrics: true, words: true } }
+};
+const MONITOR_WORDS = { primary: 'primary monitor', secondary: 'secondary monitor' };
 
 // What each customize slot holds, for its details
 const SLOT_ABOUT = {
@@ -352,6 +360,8 @@ export function autoLines(auto) {
     const music = moment.music === true ? 'music playing' : moment.music === false ? 'silent' : null;
     lines.push(field('saw', [VIEW_WORDS[viewOf(moment.view)] ?? moment.view, lyrics, music, image].filter(Boolean).join('  ·  ')));
   }
+  const own = Object.entries(auto.monitors ?? {});
+  if (own.length) lines.push(field('apart', own.map(([monitor, name]) => `${name} on ${monitor}`).join(', ')));
   if (auto.held) lines.push(field('held', `${auto.held} (kept in load, until the next song or view)`));
   return lines;
 }
@@ -2808,28 +2818,30 @@ export class MenuCommand {
   async saveAutoMenu(state, preset) {
     const seen = state.auto?.moment ?? {};
     const known = (value, values) => (values.includes(value) ? value : null);
+    // The menu's own conditions: lyrics is one button for the rule's lyrics and words (the word times the lyrics'
+    // source gave, sleeve 0.88), started from timed or none, since most rules need not tell lines from words
     const when = {
-      view: known(seen.view && viewOf(seen.view), AUTO_VIEWS), lyrics: known(seen.lyrics, [true, false]), words: null, music: known(seen.music, [true, false]),
-      prefer: known(seen.prefer, ['cover', 'wallpaper']), image: null
+      view: known(seen.view && viewOf(seen.view), AUTO_VIEWS), monitor: null, lyrics: seen.lyrics === true ? 'timed' : seen.lyrics === false ? 'none' : null,
+      music: known(seen.music, [true, false]), prefer: known(seen.prefer, ['cover', 'wallpaper']), image: null
     };
     const conditions = [
       { name: 'view', key: 'v', icon: VISUALIZER_ICONS.view, values: AUTO_VIEWS, words: value => AUTO_VIEW_WORDS[value] },
-      { name: 'lyrics', key: 'y', icon: VISUALIZER_ICONS.lyrics, values: [true, false], words: value => (value ? 'timed lyrics' : 'no lyrics') },
-      // Word times the lyrics' source gave (sleeve 0.88), any unless asked for: most rules need not tell
-      { name: 'words', key: 'w', icon: VISUALIZER_ICONS.lyrics, values: [true, false], words: value => (value ? 'word times' : 'no word times') },
+      { name: 'monitor', key: 'o', icon: VISUALIZER_ICONS.monitor, values: Object.keys(MONITOR_WORDS), words: value => MONITOR_WORDS[value], any: 'any monitor' },
+      { name: 'lyrics', key: 'y', icon: VISUALIZER_ICONS.lyrics, values: Object.keys(LYRICS_CHOICES), words: value => LYRICS_CHOICES[value].words },
       { name: 'music', key: 'm', icon: VISUALIZER_ICONS.music, values: [true, false], words: value => (value ? 'playing' : 'silent') },
       { name: 'prefer', key: 'f', icon: VISUALIZER_ICONS.prefer, values: ['cover', 'wallpaper'], words: value => `follows ${value}`, caption: 'follows' },
       { name: 'image', key: 'i', icon: VISUALIZER_ICONS.image, values: IMAGE_TAGS, words: value => value }
     ];
     const rules = this.config.get().visualizer?.auto?.rules ?? [];
     for (;;) {
-      const chosen = Object.fromEntries(Object.entries(when).filter(([, value]) => value !== null));
+      const { lyrics, ...others } = when;
+      const chosen = { ...Object.fromEntries(Object.entries(others).filter(([, value]) => value !== null)), ...(lyrics ? LYRICS_CHOICES[lyrics].when : {}) };
       const same = rules.find(rule => sameWhen(rule.when ?? {}, chosen));
       const entries = [
         ...conditions.map(condition => ({
           icon: condition.icon, label: `${condition.name} ▸`, caption: condition.caption ?? condition.name, key: condition.key,
-          detail: when[condition.name] === null ? 'any' : condition.words(when[condition.name]), active: when[condition.name] !== null,
-          about: `now <b>${escapeMarkup(when[condition.name] === null ? 'any' : condition.words(when[condition.name]))}</b>  ·  ${escapeMarkup(`Enter steps through any, ${condition.values.map(condition.words).join(', ')}`)}`,
+          detail: when[condition.name] === null ? condition.any ?? 'any' : condition.words(when[condition.name]), active: when[condition.name] !== null,
+          about: `now <b>${escapeMarkup(when[condition.name] === null ? condition.any ?? 'any' : condition.words(when[condition.name]))}</b>  ·  ${escapeMarkup(`Enter steps through ${condition.any ?? 'any'}, ${condition.values.map(condition.words).join(', ')}`)}`,
           run: () => {
             const cycle = [null, ...condition.values];
             when[condition.name] = cycle[(cycle.indexOf(when[condition.name]) + 1) % cycle.length];

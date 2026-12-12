@@ -49,11 +49,16 @@ export function imageTags(stats) {
 
 // Where the look shows (2026-12-05): in the screensaver, where the other conditions decide, or on the desktop, with
 // windows over it or not, where the default stands. fullscreen and background, the names before, still read as these.
-export const VIEWS = ['screensaver', 'desktop'];
+// empty (2026-12-12) is the desktop on a monitor whose workspace has no windows (backdrop's own menu workspace never
+// counts): a rule for the desktop fits it too, one for empty only it.
+export const VIEWS = ['screensaver', 'desktop', 'empty'];
 const VIEW_ALIASES = { fullscreen: 'screensaver', background: 'desktop' };
 // A rule's view as one of VIEWS (an old name read as its new one); a rule naming none is for the screensaver
 export const viewOf = value => VIEW_ALIASES[value] ?? value ?? 'screensaver';
 export const PREFERENCES = ['cover', 'wallpaper'];
+// Which monitor a rule is for (2026-12-12): xrandr's primary, any other, or any (the same as naming none). Rules are
+// checked for each monitor, and each takes its own pick.
+export const MONITOR_ROLES = ['primary', 'secondary', 'any'];
 export const IMAGE_TAGS = ['grayscale', 'colorful', 'muted', 'dark', 'bright', 'mid'];
 
 // The built-in rules, first match wins. On the desktop, full screen or behind windows, always the wallpaper video with
@@ -69,7 +74,7 @@ export const AUTO_RULES = [
   { when: { view: 'screensaver', lyrics: false, prefer: 'cover' }, preset: 'cover-radials', reason: 'the cover, no lyrics' }
 ];
 
-const RULE_KEYS = ['view', 'lyrics', 'words', 'music', 'prefer', 'image', 'time'];
+const RULE_KEYS = ['view', 'monitor', 'lyrics', 'words', 'music', 'prefer', 'image', 'time'];
 
 // A time of day as HH:MM, in minutes since midnight, or null
 function clockMinutes(text) {
@@ -121,7 +126,8 @@ export function ruleProblem(rule, presets) {
   const when = rule.when ?? {};
   if (typeof when !== 'object' || Array.isArray(when)) return 'when must be a mapping';
   for (const key of Object.keys(when)) if (!RULE_KEYS.includes(key)) return `when.${key} is not one of ${RULE_KEYS.join(', ')}`;
-  if (when.view !== undefined && !VIEWS.includes(viewOf(when.view))) return `when.view must be ${VIEWS.join(' or ')}`;
+  if (when.view !== undefined && !VIEWS.includes(viewOf(when.view))) return `when.view must be ${VIEWS.join(', ')}`;
+  if (when.monitor !== undefined && !MONITOR_ROLES.includes(when.monitor)) return `when.monitor must be ${MONITOR_ROLES.join(', ')}`;
   if (when.prefer !== undefined && !PREFERENCES.includes(when.prefer)) return `when.prefer must be ${PREFERENCES.join(' or ')}`;
   if (when.lyrics !== undefined && typeof when.lyrics !== 'boolean') return 'when.lyrics must be true or false';
   if (when.words !== undefined && typeof when.words !== 'boolean') return 'when.words must be true or false';
@@ -136,13 +142,21 @@ export function ruleProblem(rule, presets) {
   return null;
 }
 
-// Whether a rule fits the moment: { view, lyrics, music, prefer, image: tags of the preferred image }. Lyrics not known
+// Whether a rule's view fits a monitor's: the desktop takes in an empty workspace
+export function viewFits(ruleView, view) {
+  const wanted = viewOf(ruleView);
+  return wanted === viewOf(view) || (wanted === 'desktop' && view === 'empty');
+}
+
+// Whether a rule fits the moment: { view, monitor (primary or secondary), lyrics, music, prefer, image: tags of the
+// preferred image }. Lyrics not known
 // yet count as none, so a look with lyrics waits for them; music is whether sleeved says a song plays (not known
 // counts as silent); every image tag a rule names must be the image's; minute is the local minute of the day, which
 // one of a rule's time ranges must hold
 export function ruleFits(rule, moment) {
   const when = rule.when ?? {};
-  if (viewOf(when.view) !== viewOf(moment.view)) return false;
+  if (!viewFits(when.view, moment.view)) return false;
+  if (when.monitor !== undefined && when.monitor !== 'any' && when.monitor !== (moment.monitor ?? 'primary')) return false;
   if (when.prefer !== undefined && when.prefer !== moment.prefer) return false;
   if (when.lyrics !== undefined && when.lyrics !== (moment.lyrics === true)) return false;
   // Word times the source gave (sleeve estimates them otherwise); words: true implies timed lyrics
@@ -182,6 +196,7 @@ export function ruleKey(rule) {
 export function sameWhen(a = {}, b = {}) {
   const sorted = when => {
     const value = { ...when, view: viewOf(when.view) };
+    if (value.monitor === 'any') delete value.monitor;
     return JSON.stringify(Object.keys(value).sort().map(key => [key, [value[key]].flat().sort()]));
   };
   return sorted(a) === sorted(b);
@@ -190,7 +205,8 @@ export function sameWhen(a = {}, b = {}) {
 // A rule's conditions in words, e.g. "the screensaver, lyrics, music playing"; "always" for none
 export function describeWhen(when = {}) {
   const parts = [];
-  if (when.view) parts.push(viewOf(when.view) === 'screensaver' ? 'the screensaver' : 'the desktop');
+  if (when.view) parts.push({ screensaver: 'the screensaver', desktop: 'the desktop', empty: 'an empty workspace' }[viewOf(when.view)]);
+  if (when.monitor && when.monitor !== 'any') parts.push(when.monitor === 'primary' ? 'the primary monitor' : 'a secondary monitor');
   if (when.lyrics !== undefined) parts.push(when.lyrics ? 'lyrics' : 'no lyrics');
   if (when.words !== undefined) parts.push(when.words ? 'word times' : 'no word times');
   if (when.music !== undefined) parts.push(when.music ? 'music playing' : 'silent');

@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The automatic preset picks for each monitor: rules can name `monitor: primary`, `secondary` or `any`, and `view: empty`, the desktop on a monitor whose i3 workspace has no windows (a `desktop` rule fits it too). The primary monitor's pick is the preset for every monitor, and another monitor whose pick differs shows its own, beneath a preset given to it by hand. backdrop's own menu workspace, which the wallpaper menu opens on, never counts as empty. `backdrop visualizer auto` and the menu list the monitors with their own pick.
+- save auto has a monitor button (any, primary or secondary monitor) and the empty workspace view.
+
 ### Changed
+
+- save auto's lyrics and words buttons are one: any, no lyrics, timed (lines or words), lines only, word times.
 
 - Every button in the visualizer's customize menus (each engine's settings, the module settings, colors, the lyrics, words, text, lettering, backing and now panel menus, projectM's look) reads as the main customize menu does: its name with its key, then its value on a small line below. Alike settings share an icon: every color, tint and glow the paintbrush, sizes one, times one, switches one. Buttons that had no key get a letter while rofi has bindings left.
 - GLava module settings left unset show `default`, with the shader's own value where it is known (`default (20)`), on the menu and the web Visualizer page, in place of `glava's`.

@@ -383,4 +383,72 @@ describe('AutoPreset', () => {
       expect(daemon.presets).to.deep.equal(['lyrics-veil']);
     });
   });
+
+  describe('a pick per monitor', () => {
+    // Two monitors, DP-1 the primary, and a visualizer taking the pick for every monitor and the monitors' own
+    function twoMonitors(rules) {
+      const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, rules });
+      daemon.monitors = new Map([['HDMI-0', { name: 'HDMI-0' }], ['DP-1', { name: 'DP-1', primary: true }]]);
+      daemon.visualizers.autoMonitorPresets = {};
+      daemon.visualizers.setAutoPresets = async function (name, monitors) {
+        this.presetOverride = name;
+        this.autoMonitorPresets = monitors;
+        daemon.presets.push([name, monitors]);
+      };
+      daemon.visualizers.setAutoMonitorPresets = async function (monitors) { this.autoMonitorPresets = monitors; };
+      return daemon;
+    }
+
+    it('gives a secondary monitor its own pick where a rule for it differs from the primary\'s', async () => {
+      const daemon = twoMonitors([{ when: { view: 'desktop', monitor: 'secondary' }, preset: 'ring' }]);
+      const { preset } = auto(daemon);
+      await preset.setEnabled('on');
+      expect(daemon.presets.at(-1)).to.deep.equal(['bars', { 'HDMI-0': 'ring' }]);
+      expect(preset.summary()).to.include({ preset: 'bars' }).and.deep.include({ monitors: { 'HDMI-0': 'ring' } });
+
+      // Off: the monitors' own picks go with it
+      await preset.setEnabled('off');
+      expect(daemon.visualizers.autoMonitorPresets).to.deep.equal({});
+    });
+
+    it('takes the primary\'s pick on every monitor when no rule tells them apart', async () => {
+      const daemon = twoMonitors([{ when: { view: 'desktop', monitor: 'any' }, preset: 'wave' }]);
+      const { preset } = auto(daemon);
+      await preset.setEnabled('on');
+      expect(daemon.presets).to.deep.equal([['wave', {}]]);
+    });
+
+    it('follows i3 for an empty workspace only while a rule names one, and picks for that monitor', async () => {
+      const daemon = twoMonitors([{ when: { view: 'empty', monitor: 'primary' }, preset: 'lyrics-veil' }]);
+      const watchers = [];
+      const preset = new AutoPreset(daemon, {
+        followLyrics: () => ({ start() {}, stop() {} }),
+        workspaceWatcher: options => {
+          const watcher = { options, async start() { watcher.started = true; }, stop() { watcher.stopped = true; } };
+          watchers.push(watcher);
+          return watcher;
+        }
+      });
+      await preset.setEnabled('on');
+      expect(watchers).to.have.length(1);
+      expect(watchers[0].started).to.equal(true);
+      expect(daemon.presets.at(-1)).to.deep.equal(['bars', {}]);
+      // The primary's workspace emptied: its rule fits there; the other monitor keeps the desktop's bars
+      watchers[0].options.onChange(new Set(['DP-1']));
+      await new Promise(resolve => setImmediate(resolve));
+      expect(daemon.presets.at(-1)).to.deep.equal(['lyrics-veil', { 'HDMI-0': 'bars' }]);
+      // The menu's workspace and the screensaver's are backdrop's own
+      expect(watchers[0].options.own()).to.deep.equal(['backdrop', 'backdrop']);
+      await preset.setEnabled('off');
+      expect(watchers[0].stopped).to.equal(true);
+    });
+
+    it('starts no i3 watch without a rule naming an empty workspace', async () => {
+      const daemon = twoMonitors([]);
+      const watchers = [];
+      const preset = new AutoPreset(daemon, { followLyrics: () => ({ start() {}, stop() {} }), workspaceWatcher: () => watchers.push(1) });
+      await preset.setEnabled('on');
+      expect(watchers).to.be.empty;
+    });
+  });
 });

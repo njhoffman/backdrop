@@ -532,8 +532,28 @@ with the preset showing kept: the song settling (its lyrics found or not, playba
 running out decides with what is known then, by a timer that goes through the daemon's queue. A change of view, the
 first pick and turning auto off do not wait; a preset picked by hand holds through the grace too.
 
-A rule's `when` takes `view` (`screensaver` or `desktop`; the older `fullscreen` and `background` read as these, and a
+### A pick per monitor
+
+Since 3.110.0 (asked on 2026-12-12) the rules are checked for each monitor, with its own moment: its view, whether it
+is the primary (xrandr's primary, else the first; the others are secondary) and its own wallpaper's sample. The
+primary monitor's pick is the preset for every monitor, and a monitor whose pick differs takes its own as its own
+preset (`VisualizerManager.setAutoPresets`, `autoMonitorPresets`, composed as `monitor_presets` are), beneath one
+given to that monitor by hand (`backdrop visualizer preset -m`, `visualizer.monitor_presets` or the menu), which wins
+there. The screensaver holds back the hand's for its own look on every monitor, but not these, since its look is the
+automatic preset's then. Turning auto off clears them. `state.json`'s `auto.monitors` and `visualizer.autoMonitorPresets`
+name them, and `backdrop visualizer auto` and the menu's message list them.
+
+The view `empty` is the desktop on a monitor whose i3 workspace has no windows: a rule for `desktop` fits it too
+(the built-in `bars` rule among them), and one for `empty` only it. Only while a rule names `view: empty` does the
+daemon follow i3 (`src/display/WorkspaceWatcher.js`: `i3-msg -t subscribe -m` for workspace, window and output
+events, then `get_workspaces` and `get_tree` once they settle, counting floating windows too). A workspace of
+backdrop's own, the menu's (`menu.workspace`, which the wallpaper menu shows by default) or the screensaver's, each also
+as `NAME-OUTPUT`, never counts as empty: that output keeps what it showed before, so opening the menu changes no pick.
+Without i3 every monitor counts as covered.
+
+A rule's `when` takes `view` (`screensaver`, `desktop` or `empty`; the older `fullscreen` and `background` read as these, and a
 rule naming no view is for the screensaver only, so only a rule saying `view: desktop` changes the desktop's look),
+`monitor` (`primary`, `secondary`, or `any`, the same as leaving it out; 3.110.0),
 `lyrics` and `music` (true or false), `words` (true or false, since 3.70.0: whether the lyrics shown carry their
 source's word times, NetEase's from sleeve 0.88.0, `hasWordTimes`, which follows sleeve's rule from 0.91.0 (3.76.0): at
 least half the sung lines carry words; sleeve's page estimates them otherwise, and those never count; `words: true` implies timed lyrics), `prefer` (`cover`,
@@ -554,6 +574,8 @@ visualizer:
         reason: nothing playing
       - when: { lyrics: true, image: [grayscale, dark] }
         preset: lyrics-sharp-duotone
+      - when: { view: empty, monitor: secondary }
+        preset: lyrics-veil
 ```
 
 ## Wallpaper presets
@@ -832,7 +854,8 @@ refuses the request), so the plain desktop shows only what the section or its ow
 under the label; `reset preset` and `save preset`, both only with live changes; `save auto`, only with a preset in
 force and no live changes; and `customize`. While the automatic
 preset is on, the message says what it picked, the rule that matched (its `reason`, or a rule from the config) and what
-it saw (`autoLines`: screensaver or desktop, timed lyrics or not, the image followed and how it was tagged),
+it saw (`autoLines`: screensaver, desktop or empty workspace, timed lyrics or not, the image followed and how it was
+tagged), the monitors with their own pick (`apart`),
 and a preset held from load. Titles carry the path (`visualizer  ›  customize  ›  ring`, `crumbs`) on a plain rofi; on
 the fork the path is a breadcrumb (below). `customize` (`customizeMenu`) holds the look's wallpaper (`w`, `wallpaperMenu`: disabled, my playlist, or a wallpaper
 preset, below; `stopped` while the daemon's wallpaper is stopped), the image the automatic preset follows (`f`, the
@@ -927,8 +950,10 @@ shows it in a box (`box-banner`, its background); one whose buttons have their o
 widget, the highlighted button's picture (`\0preview`), 225px high; one with neither has no banner.
 
 `save auto` (`saveAutoMenu`) makes a rule giving the preset in force to a moment: one button per condition (view,
-lyrics, music, the image followed, an image tag), each starting from what the automatic preset saw last (`state.json`
-`auto.moment`; `any` for what it did not know) and stepping through `any` and its values, and `save rule`, refused
+monitor, lyrics, music, the image followed, an image tag), each starting from what the automatic preset saw last (`state.json`
+`auto.moment`; `any` for what it did not know, `any monitor` for the monitor) and stepping through `any` and its values. Lyrics is one button since 3.110.0 for the rule's `lyrics` and `words`: any, no lyrics
+(`lyrics: false`), timed, lines or words (`lyrics: true`), lines only (`words: false` too) and word times (`words:
+true`); it starts from timed or none, as most rules need not tell lines from words. `save rule` is refused
 until one condition is chosen. The message says the moment in words (`describeWhen`) and whether a rule for the same
 moment exists and is replaced. `VisualizerService.saveAutoRule` writes the rules to `visualizer.auto.rules` with the
 new one first (the first that fits wins), dropping a rule with the same conditions in any order (`sameWhen`), and
