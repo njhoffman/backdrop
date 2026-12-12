@@ -114,7 +114,7 @@ describe('ConfigManager', () => {
       await fs.outputFile(configPath, '# mine\nload:\n  enabled: true  # on\n  image_above: 12\n  off_above: 24\nscreensaver:\n  max_load: 1.5\n');
       const manager = new ConfigManager(configPath);
       manager.cpus = () => 8;
-      await manager.loadConfig();
+      await manager.loadConfig({ writeConversions: true });
       expect(manager.get().load).to.include({ image_above: 1.5, off_above: 3 });
       // 1.5 is a load per CPU already and stays as written
       expect(manager.get().screensaver.max_load).to.equal(1.5);
@@ -129,6 +129,31 @@ describe('ConfigManager', () => {
       again.cpus = () => 8;
       await again.loadConfig();
       expect(again.warnings).to.deep.equal([]);
+    });
+
+    it('only converts in memory when reading (doctor, the web Config page, a command), never writing the file', async () => {
+      const original = 'load:\n  image_above: 12\n';
+      await fs.outputFile(configPath, original);
+      const manager = new ConfigManager(configPath);
+      manager.cpus = () => 8;
+      await manager.loadConfig({ tolerant: true });
+      expect(manager.get().load.image_above).to.equal(1.5);
+      expect(manager.warnings).to.deep.equal(['load.image_above was the load 12; it is now a load per CPU, 1.5 on these 8 CPUs']);
+      expect(await fs.readFile(configPath, 'utf8')).to.equal(original);
+    });
+
+    it('writes a value shared with other machines only into this machine\'s own section, never the shared one', async () => {
+      const original = 'load:\n  image_above: 12\nhosts:\n  charon:\n    load:\n      off_above: 16\n';
+      await fs.outputFile(configPath, original);
+      const manager = new ConfigManager(configPath);
+      manager.cpus = () => 8;
+      manager.hostname = () => 'charon';
+      await manager.loadConfig({ writeConversions: true });
+      expect(manager.get().load).to.include({ image_above: 1.5, off_above: 2 });
+      const text = await fs.readFile(configPath, 'utf8');
+      // Its own value converted in its section; the shared one left for the other machine, which has its own CPU count
+      expect(text).to.include('  image_above: 12\n').and.include('      off_above: 2\n');
+      expect(manager.warnings[0]).to.include('not written: other machines share it');
     });
 
     it('still refuses a value that stays over the limit after the division', async () => {

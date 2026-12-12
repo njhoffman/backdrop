@@ -422,12 +422,14 @@ export class ConfigManager {
   }
 
   // tolerant keeps going on invalid values, leaving them in errors (backdrop doctor reports them)
-  async initialize({ tolerant = false } = {}) {
+  // writeConversions: write old absolute load values back converted (the daemon's own load only; see
+  // convertAbsoluteLoads)
+  async initialize({ tolerant = false, writeConversions = false } = {}) {
     try {
       await fs.ensureDir(path.dirname(this.configPath));
 
       if (await fs.pathExists(this.configPath)) {
-        await this.loadConfig({ tolerant });
+        await this.loadConfig({ tolerant, writeConversions });
       } else {
         await this.createDefaultConfig();
       }
@@ -438,14 +440,14 @@ export class ConfigManager {
 
   // Every value is checked (schema.js, converting durations to seconds); one that does not check out fails
   // the load with every problem listed, unless tolerant
-  async loadConfig({ tolerant = false } = {}) {
+  async loadConfig({ tolerant = false, writeConversions = false } = {}) {
     try {
       const configContent = await fs.readFile(this.configPath, 'utf8');
       const { shared, sections, errors: hostErrors } = splitHosts(YAML.parse(configContent) || {});
       this.host = hostKey(sections, this.hostname());
       this.hostSection = this.host ? sections[this.host] : null;
       this.userConfig = this.host ? deepMerge(shared, sections[this.host]) : shared;
-      const converted = await this.convertAbsoluteLoads();
+      const converted = await this.convertAbsoluteLoads({ write: writeConversions, shared: Object.keys(sections).length > 0 });
       const defaults = this.getDefaultConfig();
       this.warnings = [
         ...unknownKeys(shared, defaults),
@@ -472,8 +474,11 @@ export class ConfigManager {
 
   // Before 3.0.0 the load thresholds were absolute load averages, and every config file backdrop wrote spelled out
   // 12 and 24. One over the per-CPU limit can only be such a value: it is divided by this machine's CPU count, which
-  // keeps its meaning here, and written back into the file (setInFile keeps the rest). Returns a note for each.
-  async convertAbsoluteLoads() {
+  // keeps its meaning here. Only the daemon's own load (write) writes it back (setInFile keeps the rest), so reading
+  // the config (doctor, the web Config page, every command) never changes the file; and only a value this machine's
+  // hosts section sets, or one in a file without hosts sections (shared: there are some), since another machine
+  // sharing it may have another CPU count. Returns a note for each.
+  async convertAbsoluteLoads({ write = false, shared = false } = {}) {
     const notes = [];
     for (const keys of LOAD_PER_CPU_KEYS) {
       const section = this.userConfig?.[keys[0]];
@@ -482,8 +487,12 @@ export class ConfigManager {
       const cpus = Math.max(1, this.cpus());
       const perCpu = Math.round((value / cpus) * 100) / 100;
       section[keys[1]] = perCpu;
-      const written = await this.setInFile(keys, perCpu).then(() => true, () => false);
-      notes.push(`${keys.join('.')} was the load ${value}; it is now a load per CPU, ${perCpu} on these ${cpus} CPUs${written ? ' (written to the config file)' : ''}`);
+      const own = this.hostSection?.[keys[0]]?.[keys[1]] !== undefined;
+      const writes = write && (own || !shared);
+      const written = writes && await this.setInFile(keys, perCpu).then(() => true, () => false);
+      const where = written ? ' (written to the config file)'
+        : write && !writes ? ` (not written: other machines share it; set it per CPU in ${HOSTS_KEY}.<host>.${keys.join('.')})` : '';
+      notes.push(`${keys.join('.')} was the load ${value}; it is now a load per CPU, ${perCpu} on these ${cpus} CPUs${where}`);
     }
     return notes;
   }

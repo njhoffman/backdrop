@@ -35,7 +35,8 @@ class BackdropApp {
   // falls back to its defaults when output.* is among them
   async initialize({ tolerant = false } = {}) {
     try {
-      await this.config.initialize({ tolerant });
+      // Only the daemon writes converted old load values back into the file (convertAbsoluteLoads)
+      await this.config.initialize({ tolerant, writeConversions: process.argv[2] === 'daemon' });
       try {
         configureOutput({ config: this.config });
       } catch (error) {
