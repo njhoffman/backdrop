@@ -4,6 +4,7 @@ import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import {
+  decode,
   visibleRegion, sampleMedia, stripPixels, mainColors, sleeveClusters, pickColors, ensureContrast, contrastRatio, shownAverage, veilBackground, veilKind, veilStrength, coverPaletteColors, scaleVeil, DEFAULT_VEIL, VEIL_KINDS, withStrength, strengthOf, lyricColors, wallpaperLyrics,
   paletteColors, toHsl, fromHsl, turnHue
 } from '../../src/visualizer/palette.js';
@@ -30,6 +31,14 @@ function bandedSample(width, height, bands) {
 const instance = (pipe, palette = {}) => ({ name: 'main', pipe, palette: { source: 'wallpaper', pick: 'vivid', minContrast: 3, ...palette } });
 
 describe('visualizer palette', () => {
+  it('ends a decode that takes too long, saying so', async () => {
+    const started = Date.now();
+    const error = await decode('sleep', ['5'], { timeout: 100 }).then(() => null, caught => caught);
+    expect(error?.message).to.equal('sleep took over 0.1 s');
+    expect(Date.now() - started).to.be.below(2000);
+    expect(await decode('printf', ['ok'])).to.deep.equal(Buffer.from('ok'));
+  });
+
   describe('turnHue', () => {
     it('turns each color around the wheel, keeping grays, black, alpha and a full turn as they were', () => {
       expect(turnHue({ fg: '#000000ff', fg2: '#33aaccff' }, 180)).to.deep.equal({ fg: '#000000ff', fg2: '#cc5533ff' });

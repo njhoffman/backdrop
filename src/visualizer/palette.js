@@ -20,9 +20,17 @@ export function visibleRegion(media, monitor) {
   return { x: Math.floor((media.width - width) / 2), y: Math.floor((media.height - height) / 2), width, height };
 }
 
-function decode(file, args) {
+// A sample runs inside the daemon's queue, and a cover can come over HTTP (sleeved, or the peer's through the SSH
+// tunnel): an ffmpeg waiting on a stalled response would hold every later task, so it is ended
+export const DECODE_TIMEOUT_MS = 15_000;
+
+export function decode(file, args, { timeout = DECODE_TIMEOUT_MS } = {}) {
   return new Promise((resolve, reject) => {
-    execFile(file, args, { encoding: 'buffer', maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+    execFile(file, args, { encoding: 'buffer', maxBuffer: 4 * 1024 * 1024, timeout, killSignal: 'SIGKILL' }, (error, stdout) => {
+      if (error?.killed) reject(new Error(`${args.includes('ffmpeg') ? 'ffmpeg' : file} took over ${timeout / 1000} s`));
+      else if (error) reject(error);
+      else resolve(stdout);
+    });
   });
 }
 
