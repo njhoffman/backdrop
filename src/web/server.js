@@ -111,9 +111,18 @@ export class WebServer {
   }
 
   buildRoutes() {
+    // A change for the item a page showed carries its id (item): refused with 409 when another plays there now, so a
+    // double click or a click as the timer moves on never rates or slows an item nobody saw
     const monitorAction = (name, run) => ['POST', new RegExp(`^/api/monitors/([^/]+)/${name}$`), async (request, match) => {
       const monitor = decodeURIComponent(match[1]);
-      return run(monitor, await this.body(request));
+      const body = await this.body(request);
+      if (body.item !== undefined && body.item !== null && !Number.isInteger(body.item)) throw new HttpError(400, 'item must be an item id');
+      try {
+        return await run(monitor, body, body.item ?? undefined);
+      } catch (error) {
+        if (error.code === 'MOVED_ON') throw new HttpError(409, error.message);
+        throw error;
+      }
     }];
     const changed = { changed: true };
     return [
@@ -199,21 +208,21 @@ export class WebServer {
         return { ...changed, ...this.playing((await this.display.next({ monitor, ...filters })).playing) };
       }),
       monitorAction('prev', async monitor => ({ ...changed, ...this.playing((await this.display.prev({ monitor })).playing) })),
-      monitorAction('keep', async (monitor, { rating, next = false }) => {
-        const result = await this.rating.keep(rating, { monitor, next: Boolean(next) });
+      monitorAction('keep', async (monitor, { rating, next = false }, expect) => {
+        const result = await this.rating.keep(rating, { monitor, next: Boolean(next), expect });
         return { ...changed, item: mediaJson(this.database, result.rated, undefined, { config: this.config.get() }), warnings: result.warnings, ...(result.playing ? { playing: this.playing(result.playing) } : {}) };
       }),
-      monitorAction('skip', async monitor => {
-        const result = await this.rating.skip({ monitor });
+      monitorAction('skip', async (monitor, body, expect) => {
+        const result = await this.rating.skip({ monitor, expect });
         return { ...changed, item: mediaJson(this.database, result.rated, undefined, { config: this.config.get() }), warnings: result.warnings, playing: this.playing(result.playing) };
       }),
-      monitorAction('speed', async (monitor, { value }) => ({ ...changed, speed: (await this.display.speed(this.text(value, 'value'), { monitor })).speed })),
-      monitorAction('dim', async (monitor, { value }) => {
-        const { dim, shown = dim } = await this.display.dim(this.text(value, 'value'), { monitor });
+      monitorAction('speed', async (monitor, { value }, expect) => ({ ...changed, speed: (await this.display.speed(this.text(value, 'value'), { monitor, expect })).speed })),
+      monitorAction('dim', async (monitor, { value }, expect) => {
+        const { dim, shown = dim } = await this.display.dim(this.text(value, 'value'), { monitor, expect });
         return { ...changed, dim, shown };
       }),
-      monitorAction('bounce', async (monitor, { value }) => {
-        const { bounce, bouncing } = await this.display.bounce(this.text(value, 'value'), { monitor });
+      monitorAction('bounce', async (monitor, { value }, expect) => {
+        const { bounce, bouncing } = await this.display.bounce(this.text(value, 'value'), { monitor, expect });
         return { ...changed, bounce, bouncing };
       }),
       ['GET', /^\/api\/media$/, (request, match, response, url) => this.library.list(listOptions(url.searchParams))],

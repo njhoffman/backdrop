@@ -129,6 +129,12 @@ function entryEnd(pair) {
   return value.range[1];
 }
 
+// A mapping entry with nothing written for its value: `key:` alone, or with only a comment after it. A null written
+// out (`menu: null`, a host's override) is a value, and stays refused.
+function emptyValue(value) {
+  return !value || (YAML.isScalar(value) && value.value === null && value.range[0] === value.range[1]);
+}
+
 // The end of the line holding offset (its line break's index, or the end of text)
 function lineEndAt(text, offset) {
   const end = text.indexOf('\n', offset);
@@ -168,6 +174,18 @@ export function spliceYaml(text, keys, value) {
       if (pair && isBlockMap(pair.value)) {
         parent = pair.value;
         continue;
+      }
+      // A section with every key commented out (`display:` alone, which reads as null) or written in flow style
+      // (`display: {order: random}`): the section written out again as a block, with what it held and the new value;
+      // the lines after its key, comments included, stay as they are
+      if (pair && (emptyValue(pair.value) || (YAML.isMap(pair.value) && pair.value.flow))) {
+        const held = YAML.isMap(pair.value) ? pair.value.toJS(doc) : {};
+        const rest = keys.slice(depth + 1);
+        rest.slice(0, -1).reduce((node, key) => (node[key] = isPlainObject(node[key]) ? node[key] : {}), held)[rest.at(-1)] = value;
+        const start = lineStart(text, pair.key.range[0]);
+        const end = lineEndAt(text, Math.max(pair.key.range[1], entryEnd(pair) - 1));
+        output = `${text.slice(0, start)}${renderBlock([keys[depth]], held, column)}${text.slice(end)}`;
+        break;
       }
       if (pair) throw new Error(`Failed to edit config: ${keys.slice(0, depth + 1).join('.')} is not a block mapping`);
       // After the last entry's lines

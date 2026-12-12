@@ -1,3 +1,4 @@
+import { ensurePrivateDir } from '../utils/privateDir.js';
 import { spawn } from 'child_process';
 import fs from 'fs-extra';
 import { webPath } from '../display/runtimeFiles.js';
@@ -82,7 +83,7 @@ export class WebCommand {
       token, version: this.version
     });
     const port = await server.listen(wanted);
-    await fs.ensureDir(this.config.get().paths.runtime, 0o700);
+    ensurePrivateDir(this.config.get().paths.runtime);
     // version: `backdrop restart --if-stale` restarts a server on an older one
     await fs.writeJson(this.infoPath, { pid: process.pid, port, token, version: this.version }, { mode: 0o600 });
     if (port !== wanted) out.warn(`Port ${wanted} is taken; serving on ${port} instead`);
@@ -100,6 +101,7 @@ export class WebCommand {
     try {
       await this.until();
     } finally {
+      await search.stop().catch(error => this.logger.warn('Failed to end the web download', { error: error.message }));
       await server.close();
       // Only this run's file: another `backdrop web` may have started meanwhile after this one's was lost
       const info = await fs.readJson(this.infoPath).catch(() => null);

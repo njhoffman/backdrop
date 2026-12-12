@@ -38,8 +38,12 @@ export class DownloadCommand {
   // onBytes(received, total) reports transfer progress; total is null without a Content-Length. axios' timeout covers
   // only the wait for the response, so a body that stops arriving for stallTimeout fails here, as does one that
   // runs past its Content-Length.
-  async downloadFile(url, file, onBytes = () => {}) {
+  // signal: an AbortSignal that ends the transfer (the web server stopping)
+  async downloadFile(url, file, onBytes = () => {}, signal = null) {
     const controller = new AbortController();
+    if (signal?.aborted) throw new Error('Download cancelled');
+    const cancel = () => controller.abort();
+    signal?.addEventListener('abort', cancel, { once: true });
     const response = await axios.get(url, { responseType: 'stream', timeout: 30000, signal: controller.signal });
     const total = Number(response.headers?.['content-length']) || null;
     const stallTimeout = this.stallTimeout;
@@ -69,6 +73,7 @@ export class DownloadCommand {
       await pipeline(response.data, meter, fs.createWriteStream(file, { flags: 'wx' }));
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
     }
   }
 
@@ -170,9 +175,15 @@ export class DownloadCommand {
     const bar = this.quiet ? { setDetail() {}, update() {}, stop() {} } : new ProgressBar({ label: 'Downloading', total: Math.min(total, items.length) });
     // onProgress({ summary, media, received, size }): each item as it starts and its bytes as they arrive
     const progress = options.onProgress ?? (() => {});
+    // signal: an AbortSignal that ends the run, the transfer under way included (the web server stopping)
+    const { signal = null } = options;
     try {
       for (const media of items) {
         if (summary.downloaded.length >= total) break;
+        if (signal?.aborted) {
+          summary.cancelled = true;
+          break;
+        }
         // Saved before library.min_duration, or by a search without it
         if (tooShort(media, this.config)) { summary.short++; continue; }
         try {
@@ -184,7 +195,7 @@ export class DownloadCommand {
           const downloaded = await this.downloadItem(media, variant, target, (received, size) => {
             bar.setDetail(`#${media.id} ${formatBytes(received)}${size ? ` / ${formatBytes(size)}` : ''}`);
             progress({ summary, media, received, size });
-          });
+          }, signal);
           if (downloaded.duplicate_of) {
             summary.duplicates.push(media.id);
             const queries = this.database.getQueries(downloaded.duplicate_of);
@@ -198,6 +209,11 @@ export class DownloadCommand {
           if (!this.quiet) printMedia(this.database, downloaded, { tone: 'success', extra: [fmt.dim(formatBytes(bytes))] });
           bar.update(summary.downloaded.length, '');
         } catch (error) {
+          // Cancelled mid-transfer: not a failure of the item
+          if (signal?.aborted) {
+            summary.cancelled = true;
+            break;
+          }
           summary.failed++;
           summary.errors.push({ id: media.id, error: error.message });
           this.logger.error('Download failed', { mediaId: media.id, error: error.message });
@@ -234,7 +250,7 @@ export class DownloadCommand {
     return summary;
   }
 
-  async downloadItem(media, variant, target, onBytes) {
+  async downloadItem(media, variant, target, onBytes, signal = null) {
     const extension = EXTENSIONS[variant.mime];
     if (!extension) throw new Error(`Unsupported download format: ${variant.mime}`);
     const directory = this.config.get().paths.inbox;
@@ -243,7 +259,7 @@ export class DownloadCommand {
     const partial = `${file}.${randomUUID()}.partial`;
     let moved = false;
     try {
-      await this.transfer(variant.url, partial, onBytes);
+      await this.transfer(variant.url, partial, onBytes, signal);
       const info = await this.probe(partial);
       if (!info || !fits(info, target, this.config)) throw new Error('Downloaded file does not meet the required dimensions');
       // The source's duration can be rounded or missing; the file's is the one that plays

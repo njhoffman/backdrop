@@ -89,6 +89,8 @@ function renderCard(monitor) {
       .filter(Boolean).join(' · ')
     : '';
   card.querySelector('.item-rating').textContent = item ? stars(item.rating) : '';
+  // The item the buttons act on: the server refuses a change once another plays there
+  card.dataset.item = item ? String(item.id) : '';
 
   for (const button of card.querySelectorAll('button[data-action]')) {
     button.disabled = !item && button.dataset.action !== 'next' && button.dataset.action !== 'prev';
@@ -114,18 +116,21 @@ function renderCard(monitor) {
 
 function bindCard(card) {
   const monitor = () => encodeURIComponent(card.dataset.monitor);
+  // The item shown, for a change meant for it (not next and prev, which act on whatever plays)
+  const shown = () => (card.dataset.item ? { item: Number(card.dataset.item) } : {});
   card.querySelector('.actions').addEventListener('click', event => {
     const button = event.target.closest('button[data-action]');
-    if (!button) return;
+    // One request at a time per card: a second click while the first runs would land on the next item
+    if (!button || card.classList.contains('busy')) return;
     const { action, rating } = button.dataset;
-    const body = action === 'keep' ? { rating: Number(rating) } : {};
+    const body = action === 'keep' ? { rating: Number(rating), ...shown() } : action === 'skip' ? shown() : {};
     act(() => post(`/api/monitors/${monitor()}/${action}`, body), card);
   });
   const dim = card.querySelector('[data-adjust="dim"]');
   dim.addEventListener('input', () => { card.querySelector('.dim-value').textContent = dim.value; });
   for (const control of card.querySelectorAll('[data-adjust]')) {
     control.addEventListener('change', () => {
-      act(() => post(`/api/monitors/${monitor()}/${control.dataset.adjust}`, { value: control.value }), card);
+      act(() => post(`/api/monitors/${monitor()}/${control.dataset.adjust}`, { value: control.value, ...shown() }), card);
     });
   }
 }

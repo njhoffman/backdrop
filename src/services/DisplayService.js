@@ -1,3 +1,4 @@
+import path from 'path';
 import { FileLock } from '../utils/fileLock.js';
 import { daemonLockPath } from '../display/runtimeFiles.js';
 import { OffloadService } from './OffloadService.js';
@@ -90,6 +91,9 @@ export class DisplayService {
     if (starting) return { action: 'starting', pid: starting.pid };
     // Checked here so a mistake shows to the caller rather than only in the daemon log
     if (parts?.includes('visualizer')) visualizerSettings(this.config.get().visualizer);
+    // An enabled unit starts it, so the daemon is the unit's: `systemctl --user stop` reaches it and its next start is
+    // not refused on daemon.lock
+    if (this.unitRuntime() && await this.unitEnabled()) return this.startUnit(options, parts);
 
     const flags = parts
       ? [parts.includes('wallpaper') ? '--wallpaper' : '--no-wallpaper', parts.includes('visualizer') ? '--visualizer' : '--no-visualizer']
@@ -98,7 +102,13 @@ export class DisplayService {
     if (options.preset !== undefined) flags.push(...(options.preset === null ? ['--no-preset'] : ['--preset', options.preset]));
     if (options.monitorPresets !== undefined) flags.push('--monitor-presets', JSON.stringify(options.monitorPresets));
     if (options.monitorsOff?.length) flags.push('--monitors-off', options.monitorsOff.join(','));
-    const child = this.spawnProcess(process.execPath, [ENTRY_POINT, 'daemon', ...flags], { detached: true, stdio: 'ignore' });
+    // Started from a systemd service (`backdrop web` in backdrop-web.service), a detached daemon would still be in that
+    // service's cgroup, and stopping or restarting the web server would end it too: a scope of its own instead
+    const command = [process.execPath, ENTRY_POINT, 'daemon', ...flags];
+    const child = process.env.INVOCATION_ID
+      ? this.spawnProcess('systemd-run', ['--user', '--scope', '--quiet', '--collect', '--', ...command], { detached: true, stdio: 'ignore' })
+      : this.spawnProcess(command[0], command.slice(1), { detached: true, stdio: 'ignore' });
+    child.on?.('error', () => {});
     child.unref();
 
     const { logfile } = this.config.get().paths;
@@ -132,6 +142,13 @@ export class DisplayService {
     }
     if (parts) return { action: 'changed', state: await this.setParts(state, Object.fromEntries(parts.map(part => [part, false]))) };
 
+    // The unit's daemon through the unit: a SIGTERM ends it cleanly, which Restart=on-failure leaves as it is, but the
+    // unit would read as failed or be started again by a later `systemctl --user start` meant for it
+    if (this.unitRuntime() && await this.unitPid() === state.pid) {
+      await this.exec('systemctl', ['--user', 'stop', DAEMON_UNIT]);
+      await this.waitForExit(state.pid);
+      return { action: 'stopped', unit: DAEMON_UNIT };
+    }
     this.kill(state.pid, 'SIGTERM');
     await this.waitForExit(state.pid);
     return { action: 'stopped' };
@@ -187,6 +204,31 @@ export class DisplayService {
       await sleep(100);
     }
     if (!current) throw new Error(`${DAEMON_UNIT} restarted, but no daemon came up; see ${displayPath(this.config.get().paths.logfile)}`);
+    await this.follow(current, { wallpaper, visualizer, preset, section, monitorPresets, monitorsOff });
+    return { from: state.version ?? null, unit: DAEMON_UNIT };
+  }
+
+  // Starts the daemon through its unit, which starts it on the config, then asks it for the parts, preset and monitors
+  // the start was given
+  async startUnit(options, parts) {
+    await this.exec('systemctl', ['--user', 'start', DAEMON_UNIT]);
+    const deadline = Date.now() + this.timeout;
+    let current = null;
+    while (!(current = await readState(this.runtimeDir)) && Date.now() < deadline) await sleep(200);
+    if (!current) {
+      const holder = new FileLock(daemonLockPath(this.runtimeDir)).holder();
+      return { action: 'starting', pid: holder?.pid ?? null, unit: DAEMON_UNIT };
+    }
+    const section = this.config.get().visualizer ?? {};
+    const wallpaper = parts ? parts.includes('wallpaper') : current.wallpaper !== false;
+    const visualizer = parts ? parts.includes('visualizer') : Boolean(current.visualizer?.enabled);
+    const preset = options.preset !== undefined ? options.preset : (chosenPreset(current) ?? section.preset ?? null);
+    current = await this.follow(current, { wallpaper, visualizer, preset, section, monitorPresets: options.monitorPresets, monitorsOff: options.monitorsOff ?? [] });
+    return { action: 'started', state: current, unit: DAEMON_UNIT };
+  }
+
+  // Asks a daemon its unit started for the parts, preset, monitors off and monitor presets wanted; returns its state
+  async follow(current, { wallpaper, visualizer, preset, section, monitorPresets, monitorsOff = [] }) {
     const parts = {};
     if ((current.wallpaper !== false) !== wallpaper) parts.wallpaper = wallpaper;
     if (Boolean(current.visualizer?.enabled) !== visualizer) parts.visualizer = visualizer;
@@ -203,11 +245,28 @@ export class DisplayService {
         if ((now[monitor] ?? null) !== wanted) current = await this.send(current, { monitor_preset: { monitor, preset: wanted } });
       }
     }
-    return { from: state.version ?? null, unit: DAEMON_UNIT };
+    return current;
   }
 
   unitActive(unit) {
     return this.exec('systemctl', ['--user', 'is-active', '--quiet', unit]).then(() => true, () => false);
+  }
+
+  unitEnabled() {
+    return this.exec('systemctl', ['--user', 'is-enabled', '--quiet', DAEMON_UNIT]).then(() => true, () => false);
+  }
+
+  // The pid the daemon's unit runs, 0 for none
+  async unitPid() {
+    const out = await this.exec('systemctl', ['--user', 'show', '--property=MainPID', '--value', DAEMON_UNIT]).catch(() => '0');
+    return Number(String(out).trim()) || 0;
+  }
+
+  // Whether this is the runtime dir the unit's daemon uses: systemd gives units XDG_RUNTIME_DIR=/run/user/UID. A
+  // command run with another (a test's, a scratch one) never starts or stops the unit's daemon.
+  unitRuntime() {
+    const uid = process.getuid?.();
+    return uid !== undefined && this.runtimeDir === path.join('/run/user', String(uid), 'backdrop');
   }
 
   async restartWeb(web) {

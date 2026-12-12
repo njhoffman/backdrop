@@ -66,6 +66,20 @@ describe('DownloadCommand', () => {
     expect(db.getMedia(id)).to.include({ status: 'kept', duplicate_of: null, path: path.join(dir, 'inbox', `remote-${id}.mp4`) });
   });
 
+  it('ends at a cancel, the transfer under way included, without counting a failure', async () => {
+    add(1); add(2);
+    const controller = new AbortController();
+    command.transfer = sinon.spy(async (url, file, onBytes, signal) => {
+      controller.abort();
+      expect(signal.aborted).to.equal(true);
+      throw new Error('canceled');
+    });
+    const result = await command.download({ total: 5, signal: controller.signal });
+    expect(result).to.include({ failed: 0, cancelled: true });
+    expect(command.transfer.calledOnce).to.equal(true);
+    expect(await fs.readdir(config.get().paths.inbox)).to.deep.equal([]);
+  });
+
   it('skips undersized and already downloaded items and fills the requested successful count', async () => {
     add(1, [variant(640, 480)]);
     const done = add(2); db.updateMedia(done, { path: '/existing.mp4' });

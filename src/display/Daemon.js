@@ -1,3 +1,4 @@
+import { ensurePrivateDir } from '../utils/privateDir.js';
 import { fileURLToPath } from 'url';
 import { spawn as spawnProcess } from 'child_process';
 import { watch as watchFiles } from 'fs';
@@ -377,7 +378,7 @@ export class Daemon {
     // state.json appears only once the monitors run, which took over a minute on charon (2026-12-04, mpv stuck on
     // Vulkan) while `backdrop start` gave up and a second start began a second daemon: the lock covers that time.
     // Held by this process already, it is a test's daemon left running; production runs one daemon per process.
-    await fs.ensureDir(this.runtimeDir, 0o700);
+    ensurePrivateDir(this.runtimeDir);
     const lock = new FileLock(daemonLockPath(this.runtimeDir));
     if (!lock.tryAcquire()) {
       const holder = lock.holder();
@@ -422,7 +423,7 @@ export class Daemon {
       this.logger.warn('Configured monitors not active, waiting for them', { missing });
     }
 
-    await fs.ensureDir(this.runtimeDir, 0o700);
+    ensurePrivateDir(this.runtimeDir);
     await fs.remove(nextFiltersPath(this.runtimeDir));
     await this.controls.clear();
     this.stopped = new Promise(resolve => { this.resolveStopped = resolve; });

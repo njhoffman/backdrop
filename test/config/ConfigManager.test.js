@@ -320,6 +320,16 @@ describe('ConfigManager', () => {
       ''
     ].join('\n');
 
+    it('writes into a section with every key commented out, or in flow style, as a block', () => {
+      const commented = 'display:\n  # order: random\nlibrary:\n  watch_imports: true\n';
+      expect(spliceYaml(commented, ['display', 'image_duration'], 20))
+        .to.equal('display:\n  image_duration: 20\n  # order: random\nlibrary:\n  watch_imports: true\n');
+      expect(spliceYaml('display: {order: random, dim: 3}\n', ['display', 'image_duration'], 20))
+        .to.equal('display:\n  order: random\n  dim: 3\n  image_duration: 20\n');
+      expect(spliceYaml('visualizer:\n', ['visualizer', 'presets', 'calm'], { opacity: 0.4 }))
+        .to.equal('visualizer:\n  presets:\n    calm:\n      opacity: 0.4\n');
+    });
+
     it('inserts a new entry after the mapping\'s last one, every other byte unchanged', () => {
       const edited = spliceYaml(file, ['visualizer', 'presets', 'calm'], { opacity: 0.4, bars: { colors: ['#112233', '#445566'] } });
       const added = ['  presets:', '    calm:', '      opacity: 0.4', '      bars:', '        colors:', '          - "#112233"', '          - "#445566"'].join('\n');
@@ -342,7 +352,6 @@ describe('ConfigManager', () => {
     });
 
     it('refuses a layout it cannot edit by lines, and a file that does not parse', () => {
-      expect(() => spliceYaml('visualizer: {enabled: true}\n', ['visualizer', 'presets', 'a'], {})).to.throw('visualizer is not a block mapping');
       expect(() => spliceYaml('visualizer: [1]\n', ['visualizer', 'presets', 'a'], {})).to.throw('visualizer is not a block mapping');
       expect(() => spliceYaml('a: [\n', ['a'], 1)).to.throw('Failed to edit config');
     });

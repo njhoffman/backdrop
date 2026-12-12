@@ -128,9 +128,9 @@ sketch for the later steps. Every built changing route sends a snapshot to the p
 | `GET /api/state` *built* | `{ status, durations, settings, version }`: `status --json` (`DisplayService.status`), the durations in force (`{ image, video }`, each `{ seconds, set }`, set when next or the menu gave it), `settings.video_loop` for items that follow it |
 | `GET /api/events` *built* | Server-sent events (D4): an `event: state` with the same snapshot on connect and on each change |
 | `POST /api/monitors/:monitor/next` `prev` *built* | `playingJson` of what the monitor plays now; next takes `{ query, tag, keywords }` (lists of strings) and `random`, kept for later nexts as `next --tag` keeps them |
-| `POST /api/monitors/:monitor/keep` *built* | `{ rating: 1-3, next? }` on the playing item: `{ item, warnings, playing? }` |
-| `POST /api/monitors/:monitor/skip` *built* | Skips the playing item: `{ item, warnings, playing }` |
-| `POST /api/monitors/:monitor/speed` `dim` `bounce` *built* | `{ value }` as the commands take it (`0.8`, `+10`, `on`, `reset`) |
+| `POST /api/monitors/:monitor/keep` *built* | `{ rating: 1-3, next?, item? }` on the playing item: `{ item, warnings, playing? }`; with `item` (the id the page showed) a 409 when another plays there now |
+| `POST /api/monitors/:monitor/skip` *built* | Skips the playing item (`{ item? }` as for keep): `{ item, warnings, playing }` |
+| `POST /api/monitors/:monitor/speed` `dim` `bounce` *built* | `{ value, item? }`, value as the commands take it (`0.8`, `+10`, `on`, `reset`), item as for keep |
 | `POST /api/undo` *built* | Undoes the last rating: `{ action: none \| undone, item, warnings }` |
 | `POST /api/mode` *built* | `{ mode: video \| image \| toggle, monitor? }`: `{ mode, held }` |
 | `POST /api/playlist` *built* | `{ tag?, query?, keywords? }` (lists of strings) or `{ clear: true }`, as `backdrop playlist`: `{ filter, monitors: { name: { count, fallback } } }`; the Library page's "Play these as the playlist" sends its tag, search and words, and the Now page's Playlist line has Clear |

@@ -86,7 +86,8 @@ class BackdropApp {
     for (const dir of [paths.media, paths.trash, paths.inbox]) {
       await fs.ensureDir(dir);
     }
-    await fs.ensureDir(paths.runtime, 0o700);
+    const { ensurePrivateDir } = await import('./utils/privateDir.js');
+    ensurePrivateDir(paths.runtime);
   }
 
   // Wraps a command handler so failures print their message instead of a stack trace

@@ -96,7 +96,12 @@ export class LibraryService {
       changes.bounce = parseBounce(String(bounce), media, this.config.get().display);
     }
     if (!Object.keys(changes).length) throw new Error('Give speed, dim or bounce');
-    this.database.updateMedia(media.id, changes);
+    // Through the setters, so speed and bounce are logged for rating sync as from the CLI and the menu (dim is not synced)
+    this.database.transaction(() => {
+      if ('speed' in changes) this.database.setSpeed(media.id, changes.speed);
+      if ('dim' in changes) this.database.setDim(media.id, changes.dim);
+      if ('bounce' in changes) this.database.setBounce(media.id, changes.bounce);
+    });
     await this.applyLive(media.id, changes);
     return mediaJson(this.database, this.database.getMedia(media.id), undefined, { config: this.config.get() });
   }

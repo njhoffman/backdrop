@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.115.2] - 2026-12-12
+
+### Fixed
+
+- `backdrop start` and `stop` go through `backdrop.service` when it is enabled, as `restart` does: `stop` no longer
+  ends the unit's daemon behind systemd's back, and `start` (and the web page's start button) no longer begins a
+  daemon outside the unit that `systemctl --user stop` cannot reach. A daemon started from a systemd service without
+  the unit gets a scope of its own, so stopping `backdrop-web.service` no longer ends it.
+- Saving a setting (the web Config page, saving a preset, `encodes gate`) works when its section has every key
+  commented out or is written inline (`display: {order: random}`); it failed with "is not a block mapping".
+- Speed and bounce changed on the web Library page sync to the other machine like the CLI's.
+- The web Now page's keep, skip, speed, dim and bounce act only on the item the page showed: a double click, or a
+  click as the timer moves on, no longer rates or trashes the next item (the server answers 409 instead).
+- Stopping `backdrop web` ends a download it started, instead of fetching the rest of the files and throwing them away.
+
+### Security
+
+- Without `XDG_RUNTIME_DIR`, the runtime directory under `/tmp` is checked to be this user's own (not a link, not
+  another user's, mode 0700) before it is used; one another user made first is refused.
+
 ## [3.115.1] - 2026-12-12
 
 ### Fixed

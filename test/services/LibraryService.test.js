@@ -112,10 +112,15 @@ describe('LibraryService', () => {
   it('stores speed, dim and bounce, and applies them to a monitor playing the item', async () => {
     control.state.resolves({ monitors: [{ ...monitor, socket: '/run/dp1.sock' }], visualizer: { musicDim: 40 } });
     control.current.resolves({ monitor, media: db.getMedia(ids.ocean) });
+    // A hash, so the local item is one rating sync knows
+    db.updateMedia(ids.ocean, { sha256: 'a'.repeat(64) });
     const item = await library.adjust(ids.ocean, { speed: '0.5', dim: 20, bounce: 'off' });
     expect(item).to.include({ speed: 0.5, dim: 20, bounce: false });
     expect(control.client.setProperty.args).to.deep.equal([['speed', 0.5], ['contrast', -40]]);
     expect(control.send.firstCall.args[2]).to.deep.equal({ bounce: ids.ocean });
+    // Logged for rating sync, as `backdrop speed` and `backdrop bounce` log theirs
+    const logged = db.db.prepare('SELECT kind, payload FROM sync_log WHERE kind IN (\'speed\', \'bounce\') ORDER BY seq').all();
+    expect(logged.map(row => [row.kind, JSON.parse(row.payload)])).to.deep.equal([['speed', { speed: 0.5 }], ['bounce', { bounce: false }]]);
   });
 
   it('only stores a change for an item nothing plays, and refuses video settings on images', async () => {

@@ -142,16 +142,28 @@ describe('WebServer', () => {
 
   it('keeps and skips the playing item, passing on playlist warnings', async () => {
     const kept = await (await post('/api/monitors/DP-1/keep', { rating: 2 })).json();
-    expect(rating.keep.firstCall.args).to.deep.equal([2, { monitor: 'DP-1', next: false }]);
+    expect(rating.keep.firstCall.args).to.deep.equal([2, { monitor: 'DP-1', next: false, expect: undefined }]);
     expect(kept.warnings).to.deep.equal(['playlist update failed']);
     expect(kept.item.id).to.equal(id);
     const skipped = await (await post('/api/monitors/DP-1/skip')).json();
     expect(skipped.playing.item.id).to.equal(id);
   });
 
+  it('passes the item a page showed, and answers 409 when another plays there now', async () => {
+    await post('/api/monitors/DP-1/skip', { item: id });
+    expect(rating.skip.firstCall.args[0]).to.deep.equal({ monitor: 'DP-1', expect: id });
+    await post('/api/monitors/DP-1/dim', { value: '20', item: id });
+    expect(display.dim.firstCall.args[1]).to.deep.equal({ monitor: 'DP-1', expect: id });
+    rating.keep.rejects(Object.assign(new Error('Another item plays on DP-1 now: nothing was changed'), { code: 'MOVED_ON' }));
+    const refused = await post('/api/monitors/DP-1/keep', { rating: 2, item: id + 1 });
+    expect(refused.status).to.equal(409);
+    expect(await refused.json()).to.deep.equal({ error: 'Another item plays on DP-1 now: nothing was changed' });
+    expect((await post('/api/monitors/DP-1/skip', { item: 'x' })).status).to.equal(400);
+  });
+
   it('applies speed and dim, and returns a service\'s error as a 400', async () => {
     expect(await (await post('/api/monitors/DP-1/speed', { value: 0.5 })).json()).to.deep.equal({ speed: 0.5 });
-    expect(display.speed.firstCall.args).to.deep.equal(['0.5', { monitor: 'DP-1' }]);
+    expect(display.speed.firstCall.args).to.deep.equal(['0.5', { monitor: 'DP-1', expect: undefined }]);
     expect(await (await post('/api/monitors/DP-1/dim', { value: '20' })).json()).to.deep.equal({ dim: 20, shown: 30 });
     const refused = await post('/api/monitors/DP-1/bounce', { value: 'maybe' });
     expect(refused.status).to.equal(400);

@@ -214,6 +214,69 @@ describe('DisplayService', () => {
       expect(result).to.deep.equal({ from: '2.94.0', unit: 'backdrop.service' });
     });
 
+    describe('the systemd unit', () => {
+      // The runtime dir the unit's daemon uses, and a systemctl that answers for an enabled unit running pid
+      const unitDir = () => path.join('/run/user', String(process.getuid()), 'backdrop');
+      const systemctl = ({ pid, enabled = true, onStart } = {}) => sinon.stub().callsFake(async (file, args) => {
+        if (args.includes('show')) return `${pid ?? 0}\n`;
+        if (args.includes('is-enabled') && !enabled) throw new Error('disabled');
+        if (args.includes('start')) await onStart?.();
+        return '';
+      });
+
+      it('stops the unit\'s daemon through the unit, and a daemon of its own with a signal', async () => {
+        await writeDaemonState(dir, { pid: process.pid, monitors: [monitor] });
+        const exec = systemctl({ pid: process.pid });
+        const service = make({ exec, kill: sinon.stub(), timeout: 2000 });
+        sinon.stub(service, 'runtimeDir').get(() => dir);
+        service.unitRuntime = () => true;
+        setTimeout(() => fs.remove(path.join(dir, 'state.json')), 50);
+        expect(await service.stop()).to.deep.equal({ action: 'stopped', unit: 'backdrop.service' });
+        expect(exec.args.map(([, args]) => args.join(' '))).to.include('--user stop backdrop.service');
+        expect(service.kill.called).to.equal(false);
+
+        // The unit runs another pid: this daemon is not its own
+        await writeDaemonState(dir, { pid: process.pid, monitors: [monitor] });
+        const other = make({ exec: systemctl({ pid: 1 }), kill: sinon.stub().callsFake(() => fs.remove(path.join(dir, 'state.json'))), timeout: 2000 });
+        sinon.stub(other, 'runtimeDir').get(() => dir);
+        other.unitRuntime = () => true;
+        expect(await other.stop()).to.deep.equal({ action: 'stopped' });
+        expect(other.kill.calledWith(process.pid, 'SIGTERM')).to.equal(true);
+      });
+
+      it('starts through an enabled unit, then asks the daemon for the parts given, spawning nothing', async () => {
+        const sent = [];
+        const exec = systemctl({ onStart: () => writeDaemonState(dir, { pid: process.ppid, wallpaper: true, visualizer: { enabled: true, preset: null }, monitors: [monitor] }) });
+        const spawnProcess = sinon.stub();
+        const service = make({ exec, spawnProcess, timeout: 2000,
+          sendRequest: async (runtime, current, change) => { sent.push(change); return { ...current, ...change }; } });
+        sinon.stub(service, 'runtimeDir').get(() => dir);
+        service.unitRuntime = () => true;
+        const result = await service.start({ visualizer: true });
+        expect(result).to.include({ action: 'started', unit: 'backdrop.service' });
+        expect(spawnProcess.called).to.equal(false);
+        expect(sent).to.deep.equal([{ wallpaper: false }]);
+      });
+
+      it('leaves the unit alone for another runtime dir, as in the tests', () => {
+        expect(make({}).unitRuntime()).to.equal(false);
+        expect(unitDir()).to.match(/^\/run\/user\/\d+\/backdrop$/);
+      });
+    });
+
+    it('starts a daemon from a systemd service in a scope of its own, out of the service\'s cgroup', async () => {
+      process.env.INVOCATION_ID = 'test';
+      try {
+        const child = { pid: 4321, exitCode: null, signalCode: null, unref() {}, on() {} };
+        const spawnProcess = sinon.stub().callsFake(() => { setTimeout(() => writeDaemonState(dir, { pid: process.pid, monitors: [monitor] }), 20); return child; });
+        await make({ spawnProcess, exec: sinon.stub().rejects(new Error('inactive')), timeout: 2000 }).start();
+        expect(spawnProcess.firstCall.args[0]).to.equal('systemd-run');
+        expect(spawnProcess.firstCall.args[1].slice(0, 5)).to.deep.equal(['--user', '--scope', '--quiet', '--collect', '--']);
+      } finally {
+        delete process.env.INVOCATION_ID;
+      }
+    });
+
     it('starts the new daemon on the preset in force, or on none, through its command line', async () => {
       const spawned = [];
       const service = make({ kill: sinon.stub(), timeout: 0 });

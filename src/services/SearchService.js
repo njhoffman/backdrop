@@ -53,7 +53,8 @@ export class SearchService {
     const job = { running: true, total: ids.length, done: 0, current: null, summary: null, error: null };
     this.job = job;
     const download = this.makeDownload();
-    job.promise = download.download({ ids, total: ids.length, type: 'both', onProgress: ({ summary, media, received, size }) => {
+    job.controller = new AbortController();
+    job.promise = download.download({ ids, total: ids.length, type: 'both', signal: job.controller.signal, onProgress: ({ summary, media, received, size }) => {
       job.done = summary.downloaded.length + summary.duplicates.length + summary.failed + summary.skipped + summary.short;
       job.current = { id: media.id, received, size };
     } }).then(summary => {
@@ -72,8 +73,16 @@ export class SearchService {
   // { job: { running, total, done, current: { id, received, size }, summary, error } | null }
   status() {
     if (!this.job) return { job: null };
-    const { promise: _, ...job } = this.job;
+    const { promise: _, controller: __, ...job } = this.job;
     return { job };
+  }
+
+  // Ends a download under way, its transfer included, and waits for it: before the web server closes the database,
+  // so nothing goes on fetching files it would only throw away
+  async stop() {
+    if (!this.job?.running) return;
+    this.job.controller.abort();
+    await this.job.promise;
   }
 
   // The address of a search result's picture at the source, for the server to fetch; null without one

@@ -58,6 +58,23 @@ describe('SearchService', () => {
     expect(asked).to.deep.equal([[4, 5]]);
   });
 
+  it('ends a download under way on stop, its transfer included, and waits for it', async () => {
+    let signal;
+    const service = new SearchService({ config: makeConfig(), database: db, logger: silentLogger,
+      download: () => ({ download: options => {
+        signal = options.signal;
+        return new Promise(resolve => signal.addEventListener('abort', () => resolve({ downloaded: [], duplicates: [], failed: 0, skipped: 0, short: 0, errors: [], cancelled: true })));
+      } }) });
+    service.startDownload([4]);
+    await service.stop();
+    expect(signal.aborted).to.equal(true);
+    expect(service.status().job).to.include({ running: false });
+    expect(service.status().job.summary.cancelled).to.equal(true);
+    expect(service.status().job).to.not.have.property('controller');
+    // Nothing running: nothing to end
+    await service.stop();
+  });
+
   it('shows a result as the page needs it, and gives its picture\'s address at the source', () => {
     const id = add(2, { preview_url: null });
     const service = new SearchService({ config: makeConfig(), database: db, logger: silentLogger });

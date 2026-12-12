@@ -17,6 +17,9 @@ for (const [name, dir] of [['XDG_CONFIG_HOME', 'config'], ['XDG_DATA_HOME', 'dat
   fs.mkdirSync(process.env[name], { mode: 0o700 });
 }
 
+// Tests run from a systemd service start no daemon through systemd-run (DisplayService.start)
+delete process.env.INVOCATION_ID;
+
 const removeRoot = () => fs.rmSync(xdgRoot, { recursive: true, force: true });
 export const mochaHooks = { afterAll: removeRoot };
 // Also at exit: `mocha --dry-run` (which test-progress uses to count the tests) runs no hooks, and left one per count
