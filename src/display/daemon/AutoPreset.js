@@ -1,4 +1,4 @@
-import { AUTO_RULES, choosePreset, imageStats, imageTags, minuteOfDay, ruleTimes, untilNextBoundary } from '../../visualizer/autoRules.js';
+import { AUTO_RULES, choosePreset, imageStats, imageTags, minuteOfDay, ruleKey, ruleTimes, untilNextBoundary } from '../../visualizer/autoRules.js';
 import { NowPlaying } from './NowPlaying.js';
 
 export { serverArtUrl } from './NowPlaying.js';
@@ -39,6 +39,8 @@ export class AutoPreset {
     // Outputs whose visible workspace holds a window; null until i3 has said (every monitor counts as covered)
     this.choice = null;
     this.held = null;
+    // Where each rule naming several presets is in its list ({ track, index } by ruleKey): the next song takes the next
+    this.turns = new Map();
     this.running = false;
     // Since when the song has been unsettled (Date.now), the timer that decides once its grace is over, and the view of
     // the last pick, which a change of view leaves at once
@@ -208,6 +210,23 @@ export class AutoPreset {
     return { view: this.view, lyrics: this.lyrics, words: this.words, music: this.music, prefer, image: imageTags(stats), stats, minute: minuteOfDay(this.now()) };
   }
 
+  // The index into a rule's presets for the song playing: the same through the song (and its pauses and gaps, while
+  // no other song is named), the next once another plays
+  turnOf(rule) {
+    const key = ruleKey(rule);
+    const track = this.track ?? null;
+    const at = this.turns.get(key);
+    if (!at) {
+      this.turns.set(key, { track, index: 0 });
+      return 0;
+    }
+    if (track !== null && at.track !== track) {
+      if (at.track !== null) at.index++;
+      at.track = track;
+    }
+    return at.index;
+  }
+
   get rules() {
     return [...(this.daemon.config.get().visualizer?.auto?.rules ?? []), ...AUTO_RULES];
   }
@@ -226,7 +245,7 @@ export class AutoPreset {
       if (this.held.track === this.track && this.held.view === moment.view) return;
       this.held = null;
     }
-    const choice = choosePreset(moment, this.rules);
+    const choice = choosePreset(moment, this.rules, rule => this.turnOf(rule));
     // A rule with a time of day may fit or stop fitting at its next boundary: decide again then
     this.scheduleClock();
     const changes = choice && daemon.visualizers.active && choice.preset !== daemon.visualizers.presetOverride;

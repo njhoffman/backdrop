@@ -293,7 +293,7 @@ describe('VisualizerService', () => {
       try { await service.saveAutoRule({}, 'ring'); } catch (error) { caught = error; }
       expect(caught.message).to.equal('Not a rule: needs at least one condition');
       try { await service.saveAutoRule({ view: 'fullscreen' }, 'nope'); } catch (error) { caught = error; }
-      expect(caught.message).to.equal('Not a rule: preset must be one of the presets, not "nope"');
+      expect(caught.message).to.equal('Not a rule: preset must be one of the presets, or a list of them, not "nope"');
     });
 
     it('reads presets saved by hand since it started when reload is on', async () => {

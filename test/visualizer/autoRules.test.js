@@ -114,7 +114,18 @@ describe('autoRules', () => {
     expect(ruleProblem({ when: { image: 'sepia' }, preset: 'ring' }, presets)).to.match(/^when.image must be among/);
     expect(ruleProblem({ when: { lyrics: 'yes' }, preset: 'ring' }, presets)).to.equal('when.lyrics must be true or false');
     expect(ruleProblem({ when: { mood: 'calm' }, preset: 'ring' }, presets)).to.match(/^when.mood is not one of/);
-    expect(ruleProblem({ preset: 'nope' }, presets)).to.equal('preset must be one of the presets, not "nope"');
+    expect(ruleProblem({ preset: 'nope' }, presets)).to.equal('preset must be one of the presets, or a list of them, not "nope"');
     expect(ruleProblem('ring', presets)).to.equal('must be a mapping with when and preset');
+    expect(ruleProblem({ preset: ['ring', 'wave'] }, presets)).to.equal(null);
+    expect(ruleProblem({ preset: [] }, presets)).to.equal('preset must be one of the presets, or a list of them, not []');
+    expect(ruleProblem({ preset: ['ring', 'nope'] }, presets)).to.match(/^preset must be one of the presets, or a list of them/);
+  });
+
+  it('takes a rule\'s list of presets in turn: the cover with lyrics goes through soft-tinted, frosted and record', () => {
+    const moment = { view: 'screensaver', lyrics: true, prefer: 'cover', image: ['colorful', 'mid'] };
+    expect([0, 1, 2, 3, -1].map(turn => choosePreset(moment, AUTO_RULES, () => turn).preset))
+      .to.deep.equal(['lyrics-blurred-soft-tinted', 'lyrics-frosted', 'lyrics-record', 'lyrics-blurred-soft-tinted', 'lyrics-record']);
+    // a single preset whatever the turn
+    expect(choosePreset({ ...moment, image: ['grayscale', 'mid'] }, AUTO_RULES, () => 2).preset).to.equal('lyrics-sharp-duotone');
   });
 });

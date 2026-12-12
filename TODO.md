@@ -1741,7 +1741,9 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
   process tree at 87% CPU under lyrics-oval (the cover, no blur; first, so warming up), 69% under lyrics-frosted and
   69% under lyrics-record; the whole GPU at 24%, 25% and 21%. Neither blur costs anything measurable over the cover
   page without one. Both drew as meant (the frosted pane over the sharp cover; the round cover turning on its glass
-  panel). Left: lyrics-fade over a real wallpaper, and the automatic preset's picks.
+  panel). Left: lyrics-fade over a real wallpaper.
+  The automatic preset picks frosted and record (3.106.0, the user's call): the cover-with-lyrics rule takes
+  soft-tinted, frosted and record in turn, one a song.
 - [x] **Take up sleeve 0.102.0's answers to the contract notes.** (p2) [contract] (added 2026-12-11) (done 2026-12-11 16:32) Once sleeve 0.102.0 is on minerva, gate each on it.
   It is tagged on charon and not pushed (2026-12-11). `sleeve styles --json` gives every variable's default:
   read them there rather than copy the non-1 opacities into `PART_OPACITIES` (`src/visualizer/slots.js`). The mask

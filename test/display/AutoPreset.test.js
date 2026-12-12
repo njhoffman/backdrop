@@ -145,6 +145,24 @@ describe('AutoPreset', () => {
     expect(daemon.presets.at(-1)).to.equal('cover-radials');
   });
 
+  it('takes the next of a rule\'s presets with each new song, keeping one through the song', async () => {
+    const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true, [PREFER_SETTING]: 'cover' } });
+    const { preset, hooks } = auto(daemon, { cover: RED });
+    preset.begin();
+    await hooks.screensaver(true);
+    const picks = [];
+    for (const key of ['a', 'a', 'b', 'b', 'c', 'd']) {
+      await hooks.lyrics(song(key, [{ text: 'la' }]));
+      picks.push(daemon.visualizers.presetOverride);
+    }
+    expect(picks).to.deep.equal(['lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted', 'lyrics-frosted', 'lyrics-frosted', 'lyrics-record', 'lyrics-blurred-soft-tinted']);
+    // A song without lyrics takes another rule; the list goes on from where it was
+    await hooks.lyrics(song('e', null));
+    expect(daemon.visualizers.presetOverride).to.equal('cover-radials');
+    await hooks.lyrics(song('f', [{ text: 'la' }]));
+    expect(daemon.visualizers.presetOverride).to.equal('lyrics-frosted');
+  });
+
   it('keeps bars on the desktop whatever plays, and lets the rest decide only in the screensaver', async () => {
     // A config rule naming no view, and one with the old name for the screensaver
     const rules = [{ when: { lyrics: true }, preset: 'party' }, { when: { view: 'fullscreen', music: true }, preset: 'wave' }];

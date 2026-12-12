@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.106.0] - 2026-12-11
+
+### Added
+
+- A rule for the automatic preset can name a list of presets (`visualizer.auto.rules`, `preset: [a, b]`): each new
+  song the rule fits takes the next one, the same one holding through the song.
+
+### Changed
+
+- In the screensaver, with timed lyrics and the cover preferred, the automatic preset now takes
+  `lyrics-blurred-soft-tinted`, `lyrics-frosted` and `lyrics-record` in turn, one a song (a black and white cover still
+  gets `lyrics-sharp-duotone`).
+
 ## [3.105.0] - 2026-12-11
 
 ### Changed

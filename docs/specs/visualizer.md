@@ -384,7 +384,7 @@ variants, and under the cover in `lyrics-cover`; a panel (`full`) at the foot of
 and `lyrics-stage`, and beside them in the swirl looks; and a large `card` (cover, then the text and seek bar) in
 `lyrics-now` and `cover-radials`. Nine take up sleeve 0.100.0's containers and lettering and 0.101.0's word effects:
 `lyrics-oval`, `lyrics-frosted`, `lyrics-fade`, `lyrics-record`, `lyrics-depth`, `lyrics-crawl`, `lyrics-neon`,
-`lyrics-typed` and `lyrics-focus`; an older sleeve shows their layouts plain, and the automatic preset does not pick them. The four `-strip` presets (`lyrics-blurred-soft-tinted-strip`, `-vivid-strip`,
+`lyrics-typed` and `lyrics-focus`; an older sleeve shows their layouts plain. The automatic preset takes `lyrics-frosted` and `lyrics-record` in turn with `lyrics-blurred-soft-tinted` (2026-12-11, after their blur measured no cost on minerva) and picks none of the others. The four `-strip` presets (`lyrics-blurred-soft-tinted-strip`, `-vivid-strip`,
 `lyrics-sharp-tinted-strip`, `-duotone-strip`) are their full presets with the strip across the whole bottom and the
 lyrics centered (`STRIP_LAYOUT`), kept beside them to compare. All are sized for a large screen with `--now-scale` (sleeve
 0.49.0; an older sleeve draws the panel at its own size). The looks that hide the wallpaper set `wallpaper: false`, which any preset or the section can: mpv stops while that look is active and starts again when it ends or when an instance cannot run, and turning the wallpaper on or off by hand still counts for when it does. At the load section's `image` level a sleeve `cover` background gives way to a dark color, back when the load falls; in silence (`only_while_playing`) it stays, since on an opaque window it is the wallpaper. `background: auto` works out a see-through veil from what the window covers, on each load and when the dim changes (`veilBackground` in `palette.js`, sent with `sleeve ctl display`): the color is the picture's hue at very low lightness, each pixel's hue counted by how colorful it is, and navy when the result leans too little toward any hue; the strength aims at a luma of 0.35 as shown for the brightest tenth of what is under the lyrics (the whole window without a `lyrics_area`), from 35% to 85%, which kept white text at 4.5:1 or better over 125 of the library's wallpapers, measured by the sample's luminance rather than by eye. Until a sample is known it is `#0a0f1a99`, and a video takes it from the frame sampled at load. `auto@0.5` is the same veil with its alpha times the factor (up to 1); `screensaver-instrumental` uses it, darkening the wallpaper somewhat with no lyrics to read. `muted` (and `muted@0.5`, 2026-12-04) is the same veil muting a vivid wallpaper: by the share of pixels with chroma
@@ -483,7 +483,7 @@ or the wallpaper (`backdrop visualizer prefer cover|wallpaper|toggle`, the wallp
 is like. On the desktop it always keeps the wallpaper video with bars (`bars`), full screen or behind windows; until
 2026-12-05 an empty workspace counted as full screen and took the screensaver's looks. Only in the screensaver do the
 other conditions decide. With lyrics: the cover's look for the image (a black and white cover gets `lyrics-sharp-duotone`,
-others `lyrics-blurred-soft-tinted`), or `lyrics-veil` over the wallpaper. Without lyrics: `cover-radials` or
+others `lyrics-blurred-soft-tinted`, `lyrics-frosted` and `lyrics-record` in turn, one a song), or `lyrics-veil` over the wallpaper. Without lyrics: `cover-radials` or
 `radials`, a ring for each speaker and bars.
 
 An image is tagged by brightness (`dark` below 0.25 mean luma, `bright` above 0.6, else `mid`) and color, from chroma
@@ -493,7 +493,7 @@ and white), `colorful` when over 35% have chroma over 0.3, else `muted`. The cov
 `/art/current?key=` (`sampleCover` in `palette.js`) when sleeved names a new song: the one here (port 6620), which finds it
 for any player (the MPRIS art URL, a picture in the file, a cover in the folder, so MPD too), or the server's while the
 audio relay's client follows its lyrics (`docs/specs/audio-relay.md`); the wallpaper from
-the daemon's sample of each load. Rules are first match wins: `visualizer.auto.rules` in the config, checked like the
+the daemon's sample of each load. A rule's `preset` may be a list, taken in turn: each new song the rule fits takes the next (`AutoPreset.turnOf`, by `ruleKey`), the same one holding through the song's pauses and gaps, and a song another rule picks for leaving the turn where it was. Rules are first match wins: `visualizer.auto.rules` in the config, checked like the
 rest of the section, then the built-in ones. The daemon switches only when the pick changes, and a preset kept in the
 menu's load (`keep`, sent as a `hold` control request; presets only tried there, or set by `backdrop visualizer
 preset`, are not recorded) holds until the next song or the screensaver coming on or going off. While on, the screensaver leaves its looks to it. `state.json`'s `auto` says what it picked and why, and `waiting` whether a pick waits for the song.

@@ -2747,7 +2747,7 @@ export class MenuCommand {
       ];
       const lines = [
         `<b>${escapeMarkup(preset)}</b>  when  <b>${escapeMarkup(Object.keys(chosen).length ? describeWhen(chosen) : 'pick at least one condition')}</b>`,
-        same ? escapeMarkup(`replaces the rule giving it ${same.preset}`) : escapeMarkup('a new rule, tried before the others'),
+        same ? escapeMarkup(`replaces the rule giving it ${[same.preset].flat().join(', ')}`) : escapeMarkup('a new rule, tried before the others'),
         '<span alpha="70%">each button steps through any and its values; s saves</span>'
       ];
       const picked = await this.show({ prompt: 'save auto', title: crumbs('save auto', preset), message: lines.join('\n'), entries, keys: [QUIT_KEY], columns: entries.length });

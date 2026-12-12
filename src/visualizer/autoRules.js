@@ -62,7 +62,8 @@ export const IMAGE_TAGS = ['grayscale', 'colorful', 'muted', 'dark', 'bright', '
 export const AUTO_RULES = [
   { when: { view: 'desktop' }, preset: 'bars', reason: 'on the desktop: the wallpaper with bars, never lyrics' },
   { when: { view: 'screensaver', lyrics: true, prefer: 'cover', image: 'grayscale' }, preset: 'lyrics-sharp-duotone', reason: 'a black and white cover' },
-  { when: { view: 'screensaver', lyrics: true, prefer: 'cover' }, preset: 'lyrics-blurred-soft-tinted', reason: 'the cover, with lyrics' },
+  // Taken in turn, one a song (2026-12-11); frosted and record need sleeve 0.100.0
+  { when: { view: 'screensaver', lyrics: true, prefer: 'cover' }, preset: ['lyrics-blurred-soft-tinted', 'lyrics-frosted', 'lyrics-record'], reason: 'the cover, with lyrics' },
   { when: { view: 'screensaver', lyrics: true, prefer: 'wallpaper' }, preset: 'lyrics-veil', reason: 'the wallpaper under a veil, with lyrics' },
   { when: { view: 'screensaver', lyrics: false, prefer: 'wallpaper' }, preset: 'radials', reason: 'the wallpaper, no lyrics' },
   { when: { view: 'screensaver', lyrics: false, prefer: 'cover' }, preset: 'cover-radials', reason: 'the cover, no lyrics' }
@@ -113,7 +114,10 @@ export const ruleTimes = rules => rules.flatMap(rule => (rule?.when?.time === un
 // A rule's problem as a message, or null: config rules are checked like the rest of the visualizer section
 export function ruleProblem(rule, presets) {
   if (!rule || typeof rule !== 'object' || Array.isArray(rule)) return 'must be a mapping with when and preset';
-  if (typeof rule.preset !== 'string' || !presets.includes(rule.preset)) return `preset must be one of the presets, not ${JSON.stringify(rule.preset)}`;
+  const names = rulePresets(rule);
+  if (!names.length || names.some(name => typeof name !== 'string' || !presets.includes(name))) {
+    return `preset must be one of the presets, or a list of them, not ${JSON.stringify(rule.preset)}`;
+  }
   const when = rule.when ?? {};
   if (typeof when !== 'object' || Array.isArray(when)) return 'when must be a mapping';
   for (const key of Object.keys(when)) if (!RULE_KEYS.includes(key)) return `when.${key} is not one of ${RULE_KEYS.join(', ')}`;
@@ -152,11 +156,25 @@ export function ruleFits(rule, moment) {
   return true;
 }
 
+// A rule's presets: one name, or a list taken in turn, one a song
+export function rulePresets(rule) {
+  return Array.isArray(rule?.preset) ? rule.preset : rule?.preset === undefined ? [] : [rule.preset];
+}
+
 // The preset for the moment: { preset, reason } from the first rule that fits (the config's first, then the
-// built-in ones), or null when none does
-export function choosePreset(moment, rules = AUTO_RULES) {
+// built-in ones), or null when none does. turn(rule, presets) gives the index into a rule's list (AutoPreset's, one a
+// song); the first without it
+export function choosePreset(moment, rules = AUTO_RULES, turn = () => 0) {
   const rule = rules.find(item => ruleFits(item, moment));
-  return rule ? { preset: rule.preset, reason: rule.reason ?? describeWhen(rule.when) } : null;
+  if (!rule) return null;
+  const presets = rulePresets(rule);
+  const index = presets.length > 1 ? ((turn(rule, presets) % presets.length) + presets.length) % presets.length : 0;
+  return { preset: presets[index], reason: rule.reason ?? describeWhen(rule.when) };
+}
+
+// The key a rule is known by between picks, for the turn it is at
+export function ruleKey(rule) {
+  return JSON.stringify([rule.when ?? {}, rulePresets(rule)]);
 }
 
 // Whether two rules' conditions name the same moment, whatever the order of their keys and image tags

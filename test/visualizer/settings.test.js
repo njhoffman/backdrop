@@ -829,7 +829,7 @@ describe('visualizer settings', () => {
   // visualizer.auto: the automatic preset's own rules, tried before the built-in ones
   it('checks the automatic preset\'s rules against the presets there are', () => {
     expect(() => visualizerSettings({ auto: { rules: [{ when: { view: 'fullscreen', image: 'grayscale' }, preset: 'lyrics-sharp-duotone' }] } })).to.not.throw();
-    expect(() => visualizerSettings({ auto: { rules: [{ preset: 'nope' }] } })).to.throw('visualizer.auto.rules.0: preset must be one of the presets, not "nope"');
+    expect(() => visualizerSettings({ auto: { rules: [{ preset: 'nope' }] } })).to.throw('visualizer.auto.rules.0: preset must be one of the presets, or a list of them, not "nope"');
     expect(() => visualizerSettings({ auto: { rules: 'all' } })).to.throw('visualizer.auto.rules must be a list of rules');
     expect(() => visualizerSettings({ auto: { other: 1 } })).to.throw('visualizer.auto.other must be one of the automatic preset settings');
     // Seconds a pick waits between songs
