@@ -21,7 +21,7 @@ import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { SETTING_COLORS, SETTING_STEPS, STEP_LIMITS, SWATCHES, moduleSettings, settingChange, settingShown, settingValue } from '../visualizer/moduleSettings.js';
 import { styleFields } from '../visualizer/styleFields.js';
-import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_LATER_EFFECTS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
+import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_LATER_EFFECTS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary, monitorLive } from '../visualizer/settings.js';
 import { PERIOD_MODES, fixedPalette, paletteModes, readStyles, styleChanges, styleOf } from '../visualizer/paletteStyles.js';
 import { presetChanges, presetOf, readPresets } from '../visualizer/galleryPresets.js';
 import { presetPictures, projectmFolders } from '../visualizer/projectmPresets.js';
@@ -138,6 +138,8 @@ const WEB_KEY = 'o';
 // t opens the playlist menu: the most used tags, one of which becomes the playlist
 const PLAYLIST_KEY = 't';
 const PLAYLIST_TAGS = 20;
+// b turns backdrop off on the monitor under the pointer, or on there again (with more than one monitor)
+const OFF_KEY = 'b';
 const ENTRY_POINT = fileURLToPath(new URL('../index.js', import.meta.url));
 // In the load menu: delete a preset saved in the config
 const DELETE_KEY = 'x';
@@ -347,6 +349,19 @@ function stepChoice(list, current, delta) {
 const AUTO_VIEWS = Object.keys(VIEW_WORDS);
 const AUTO_VIEW_WORDS = VIEW_WORDS;
 
+
+// What a monitor shows in a few words: off, its own preset (by hand, or the automatic preset's), or as all
+function monitorWords(state, monitor) {
+  if (monitor.off) return 'off';
+  const byHand = state.visualizer?.monitorPresets?.[monitor.name];
+  const byAuto = state.visualizer?.autoMonitorPresets?.[monitor.name];
+  return byHand ?? (byAuto ? `${byAuto} (auto)` : 'as all');
+}
+
+// Every monitor's, for the monitors button: "DP-0 still, HDMI-0 as all"
+function monitorsWords(state) {
+  return (state.monitors ?? []).map(monitor => `${monitor.name} ${monitorWords(state, monitor)}`).join(', ');
+}
 
 // What the automatic preset saw and picked, as message lines: the preset, the rule that matched, and the moment
 export function autoLines(auto) {
@@ -976,6 +991,10 @@ export class MenuCommand {
     this.forkBuild = 0;
     // The menus open (show), the crumb clicked to go back to, and the button last highlighted in each menu
     this.stack = [];
+    // customize's target: null for the look on every monitor, or a monitor with a preset of its own, whose instances'
+    // changes go out as NAME@MONITOR (lookOptions, targetName); keyed says the last look read was that monitor's
+    this.customTarget = null;
+    this.customKeyed = false;
     this.unwindTo = null;
     this.selection = new Map();
     this.openUrl = openUrl;
@@ -1183,7 +1202,10 @@ export class MenuCommand {
     lines.push(`${field('visualizer', 'menu')}  (${VISUALIZER_KEY})`);
     const web = await this.webInfo(this.config.get().paths.runtime);
     lines.push(`${field('web', web ? `port ${web.port}` : 'off')}  (${WEB_KEY} opens it)`);
-    if (monitors.length > 1) lines.push(`${field('monitor', monitor)}  (Tab)`);
+    if (monitors.length > 1) {
+      const off = monitors.find(item => item.name === monitor)?.off;
+      lines.push(`${field('monitor', off ? `${monitor}, backdrop off` : monitor)}  (Tab, ${OFF_KEY} turns backdrop ${off ? 'on' : 'off'} here)`);
+    }
     if (monitors.find(item => item.name === monitor)?.socket === null) lines.unshift(`${field('wallpaper', 'off')}  (${WALLPAPER_KEY} turns it on)`);
     return lines;
   }
@@ -1299,7 +1321,7 @@ export class MenuCommand {
         step: delta => this.display.dim(delta > 0 ? '+10' : '-10', shown),
         run: () => this.stepMenu(monitor, 'dim', DIMS) }
     ];
-    const keys = [QUIT_KEY, VISUALIZER_KEY, WEB_KEY, ...(monitors.length > 1 ? [MONITOR_KEY] : []), ...(off ? [WALLPAPER_KEY] : []), PLAYLIST_KEY];
+    const keys = [QUIT_KEY, VISUALIZER_KEY, WEB_KEY, ...(monitors.length > 1 ? [MONITOR_KEY, OFF_KEY] : []), ...(off ? [WALLPAPER_KEY] : []), PLAYLIST_KEY];
 
     const picked = await this.show({ prompt: 'backdrop', id: 'backdrop', title: item.title, message: item.message, preview: item.preview,
       status: await this.status(monitor, monitors), entries, keys, columns: MAIN_COLUMNS, crumb: item.title });
@@ -1309,6 +1331,11 @@ export class MenuCommand {
     if (picked.key === VISUALIZER_KEY) return this.attempt(() => this.visualizerMenu(monitor));
     if (picked.key === WALLPAPER_KEY) return this.attempt(() => done(this.display.start({ wallpaper: true })));
     if (picked.key === WEB_KEY) return this.attempt(() => this.openWeb());
+    if (picked.key === OFF_KEY) {
+      const state = await this.control.state();
+      const here = (state.monitors ?? []).find(item => item.name === monitor);
+      return this.attempt(() => done(this.display.setMonitorOff(state, monitor, !here?.off)));
+    }
     if (picked.key === PLAYLIST_KEY) return this.attempt(() => this.playlistMenu());
     const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
     if (!entry || entry.disabled) return {};
@@ -1456,7 +1483,11 @@ export class MenuCommand {
           run: () => this.saveAutoMenu(state, options.preset) },
         { icon: VISUALIZER_ICONS.customize, label: 'customize ▸', caption: 'customize', key: 'c',
           about: escapeMarkup('changes the look live: the wallpaper, the visualizer, lyrics, veil and the rest, slot by slot'),
-          run: () => this.customizeMenu(monitor) }
+          run: () => this.customizeMenu(monitor) },
+        // Each monitor apart: backdrop off or on there, its own preset, and customize for it
+        ...((state.monitors ?? []).length > 1 ? [{ icon: VISUALIZER_ICONS.monitor, label: 'monitors ▸', caption: 'monitors', key: 'm',
+          detail: monitorsWords(state), about: escapeMarkup('each monitor apart: backdrop off or on there, a preset of its own, and customize for that preset'),
+          run: () => this.monitorsMenu(monitor) }] : [])
       ];
       const item = await this.describe(monitor);
       const message = visualizer.error
@@ -1474,20 +1505,99 @@ export class MenuCommand {
     }
   }
 
+  // Every monitor, each a button with what it shows (off, its own preset, or as all), opening its own menu
+  async monitorsMenu(monitor) {
+    for (;;) {
+      const state = await this.control.state();
+      const monitors = state.monitors ?? [];
+      const entries = keyed(monitors.map(item => ({
+        icon: VISUALIZER_ICONS.monitor, label: `${item.name} ▸`, caption: item.name, detail: monitorWords(state, item), active: item.name === monitor,
+        about: escapeMarkup(`${item.name}${item.name === monitor ? ' (under the pointer)' : ''}: ${monitorWords(state, item)}`),
+        run: () => this.oneMonitorMenu(monitor, item.name)
+      })));
+      const picked = await this.show({ prompt: 'monitors', title: crumbs('monitors'), message: escapeMarkup(`monitors: ${monitorsWords(state)}`),
+        entries, keys: [QUIT_KEY], columns: Math.min(entries.length, 5) });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
+      const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
+      if (!entry) continue;
+      const result = await this.attempt(entry.run);
+      if (result.quit) return result;
+    }
+  }
+
+  // One monitor: backdrop off or on there, its own preset (load with it as the target), the one for every monitor
+  // again, and customize for its own preset
+  async oneMonitorMenu(monitor, name) {
+    for (;;) {
+      const state = await this.control.state();
+      const shown = (state.monitors ?? []).find(item => item.name === name);
+      if (!shown) return {};
+      const visualizer = state.visualizer ?? {};
+      const section = this.config.get().visualizer;
+      const off = Boolean(shown.off);
+      const byHand = visualizer.monitorPresets?.[name] ?? null;
+      const byAuto = visualizer.autoMonitorPresets?.[name] ?? null;
+      const own = byHand ?? byAuto;
+      const entries = [
+        { icon: VISUALIZER_ICONS.power, label: off ? 'turn on here' : 'turn off here', caption: 'backdrop', detail: off ? 'off' : 'on', key: 'b', active: !off,
+          about: escapeMarkup(off ? `starts the wallpaper and the visualizer on ${name} again` : `stops the wallpaper and the visualizer on ${name} alone (backdrop stop -m ${name})`),
+          run: () => done(this.display.setMonitorOff(state, name, !off)) },
+        { icon: VISUALIZER_ICONS.preset, label: 'own preset ▸', caption: 'own preset', detail: byHand ?? (byAuto ? `${byAuto} (auto)` : 'none'), key: 'p', active: Boolean(byHand),
+          about: escapeMarkup(`a preset for ${name} alone, kept until the daemon restarts (visualizer.monitor_presets keeps one for good)`),
+          run: () => this.presetMenu(state, section, visualizer.preset ?? null, { target: name }) },
+        { icon: VISUALIZER_ICONS.reset, label: 'as all', caption: 'as all', detail: visualizer.preset ?? 'none', key: 'a', disabled: !byHand,
+          about: escapeMarkup(byHand ? `${name} shows the preset for every monitor again` : `${name} has no preset of its own given by hand`),
+          run: () => this.visualizer.setMonitorPreset(name, null) },
+        { icon: VISUALIZER_ICONS.customize, label: 'customize ▸', caption: 'customize', detail: own ?? 'as all', key: 'c', disabled: !own,
+          about: escapeMarkup(own ? `changes ${own} on ${name} live, apart from the other monitors` : `give ${name} a preset of its own first`),
+          run: () => this.customizeMenu(monitor, { target: name }) }
+      ];
+      const picked = await this.show({ prompt: name, title: crumbs('monitors', name), message: escapeMarkup(`${name}: ${monitorWords(state, shown)}`),
+        entries, keys: [QUIT_KEY], columns: entries.length });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
+      const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
+      if (!entry || entry.disabled) continue;
+      const result = await this.attempt(entry.run);
+      if (result.quit) return result;
+    }
+  }
+
   // The preset in force, changed live: the wallpaper and the image the automatic preset follows, then the instances'
   // settings (one instance's in place, several as a button each); Escape goes back to the visualizer menu
-  async customizeMenu(monitor) {
+  // target: a monitor with its own preset to start on (the monitors menu), else the look for every monitor
+  async customizeMenu(monitor, { target = null } = {}) {
+    this.customTarget = target;
+    try {
+      return await this.customizeLoop(monitor);
+    } finally {
+      this.customTarget = null;
+      this.customKeyed = false;
+    }
+  }
+
+  async customizeLoop(monitor) {
     for (;;) {
       const state = await this.control.state();
       const visualizer = state.visualizer ?? {};
       const section = this.config.get().visualizer;
-      const options = { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
+      const options = this.lookOptions(state);
       const wallpaper = state.wallpaper !== false;
       const follows = state.auto?.prefer === 'cover' ? 'cover' : 'wallpaper';
       const instances = lookInstances(section, options);
       const slots = slotsOf(instances);
       const slotted = new Set(slots.map(slot => slot.instance).filter(Boolean));
+      // The monitors with a preset of their own, each a target besides every monitor (null)
+      const targets = [null, ...(state.monitors ?? []).filter(item => item.preset).map(item => item.name)];
+      const stepTarget = delta => { this.customTarget = targets[(targets.indexOf(this.customTarget) + delta + targets.length) % targets.length]; };
       const entries = [
+        ...(targets.length > 1 ? [{ icon: VISUALIZER_ICONS.monitor, label: `monitor: ${this.customTarget ?? 'all'}`, caption: 'monitor', key: 'm',
+          detail: this.customTarget ? `${this.customTarget}: ${options.preset}` : 'all', active: this.customKeyed, target: true,
+          about: escapeMarkup(`changes ${this.customTarget ? `${this.customTarget}'s own preset, ${options.preset}` : 'the look on every monitor but those with their own'}; Shift+H and Shift+L (or Enter) step through all, ${targets.slice(1).join(', ')}`),
+          step: delta => stepTarget(delta), run: async () => { stepTarget(1); return {}; } }] : []),
         // The look's wallpaper: none, the user's own playlist, or a wallpaper preset (display.wallpapers). The daemon's
         // own wallpaper switch is `backdrop start|stop --wallpaper`; here a stopped one says so.
         { icon: VISUALIZER_ICONS.wallpaper, label: 'wallpaper ▸', caption: 'wallpaper', key: 'w',
@@ -1513,7 +1623,7 @@ export class MenuCommand {
         }))
       ];
       const item = await this.describe(monitor);
-      const picked = await this.show({ prompt: 'customize', title: crumbs('customize', options.preset ?? 'none'), message: item.message, preview: item.preview,
+      const picked = await this.show({ prompt: 'customize', title: crumbs('customize', this.customKeyed ? `${options.preset} on ${this.customTarget}` : options.preset ?? 'none'), message: item.message, preview: item.preview,
         status: this.presetStatus(options), entries, keys: [QUIT_KEY], columns: 5 });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
@@ -1529,7 +1639,7 @@ export class MenuCommand {
   // laid over it while the look is in force (daemon/WallpaperPresets.js); kept until reset or saved with the preset
   async wallpaperMenu(state) {
     const visualizer = state.visualizer ?? {};
-    const options = { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
+    const options = this.lookOptions(state);
     const current = lookWallpaper(this.config.get().visualizer, options);
     const choices = [false, true, ...Object.keys(wallpapersOf(this.config.get().display))];
     const picked = await this.show({ prompt: 'wallpaper', title: crumbs('customize', 'wallpaper'),
@@ -1550,7 +1660,7 @@ export class MenuCommand {
       const state = await this.control.state();
       const visualizer = state.visualizer ?? {};
       const section = this.config.get().visualizer;
-      const options = { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
+      const options = this.lookOptions(state);
       const instances = lookInstances(section, options);
       const slot = slotsOf(instances).find(item => item.slot === name);
       const look = slot.instance ? instanceLook(section, options, slot.instance) : null;
@@ -1644,7 +1754,7 @@ export class MenuCommand {
   async nowPanelMenu(instance) {
     for (;;) {
       const state = await this.control.state();
-      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const options = this.lookOptions(state);
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const entries = keyed(this.nowPanelEntries(instance, look));
       const picked = await this.show({ prompt: 'now panel', title: crumbs('customize', 'now panel'),
@@ -1837,7 +1947,7 @@ export class MenuCommand {
   async fieldsMenu(instance, { prompt, title, columns, message, entriesOf }) {
     for (;;) {
       const state = await this.control.state();
-      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const options = this.lookOptions(state);
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const entries = keyed(entriesOf(this.fieldsOf(look), look));
       const picked = await this.show({ prompt, title, message: escapeMarkup(message(look.sleeve.style ?? {})), columns, entries, keys: [QUIT_KEY] });
@@ -1899,7 +2009,7 @@ export class MenuCommand {
   async nowBackingMenu(instance) {
     for (;;) {
       const state = await this.control.state();
-      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const options = this.lookOptions(state);
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const style = look.sleeve.style ?? {};
       const background = choiceName(NOW_BACKGROUNDS, style['--now-background'], 'none');
@@ -1948,7 +2058,7 @@ export class MenuCommand {
   async backingMenu(instance) {
     for (;;) {
       const state = await this.control.state();
-      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const options = this.lookOptions(state);
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const entries = keyed(this.backingEntries(instance, look));
       const picked = await this.show({ prompt: 'backing', title: crumbs('customize', 'lyrics', 'backing'),
@@ -2002,7 +2112,7 @@ export class MenuCommand {
   async textMenu(instance) {
     for (;;) {
       const state = await this.control.state();
-      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const options = this.lookOptions(state);
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const fields = this.fieldsOf(look);
       const choice = (id, key, caption, text) => this.fieldEntry(instance, fields[id], { key, icon: VISUALIZER_ICONS.lyrics, caption,
@@ -2049,7 +2159,7 @@ export class MenuCommand {
     await this.readSleeve();
     for (;;) {
       const state = await this.control.state();
-      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const options = this.lookOptions(state);
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const style = look.sleeve.style ?? {};
       const toChanges = variable => (picked, current) => ({ sleeve: { style: { [variable]: String(stepValue(picked, current, { min: 0, max: 1 })) } } });
@@ -2082,7 +2192,7 @@ export class MenuCommand {
   async wordsMenu(instance) {
     for (;;) {
       const state = await this.control.state();
-      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const options = this.lookOptions(state);
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const entries = keyed(this.wordsEntries(instance, look));
       const picked = await this.show({ prompt: 'words', title: crumbs('customize', 'lyrics', 'words'),
@@ -2129,7 +2239,7 @@ export class MenuCommand {
   async wordEffectsMenu(instance) {
     for (;;) {
       const state = await this.control.state();
-      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const options = this.lookOptions(state);
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const on = wordEffectsOf(look.sleeve.lyrics_word_effects);
       const { gated } = this.lyricsKit(instance, look);
@@ -2158,7 +2268,7 @@ export class MenuCommand {
       const state = await this.control.state();
       const visualizer = state.visualizer ?? {};
       if (!(visualizer.instances ?? []).includes(instance)) return {};
-      const options = { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
+      const options = this.lookOptions(state);
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const item = await this.describe(monitor);
       await this.readGlava();
@@ -2318,10 +2428,10 @@ export class MenuCommand {
   async projectmLookMenu(instance) {
     for (;;) {
       const state = await this.control.state();
-      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const options = this.lookOptions(state);
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const shown = this.projectmShown(state, instance, null);
-      const entries = keyed(this.projectmLookEntries(instance, look, shown?.scales, shown?.deals, shown?.retries ? () => this.sendVisualizer(state, { projectm: { instance, command: 'retry-slow' } }) : null));
+      const entries = keyed(this.projectmLookEntries(instance, look, shown?.scales, shown?.deals, shown?.retries ? () => this.sendVisualizer(state, { projectm: { instance: this.targetName(instance), command: 'retry-slow' } }) : null));
       const picked = await this.show({ prompt: 'look', title: crumbs('customize', 'projectM', 'look'), message: escapeMarkup('how projectM draws, and which presets it deals'),
         columns: entries.length, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
@@ -2377,7 +2487,7 @@ export class MenuCommand {
     const opposite = trait => (trait.startsWith('-') ? trait.slice(1) : `-${trait}`);
     for (;;) {
       const state = await this.control.state();
-      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const options = this.lookOptions(state);
       const { traits } = instanceLook(this.config.get().visualizer, options, instance).projectm;
       const names = [...new Set([...PROJECTM_TRAITS.flatMap(name => (name === 'flashing' ? ['-flashing', name] : [name])), ...traits])];
       const choose = next => this.changeVisualizer(instance, { projectm: { traits: next } });
@@ -2401,7 +2511,7 @@ export class MenuCommand {
   async projectmFolderMenu(instance, monitor) {
     for (;;) {
       const state = await this.control.state();
-      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const options = this.lookOptions(state);
       const { projectm } = instanceLook(this.config.get().visualizer, options, instance);
       const folders = await projectmFolders(projectmPresetPath(projectm.preset_path));
       if (!folders.length) return { warnings: [`No projectM presets in ${projectmPresetPath(projectm.preset_path)}`] };
@@ -2432,7 +2542,7 @@ export class MenuCommand {
     const pictures = this.fork ? await presetPictures(folder.files) : null;
     for (;;) {
       const state = await this.control.state();
-      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const options = this.lookOptions(state);
       const { projectm } = instanceLook(this.config.get().visualizer, options, instance);
       const shown = this.projectmShown(state, instance, monitor);
       const only = projectm.folders.length === 1 && projectm.folders[0] === folder.name;
@@ -2443,7 +2553,7 @@ export class MenuCommand {
           run: () => this.changeVisualizer(instance, { projectm: { folders: only ? [] : [folder.name] } }) }] : []),
         ...folder.files.map(file => ({ icon: null, label: name(file), active: file === shown?.file, about: escapeMarkup('shows it'),
           ...(pictures ? { preview: pictures.get(file) ?? NO_SHOT } : {}),
-          run: () => this.sendVisualizer(state, { projectm: { instance, command: 'preset', file, monitor: this.projectmOn(state, instance, monitor) } }) }))
+          run: () => this.sendVisualizer(state, { projectm: { instance: this.targetName(instance), command: 'preset', file, monitor: this.projectmOn(state, instance, monitor) } }) }))
       ];
       const picked = await this.show({ prompt: 'preset', title: crumbs('customize', 'projectM', folder.name), message: escapeMarkup(`${folder.path}: ${folder.files.length} presets; / filters`),
         columns: 3, rows: LIST_ROWS, entries, keys: [QUIT_KEY], filter: true });
@@ -2466,7 +2576,7 @@ export class MenuCommand {
     const shown = this.projectmShown(state, instance, monitor);
     if (!shown) return [];
     const now = escapeMarkup([shown.preset ? `now ${shown.preset}` : 'no preset yet', shown.problem].filter(Boolean).join('  ·  '));
-    const tell = request => this.sendVisualizer(state, { projectm: { instance, ...request } });
+    const tell = request => this.sendVisualizer(state, { projectm: { instance: this.targetName(instance), ...request } });
     const rate = rating => tell({ command: 'rate', rating, file: shown.file });
     const rated = shown.rating !== undefined && shown.file ? [
       { icon: ICONS.skip, label: 'skip preset', caption: 'never again', key: 'x', about: `${now}  ·  never shows it again, and goes on to another`, run: () => rate(0) },
@@ -2495,7 +2605,7 @@ export class MenuCommand {
   async moduleSettingsMenu(instance) {
     for (;;) {
       const state = await this.control.state();
-      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const options = this.lookOptions(state);
       const section = this.config.get().visualizer;
       const look = instanceLook(section, options, instance);
       const settings = this.moduleSettings(look);
@@ -2545,7 +2655,7 @@ export class MenuCommand {
   visualizerStatus(state, instance, look, options) {
     const field = (name, value) => `${name}  <b>${escapeMarkup(value)}</b>`;
     const lines = [field('preset', options.preset ?? 'none')];
-    const sent = state.monitors?.flatMap(monitor => monitor.visualizers ?? []).find(item => item.instance === instance)?.colors;
+    const sent = state.monitors?.flatMap(monitor => monitor.visualizers ?? []).find(item => item.instance === this.targetName(instance))?.colors;
     const shades = sent ? sentShades(sent) : [];
     if (shades.length) lines.push(field('colors', shades.join(' to ')));
     else if (look.colors.length) lines.push(field('colors', look.colors.join(' to ')));
@@ -2561,8 +2671,22 @@ export class MenuCommand {
 
   // Checks one instance's change against the section, preset and earlier changes, then sends it
   async changeVisualizer(instance, changes) {
-    await this.visualizer.change(instance, changes);
+    await this.visualizer.change(this.targetName(instance), changes);
     return {};
+  }
+
+  // The look customize changes: the one for every monitor, or the target monitor's own preset with its changes
+  lookOptions(state) {
+    const visualizer = state.visualizer ?? {};
+    const own = this.customTarget ? (state.monitors ?? []).find(item => item.name === this.customTarget)?.preset ?? null : null;
+    this.customKeyed = Boolean(own);
+    if (!own) return { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
+    return { preset: own, live: monitorLive(visualizer.live ?? {}, this.customTarget) };
+  }
+
+  // An instance's name as the daemon runs it for customize's target: NAME@MONITOR for a monitor's own preset
+  targetName(instance) {
+    return this.customKeyed ? `${instance}@${this.customTarget}` : instance;
   }
 
   // One choice from values (modules, anchors), applied, then back to the visualizer menu
@@ -2583,7 +2707,7 @@ export class MenuCommand {
   async visualizerStep(instance, name, values, read, toChanges) {
     for (;;) {
       const state = await this.control.state();
-      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const options = this.lookOptions(state);
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const current = read(look);
       // Shift+H and Shift+L on any button apply its menu's smallest steps
@@ -2609,7 +2733,7 @@ export class MenuCommand {
     if (this.glavaVersion === undefined) this.glavaVersion = await this.readGlavaVersion();
     for (;;) {
       const state = await this.control.state();
-      const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
+      const options = this.lookOptions(state);
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const drawn = MODULES.includes(look.module) && !['sleeve', 'projectm', 'lavfi'].includes(look.engine);
       const styles = drawn ? await this.readStyles(this.glavaVersion ?? null) : [];
@@ -2683,7 +2807,8 @@ export class MenuCommand {
   // each monitor: for a monitor a pick gives it its own preset (VisualizerService.setMonitorPreset), and `as all` gives
   // it the one for every monitor again. Rows say which monitors have them. A switch of target keeps what was tried, and
   // Escape goes back to what the target had when it was taken.
-  async presetMenu(state, section, active) {
+  // target: the monitor to start on (the monitors menu), else every monitor
+  async presetMenu(state, section, active, { target: startTarget = null } = {}) {
     // The screensaver's own look only while it is on
     const reserved = this.visualizer.reserved(state);
     const names = Object.keys(presetsOf(section)).filter(name => !reserved.includes(name) || name === active);
@@ -2693,11 +2818,11 @@ export class MenuCommand {
     // The monitors the daemon shows, each a target besides every monitor (null)
     const targets = [null, ...(state.monitors ?? []).map(monitor => monitor.name)];
     const assigned = { ...(state.visualizer?.monitorPresets ?? {}) };
-    let target = null;
+    let target = startTarget;
     let all = active;
     // What the target had when it was taken, which Escape goes back to, and what it has now
-    let opened = active;
-    let current = active;
+    let opened = target ? assigned[target] ?? null : active;
+    let current = opened;
     // The value under inspection (an index into values), or null for the grid of pictures
     let inspected = null;
     for (;;) {

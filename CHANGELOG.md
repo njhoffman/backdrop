@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The automatic preset picks for each monitor: rules can name `monitor: primary`, `secondary` or `any`, and `view: empty`, the desktop on a monitor whose i3 workspace has no windows (a `desktop` rule fits it too). The primary monitor's pick is the preset for every monitor, and another monitor whose pick differs shows its own, beneath a preset given to it by hand. backdrop's own menu workspace, which the wallpaper menu opens on, never counts as empty. `backdrop visualizer auto` and the menu list the monitors with their own pick.
 - save auto has a monitor button (any, primary or secondary monitor) and the empty workspace view.
+- A monitors menu in the visualizer menu (`m`, with more than one monitor): what each monitor shows, and for each, backdrop off or on there, a preset of its own, back to the one for all, and customize for its own preset.
+- Customize has a monitor row while a monitor has its own preset: on it, every change goes to that monitor's preset alone.
+- `b` in the main menu turns backdrop off on the monitor under the pointer, or on there again.
 
 ### Changed
 

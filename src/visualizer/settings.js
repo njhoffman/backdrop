@@ -1511,7 +1511,8 @@ function mainLive(live) {
   return Object.fromEntries(Object.entries(live).filter(([key]) => liveTarget(key).monitor === null));
 }
 
-function monitorLive(live, monitor) {
+// The live changes of a monitor's own preset by their instance names there (NAME@MONITOR as NAME)
+export function monitorLive(live, monitor) {
   if (!live) return live;
   return Object.fromEntries(Object.entries(live).flatMap(([key, changes]) => {
     const target = liveTarget(key);

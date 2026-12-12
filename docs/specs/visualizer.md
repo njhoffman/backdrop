@@ -469,7 +469,8 @@ An assignment lasts until the daemon exits; `backdrop restart` carries the ones 
 `visualizer.monitor_presets` (`--monitor-presets`, hidden, or `monitor_preset` requests to a daemon its unit
 restarted). The screensaver shows its look on every monitor: entering it holds the assignments
 (`holdMonitorPresets`), which come back when it ends, and a change meanwhile waits for then. The automatic preset
-switches the look for every monitor, so it drives the monitors without one of their own. Screenshots are taken only on
+switches the look for every monitor, so it drives the monitors without one of their own, and since 3.110.0 gives a
+monitor whose pick differs its own beneath these (see "A pick per monitor"). Screenshots are taken only on
 a monitor showing the preset in force (`PresetShots.monitorsShowing`). state.json's `visualizer.monitorPresets` has the
 assignments, and each monitor's `preset` and `wallpaper_preset` what it shows.
 
@@ -477,6 +478,17 @@ In the menu's load preset (`presetMenu`), with more than one monitor, the first 
 stepped with Shift+H and Shift+L or Enter through all and each monitor. For a monitor, a pick tries that preset there
 and `as all` gives it the look for every monitor again; rows name the monitors that have them. A switch of target keeps
 what was tried, and Escape goes back to what the target had when it was taken.
+
+Since 3.110.0 the visualizer menu has `monitors` (`m`, with more than one monitor; `monitorsMenu`): a button per
+monitor with what it shows (`off`, its own preset, the automatic preset's marked `(auto)`, or `as all`), each opening
+its own menu (`oneMonitorMenu`): `backdrop` (`b`) turns backdrop off or on there (`monitor_off`, as `backdrop stop|start
+-m`), `own preset` (`p`) opens load preset targeting it, `as all` (`a`) clears the preset given by hand, and `customize`
+(`c`) opens customize for its own preset. Customize has the same target as a first row while a monitor has a preset of
+its own (`m`, stepped like load's): on a monitor, every submenu reads that preset's look with its changes
+(`lookOptions`, `monitorLive`) and sends changes as `NAME@MONITOR` and `@look@MONITOR` (`targetName`), which
+`VisualizerService.change` checks with the monitors' presets the daemon has. The target ends with customize. In the
+main menu, with more than one monitor, `b` turns backdrop off on the monitor under the pointer, or on there again;
+the status line says so beside Tab.
 
 ### Screenshots
 

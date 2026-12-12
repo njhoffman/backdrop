@@ -162,6 +162,18 @@ describe('VisualizerService', () => {
     expect(caught.message).to.include('The daemon refused the change');
   });
 
+  it('checks a change to a monitor\'s own preset with the monitors\' presets the daemon has', async () => {
+    state.monitors.push({ name: 'HDMI-1' });
+    state.visualizer.monitorPresets = { 'HDMI-1': 'ring' };
+    const service = make();
+    let caught;
+    try { await service.change('ring@HDMI-1', { opacity: 5 }); } catch (error) { caught = error; }
+    expect(caught.message).to.include('opacity');
+    expect(sent).to.deep.equal([]);
+    await service.change('ring@HDMI-1', { opacity: 0.4 });
+    expect(sent).to.deep.equal([{ visualizer_set: { instance: 'ring@HDMI-1', changes: { opacity: 0.4 } } }]);
+  });
+
   it('shows each instance\'s settings and changes as YAML, and applies YAML changes checked like the controls', async () => {
     const service = make(makeConfig({ 'paths.runtime': dir, 'visualizer.placement': { anchor: 'top' } }));
     state.visualizer.live = { main: { opacity: 0.5 } };

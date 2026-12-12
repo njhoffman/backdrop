@@ -182,7 +182,9 @@ export class VisualizerService {
     const live = { ...(visualizer.live ?? {}) };
     // Merged as the daemon merges them, so a nested change (sleeve: { background }) is checked with the rest kept
     live[instance] = deepMerge(live[instance] ?? {}, changes);
-    visualizerSettings(this.section, { preset: visualizer.preset ?? null, live });
+    // A monitor's own preset (NAME@MONITOR) is checked with the monitors' presets as the daemon has them
+    const monitorPresets = { ...(visualizer.autoMonitorPresets ?? {}), ...(visualizer.monitorPresets ?? {}) };
+    visualizerSettings(this.section, { preset: visualizer.preset ?? null, live, ...(Object.keys(monitorPresets).length ? { monitorPresets } : {}) });
     return this.send(state, { visualizer_set: { instance, changes } });
   }
 

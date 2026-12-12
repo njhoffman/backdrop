@@ -77,7 +77,7 @@ describe('MenuCommand', () => {
     // Nerd Font glyphs are private-use characters that editors can drop silently
     expect(shown[0].entries.every(entry => /[\u2605\uf000-\uf8ff]/.test(entry.icon))).to.be.true;
     expect(shown[0]).to.include({ title: 'ocean-waves.mp4', preview: '/cache/thumbnails/1.jpg', columns: 5 });
-    expect(shown[0].keys).to.deep.equal(['q', 'z', 'o', 'Tab', 't']);
+    expect(shown[0].keys).to.deep.equal(['q', 'z', 'o', 'Tab', 'b', 't']);
     expect(shown[0].message).to.equal(
       `#${playing.media.id}  video  <b>3840x2160</b>\n<b>0:18</b> · 25 fps · ★★☆ · DP-1\nocean, waves\n<b>speed 0.8</b>`);
     expect(flagged(shown[0], 'active')).to.deep.equal(['keep 2', 'speed ▸']);
@@ -125,10 +125,10 @@ describe('MenuCommand', () => {
     display.next.callsFake(async () => fs.writeJson(path.join(runtime, 'next-filters.json'), { pid: process.pid, tag: ['sky'] }));
     await command.open({ random: false, query: ['ocean waves'], tag: ['sunset', 'sea'] });
     expect(shown[0].status).to.deep.equal([
-      'random  <b>off</b>', 'playlist  <b>everything</b>  (t)', 'query  <b>"ocean waves"</b>', 'tags  <b>sunset, sea</b>', 'visualizer  <b>menu</b>  (z)', 'web  <b>off</b>  (o opens it)', 'monitor  <b>DP-1</b>  (Tab)'
+      'random  <b>off</b>', 'playlist  <b>everything</b>  (t)', 'query  <b>"ocean waves"</b>', 'tags  <b>sunset, sea</b>', 'visualizer  <b>menu</b>  (z)', 'web  <b>off</b>  (o opens it)', 'monitor  <b>DP-1</b>  (Tab, b turns backdrop off here)'
     ]);
     // display.order defaults to random
-    expect(shown[1].status).to.deep.equal(['random  <b>on</b>', 'playlist  <b>everything</b>  (t)', 'tags  <b>sky</b>', 'visualizer  <b>menu</b>  (z)', 'web  <b>off</b>  (o opens it)', 'monitor  <b>DP-1</b>  (Tab)']);
+    expect(shown[1].status).to.deep.equal(['random  <b>on</b>', 'playlist  <b>everything</b>  (t)', 'tags  <b>sky</b>', 'visualizer  <b>menu</b>  (z)', 'web  <b>off</b>  (o opens it)', 'monitor  <b>DP-1</b>  (Tab, b turns backdrop off here)']);
 
     // Opening without any keeps what is stored; a mistyped query fails before anything is stored
     await command.open();
@@ -1090,6 +1090,13 @@ describe('MenuCommand', () => {
     expect(notifications).to.deep.equal([]);
   });
 
+  it('turns backdrop off on the monitor under the pointer with b', async () => {
+    display.setMonitorOff = sinon.stub().resolves();
+    picks = [{ key: 'b' }];
+    await command.open();
+    expect(display.setMonitorOff.calledOnceWith(sinon.match.object, 'DP-1', true)).to.be.true;
+  });
+
   it('still reports an mpv that does not answer while the wallpaper should be on', async () => {
     display.control.state = sinon.stub().resolves({ monitors, visualizer: { enabled: true, preset: null, presets: [], instances: ['main'], live: {} } });
     display.control.selected = sinon.stub().rejects(new Error('Cannot connect to mpv at /x.sock: connect ECONNREFUSED'));
@@ -1156,9 +1163,9 @@ describe('MenuCommand', () => {
       await open().open();
       const [main, customize] = [shown[1], shown[2]];
       expect(main).to.include({ prompt: 'visualizer', title: 'visualizer' });
-      expect(captions(main)).to.deep.equal(['on', 'load preset', 'auto preset', 'reset preset', 'save preset', 'save auto', 'customize']);
+      expect(captions(main)).to.deep.equal(['on', 'load preset', 'auto preset', 'reset preset', 'save preset', 'save auto', 'customize', 'monitors']);
       // The preset in force and the automatic one under their labels
-      expect(main.entries.map(entry => entry.detail)).to.deep.equal(['visualizer', 'none', 'off', undefined, undefined, undefined, undefined]);
+      expect(main.entries.map(entry => entry.detail)).to.deep.equal(['visualizer', 'none', 'off', undefined, undefined, undefined, undefined, 'DP-1 as all, HDMI-1 as all']);
       // Nothing changed: nothing to reset or save; no preset: no rule to save
       expect(main.entries.filter(entry => entry.disabled).map(entry => entry.caption ?? entry.label)).to.deep.equal(['reset preset', 'save preset', 'save auto']);
       expect(main.status).to.deep.equal(['preset  <b>none</b>']);
@@ -1600,6 +1607,34 @@ describe('MenuCommand', () => {
       expect(loads[3].entries[1].caption).to.equal('keep as all');
       expect(requests).to.deep.equal([{ monitor_preset: { monitor: 'HDMI-1', preset: null } }]);
       expect(vis.monitorPresets).to.deep.equal({});
+    });
+
+    it('gives a monitor its own preset and turns backdrop off there from the monitors menu', async () => {
+      display.setMonitorOff = sinon.stub().resolves();
+      picks = ['monitors ▸', 'HDMI-1 ▸', 'own preset ▸', 'wave', 'keep', 'turn off here', null, null, null];
+      await open().open({ page: 'visualizer' });
+      const [list] = shown.filter(menu => menu.prompt === 'monitors');
+      expect(buttons(list)).to.deep.equal(['DP-1 as all', 'HDMI-1 as all']);
+      const load = shown.find(menu => menu.prompt === 'load');
+      expect(load.entries[0].label).to.equal('monitor: HDMI-1');
+      expect(requests).to.deep.include({ monitor_preset: { monitor: 'HDMI-1', preset: 'wave' } });
+      const own = shown.filter(menu => menu.prompt === 'HDMI-1');
+      expect(buttons(own.at(-1)).slice(0, 3)).to.deep.equal(['backdrop on', 'own preset wave', 'as all none']);
+      expect(display.setMonitorOff.calledOnceWith(sinon.match.object, 'HDMI-1', true)).to.be.true;
+    });
+
+    it('changes a monitor\'s own preset from customize once the monitor row targets it', async () => {
+      vis.monitorPresets = { 'HDMI-1': 'ring' };
+      const withOwn = [monitors[0], { ...monitors[1], preset: 'ring' }];
+      display.control.state = sinon.stub().callsFake(async () => ({ monitors: withOwn, visualizer: vis }));
+      picks = ['customize ▸', 'monitor: all', 'visualizer 1 ▸', 'opacity ▸', '0.4', null, null, null, null];
+      await open().open({ page: 'visualizer' });
+      const customize = shown.filter(menu => menu.prompt === 'customize');
+      expect(button(customize[0].entries[0])).to.equal('monitor all');
+      expect(customize[1].title).to.equal('visualizer  ›  customize  ›  ring on HDMI-1');
+      expect(requests.at(-1)).to.deep.equal({ visualizer_set: { instance: 'ring@HDMI-1', changes: { opacity: 0.4 } } });
+      // Customize again starts on every monitor
+      expect(shown.at(-1).prompt).to.equal('visualizer');
     });
 
     it('lists presets by name alone, describing one with its screenshot in the info window with i', async () => {

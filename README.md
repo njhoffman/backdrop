@@ -273,7 +273,7 @@ bindsym $mod+bracketright exec --no-startup-id backdrop next
 bindsym $mod+bracketleft exec --no-startup-id backdrop prev
 bindsym $mod+minus exec --no-startup-id backdrop speed -0.1
 bindsym $mod+equal exec --no-startup-id backdrop speed +0.1
-bindsym $mod+b exec --no-startup-id backdrop menu  # rofi: rate, navigate, speed, dim, mode; Tab picks the monitor
+bindsym $mod+b exec --no-startup-id backdrop menu  # rofi: rate, navigate, speed, dim, mode; Tab picks the monitor, b turns it off
 ```
 
 ## Configuration
