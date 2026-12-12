@@ -27,6 +27,9 @@ export async function purgeTrash({ config, database, logger, dryRun = false, unl
       result.purged.push(media);
       continue;
     }
+    // The list is from before the loop's awaits: a sync (the peer kept it) or `backdrop undo` may have moved the file
+    // out of the trash since, and its row says where it is now
+    if (!stillTrashed(database, media)) continue;
     try {
       await unlink(media.path);
     } catch (error) {
@@ -39,18 +42,27 @@ export async function purgeTrash({ config, database, logger, dryRun = false, unl
     await removeReversed(media, config.get().paths.bounce).catch(error => {
       logger.warn('Failed to remove the reversed copy', { mediaId: media.id, error: error.message });
     });
-    // The file is gone for good, so undo must not stop at this item's ratings
-    database.transaction(() => {
+    // The file is gone for good, so undo must not stop at this item's ratings. Checked again in the transaction: a
+    // file moved away during the unlink (which then found nothing there) keeps its row
+    const purged = database.transaction(() => {
+      if (!stillTrashed(database, media)) return false;
       database.updateMedia(media.id, { path: null });
       database.finalizeRatings(media.id);
+      return true;
     });
-    result.purged.push(media);
+    if (purged) result.purged.push(media);
   }
   if (result.purged.length && !dryRun) {
     logger.info('Purged trash', { purged: result.purged.length, failed: result.failed.length, days });
   }
   if (!dryRun) result.thumbnails = await pruneThumbnails({ config, database, logger });
   return result;
+}
+
+// Whether an item purgeTrash listed is still skipped with the same file in the trash
+function stillTrashed(database, media) {
+  const now = database.getMedia(media.id);
+  return Boolean(now && now.path === media.path && now.status === 'skipped');
 }
 
 // The menu's banners and the notifications' stills (<id>.jpg, <id>.still.jpg) of items whose file is gone for good

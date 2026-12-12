@@ -5,6 +5,10 @@ import YAML from 'yaml';
 import { closestMatches } from '../utils/closest.js';
 import { LOAD_PER_CPU_KEYS, MAX_LOAD_PER_CPU, validateConfig } from './schema.js';
 import { presetsOf, visualizerSettings } from '../visualizer/settings.js';
+import { FileLock } from '../utils/fileLock.js';
+
+// How long an edit of the config file waits for another process's edit to end
+const EDIT_LOCK_TIMEOUT_MS = 10_000;
 
 const APP_NAME = 'backdrop';
 
@@ -606,10 +610,15 @@ export class ConfigManager {
     });
   }
 
-  // One read, change and write of the file at a time in this process (two web edits at once would otherwise both read
-  // the old file, and the second write lose the first change)
+  // One read, change and write of the file at a time: in this process by a queue (two web edits at once would
+  // otherwise both read the old file, and the second write lose the first change), and across processes by a lock
+  // beside the file (the web server, the menu, `encodes gate` and the daemon each write it)
   editFile(fn) {
-    const run = (this.editing ?? Promise.resolve()).then(fn);
+    const lock = new FileLock(`${this.configPath}.lock`);
+    const run = (this.editing ?? Promise.resolve()).then(() => lock.around(fn, {
+      timeout: EDIT_LOCK_TIMEOUT_MS,
+      busy: () => new Error(`Failed to edit config: another backdrop is changing ${this.configPath}; try again`)
+    }));
     this.editing = run.catch(() => {});
     return run;
   }

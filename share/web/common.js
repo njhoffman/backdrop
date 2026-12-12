@@ -2,18 +2,31 @@
 // stream (/api/events), which every page listens to so the header and any monitor list stay current.
 
 // This run's token: the address `backdrop web` printed carries it once, and it is kept in localStorage (only this
-// origin, this port, reads it), so a page opened in another tab has it too. It leaves the address bar at once.
+// origin, this port, reads it), so a page opened in another tab has it too. It leaves the address bar at once. A token
+// given in the address is kept only once the server took it: the pages load without one, so any site could open
+// one with ?token=junk, which would otherwise replace the good token (and its refusal then remove it).
 const TOKEN_KEY = 'backdrop-token';
-const token = (() => {
+const given = new URLSearchParams(location.search).get('token');
+const token = given ?? localStorage.getItem(TOKEN_KEY) ?? '';
+let tokenKept = !given;
+if (given) {
   const params = new URLSearchParams(location.search);
-  const given = params.get('token');
-  if (!given) return localStorage.getItem(TOKEN_KEY) ?? '';
-  localStorage.setItem(TOKEN_KEY, given);
   params.delete('token');
   const rest = params.toString();
   history.replaceState(null, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`);
-  return given;
-})();
+}
+
+// The server took the token (a request answered, a snapshot on the event stream): one given in the address is kept
+// for the other tabs
+function keepToken() {
+  if (tokenKept) return;
+  tokenKept = true;
+  localStorage.setItem(TOKEN_KEY, token);
+}
+
+function accepted(response) {
+  if (response.ok) keepToken();
+}
 
 // A picture or stream address with the token, for what cannot send the header (img, EventSource)
 export function withToken(url) {
@@ -23,7 +36,8 @@ export function withToken(url) {
 // A refused token (another run's, or none): say how to get one
 function refused(response) {
   if (response.status !== 401) return;
-  localStorage.removeItem(TOKEN_KEY);
+  // Only the token this page used: a refused address token leaves the kept one alone
+  if (localStorage.getItem(TOKEN_KEY) === token) localStorage.removeItem(TOKEN_KEY);
   toast('This page has no token for this run of backdrop web: open the address it printed', true);
 }
 
@@ -37,7 +51,8 @@ export async function request(method, url, body) {
   });
   const result = await response.json().catch(() => ({}));
   refused(response);
-  if (!response.ok) throw new Error(result.error ?? `${response.status} ${response.statusText}`);
+  accepted(response);
+  if (!response.ok) throw Object.assign(new Error(result.error ?? `${response.status} ${response.statusText}`), { status: response.status });
   for (const warning of result.warnings ?? []) toast(warning, true);
   return result;
 }
@@ -49,7 +64,8 @@ export async function get(url) {
   const response = await fetch(url, { headers: { 'x-backdrop-token': token } });
   const result = await response.json().catch(() => ({}));
   refused(response);
-  if (!response.ok) throw new Error(result.error ?? `${response.status} ${response.statusText}`);
+  accepted(response);
+  if (!response.ok) throw Object.assign(new Error(result.error ?? `${response.status} ${response.statusText}`), { status: response.status });
   return result;
 }
 
@@ -97,15 +113,27 @@ function renderHeader({ status, version }) {
 }
 
 // Calls render with every snapshot, after the header has taken it
+// The browser reconnects a dropped stream by itself, but gives up for good on an answer that is not one (a 401 from a
+// new run of backdrop web, which has a new token): then a request finds out why, showing the toast for a refused
+// token, and anything else opens the stream again after a while
 export function watchState(render) {
   const events = new EventSource(withToken('/api/events'));
   events.addEventListener('state', event => {
+    keepToken();
     const snapshot = JSON.parse(event.data);
     renderHeader(snapshot);
     render(snapshot);
   });
   events.addEventListener('error', () => {
-    $('#daemon').textContent = 'reconnecting';
+    const closed = events.readyState === EventSource.CLOSED;
+    $('#daemon').textContent = closed ? 'disconnected' : 'reconnecting';
     $('#daemon').className = 'pill';
+    if (!closed) return;
+    get('/api/state').then(() => watchState(render), error => {
+      if (error.status !== 401) setTimeout(() => watchState(render), STREAM_RETRY_MS);
+    });
   });
 }
+
+// How long a stream the browser gave up on waits before it is opened again
+const STREAM_RETRY_MS = 5000;

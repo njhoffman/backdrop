@@ -111,6 +111,38 @@ describe('trash purge', () => {
     expect(db.getMedia(id).path).to.be.null;
   });
 
+  it('keeps the row of a file moved out of the trash while purge ran (a sync keeping it, an undo)', async () => {
+    const first = await skipped('first.jpg');
+    const second = await skipped('second.jpg');
+    const kept = path.join(dir, 'media', 'second.jpg');
+    // Moved while the first is purged: the second's file and row change before its turn
+    const unlink = sinon.spy(async file => {
+      if (file.endsWith('first.jpg')) {
+        await fs.move(db.getMedia(second).path, kept);
+        db.updateMedia(second, { path: kept });
+        db.addRating(second, 2);
+      }
+      await fs.unlink(file);
+    });
+    const result = await run({ unlink });
+    expect(result.purged.map(m => m.id)).to.deep.equal([first]);
+    expect(unlink.callCount).to.equal(1);
+    expect(db.getMedia(second)).to.include({ path: kept, status: 'kept' });
+    expect(await fs.pathExists(kept)).to.equal(true);
+  });
+
+  it('keeps the row when the file went during the unlink itself, found by its row', async () => {
+    const id = await skipped('moving.jpg');
+    const moved = path.join(dir, 'media', 'moving.jpg');
+    const result = await run({ unlink: async file => {
+      await fs.move(file, moved);
+      db.updateMedia(id, { path: moved });
+      throw Object.assign(new Error('gone'), { code: 'ENOENT' });
+    } });
+    expect(result.purged).to.deep.equal([]);
+    expect(db.getMedia(id).path).to.equal(moved);
+  });
+
   it('leaves the row for the next run when unlink fails', async () => {
     const id = await skipped('old.jpg');
     const unlink = async () => { throw Object.assign(new Error('busy'), { code: 'EBUSY' }); };

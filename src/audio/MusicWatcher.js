@@ -80,9 +80,15 @@ export class MusicWatcher {
     });
   }
 
+  // Each read numbered: one slow to answer (playerctl waits up to 2 s on a hung player) may finish after a later one,
+  // and its older snapshot is dropped rather than reported last
   recheck() {
     clearTimeout(this.recheckTimer);
-    this.recheckTimer = setTimeout(async () => this.update(await this.read()), this.recheckDelay);
+    this.recheckTimer = setTimeout(async () => {
+      const read = this.reads = (this.reads ?? 0) + 1;
+      const snapshot = await this.read();
+      if (read === this.reads) this.update(snapshot);
+    }, this.recheckDelay);
   }
 
   async read() {

@@ -8,6 +8,10 @@ import { presetsOf, visualizerSettings } from '../visualizer/settings.js';
 import { checkVisualizer, compositorRuns } from '../visualizer/check.js';
 import { displayPath, out, fmt } from '../utils/output.js';
 
+// The actions each switch goes with, and those that take no name
+const SWITCH_ACTIONS = { next: ['preset'], clear: ['preset'], monitor: ['preset'], check: ['reload'] };
+const NAMELESS_ACTIONS = ['reload', 'check'];
+
 export { VISUALIZER_ACTIONS };
 const PROJECTM_COMMANDS = ['next', 'previous', 'lock', 'unlock', 'skip', '1', '2', '3', 'unrate', 'undo', 'retry-slow'];
 const AUTO_VALUES = ['on', 'off', 'toggle'];
@@ -38,6 +42,14 @@ export class VisualizerCommand {
 
   async run(action, name, options = {}) {
     if (!VISUALIZER_ACTIONS.includes(action)) throw new Error(`Unknown action ${action}; use ${VISUALIZER_ACTIONS.join(', ')}`);
+    // A switch or name the action does not take is refused, not dropped: `visualizer reload calm` reloaded and said
+    // nothing of calm
+    for (const [key, actions] of Object.entries(SWITCH_ACTIONS)) {
+      if (options[key] !== undefined && options[key] !== false && !actions.includes(action)) {
+        throw new Error(`--${key} goes with visualizer ${actions.join(' or ')}, not ${action}`);
+      }
+    }
+    if (name !== undefined && NAMELESS_ACTIONS.includes(action)) throw new Error(`visualizer ${action} takes no name: ${name}`);
     if (action === 'check') return this.check();
     if (action === 'preset') return this.preset(name, options);
     if (action === 'auto') return this.auto(name);

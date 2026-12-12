@@ -70,6 +70,15 @@ describe('VisualizerCommand', () => {
     expect(await command().run('restart').catch(error => error.message)).to.equal('Unknown action restart; use reload, preset, check, auto, prefer, projectm');
   });
 
+  it('refuses a switch or a name the action does not take, before doing anything', async () => {
+    const refused = async (...args) => command().run(...args).catch(error => error.message);
+    expect(await refused('reload', 'calm')).to.equal('visualizer reload takes no name: calm');
+    expect(await refused('check', 'calm')).to.equal('visualizer check takes no name: calm');
+    expect(await refused('preset', 'calm', { check: true })).to.equal('--check goes with visualizer reload, not preset');
+    expect(await refused('auto', 'on', { monitor: 'DP-1' })).to.equal('--monitor goes with visualizer preset, not auto');
+    expect(await refused('check', undefined, { next: true })).to.equal('--next goes with visualizer preset, not check');
+  });
+
   describe('projectm', () => {
     const shown = projectm => [{ instance: 'main', running: true, projectm }];
     const daemon = (monitors, where = 'DP-3') => {

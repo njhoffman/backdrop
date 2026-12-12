@@ -4,6 +4,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import os from 'os';
 import YAML from 'yaml';
+import { FileLock } from '../../src/utils/fileLock.js';
 import { ConfigManager, hostKey, legacyInboxPath, removeYaml, spliceYaml } from '../../src/config/ConfigManager.js';
 
 const ENV_KEYS = ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', 'PEXELS_API'];
@@ -403,6 +404,21 @@ describe('ConfigManager', () => {
       expect(await fs.readdir(path.dirname(configPath))).to.deep.equal(['config.yaml']);
       await configManager.initialize();
       expect(configManager.get().visualizer.presets).to.deep.equal({ calm: { opacity: 0.4 } });
+    });
+
+    it('waits for another process\'s edit of the file, by the lock beside it, and leaves no lock behind', async () => {
+      await fs.outputFile(configPath, file);
+      // Held by another live process: this one's parent
+      const other = new FileLock(`${configPath}.lock`, { pid: process.ppid });
+      expect(other.tryAcquire()).to.equal(true);
+      let done = false;
+      const editing = configManager.setInFile(['display', 'video_duration'], 45).then(() => { done = true; });
+      await new Promise(resolve => setTimeout(resolve, 150));
+      expect(done).to.equal(false);
+      other.release();
+      await editing;
+      expect(YAML.parse(await fs.readFile(configPath, 'utf8')).display.video_duration).to.equal(45);
+      expect(await fs.pathExists(`${configPath}.lock`)).to.equal(false);
     });
 
     it('keeps the file\'s mode and a symlink to it, and takes two edits at once one after the other', async () => {

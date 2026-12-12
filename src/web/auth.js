@@ -34,7 +34,8 @@ export const PUBLIC_PATH = /^\/(?:|library|visualizer|config|status|search|stati
 // Why a request is refused, or null when it may go on. url is the parsed request URL.
 export function refusal(request, url, { token, port }) {
   const hosts = allowedHosts(port);
-  if (!hosts.has(request.headers.host)) return { status: 403, error: 'Unknown host' };
+  // A tunnel from another local port arrives with that port: say what to use instead
+  if (!hosts.has(request.headers.host)) return { status: 403, error: `Unknown host; use 127.0.0.1:${port} (an SSH tunnel needs this same port at both ends)` };
   const { origin } = request.headers;
   if (origin && !hosts.has(origin.replace(/^http:\/\//, ''))) return { status: 403, error: 'Requests from other sites are refused' };
   const safe = SAFE_METHODS.has(request.method);

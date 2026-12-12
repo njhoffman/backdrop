@@ -46,6 +46,24 @@ describe('MusicWatcher', () => {
 
   afterEach(() => clock.restore());
 
+  it('drops a read that finishes after a later one, reporting the later', async () => {
+    const music = watcher();
+    await music.start();
+    const answers = [
+      new Promise(resolve => setTimeout(() => resolve({ active: true, player: 'spotify', sink: 'bluez', volume: 54, muted: false }), 500)),
+      Promise.resolve({ active: false, player: null, sink: null, volume: null, muted: false })
+    ];
+    music.read = () => answers.shift();
+    // A slow read (a hung player's playerctl), then events after it fired
+    event("Event 'new' on sink-input #150");
+    await tick(20);
+    event("Event 'remove' on sink-input #150");
+    await tick(20);
+    await tick(600);
+    // The slow read's music, older than the silence read after it, is never reported
+    expect(changes.some(change => change.active)).to.equal(false);
+  });
+
   it('reports music at once and its end only after the grace, unless it comes back', async () => {
     const music = watcher();
     expect(await music.start()).to.include({ active: false });

@@ -51,7 +51,8 @@ describe('web auth', () => {
   });
 
   it('answers only to its own host and origin (DNS rebinding, other sites)', () => {
-    expect(check({ host: `evil.example:${port}`, header: token })).to.include({ status: 403, error: 'Unknown host' });
+    expect(check({ host: `evil.example:${port}`, header: token })).to.include({ status: 403 });
+    expect(check({ host: '127.0.0.1:8000', header: token }).error).to.include(`127.0.0.1:${port}`);
     expect(check({ host: '127.0.0.1:9999', header: token })).to.include({ status: 403 });
     expect(check({ host: `localhost:${port}`, header: token })).to.equal(null);
     expect(check({ method: 'POST', header: token, origin: 'http://evil.example' })).to.include({ status: 403 });

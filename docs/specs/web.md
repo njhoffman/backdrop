@@ -21,7 +21,9 @@ controlling the daemon: everything it changes goes through `DisplayControl`, con
 
 ## Not goals
 
-- Reaching it from another machine. It listens on loopback only; remote use is an SSH tunnel's job.
+- Reaching it from another machine. It listens on loopback only; remote use is an SSH tunnel's job, on the same
+  port at both ends (`ssh -L 7737:127.0.0.1:7737 HOST` for `web.port` 7737): the server takes only its own port in
+  the Host header, so a tunnel from another local port is refused with 403.
 - Several users, accounts or roles.
 - Replacing the rofi menu, which stays the quick way from a key binding.
 

@@ -240,6 +240,18 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     await within('closing a page', page.close());
   });
 
+  it('keeps the token a page was given only once the server takes it', async () => {
+    const page = await open('/');
+    await page.waitForFunction(() => document.querySelector('#daemon')?.textContent.startsWith('running'));
+    // Another site opening the page with a token of its own: refused, and the kept one stays
+    await page.goto(`${base}/?token=junk`);
+    await page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('no token'));
+    expect(await page.evaluate(() => localStorage.getItem('backdrop-token'))).to.equal(token);
+    await page.goto(`${base}/`);
+    await page.waitForFunction(() => document.querySelector('#daemon')?.textContent.startsWith('running'));
+    await within('closing a page', page.close());
+  });
+
   it('draws the Library, Visualizer, Config and Status pages', async () => {
     let page = await open('/library');
     await page.waitForSelector('.tile');

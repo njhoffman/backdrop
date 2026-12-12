@@ -61,9 +61,12 @@ export class AudioWatcher {
   // Events come in bursts, so the state is read once they settle
   recheck() {
     clearTimeout(this.recheckTimer);
+    // Numbered as MusicWatcher's: an older check finishing last is dropped
     this.recheckTimer = setTimeout(async () => {
       if (this.stopped) return;
-      this.update(await this.check());
+      const check = this.checks = (this.checks ?? 0) + 1;
+      const playing = await this.check();
+      if (check === this.checks) this.update(playing);
     }, this.recheckDelay);
   }
 

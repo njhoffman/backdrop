@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.115.4] - 2026-12-12
+
+### Fixed
+
+- The visualizer no longer starts or stops on an old reading of the music players when a slow `playerctl` answers
+  after a newer one; the audio relay's roles likewise.
+- Purging the trash no longer forgets the file of an item a sync or `backdrop undo` moved out of the trash while the
+  purge ran.
+- Two backdrop processes changing the config file at once (the web Config page and the menu's save preset) no longer
+  lose one of the changes.
+- `backdrop visualizer` refuses a switch or name its action does not take (`visualizer reload calm`) instead of
+  ignoring it.
+- Web pages say "disconnected" and point to the address `backdrop web` printed when a new run of it refuses the old
+  token, instead of showing "reconnecting" forever; another site can no longer replace the page's kept token.
+- The web server's refusal of an unknown host names the port to use, and `docs/specs/web.md` says an SSH tunnel needs
+  the same port at both ends.
+
 ## [3.115.3] - 2026-12-12
 
 ### Fixed
