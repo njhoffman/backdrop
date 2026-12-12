@@ -82,6 +82,10 @@ IPC socket) would break a wallpaper.
   carries its own prescale. The item last shown in the mode on that monitor goes first, so
   startup and toggling back resume it. mpv loops the playlist, and the daemon reshuffles it each time playback
   wraps from the last entry to the first (keeping the playing entry first), so no two passes repeat an order.
+- **History:** the daemon records each item a monitor shows in `plays` (schema v13: media, monitor, start, and
+  how long it stayed once the next load, a stop or an exit ends it; `Daemon.recordPlay`), keeping the newest 5000.
+  `backdrop history [-m MONITOR] [-n N] [--json]` lists them newest first with the rating; the menu's history page
+  (r) shows the monitor's, each item once, and plays one again there; the web Library's `played` sort orders by them.
 - **Rating from the notification:** with `display.notify_actions` (on by default) the notification for what a
   monitor plays has Keep and Skip buttons. notify-send waits for them, so it runs in `backdrop notify-wait`
   (hidden), started detached, which hands back the notification's id and stays until the notification closes; Keep

@@ -79,6 +79,16 @@ use and decoder per monitor, encodes, offload and the web address.`,
     ],
     seeAlso: ['backdrop current', 'backdrop doctor']
   },
+  history: {
+    summary: 'Show what the monitors played lately, newest first',
+    description: `Each item a monitor showed, with when it began, how long it stayed and its rating. The menu's history page
+and the web Library's played sort play one again.`,
+    examples: [
+      ['backdrop history', 'The last 20 plays on every monitor'],
+      ['backdrop history -m DP-1 -n 50', 'The last 50 on DP-1']
+    ],
+    seeAlso: ['backdrop current', 'backdrop stats']
+  },
   retry: {
     summary: 'Try a wallpaper given up after failing again and again now',
     description: `A monitor whose mpv keeps exiting is given up and tried again by itself after a while; status shows when.

@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs-extra';
 import { tagsFor } from '../library/tags.js';
 
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 export const IMPORT_STATUSES = ['imported', 'duplicate', 'too_small', 'unsupported', 'failed'];
 export const MEDIA_KINDS = ['image', 'video', 'gif'];
 export const MEDIA_STATUSES = ['new', 'kept', 'skipped'];
@@ -15,7 +15,7 @@ export const MEDIA_ORDERS = {
   oldest: 'm.id',
   largest: 'COALESCE(m.width, 0) * COALESCE(m.height, 0) DESC, m.id DESC',
   rating: '(SELECT rating FROM ratings WHERE media_id = m.id ORDER BY id DESC LIMIT 1) DESC NULLS LAST, m.id DESC',
-  played: '(SELECT updated_at FROM playback_stats WHERE media_id = m.id) DESC NULLS LAST, m.id DESC',
+  played: 'COALESCE((SELECT MAX(started_at) FROM plays WHERE media_id = m.id), (SELECT strftime(\'%Y-%m-%dT%H:%M:%SZ\', updated_at) FROM playback_stats WHERE media_id = m.id)) DESC NULLS LAST, m.id DESC',
   cost: '(SELECT cpu_seconds / seconds FROM playback_stats WHERE media_id = m.id AND seconds > 0) DESC NULLS LAST, m.id DESC'
 };
 
@@ -152,7 +152,21 @@ const MIGRATIONS = [`
   -- The query and keyword filters look up an item's searches, and removing an item its search and import records
   CREATE INDEX IF NOT EXISTS idx_search_results_media ON search_results (media_id);
   CREATE INDEX IF NOT EXISTS idx_imported_files_media ON imported_files (media_id);
+`, `
+  -- Each item a monitor showed, for backdrop history: when it began and how long it stayed (null while it plays)
+  CREATE TABLE IF NOT EXISTS plays (
+    id INTEGER PRIMARY KEY,
+    media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    monitor TEXT NOT NULL,
+    started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    seconds REAL
+  );
+  CREATE INDEX IF NOT EXISTS idx_plays_started ON plays (started_at);
+  CREATE INDEX IF NOT EXISTS idx_plays_media ON plays (media_id);
 `];
+
+// The plays kept for backdrop history: the newest this many
+export const PLAYS_KEPT = 5000;
 
 export function orientationOf(resolution) {
   const match = /^(\d+)x(\d+)$/.exec(resolution || '');
@@ -824,6 +838,28 @@ export class DatabaseManager {
     const { last: lastRating } = this.db.prepare('SELECT MAX(created_at) AS last FROM ratings').get();
 
     return { kinds, ratings, resolutions, sources, queries, recent, lastRating };
+  }
+
+  // A monitor began showing an item (the daemon, on each load); returns the play's id for endPlay. Plays past the
+  // newest PLAYS_KEPT are dropped now and then.
+  startPlay(mediaId, monitor) {
+    const id = Number(this.db.prepare('INSERT INTO plays (media_id, monitor) VALUES (?, ?)').run(mediaId, monitor).lastInsertRowid);
+    if (id % 100 === 0) this.db.prepare('DELETE FROM plays WHERE id <= ?').run(id - PLAYS_KEPT);
+    return id;
+  }
+
+  endPlay(id, seconds) {
+    this.db.prepare('UPDATE plays SET seconds = ? WHERE id = ? AND seconds IS NULL').run(Math.max(0, Math.round(seconds * 10) / 10), id);
+  }
+
+  // What the monitors showed, newest first: [{ id, media_id, monitor, started_at, seconds, media, rating }], the item
+  // as getMedia gives it and its latest rating (0-3, or null). monitor: only that one.
+  recentPlays({ monitor = null, limit = 20 } = {}) {
+    const rows = this.db.prepare(`
+      SELECT p.*, (SELECT rating FROM ratings WHERE media_id = p.media_id ORDER BY id DESC LIMIT 1) AS rating
+      FROM plays p ${monitor ? 'WHERE p.monitor = ?' : ''} ORDER BY p.id DESC LIMIT ?
+    `).all(...(monitor ? [monitor, limit] : [limit]));
+    return rows.map(row => ({ ...row, media: this.getMedia(row.media_id) })).filter(row => row.media);
   }
 
   // Adds a sampled interval of playback to an item's totals

@@ -1047,6 +1047,7 @@ export class Daemon {
     screen.stream = null;
     const media = this.database.getMediaByPath(filePath);
     screen.media = media;
+    this.recordPlay(screen, media);
     // A bouncing video plays as its file and the reversed copy together (src/display/bounce.js)
     screen.bouncing = playsBounce(filename);
     screen.filename = filename;
@@ -1097,6 +1098,18 @@ export class Daemon {
     await this.smoothing.onLoaded(screen, media, filename);
   }
 
+  // Ends the monitor's play before (how long it stayed) and begins one for media, a library item, for backdrop history.
+  // A failed write only warns: history is not worth a load.
+  recordPlay(screen, media) {
+    try {
+      if (screen.play) this.database.endPlay(screen.play.id, (this.now() - screen.play.at) / 1000);
+      screen.play = media ? { id: this.database.startPlay(media.id, screen.monitor.name), at: this.now() } : null;
+    } catch (error) {
+      screen.play = null;
+      this.logger.warn('Failed to record a play', { monitor: screen.monitor.name, error: error.message });
+    }
+  }
+
   // How often the battery is read (power.poll_seconds), 0 with the power section off
   powerInterval() {
     const power = this.config.get().power;
@@ -1135,6 +1148,7 @@ export class Daemon {
   // A stream of the wallpaper preset began: its speed, how long it plays, and the colors the visualizer takes from it.
   // There is no library item, so nothing is rated, dimmed, bounced or smoothed.
   async onStreamLoaded(screen, stream, filename, stale = () => false) {
+    this.recordPlay(screen, null);
     Object.assign(screen, { media: null, stream, bouncing: false, filename, loadedAt: this.now(), fade: null });
     // Up from black as for a library item: next/prev fade out before switching, and mpv keeps the brightness
     this.wallpaperFade.loaded(screen).catch(error => this.logger.warn('Wallpaper fade failed', { monitor: screen.monitor.name, error: error.message }));
@@ -1294,6 +1308,7 @@ export class Daemon {
   }
 
   async handleExit(screen, code, signal) {
+    this.recordPlay(screen, null);
     screen.client?.close();
     this.wallpaperFade.stop(screen);
     clearTimeout(screen.firstFileTimer);
@@ -1524,6 +1539,7 @@ export class Daemon {
   }
 
   async stopScreen(screen) {
+    this.recordPlay(screen, null);
     const { child, client, socketPath, monitor, firstFileTimer } = screen;
     clearTimeout(firstFileTimer);
     this.wallpaperFade.stop(screen);

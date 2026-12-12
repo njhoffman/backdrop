@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `display.schedule` plays a playlist filter by time of day (`- { time: 21:00-06:00, tag: dark }`, with tag, query or keywords as `backdrop playlist` takes them), switching at each start and end; it goes over `backdrop playlist`'s filter while its time holds, and `status` shows it.
 - A `power` section (on by default) goes easy on a laptop's battery: while it runs on battery, images only and the visualizer stopped, back on AC power; `status` and `status --json` (`power`) show it. A wireless mouse's or keyboard's battery does not count.
 - The notification for what a monitor plays has Keep and Skip buttons, which rate the item on that monitor while it still plays there (`display.notify_actions`, on by default).
+- `backdrop history [-m MONITOR] [-n N] [--json]` lists what the monitors played lately, newest first, with how long each stayed and its rating; the menu's history page (r) plays one again, and the web Library's played sort follows the same plays. The database moves to schema v13.
 
 ## [3.110.0] - 2026-12-12
 

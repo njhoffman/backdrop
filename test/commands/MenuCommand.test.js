@@ -77,7 +77,7 @@ describe('MenuCommand', () => {
     // Nerd Font glyphs are private-use characters that editors can drop silently
     expect(shown[0].entries.every(entry => /[\u2605\uf000-\uf8ff]/.test(entry.icon))).to.be.true;
     expect(shown[0]).to.include({ title: 'ocean-waves.mp4', preview: '/cache/thumbnails/1.jpg', columns: 5 });
-    expect(shown[0].keys).to.deep.equal(['q', 'z', 'o', 'Tab', 'b', 't']);
+    expect(shown[0].keys).to.deep.equal(['q', 'z', 'o', 'Tab', 'b', 't', 'r']);
     expect(shown[0].message).to.equal(
       `#${playing.media.id}  video  <b>3840x2160</b>\n<b>0:18</b> · 25 fps · ★★☆ · DP-1\nocean, waves\n<b>speed 0.8</b>`);
     expect(flagged(shown[0], 'active')).to.deep.equal(['keep 2', 'speed ▸']);
@@ -125,10 +125,10 @@ describe('MenuCommand', () => {
     display.next.callsFake(async () => fs.writeJson(path.join(runtime, 'next-filters.json'), { pid: process.pid, tag: ['sky'] }));
     await command.open({ random: false, query: ['ocean waves'], tag: ['sunset', 'sea'] });
     expect(shown[0].status).to.deep.equal([
-      'random  <b>off</b>', 'playlist  <b>everything</b>  (t)', 'query  <b>"ocean waves"</b>', 'tags  <b>sunset, sea</b>', 'visualizer  <b>menu</b>  (z)', 'web  <b>off</b>  (o opens it)', 'monitor  <b>DP-1</b>  (Tab, b turns backdrop off here)'
+      'random  <b>off</b>', 'playlist  <b>everything</b>  (t)', 'query  <b>"ocean waves"</b>', 'tags  <b>sunset, sea</b>', 'visualizer  <b>menu</b>  (z)', 'history  <b>played lately</b>  (r)', 'web  <b>off</b>  (o opens it)', 'monitor  <b>DP-1</b>  (Tab, b turns backdrop off here)'
     ]);
     // display.order defaults to random
-    expect(shown[1].status).to.deep.equal(['random  <b>on</b>', 'playlist  <b>everything</b>  (t)', 'tags  <b>sky</b>', 'visualizer  <b>menu</b>  (z)', 'web  <b>off</b>  (o opens it)', 'monitor  <b>DP-1</b>  (Tab, b turns backdrop off here)']);
+    expect(shown[1].status).to.deep.equal(['random  <b>on</b>', 'playlist  <b>everything</b>  (t)', 'tags  <b>sky</b>', 'visualizer  <b>menu</b>  (z)', 'history  <b>played lately</b>  (r)', 'web  <b>off</b>  (o opens it)', 'monitor  <b>DP-1</b>  (Tab, b turns backdrop off here)']);
 
     // Opening without any keeps what is stored; a mistyped query fails before anything is stored
     await command.open();
@@ -138,6 +138,24 @@ describe('MenuCommand', () => {
     expect(caught.message).to.include('No search used the query "ocean"');
     expect(notifications.at(-1).join(' ')).to.include('No search used the query');
     expect(await readNextFilters(runtime)).to.deep.equal({ tag: ['sky'] });
+  });
+
+  it('shows what the monitor played lately with r, each item once, and plays one picked there again', async () => {
+    const other = db.addMedia({ kind: 'video', source: 'local', source_id: 9, path: '/m/9.mp4', width: 3840, height: 2160 });
+    const first = db.startPlay(playing.media.id, 'DP-1');
+    db.endPlay(first, 30);
+    db.endPlay(db.startPlay(other, 'DP-1'), 12);
+    db.startPlay(playing.media.id, 'DP-1');
+    db.startPlay(other, 'HDMI-1');
+    display.control.next = sinon.stub().resolves({});
+    picks = [{ key: 'r' }, `#${other}`, { key: 'q' }];
+    await command.open();
+    const history = shown.find(menu => menu.prompt === 'history');
+    expect(history.entries.map(entry => entry.label)).to.deep.equal([`#${playing.media.id}`, `#${other}`]);
+    expect(history.entries[0].active).to.equal(true);
+    expect(history.entries[1].about).to.include('for 12 s');
+    expect(display.control.next.args[0][0]).to.equal('DP-1');
+    expect(display.control.next.args[0][1].matches.map(item => item.id)).to.deep.equal([other]);
   });
 
   it('sets the playlist to one of the most used tags with t, or back to everything, warning about an empty monitor', async () => {
@@ -367,7 +385,7 @@ describe('MenuCommand', () => {
     display.control.state.resolves({ monitors: [monitors[0]] });
     picks = [];
     await command.open({ stay: true });
-    expect(shown.at(-1).keys).to.deep.equal(['q', 'z', 'o', 't']);
+    expect(shown.at(-1).keys).to.deep.equal(['q', 'z', 'o', 't', 'r']);
     expect(shown.at(-1).status.some(line => line.includes('monitor'))).to.be.false;
   });
 

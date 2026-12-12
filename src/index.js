@@ -115,6 +115,7 @@ class BackdropApp {
     const copies = command('CopiesCommand');
     const worker = command('WorkerCommand', { version });
     const notifyWait = command('NotifyWaitCommand');
+    const history = command('HistoryCommand');
     const rescanner = command('RescanCommand');
     const rating = command('RatingCommand');
     const menu = lazy(async () => {
@@ -223,6 +224,14 @@ class BackdropApp {
       .option(...lineOption).option(...jsonOption)
       .option(...headerOption)
       .action(this.action(options => display.current(options)));
+
+    program
+      .command('history')
+      .description('Show what the monitors played lately, newest first')
+      .option('-m, --monitor <NAME>', 'Only that monitor')
+      .option('-n, --limit <N>', 'How many plays to show (default: 20)')
+      .option(...jsonOption)
+      .action(this.action(options => history.run(options)));
 
     program
       .command('next')

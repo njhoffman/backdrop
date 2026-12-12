@@ -40,6 +40,7 @@ A library item, as printed by every command below.
 
 | Command | Document |
 | --- | --- |
+| `history` | `[{ monitor, started_at, seconds, media }]`, newest first: `started_at` an ISO time, `seconds` how long the item stayed (null while it plays), `media` an item |
 | `current` | `{ monitor: { name, width, height }, item }`; `item` is null when nothing from the library plays |
 | `next`, `prev`, `skip`, `go-next`, `keep --next` | the same, for the item the monitor now plays |
 | `keep` (without `--next`) | `{ item }`: the rated item with its new rating |

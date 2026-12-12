@@ -268,6 +268,38 @@ The item on HDMI\-0 as JSON
 .RE
 .RE
 .TP
+\fBbackdrop\fR \fBhistory\fR [switches]
+Show what the monitors played lately, newest first.
+.IP
+Each item a monitor showed, with when it began, how long it stayed and its rating. The menu's history page and the web Library's played sort play one again.
+.RS
+.TP
+\fB\-m\fR, \fB\-\-monitor\fR=\fINAME\fR
+Only that monitor
+.TP
+\fB\-n\fR, \fB\-\-limit\fR=\fIN\fR
+How many plays to show (default: 20)
+.TP
+\fB\-\-json\fR
+Print JSON on stdout and other messages on stderr; see docs/specs/json.md
+.PP
+Examples:
+.PP
+.RS
+.nf
+backdrop history
+.fi
+The last 20 plays on every monitor
+.RE
+.PP
+.RS
+.nf
+backdrop history \-m DP\-1 \-n 50
+.fi
+The last 50 on DP\-1
+.RE
+.RE
+.TP
 \fBbackdrop\fR \fBnext\fR [switches]
 Play the next item and show it.
 .IP

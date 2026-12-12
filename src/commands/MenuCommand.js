@@ -124,7 +124,9 @@ const ICONS = {
   // Arrows both ways: forwards to the end, then backwards (U+F0EC, Font Awesome's exchange)
   bounce: '\u{f0ec}',
   // Font Awesome's tag and its list
-  tag: '\u{f02b}', everything: '\u{f03a}'
+  tag: '\u{f02b}', everything: '\u{f03a}',
+  // Font Awesome's history (clock turning back)
+  history: '\u{f1da}'
 };
 
 // Keys every menu answers besides its buttons': q closes the menu from anywhere, Tab opens the monitor picker
@@ -140,6 +142,9 @@ const PLAYLIST_KEY = 't';
 const PLAYLIST_TAGS = 20;
 // b turns backdrop off on the monitor under the pointer, or on there again (with more than one monitor)
 const OFF_KEY = 'b';
+// r opens the history: what the monitor played lately, one of which plays again
+const HISTORY_KEY = 'r';
+const HISTORY_PLAYS = 15;
 const ENTRY_POINT = fileURLToPath(new URL('../index.js', import.meta.url));
 // In the load menu: delete a preset saved in the config
 const DELETE_KEY = 'x';
@@ -1200,6 +1205,7 @@ export class MenuCommand {
     if (filters.image_duration !== undefined) lines.push(field('images', formatSetting(filters.image_duration)));
     if (filters.video_duration !== undefined) lines.push(field('videos', formatSetting(filters.video_duration)));
     lines.push(`${field('visualizer', 'menu')}  (${VISUALIZER_KEY})`);
+    lines.push(`${field('history', 'played lately')}  (${HISTORY_KEY})`);
     const web = await this.webInfo(this.config.get().paths.runtime);
     lines.push(`${field('web', web ? `port ${web.port}` : 'off')}  (${WEB_KEY} opens it)`);
     if (monitors.length > 1) {
@@ -1321,7 +1327,7 @@ export class MenuCommand {
         step: delta => this.display.dim(delta > 0 ? '+10' : '-10', shown),
         run: () => this.stepMenu(monitor, 'dim', DIMS) }
     ];
-    const keys = [QUIT_KEY, VISUALIZER_KEY, WEB_KEY, ...(monitors.length > 1 ? [MONITOR_KEY, OFF_KEY] : []), ...(off ? [WALLPAPER_KEY] : []), PLAYLIST_KEY];
+    const keys = [QUIT_KEY, VISUALIZER_KEY, WEB_KEY, ...(monitors.length > 1 ? [MONITOR_KEY, OFF_KEY] : []), ...(off ? [WALLPAPER_KEY] : []), PLAYLIST_KEY, HISTORY_KEY];
 
     const picked = await this.show({ prompt: 'backdrop', id: 'backdrop', title: item.title, message: item.message, preview: item.preview,
       status: await this.status(monitor, monitors), entries, keys, columns: MAIN_COLUMNS, crumb: item.title });
@@ -1337,6 +1343,7 @@ export class MenuCommand {
       return this.attempt(() => done(this.display.setMonitorOff(state, monitor, !here?.off)));
     }
     if (picked.key === PLAYLIST_KEY) return this.attempt(() => this.playlistMenu());
+    if (picked.key === HISTORY_KEY) return this.attempt(() => this.historyMenu(monitor));
     const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
     if (!entry || entry.disabled) return {};
     return this.attempt(entry.run);
@@ -1428,6 +1435,28 @@ export class MenuCommand {
     const { monitors } = await this.display.playlist({ tag: chosen });
     const empty = Object.entries(monitors).filter(([, monitor]) => monitor.fallback).map(([name]) => name);
     return empty.length ? { warnings: [`Nothing tagged ${chosen.join(' and ')} fits ${empty.join(', ')}, which play everything`] } : {};
+  }
+
+  // What the monitor played lately (backdrop history), newest first, each item once; one picked plays again there
+  async historyMenu(monitor) {
+    const seen = new Set();
+    const plays = this.database.recentPlays({ monitor, limit: HISTORY_PLAYS * 4 })
+      .filter(play => !seen.has(play.media_id) && seen.add(play.media_id) && play.media.path).slice(0, HISTORY_PLAYS);
+    const time = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const stars = rating => (rating > 0 ? '★'.repeat(rating) : rating === 0 ? 'skipped' : 'unrated');
+    const entries = plays.map((play, index) => ({
+      icon: ICONS[play.media.kind === 'image' ? 'image' : 'video'] ?? ICONS.history, label: `#${play.media_id}`,
+      caption: `#${play.media_id}`, detail: `${time(play.started_at)}  ${stars(play.rating)}`, active: index === 0 && play.seconds === null,
+      about: escapeMarkup(`${play.seconds === null ? 'playing now' : `played at ${time(play.started_at)} for ${Math.round(play.seconds)} s`}; ${play.media.kind} ${play.media.width}x${play.media.height}, ${stars(play.rating)}; Enter plays it again on ${monitor}`)
+    }));
+    if (!entries.length) return { warnings: [`Nothing played on ${monitor} yet`] };
+    const picked = await this.show({ prompt: 'history', title: `history  ·  ${monitor}`, message: escapeMarkup(`played lately on ${monitor}, newest first (backdrop history)`),
+      columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY] });
+    if (picked === null || picked.again) return {};
+    if (picked.key === QUIT_KEY) return { quit: true };
+    const play = plays[picked];
+    if (!play) return {};
+    return done(this.control.next(monitor, { matches: [play.media] }));
   }
 
   async monitorMenu(current) {

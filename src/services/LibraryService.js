@@ -30,7 +30,7 @@ export class LibraryService {
   // One page of downloaded items: { total, page, per_page, items } with items as mediaJson. kind is all, video (with
   // GIFs) or image; status is shown (new and kept, the default), new, kept, skipped or all; min_rating 1-3; query, tag
   // and keywords as the list commands take them (an unknown query is an error naming the closest); sort is newest
-  // (the default), oldest, largest, rating (highest first), played (last played first) or cost (most CPU first).
+  // (the default), oldest, largest, rating (highest first), played (last played first, by backdrop history's plays) or cost (most CPU first).
   list({ kind = 'all', status = 'shown', min_rating: minRating, query, tag, keywords, sort = 'newest', page = 1, per_page: perPage = PER_PAGE } = {}) {
     const choose = (table, value, name) => {
       if (!Object.hasOwn(table, value)) throw new Error(`Unknown ${name}: ${value} (use ${Object.keys(table).join(', ')})`);

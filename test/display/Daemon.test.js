@@ -704,6 +704,18 @@ describe('Daemon', () => {
       expect(daemon.screens.get('HDMI-1').media.path).to.equal('/m/b.mp4');
     });
 
+    it('records each item a monitor shows and how long it stayed, for history', async () => {
+      const a = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/a.mp4' });
+      const b = db.addMedia({ kind: 'video', source: 'local', source_id: 2, path: '/m/b.mp4' });
+      await load(1, '/m/a.mp4');
+      await load(1, '/m/b.mp4');
+      await load(1, '/m/elsewhere.mp4');
+      const plays = db.recentPlays({ monitor: 'HDMI-1' });
+      expect(plays.map(play => play.media_id)).to.deep.equal([b, a]);
+      expect(plays.every(play => typeof play.seconds === 'number')).to.equal(true);
+      expect(db.recentPlays({ monitor: 'DP-1' })).to.deep.equal([]);
+    });
+
     it('applies the stored speed and remembers the video per mode and monitor', async () => {
       const id = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/v.mp4', speed: 0.6 });
       await load(1, '/m/v.mp4');

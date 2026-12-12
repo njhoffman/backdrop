@@ -85,6 +85,8 @@ backdrop restack                              # Put the overlays and the visuali
 backdrop current                              # The item under the pointer, with its tags, queries and path
 backdrop current --line                       # One aligned line; tab-separated when piped
 backdrop current -m HDMI-0 --json             # The item on HDMI-0 as JSON
+backdrop history                              # The last 20 plays on every monitor
+backdrop history -m DP-1 -n 50                # The last 50 on DP-1
 backdrop next                                 # The next item on the monitor under the pointer
 backdrop next --tag clouds                    # Jump to an item tagged clouds; later nexts keep the filter
 backdrop next --video-duration 2m             # Play videos about 2 minutes each, until --clear
