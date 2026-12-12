@@ -19,7 +19,7 @@ import { formatSetting } from '../utils/output.js';
 import { enterWorkspace, workspaceName } from '../utils/workspace.js';
 import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
-import { SETTING_COLORS, SETTING_STEPS, STEP_LIMITS, SWATCHES, moduleSettings, settingChange, settingValue } from '../visualizer/moduleSettings.js';
+import { SETTING_COLORS, SETTING_STEPS, STEP_LIMITS, SWATCHES, moduleSettings, settingChange, settingShown, settingValue } from '../visualizer/moduleSettings.js';
 import { styleFields } from '../visualizer/styleFields.js';
 import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_LATER_EFFECTS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary } from '../visualizer/settings.js';
 import { PERIOD_MODES, fixedPalette, paletteModes, readStyles, styleChanges, styleOf } from '../visualizer/paletteStyles.js';
@@ -145,13 +145,52 @@ const DELETE_KEY = 'x';
 const INSPECT_KEY = 'i';
 
 // Font Awesome glyphs for the visualizer menu: power, image, list, cube, adjust, volume, arrows, brush, undo, save
-const VISUALIZER_ICONS = {
+export const VISUALIZER_ICONS = {
   power: '\uf011', wallpaper: '\uf03e', preset: '\uf07c', module: '\uf1b2', opacity: '\uf042', amplify: '\uf028',
   position: '\uf047', colors: '\uf1fc', reset: '\uf0e2', save: '\uf0c7', instance: '\uf001', fps: '\uf0e4', duration: '\uf017',
   auto: '\uf0d0', prefer: '\uf0ec', customize: '\uf1de', look: '\uf03a', rule: '\uf0e7', view: '\uf2d2', lyrics: '\uf130',
   music: '\uf001', image: '\uf1c5', veil: '\uf0c2', projectm: '\uf0eb', glava: '\uf080',
-  next: '\uf051', previous: '\uf048', lock: '\uf023', monitor: '\uf108'
+  next: '\uf051', previous: '\uf048', lock: '\uf023', monitor: '\uf108',
+  // One per kind of setting, so alike buttons look alike: every color, tint and glow the paintbrush (colors), sizes and
+  // widths a pair of arrows outward, times and speeds a clock (duration), switches a toggle, text and fonts a letter,
+  // corners, edges, shapes and masks a square, blurs and backings a cloud (veil), effects a wand (auto)
+  size: '\uf065', toggle: '\uf205', text: '\uf031', shape: '\uf0c8'
 };
+
+// The icon for a setting by its name (a field's id or a module setting's), so alike settings share one; the first
+// kind that matches wins (a glow's color is a color, a text's size a size), null for none
+const ICON_KINDS = [
+  [/colou?r|tint|glow|gradient|swatch|pulse/, 'colors'],
+  [/opacity|alpha|strength|transparen|see-through/, 'opacity'],
+  [/size|scale|width|height|spacing|gap|padding|margin|lift|swell|amplify|bars|radius|spread|count$/, 'size'],
+  [/corner|edge|shape|mask|falloff|border|outline/, 'shape'],
+  [/blur|backing|veil|scrim|shadow|halo|plate|vignette|background|behind|smoke/, 'veil'],
+  [/font|weight|case|style|text|title|letter/, 'text'],
+  [/fade|ease|time|duration|speed|period|spin|count|decay|rate|fps|frame/, 'duration'],
+  [/position|align|anchor|direction|tilt|region|place|center|rotat/, 'position'],
+  [/effect|particle|beat/, 'auto']
+];
+export function kindIcon(name, fallback = null) {
+  const words = String(name).toLowerCase().replace(/_/g, ' ');
+  const kind = ICON_KINDS.find(([pattern]) => pattern.test(words))?.[1];
+  return kind ? VISUALIZER_ICONS[kind] : fallback;
+}
+
+// Gives the buttons without a key a letter of their name, else another free one, while rofi has bindings left (the
+// fork binds BACK_KEY - 1 at most, the menu's own keys among them); a button with key: null keeps none
+export function keyed(entries, reserved = [QUIT_KEY], most = BACK_KEY - 1) {
+  const taken = new Set([...reserved, ...NAV_KEYS, ...entries.map(entry => entry.key).filter(Boolean)]);
+  let left = most - new Set([...reserved, ...entries.map(entry => entry.key).filter(Boolean)]).size;
+  return entries.map(entry => {
+    if (entry.key || entry.key === null || left <= 0) return entry;
+    const name = String(entry.caption ?? entry.label).toLowerCase();
+    const letter = [...name, ...'abcdefgimnoprstuvwxyz0123456789'].find(char => /[a-z0-9]/.test(char) && !taken.has(char));
+    if (!letter) return entry;
+    taken.add(letter);
+    left -= 1;
+    return { ...entry, key: letter };
+  });
+}
 
 // The look's wallpaper in words: disabled, the user's own playlist, or a wallpaper preset's name
 function wallpaperWords(value) {
@@ -1509,12 +1548,12 @@ export class MenuCommand {
       const context = { slot, look, on, instances, section, options };
       if (slot.slot === 'lyrics') await this.readSleeve();
       if (slot.engine === 'glava') await this.readGlava();
-      const entries = slot.slot === 'veil' ? this.veilEntries(context) : [
-        { icon: VISUALIZER_ICONS.power, label: on ? 'disable' : 'enable', caption: on ? 'enabled' : 'disabled', key: 'e', active: on,
+      const entries = keyed(slot.slot === 'veil' ? this.veilEntries(context) : [
+        { icon: VISUALIZER_ICONS.power, label: on ? 'disable' : 'enable', caption: slot.label, detail: on ? 'enabled' : 'disabled', key: 'e', active: on,
           about: escapeMarkup(on ? `hides the ${slot.label} for this look` : slot.instance ? `shows the ${slot.label} again` : `adds the ${slot.label} to this look`),
           run: () => (on ? this.disableSlot(context) : this.enableSlot(context)) },
         ...(on ? this.slotEntries(slot, look, state, monitor) : [])
-      ];
+      ]);
       const item = await this.describe(monitor);
       const status = look ? this.visualizerStatus(state, slot.instance, look, options) : this.presetStatus(options);
       const picked = await this.show({ prompt: slot.label, title: crumbs('customize', slot.label), message: item.message, preview: item.preview,
@@ -1538,7 +1577,7 @@ export class MenuCommand {
     const lyricsOn = Boolean(look) && look.sleeve?.lyrics_area !== 'none';
     const strength = current === 'disabled' ? null : strengthOf(look.sleeve?.background);
     const strengthEntry = strength === null ? [] : [{
-      icon: VISUALIZER_ICONS.opacity, label: 'strength ▸', caption: `strength ${strength}`, key: 's',
+      icon: VISUALIZER_ICONS.opacity, label: 'strength ▸', caption: 'strength', detail: String(strength), key: 's',
       about: `now <b>${strength}</b>  ·  ${escapeMarkup('how strongly the veil shows, 0.05 to 1 (its opacity, apart from the page\'s). Shift+H and Shift+L step it by 0.1')}`,
       step: delta => this.changeVisualizer(slot.instance, { sleeve: { background: withStrength(look.sleeve.background, stepValue(delta > 0 ? '+0.1' : '-0.1', strength, { min: 0.05, max: 1 })) } }),
       run: () => this.visualizerStep(slot.instance, 'strength', OPACITIES, now => strengthOf(now.sleeve?.background) ?? 1,
@@ -1584,7 +1623,7 @@ export class MenuCommand {
     const anchors = ANCHORS.map(anchor => `anchored ${anchor}`);
     const current = regionOf(look.rect) ?? (look.rect ? 'own area' : `anchored ${look.anchor}`);
     return entries.map(entry => (entry.key !== 'r' ? entry : {
-      icon: VISUALIZER_ICONS.position, label: 'region ▸', caption: current, key: 'r',
+      icon: VISUALIZER_ICONS.position, label: 'region ▸', caption: 'region', detail: current, key: 'r',
       about: `now <b>${escapeMarkup(current)}</b>  ·  ${escapeMarkup('where on the monitor it draws: a region of the screen, or anchored to an edge or corner')}`,
       run: () => this.pickMenu(slot.instance, 'region', [...Object.keys(REGIONS), ...anchors], current,
         value => (REGIONS[value] ? { rect: REGIONS[value] } : { rect: null, placement: { anchor: value.replace('anchored ', '') } }))
@@ -1597,7 +1636,7 @@ export class MenuCommand {
       const state = await this.control.state();
       const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
       const look = instanceLook(this.config.get().visualizer, options, instance);
-      const entries = this.nowPanelEntries(instance, look);
+      const entries = keyed(this.nowPanelEntries(instance, look));
       const picked = await this.show({ prompt: 'now panel', title: crumbs('customize', 'now panel'),
         message: escapeMarkup(`now panel: ${look.sleeve.now ?? 'own'}, ${look.sleeve.now_position ?? 'top-left'}`), columns: entries.length, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
@@ -1632,39 +1671,39 @@ export class MenuCommand {
         what: `the panel's ${label}`, pick: `panel ${label}`, swatches });
     };
     return [
-      { icon: VISUALIZER_ICONS.module, label: 'layout ▸', caption: now ?? 'own', key: 'm',
+      { icon: VISUALIZER_ICONS.module, label: 'layout ▸', caption: 'layout', detail: now ?? 'own', key: 'm',
         about: value(now ?? 'own', `what the panel shows: ${PICK_ABOUT.now[now] ?? 'as the stylesheet has it'}. Shift+H and Shift+L step it`),
         step: stepped(SLEEVE_NOW, now ?? SLEEVE_NOW[0], next => ({ sleeve: { now: next } })),
         run: () => this.pickMenu(instance, 'now', SLEEVE_NOW, now, next => ({ sleeve: { now: next } })) },
-      panel({ icon: VISUALIZER_ICONS.position, label: 'position ▸', caption: position, key: 'p',
+      panel({ icon: VISUALIZER_ICONS.position, label: 'position ▸', caption: 'position', detail: position, key: 'p',
         about: value(position, 'where the panel stands on the page. Shift+H and Shift+L step it'),
         step: stepped(SLEEVE_POSITIONS, position, next => ({ sleeve: { now_position: next } })),
         run: () => this.pickMenu(instance, 'panel', SLEEVE_POSITIONS, position, next => ({ sleeve: { now_position: next } })) }, 'where the panel stands'),
-      setting('now_size', 's', VISUALIZER_ICONS.lyrics, current => `size ${current}`, 'the panel\'s text, cover and progress together, apart from the lyrics\' text size'),
-      setting('now_margin', 'g', VISUALIZER_ICONS.position, current => `margin ${current}`, 'how far the panel stands from the page\'s edge'),
+      setting('now_size', 's', VISUALIZER_ICONS.lyrics, 'size', 'the panel\'s text, cover and progress together, apart from the lyrics\' text size'),
+      setting('now_margin', 'g', VISUALIZER_ICONS.position, 'margin', 'how far the panel stands from the page\'s edge'),
       // The panel, its cover and its text, each apart (sleeve 0.78.0)
-      since(panel({ icon: VISUALIZER_ICONS.opacity, label: 'opacity ▸', caption: 'panel opacity', key: 'o',
+      since(panel({ icon: VISUALIZER_ICONS.opacity, label: 'opacity ▸', caption: 'opacity', detail: this.opacitySummary(style, true), key: 'o',
         about: value(this.opacitySummary(style, true), 'an opacity for the panel as a whole, its cover and its text'),
         run: () => this.opacityMenu(instance, true) }, 'the panel\'s opacity'), PART_OPACITIES_SINCE),
       // Its own styling (sleeve 0.80.0), and a halo behind each line (0.82.0) whose size waits for one
-      setting('now_text_size', 't', VISUALIZER_ICONS.lyrics, current => `text ${current}`, 'the panel\'s text, times its size'),
-      setting('now_cover_size', 'c', VISUALIZER_ICONS.lyrics, current => `cover ${current}`, 'the panel\'s cover, times its size (in card, the panel\'s width follows it)'),
-      setting('now_color', 'r', VISUALIZER_ICONS.colors, current => `color ${current}`, 'the title and artist: auto picks light or dark by what is behind', true),
-      setting('now_dim_color', 'd', VISUALIZER_ICONS.colors, current => `dim ${current}`, 'the album, source, seek bar and times: auto fades the color', true),
-      setting('now_glow', 'w', VISUALIZER_ICONS.colors, current => `glow ${current}`, 'a glow around the text in its own color', true),
-      setting('now_weight', 'e', VISUALIZER_ICONS.lyrics, current => `weight ${current}`, 'the panel text\'s font weight'),
-      setting('now_title_weight', 'i', VISUALIZER_ICONS.lyrics, current => `title ${current}`, 'the title\'s font weight'),
-      setting('now_halo', 'a', VISUALIZER_ICONS.lyrics, current => `halo ${current}`, 'a soft pill behind each line of the panel\'s text and the times, at this alpha; it works over any wallpaper'),
-      setting('now_halo_size', 'z', VISUALIZER_ICONS.lyrics, current => `halo size ${current}`, 'how far the halo reaches past the text; larger is softer'),
-      since(panel({ icon: VISUALIZER_ICONS.veil, label: 'backing ▸', caption: `backing ${backing}`, key: 'b',
+      setting('now_text_size', 't', VISUALIZER_ICONS.lyrics, 'text', 'the panel\'s text, times its size'),
+      setting('now_cover_size', 'c', VISUALIZER_ICONS.lyrics, 'cover', 'the panel\'s cover, times its size (in card, the panel\'s width follows it)'),
+      setting('now_color', 'r', VISUALIZER_ICONS.colors, 'color', 'the title and artist: auto picks light or dark by what is behind', true),
+      setting('now_dim_color', 'd', VISUALIZER_ICONS.colors, 'dim', 'the album, source, seek bar and times: auto fades the color', true),
+      setting('now_glow', 'w', VISUALIZER_ICONS.colors, 'glow', 'a glow around the text in its own color', true),
+      setting('now_weight', 'e', VISUALIZER_ICONS.lyrics, 'weight', 'the panel text\'s font weight'),
+      setting('now_title_weight', 'i', VISUALIZER_ICONS.lyrics, 'title', 'the title\'s font weight'),
+      setting('now_halo', 'a', VISUALIZER_ICONS.lyrics, 'halo', 'a soft pill behind each line of the panel\'s text and the times, at this alpha; it works over any wallpaper'),
+      setting('now_halo_size', 'z', VISUALIZER_ICONS.lyrics, 'halo size', 'how far the halo reaches past the text; larger is softer'),
+      since(panel({ icon: VISUALIZER_ICONS.veil, label: 'backing ▸', caption: 'backing', detail: backing, key: 'b',
         about: value(backing, 'a backing behind the panel: its color, padding, corners, edge and shape; the auto colors are worked out over it'),
         run: () => this.nowBackingMenu(instance) }, 'the panel\'s backing'), NOW_STYLE_SINCE),
       // No keys from here: rofi's 16 are taken (the arrows and h j k l reach them). From sleeve 0.100.0
-      since(panel({ icon: VISUALIZER_ICONS.module, label: 'cover ▸', caption: `cover ${fields.now_cover_corners.current}`,
+      since(panel({ icon: VISUALIZER_ICONS.module, label: 'cover ▸', caption: 'cover', detail: fields.now_cover_corners.current,
         about: value(fields.now_cover_corners.current, 'the panel\'s cover: its corners, shadow, and whether it turns like a record'),
         run: () => this.nowCoverMenu(instance) }, 'the panel\'s cover'), CONTAINERS_SINCE),
-      setting('now_font', undefined, VISUALIZER_ICONS.lyrics, current => `font ${current}`, 'the panel text\'s font'),
-      setting('now_letter_spacing', undefined, VISUALIZER_ICONS.lyrics, current => `spacing ${current}`, 'the space between the panel text\'s letters')
+      setting('now_font', undefined, VISUALIZER_ICONS.lyrics, 'font', 'the panel text\'s font'),
+      setting('now_letter_spacing', undefined, VISUALIZER_ICONS.lyrics, 'spacing', 'the space between the panel text\'s letters')
     ];
   }
 
@@ -1686,6 +1725,8 @@ export class MenuCommand {
   // the choices. A field disabled for the sleeve's version says so as it is; another reason follows what the entry
   // sets (`what`), e.g. "the background's edge; pick a background first".
   fieldEntry(instance, field, { key, icon, label, caption, about, what, pick, swatches = false, step = true }) {
+    const name = typeof caption === 'string' ? caption : label ?? field.label.toLowerCase();
+    icon = kindIcon(`${field.id} ${name}`, icon);
     const current = field.current;
     const usable = field.choices.filter(choice => choice.changes);
     const names = usable.map(choice => choice.name);
@@ -1693,7 +1734,7 @@ export class MenuCommand {
     const swatchLook = { icon: name => colorSwatch(choiceOf(name)?.value),
       about: name => (colorStops(choiceOf(name)?.value) ? `${colorSwatch(choiceOf(name).value, 16)}  ${choiceOf(name).value}` : null) };
     const entry = {
-      icon, label: `${label ?? field.label.toLowerCase()} ▸`, caption: caption(current), key,
+      icon, label: `${label ?? field.label.toLowerCase()} ▸`, caption: name, detail: current, key,
       about: `now <b>${escapeMarkup(current)}</b>  ·  ${escapeMarkup(typeof about === 'function' ? about(current) : about)}`,
       step: step ? delta => this.changeVisualizer(instance, choiceOf(stepChoice(names, current, delta)).changes) : undefined,
       run: () => this.pickMenu(instance, pick, names, current, name => choiceOf(name).changes, swatches ? swatchLook : {})
@@ -1726,58 +1767,58 @@ export class MenuCommand {
     const backgroundStrength = strengthOf(look.sleeve.lyrics_background);
     const words = look.sleeve.lyrics_words ?? 'fill';
     const stepIt = text => `${text}. Shift+H and Shift+L step it`;
-    const opacity = { icon: VISUALIZER_ICONS.opacity, label: 'background opacity ▸', caption: `opacity ${backgroundStrength ?? 1}`,
+    const opacity = { icon: VISUALIZER_ICONS.opacity, label: 'background opacity ▸', caption: 'opacity', detail: String(backgroundStrength ?? 1),
       about: value(backgroundStrength ?? 1, 'how strongly the background behind the lyrics shows, 0.05 to 1. Shift+H and Shift+L step it by 0.1'),
       step: delta => this.changeVisualizer(instance, { sleeve: { lyrics_background: withStrength(look.sleeve.lyrics_background, stepValue(delta > 0 ? '+0.1' : '-0.1', backgroundStrength ?? 1, { min: 0.05, max: 1 })) } }),
       run: () => this.visualizerStep(instance, 'opacity', OPACITIES, now => strengthOf(now.sleeve?.lyrics_background) ?? 1,
         (picked, now, nowLook) => ({ sleeve: { lyrics_background: withStrength(nowLook.sleeve.lyrics_background, stepValue(picked, now, { min: 0.05, max: 1 })) } })) };
     return [
-      this.fieldEntry(instance, fields.lyrics_background, { key: 'u', icon: VISUALIZER_ICONS.veil, caption: current => `behind: ${current}`,
+      this.fieldEntry(instance, fields.lyrics_background, { key: 'u', icon: VISUALIZER_ICONS.veil, caption: 'behind',
         about: stepIt('behind the lyrics alone: a veil or the cover'), pick: 'lyrics background', swatches: true }),
       // No key, as corners: its opacity apart from the page's, as the veil's strength (a color's alpha, the cover's share),
       // stepped by 0.1 rather than through the field's choices
       fields.background_opacity.disabled
         ? { ...opacity, disabled: true, step: undefined, about: escapeMarkup(`the background's opacity; ${fields.background_opacity.disabled}`) } : opacity,
-      this.fieldEntry(instance, fields.edge, { key: 'f', icon: VISUALIZER_ICONS.veil, caption: current => `edge ${current}`, what: 'the background\'s edge',
+      this.fieldEntry(instance, fields.edge, { key: 'f', icon: VISUALIZER_ICONS.veil, caption: 'edge', what: 'the background\'s edge',
         about: stepIt('how the background fades in from each side: hard has a sharp border, fade out leaves only the middle'), pick: 'edge', swatches: true }),
       // No key: the lyrics slot's menu has rofi's 16 already (the arrows and h j k l reach it)
-      this.fieldEntry(instance, fields.corners, { icon: VISUALIZER_ICONS.veil, caption: current => `corners ${current}`, what: 'the background\'s corners',
+      this.fieldEntry(instance, fields.corners, { icon: VISUALIZER_ICONS.veil, caption: 'corners', what: 'the background\'s corners',
         about: stepIt('how round the background\'s corners are'), pick: 'corners', swatches: true }),
       // No key, as corners
-      this.fieldEntry(instance, fields.direction, { icon: VISUALIZER_ICONS.position, caption: current => current, what: 'how the lyrics run',
+      this.fieldEntry(instance, fields.direction, { icon: VISUALIZER_ICONS.position, caption: 'direction', what: 'how the lyrics run',
         about: stepIt('vertical: line under line; horizontal: the whole song in one row moving right to left, the word sung held where align says; best in a low, wide slot'), pick: 'lyrics direction' }),
-      this.fieldEntry(instance, fields.text_size, { key: 's', icon: VISUALIZER_ICONS.lyrics, caption: current => `size ${current}`,
+      this.fieldEntry(instance, fields.text_size, { key: 's', icon: VISUALIZER_ICONS.lyrics, caption: 'size',
         about: stepIt('the size of the lyric text, times what the area gives it'), pick: 'text size' }),
-      this.fieldEntry(instance, fields.text_color, { key: 't', icon: VISUALIZER_ICONS.colors, caption: current => `text ${current}`,
+      this.fieldEntry(instance, fields.text_color, { key: 't', icon: VISUALIZER_ICONS.colors, caption: 'text',
         about: `${stepIt('the current line and the words sung: auto picks light or dark by what is behind')}.${gradientNote}`, pick: 'text color', swatches: true }),
-      this.fieldEntry(instance, fields.coming_color, { key: 'c', icon: VISUALIZER_ICONS.colors, caption: current => `coming ${current}`,
+      this.fieldEntry(instance, fields.coming_color, { key: 'c', icon: VISUALIZER_ICONS.colors, caption: 'coming',
         about: `${stepIt('the lines and words still to come: auto fades the text color')}.${gradientNote}`, pick: 'coming color', swatches: true }),
-      this.fieldEntry(instance, fields.glow, { key: 'a', icon: VISUALIZER_ICONS.lyrics, caption: current => `glow ${current}`,
+      this.fieldEntry(instance, fields.glow, { key: 'a', icon: VISUALIZER_ICONS.lyrics, caption: 'glow',
         about: stepIt('a glow around the current line'), pick: 'glow', swatches: true }),
-      this.fieldEntry(instance, fields.line_color, { key: 'i', icon: VISUALIZER_ICONS.colors, caption: current => `line ${current}`,
+      this.fieldEntry(instance, fields.line_color, { key: 'i', icon: VISUALIZER_ICONS.colors, caption: 'line',
         about: `${stepIt('the current line alone, apart from the text color: auto keeps the text color')}.${gradientNote}`, pick: 'line color', swatches: true }),
       // No key, as corners: how the page changes from one song to the next
-      this.fieldEntry(instance, fields.song_fade, { icon: VISUALIZER_ICONS.lyrics, caption: current => `song fade ${current}`,
+      this.fieldEntry(instance, fields.song_fade, { icon: VISUALIZER_ICONS.lyrics, caption: 'song fade',
         about: stepIt('on a song change the panel dips out and back, its colors ease and the new lyrics fade in; the cover behind crossfades over the same'), pick: 'song fade' }),
       // No key, as corners: the background's shape and blur, and a halo behind the words
-      gated({ icon: VISUALIZER_ICONS.veil, label: 'backing ▸', caption: `backing ${this.backingSummary(style)}`,
+      gated({ icon: VISUALIZER_ICONS.veil, label: 'backing ▸', caption: 'backing', detail: this.backingSummary(style),
         about: value(this.backingSummary(style), 'softer backings: an ellipse in place of the rectangle, a frosted blur of the cover behind, and a halo hugging the words'),
         run: () => this.backingMenu(instance) }, SOFT_BACKINGS_SINCE),
       // No key, as corners: the text's weights, fades, scrim, count-in and backing vocals
-      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'text ▸', caption: `text ${this.textSummary(style)}`,
+      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'text ▸', caption: 'text', detail: this.textSummary(style),
         about: value(this.textSummary(style), 'the lyric text itself: its weights, the fades and clear strips at the top and bottom, the scrim behind it, the count-in after a break, the backing vocals and two word effects\' sizes'),
         run: () => this.textMenu(instance) }, TEXT_STYLE_SINCE),
       // No key, as corners: the font, spacing and outline, the other lines and the tilt
-      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'lettering ▸', caption: `lettering ${this.letteringSummary(style)}`,
+      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'lettering ▸', caption: 'lettering', detail: this.letteringSummary(style),
         about: value(this.letteringSummary(style), 'the font, case, spacing and outline, the size and blur of the other lines, a plate behind the one sung, and a tilt'),
         run: () => this.letteringMenu(instance) }, CONTAINERS_SINCE),
       // No key, as corners: the lines, the glow and the page's background, each apart
-      gated({ icon: VISUALIZER_ICONS.opacity, label: 'part opacity ▸', caption: 'part opacity',
+      gated({ icon: VISUALIZER_ICONS.opacity, label: 'part opacity ▸', caption: 'part opacity', detail: this.opacitySummary(style, false),
         about: value(this.opacitySummary(style, false), 'an opacity for each part: the lyrics, the current, coming and past lines, the glow and the page\'s background'),
         run: () => this.opacityMenu(instance, false) }, PART_OPACITIES_SINCE),
-      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'words ▸', caption: `words ${words}`, key: 'w',
+      gated({ icon: VISUALIZER_ICONS.lyrics, label: 'words ▸', caption: 'words', detail: words, key: 'w',
         about: value(words, 'the words being sung: their style, ease, colors, glow, size, lift and effects. Shift+H and Shift+L step the style'),
-        step: this.fieldEntry(instance, fields.words, { caption: String, about: '' }).step,
+        step: this.fieldEntry(instance, fields.words, { caption: 'words', about: '' }).step,
         run: () => this.wordsMenu(instance) }, [0, 67])
     ];
   }
@@ -1788,7 +1829,7 @@ export class MenuCommand {
       const state = await this.control.state();
       const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
       const look = instanceLook(this.config.get().visualizer, options, instance);
-      const entries = entriesOf(this.fieldsOf(look), look);
+      const entries = keyed(entriesOf(this.fieldsOf(look), look));
       const picked = await this.show({ prompt, title, message: escapeMarkup(message(look.sleeve.style ?? {})), columns, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
@@ -1803,7 +1844,7 @@ export class MenuCommand {
   // The panel's cover (sleeve 0.100.0)
   nowCoverMenu(instance) {
     const choice = (fields, id, label, key, text) => this.fieldEntry(instance, fields[id], { key, label, icon: VISUALIZER_ICONS.module,
-      caption: current => `${label} ${current}`, about: `${text}. Shift+H and Shift+L step it`, what: `the cover's ${label}`, pick: `cover ${label}` });
+      caption: label, about: `${text}. Shift+H and Shift+L step it`, what: `the cover's ${label}`, pick: `cover ${label}` });
     return this.fieldsMenu(instance, {
       prompt: 'panel cover', title: crumbs('customize', 'now panel', 'cover'), columns: 3, message: () => 'the panel\'s cover',
       entriesOf: fields => [
@@ -1828,18 +1869,18 @@ export class MenuCommand {
     return this.fieldsMenu(instance, {
       prompt: 'lettering', title: crumbs('customize', 'lyrics', 'lettering'), columns: 4, message: style => `lettering: ${this.letteringSummary(style)}`,
       entriesOf: fields => [
-        choice(fields, 'font', 'f', current => `font ${current}`, 'the lyrics\' font: own keeps the page\'s'),
-        choice(fields, 'font_style', 'i', current => `style ${current}`, 'upright or italic'),
-        choice(fields, 'case', 'c', current => `case ${current}`, 'the lyrics in capitals, small letters or as they are written'),
-        choice(fields, 'letter_spacing', 's', current => `spacing ${current}`, 'the space between letters'),
-        choice(fields, 'line_gap', 'g', current => `line gap ${current}`, 'the space above and below each line'),
-        choice(fields, 'outline', 'o', current => `outline ${current}`, 'an outline around the letters, behind their fill'),
-        choice(fields, 'rest_scale', 'z', current => `others ${current}x`, 'the size of every line but the one being sung'),
-        choice(fields, 'rest_blur', 'b', current => `others' blur ${current}`, 'a blur on every line but the one being sung'),
-        choice(fields, 'plate', 'p', current => `plate ${current}`, 'a color or gradient behind the line being sung'),
-        choice(fields, 'tilt', 't', current => `tilt ${current}`, 'the lyrics leaning back into the distance, like a film\'s opening crawl'),
-        choice(fields, 'margin', 'm', current => `margin ${current}`, 'the space at either side of the lyrics in their area: very wide keeps them inside an ellipse'),
-        choice(fields, 'anchor', 'a', current => `height ${current}`, 'how far down its area the line being sung stands')
+        choice(fields, 'font', 'f', 'font', 'the lyrics\' font: own keeps the page\'s'),
+        choice(fields, 'font_style', 'i', 'style', 'upright or italic'),
+        choice(fields, 'case', 'c', 'case', 'the lyrics in capitals, small letters or as they are written'),
+        choice(fields, 'letter_spacing', 's', 'spacing', 'the space between letters'),
+        choice(fields, 'line_gap', 'g', 'line gap', 'the space above and below each line'),
+        choice(fields, 'outline', 'o', 'outline', 'an outline around the letters, behind their fill'),
+        choice(fields, 'rest_scale', 'z', 'others', 'the size of every line but the one being sung'),
+        choice(fields, 'rest_blur', 'b', 'others\' blur', 'a blur on every line but the one being sung'),
+        choice(fields, 'plate', 'p', 'plate', 'a color or gradient behind the line being sung'),
+        choice(fields, 'tilt', 't', 'tilt', 'the lyrics leaning back into the distance, like a film\'s opening crawl'),
+        choice(fields, 'margin', 'm', 'margin', 'the space at either side of the lyrics in their area: very wide keeps them inside an ellipse'),
+        choice(fields, 'anchor', 'a', 'height', 'how far down its area the line being sung stands')
       ]
     });
   }
@@ -1854,8 +1895,8 @@ export class MenuCommand {
       const background = choiceName(NOW_BACKGROUNDS, style['--now-background'], 'none');
       const fields = this.fieldsOf(look);
       const choice = (id, label, key, text, swatches = false) => this.fieldEntry(instance, fields[id], { key, label, icon: VISUALIZER_ICONS.veil,
-        caption: current => `${label} ${current}`, about: `${text}. Shift+H and Shift+L step it`, what: `the backing's ${label}`, pick: `panel ${label}`, swatches });
-      const entries = [
+        caption: label, about: `${text}. Shift+H and Shift+L step it`, what: `the backing's ${label}`, pick: `panel ${label}`, swatches });
+      const entries = keyed([
         choice('now_backing', 'color', 'u', 'the backing behind the panel, none for none', true),
         choice('now_backing_padding', 'padding', 'a', 'how far the backing reaches past the panel'),
         choice('now_backing_corners', 'corners', 'n', 'how round the backing\'s corners are'),
@@ -1871,7 +1912,7 @@ export class MenuCommand {
         choice('now_backing_falloff', 'falloff', 'w', 'how the edge fades: smooth eases in and out with no visible line'),
         choice('now_backing_saturate', 'blur saturation', undefined, 'how colorful the cover is through the blur'),
         choice('now_backing_brightness', 'blur brightness', undefined, 'how bright the cover is through the blur')
-      ];
+      ]);
       const picked = await this.show({ prompt: 'panel backing', title: crumbs('customize', 'now panel', 'backing'),
         message: escapeMarkup(`backing: ${background}`), columns: 5, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
@@ -1899,7 +1940,7 @@ export class MenuCommand {
       const state = await this.control.state();
       const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
       const look = instanceLook(this.config.get().visualizer, options, instance);
-      const entries = this.backingEntries(instance, look);
+      const entries = keyed(this.backingEntries(instance, look));
       const picked = await this.show({ prompt: 'backing', title: crumbs('customize', 'lyrics', 'backing'),
         message: escapeMarkup(`backing: ${this.backingSummary(look.sleeve.style ?? {})}`), columns: 5, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
@@ -1916,12 +1957,12 @@ export class MenuCommand {
     const fields = this.fieldsOf(look);
     const choice = (id, key, caption, text, what) => this.fieldEntry(instance, fields[id], { key, icon: VISUALIZER_ICONS.veil, caption,
       about: `${text}. Shift+H and Shift+L step it`, what, pick: fields[id].label.toLowerCase() });
-    const background = (id, key, text) => choice(id, key, current => `${fields[id].label.toLowerCase()} ${current}`, text, `the background's ${fields[id].label.toLowerCase()}`);
+    const background = (id, key, text) => choice(id, key, fields[id].label.toLowerCase(), text, `the background's ${fields[id].label.toLowerCase()}`);
     return [
-      choice('shape', 's', String, 'the background and scrim as a rectangle, or as an ellipse fading out over the edge (a wide or fade out edge softens it)', 'the background\'s shape'),
-      choice('blur', 'b', current => `blur ${current}`, 'blurs what shows behind the lyrics background, the window\'s cover (frosted glass); nothing on an overlay over the desktop, and costly under a moving cover', 'the background\'s blur'),
-      choice('halo', 'a', current => `halo ${current}`, 'a soft pill behind each row of the words in their shadow color, at this alpha; it works over any wallpaper', 'the halo'),
-      choice('halo_size', 'z', current => `size ${current}`, 'how far the halo reaches past the words; larger is softer', 'the halo\'s size'),
+      choice('shape', 's', 'shape', 'the background and scrim as a rectangle, or as an ellipse fading out over the edge (a wide or fade out edge softens it)', 'the background\'s shape'),
+      choice('blur', 'b', 'blur', 'blurs what shows behind the lyrics background, the window\'s cover (frosted glass); nothing on an overlay over the desktop, and costly under a moving cover', 'the background\'s blur'),
+      choice('halo', 'a', 'halo', 'a soft pill behind each row of the words in their shadow color, at this alpha; it works over any wallpaper', 'the halo'),
+      choice('halo_size', 'z', 'size', 'how far the halo reaches past the words; larger is softer', 'the halo\'s size'),
       // From sleeve 0.100.0, the blend from 0.101.0; the last have no key, as rofi has 16
       background('gradient', 'g', 'a gradient over the background\'s fill'),
       background('border', 'o', 'a line around the background, following an ellipse'),
@@ -1930,11 +1971,11 @@ export class MenuCommand {
       background('mask', 'm', 'where the background shows and where it thins out, in place of its shape and edge; the lyrics fade with it'),
       background('falloff', 'f', 'how the edge fades: smooth eases in and out with no visible line'),
       background('blend', 'e', 'how the background mixes with the page\'s cover behind it; other than normal, its blur shows nothing'),
-      choice('lyrics_mask', 't', current => `lyrics mask ${current}`, 'the lyrics fading out with their background\'s shape: auto behind an ellipse or a mask', 'the lyrics mask'),
-      choice('lyrics_mask_edge', 'w', current => `mask edge ${current}`, 'how far in from the background\'s edge the lyrics start to fade', 'the lyrics mask\'s edge'),
+      choice('lyrics_mask', 't', 'lyrics mask', 'the lyrics fading out with their background\'s shape: auto behind an ellipse or a mask', 'the lyrics mask'),
+      choice('lyrics_mask_edge', 'w', 'mask edge', 'how far in from the background\'s edge the lyrics start to fade', 'the lyrics mask\'s edge'),
       background('saturate', undefined, 'how colorful the cover is through the blur'),
       background('brightness', undefined, 'how bright the cover is through the blur'),
-      choice('vignette', 'v', current => `vignette ${current}`, 'the page\'s cover darker toward its corners', 'the cover\'s vignette')
+      choice('vignette', 'v', 'vignette', 'the page\'s cover darker toward its corners', 'the cover\'s vignette')
     ];
   }
 
@@ -1956,23 +1997,23 @@ export class MenuCommand {
       const fields = this.fieldsOf(look);
       const choice = (id, key, caption, text) => this.fieldEntry(instance, fields[id], { key, icon: VISUALIZER_ICONS.lyrics, caption,
         about: `${text}. Shift+H and Shift+L step it`, what: fields[id].label.toLowerCase(), pick: fields[id].label.toLowerCase() });
-      const entries = [
-        choice('weight', 'w', current => `weight ${current}`, 'every line\'s font weight'),
-        choice('current_weight', 'c', current => `current ${current}`, 'the current line\'s font weight'),
-        choice('fade_top', 't', current => `fade top ${current}`, 'how far the lyrics take to fade out toward the top: shorter is a harder edge'),
-        choice('fade_bottom', 'b', current => `fade bottom ${current}`, 'the same toward the bottom'),
-        choice('clear_top', 'a', current => `clear above ${current}`, 'the empty strip above the top fade'),
-        choice('clear_bottom', 'e', current => `clear below ${current}`, 'the empty strip below the bottom fade'),
-        choice('row_gap', 'g', current => `row gap ${current}`, 'horizontal lyrics: the space between one line and the next'),
-        choice('fade_side', 'f', current => `fade sides ${current}`, 'horizontal lyrics: how far the row takes to fade out toward its sides'),
-        choice('scrim_blur', 's', current => `scrim blur ${current}`, 'frosts the cover behind the scrim over a cover; costly under a moving cover'),
-        choice('scrim_edge', 'd', current => `scrim edge ${current}`, 'how far in from each side of the lyrics the scrim fades in'),
-        choice('count_in', 'n', current => `count-in ${current}`, 'three dots filling over the last seconds before a line after a break of 5 s or more'),
-        choice('backing_size', 'v', current => `backing ${current}`, 'backing vocals, the parts of a line in parentheses: their size against the line'),
-        choice('backing_opacity', 'o', current => `backing opacity ${current}`, 'how much of their color the backing vocals show'),
-        choice('swell_size', 'r', current => `swell ${current}`, 'how much the swell word effect grows a word held long'),
-        choice('pulse_glow', 'p', current => `pulse ${current}`, 'the glow the pulse word effect flashes with')
-      ];
+      const entries = keyed([
+        choice('weight', 'w', 'weight', 'every line\'s font weight'),
+        choice('current_weight', 'c', 'current', 'the current line\'s font weight'),
+        choice('fade_top', 't', 'fade top', 'how far the lyrics take to fade out toward the top: shorter is a harder edge'),
+        choice('fade_bottom', 'b', 'fade bottom', 'the same toward the bottom'),
+        choice('clear_top', 'a', 'clear above', 'the empty strip above the top fade'),
+        choice('clear_bottom', 'e', 'clear below', 'the empty strip below the bottom fade'),
+        choice('row_gap', 'g', 'row gap', 'horizontal lyrics: the space between one line and the next'),
+        choice('fade_side', 'f', 'fade sides', 'horizontal lyrics: how far the row takes to fade out toward its sides'),
+        choice('scrim_blur', 's', 'scrim blur', 'frosts the cover behind the scrim over a cover; costly under a moving cover'),
+        choice('scrim_edge', 'd', 'scrim edge', 'how far in from each side of the lyrics the scrim fades in'),
+        choice('count_in', 'n', 'count-in', 'three dots filling over the last seconds before a line after a break of 5 s or more'),
+        choice('backing_size', 'v', 'backing', 'backing vocals, the parts of a line in parentheses: their size against the line'),
+        choice('backing_opacity', 'o', 'backing opacity', 'how much of their color the backing vocals show'),
+        choice('swell_size', 'r', 'swell', 'how much the swell word effect grows a word held long'),
+        choice('pulse_glow', 'p', 'pulse', 'the glow the pulse word effect flashes with')
+      ]);
       const picked = await this.show({ prompt: 'lyrics text', title: crumbs('customize', 'lyrics', 'text'),
         message: escapeMarkup(`text: ${this.textSummary(look.sleeve.style ?? {})}`), columns: 4, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
@@ -2002,24 +2043,24 @@ export class MenuCommand {
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const style = look.sleeve.style ?? {};
       const toChanges = variable => (picked, current) => ({ sleeve: { style: { [variable]: String(stepValue(picked, current, { min: 0, max: 1 })) } } });
-      const entries = PART_OPACITIES.filter(part => Boolean(part.now) === now).map(part => {
+      const entries = keyed(PART_OPACITIES.filter(part => Boolean(part.now) === now).map(part => {
         const fallback = partFallback(part, this.sleeveDefaults);
         const current = partOpacity(style[part.variable], fallback);
         const entry = {
-          icon: VISUALIZER_ICONS.opacity, label: `${part.name} ▸`, caption: `${part.name} ${current}`,
+          icon: VISUALIZER_ICONS.opacity, label: `${part.name} ▸`, caption: part.name, detail: String(current),
           about: `now <b>${current}</b>  ·  ${escapeMarkup(`${part.about}, 0 to 1. Shift+H and Shift+L step it by 0.1`)}`,
           step: delta => this.changeVisualizer(instance, toChanges(part.variable)(delta > 0 ? '+0.1' : '-0.1', current)),
           run: () => this.visualizerStep(instance, 'opacity', OPACITIES, nowLook => partOpacity(nowLook.sleeve.style?.[part.variable], fallback), toChanges(part.variable))
         };
         return this.lyricsKit(instance, look).gated(entry, part.since ?? PART_OPACITIES_SINCE);
-      });
+      }));
       const where = now ? 'now panel' : 'lyrics';
       const picked = await this.show({ prompt: 'opacity', title: crumbs('customize', where, 'opacity'),
         message: escapeMarkup(`opacity: ${this.opacitySummary(style, now)}`), columns: 5, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
       if (picked.again) continue;
-      const entry = entries[picked];
+      const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
       if (!entry || entry.disabled) continue;
       const result = await this.attempt(entry.run);
       if (result.quit) return result;
@@ -2033,7 +2074,7 @@ export class MenuCommand {
       const state = await this.control.state();
       const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
       const look = instanceLook(this.config.get().visualizer, options, instance);
-      const entries = this.wordsEntries(instance, look);
+      const entries = keyed(this.wordsEntries(instance, look));
       const picked = await this.show({ prompt: 'words', title: crumbs('customize', 'lyrics', 'words'),
         message: escapeMarkup(`words: ${look.sleeve.lyrics_words ?? 'fill'}`), columns: 5, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
@@ -2055,20 +2096,20 @@ export class MenuCommand {
     const word = (id, key, icon, caption, text, pick, swatches = false) => this.fieldEntry(instance, fields[id], { key, icon, caption,
       about: text, pick, swatches });
     return [
-      word('words', 'w', VISUALIZER_ICONS.lyrics, current => `words ${current}`,
+      word('words', 'w', VISUALIZER_ICONS.lyrics, 'words',
         current => stepIt(`how the words being sung show: ${PICK_ABOUT['word style'][current] ?? current}`), 'word style'),
-      word('word_ease', 'e', VISUALIZER_ICONS.duration, current => `ease ${current}`,
+      word('word_ease', 'e', VISUALIZER_ICONS.duration, 'ease',
         current => stepIt(`how the fill and the bar move through a word: ${PICK_ABOUT['word ease'][current] ?? current}`), 'word ease'),
-      word('sung_color', 'c', VISUALIZER_ICONS.colors, current => `sung ${current}`,
+      word('sung_color', 'c', VISUALIZER_ICONS.colors, 'sung',
         `${stepIt('the words as they are sung, apart from the rest of the line: auto keeps the line\'s color')}.${gradientNote}`, 'sung color', true),
-      word('sung_glow', 'g', VISUALIZER_ICONS.lyrics, current => `sung glow ${current}`, stepIt('a glow around the words being sung, in their color'), 'sung glow', true),
-      word('word_color', 'o', VISUALIZER_ICONS.colors, current => `word ${current}`,
+      word('sung_glow', 'g', VISUALIZER_ICONS.lyrics, 'sung glow', stepIt('a glow around the words being sung, in their color'), 'sung glow', true),
+      word('word_color', 'o', VISUALIZER_ICONS.colors, 'word color',
         `${stepIt('the one word being sung, in every style: auto keeps the sung color')}.${gradientNote}`, 'word color', true),
-      word('word_glow', 'u', VISUALIZER_ICONS.lyrics, current => `word glow ${current}`,
+      word('word_glow', 'u', VISUALIZER_ICONS.lyrics, 'word glow',
         stepIt('a glow around the word being sung, in its color: with a small line glow, the line glows a little and the word a lot'), 'word glow', true),
-      word('word_size', 's', VISUALIZER_ICONS.lyrics, current => `word ${current}x`, stepIt('the word being sung grows in place, over the spaces beside it'), 'word size'),
-      word('word_lift', 'f', VISUALIZER_ICONS.lyrics, current => `lift ${current}`, stepIt('how far the word being sung rises'), 'word lift', true),
-      gated({ icon: VISUALIZER_ICONS.module, label: 'effects ▸', caption: effectsShown, key: 'x',
+      word('word_size', 's', VISUALIZER_ICONS.size, 'word size', stepIt('the word being sung grows in place, over the spaces beside it'), 'word size'),
+      word('word_lift', 'f', VISUALIZER_ICONS.lyrics, 'lift', stepIt('how far the word being sung rises'), 'word lift', true),
+      gated({ icon: VISUALIZER_ICONS.module, label: 'effects ▸', caption: 'effects', detail: effectsShown, key: 'x',
         about: value(effectsShown, 'effects over the word style, any of them together: pick each to turn it on or off'),
         run: () => this.wordEffectsMenu(instance) }, WORD_LOOKS_SINCE)
     ];
@@ -2111,12 +2152,12 @@ export class MenuCommand {
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const item = await this.describe(monitor);
       await this.readGlava();
-      const entries = [
-        { icon: VISUALIZER_ICONS.power, label: look.visible ? 'hide' : 'show', caption: look.visible ? 'shown' : 'hidden', key: 'e', active: look.visible,
+      const entries = keyed([
+        { icon: VISUALIZER_ICONS.power, label: look.visible ? 'hide' : 'show', caption: instance, detail: look.visible ? 'shown' : 'hidden', key: 'e', active: look.visible,
           about: escapeMarkup(look.visible ? `hides ${instance} for this look` : `shows ${instance} again`),
           run: () => this.changeVisualizer(instance, { visible: !look.visible }) },
         ...this.instanceEntries(instance, look, state, monitor)
-      ];
+      ]);
       const picked = await this.show({ prompt: instance, title: crumbs('customize', instance), message: item.message, preview: item.preview,
         status: this.visualizerStatus(state, instance, look, options), entries, keys: [QUIT_KEY], columns: 5 });
       if (picked === null) return {};
@@ -2151,51 +2192,51 @@ export class MenuCommand {
     const isGlava = !['sleeve', 'projectm', 'lavfi'].includes(look.engine);
     return [
       ...(look.engine === 'sleeve' ? [
-        { icon: VISUALIZER_ICONS.module, label: 'now panel ▸', caption: look.sleeve.now ?? 'own', key: 'n',
+        { icon: VISUALIZER_ICONS.module, label: 'now panel ▸', caption: 'now panel', detail: look.sleeve.now ?? 'own', key: 'n',
           about: `now <b>${escapeMarkup(look.sleeve.now ?? 'own')}</b>  ·  ${escapeMarkup('the now-playing panel: its layout, position, size and margin, apart from the lyrics')}`,
           run: () => this.nowPanelMenu(instance) },
-        { icon: VISUALIZER_ICONS.position, label: 'align ▸', caption: look.sleeve.lyrics_align, key: 'g',
+        { icon: VISUALIZER_ICONS.position, label: 'align ▸', caption: 'align', detail: look.sleeve.lyrics_align, key: 'g',
           run: () => this.pickMenu(instance, 'align', SLEEVE_ALIGNS, look.sleeve.lyrics_align, align => ({ sleeve: { lyrics_align: align } })) },
         // How the cover is drawn, only where the background is the cover: a veil or a see-through page shows none
-        ...(coverShown(look) ? [{ icon: VISUALIZER_ICONS.module, label: 'cover ▸', caption: look.sleeve.cover ?? 'own', key: 'b',
+        ...(coverShown(look) ? [{ icon: VISUALIZER_ICONS.module, label: 'cover ▸', caption: 'cover', detail: look.sleeve.cover ?? 'own', key: 'b',
           run: () => this.pickMenu(instance, 'cover', Object.keys(SLEEVE_COVERS), look.sleeve.cover, cover => ({ sleeve: { cover } })) }] : [])
       ] : look.engine === 'lavfi' ? [
         // lavfi's bars: how many (FFmpeg draws a column each) and the frame rate; its one color is fixed in the config
-        { icon: VISUALIZER_ICONS.module, label: 'bars ▸', caption: `${look.lavfi.bars} bars`, key: 'm',
+        { icon: VISUALIZER_ICONS.size, label: 'bars ▸', caption: 'bars', detail: String(look.lavfi.bars), key: 'm',
           about: `now <b>${look.lavfi.bars}</b>  ·  ${escapeMarkup('how many bars across. Shift+H and Shift+L step it by 8')}`,
           step: delta => this.changeVisualizer(instance, { lavfi: { bars: stepValue(delta > 0 ? '+8' : '-8', look.lavfi.bars, { min: 8, max: 512, digits: 0 }) } }),
           run: () => this.visualizerStep(instance, 'bars', LAVFI_BARS, current => current.lavfi.bars,
             (value, current) => ({ lavfi: { bars: stepValue(value, current, { min: 8, max: 512, digits: 0 }) } })) },
-        { icon: VISUALIZER_ICONS.fps, label: 'fps ▸', caption: `fps ${look.lavfi.fps}`, key: 'n',
+        { icon: VISUALIZER_ICONS.fps, label: 'fps ▸', caption: 'fps', detail: String(look.lavfi.fps), key: 'n',
           about: `now <b>${look.lavfi.fps}</b>  ·  ${escapeMarkup('frames a second. Shift+H and Shift+L step it by 10')}`,
           step: delta => this.changeVisualizer(instance, { lavfi: { fps: stepValue(delta > 0 ? '+10' : '-10', look.lavfi.fps, { min: 10, max: 240, digits: 0 }) } }),
           run: () => this.visualizerStep(instance, 'fps', FPS_STEPS, current => current.lavfi.fps,
             (value, current) => ({ lavfi: { fps: stepValue(value, current, { min: 10, max: 240, digits: 0 }) } })) }
       ] : look.engine === 'projectm' ? [
         // projectM draws its own presets: its frame rate (its main cost) and how long each preset shows
-        { icon: VISUALIZER_ICONS.fps, label: 'fps ▸', caption: `fps ${look.projectm.fps}`, key: 'm',
+        { icon: VISUALIZER_ICONS.fps, label: 'fps ▸', caption: 'fps', detail: String(look.projectm.fps), key: 'm',
           about: `now <b>${look.projectm.fps}</b>  ·  ${escapeMarkup("frames a second, projectM's main cost. Shift+H and Shift+L step it by 5")}`,
           step: delta => this.changeVisualizer(instance, { projectm: { fps: stepValue(delta > 0 ? '+5' : '-5', look.projectm.fps, { min: 1, digits: 0 }) } }),
           run: () => this.visualizerStep(instance, 'fps', FPS_STEPS, current => current.projectm.fps,
             (value, current) => ({ projectm: { fps: stepValue(value, current, { min: 1, digits: 0 }) } })) },
-        ...this.projectmLooks(state, instance, monitor) ? [{ icon: VISUALIZER_ICONS.look, label: 'look ▸', caption: 'how it draws', key: 'n',
+        ...this.projectmLooks(state, instance, monitor) ? [{ icon: VISUALIZER_ICONS.look, label: 'look ▸', caption: 'look', detail: 'how it draws', key: 'n',
           about: escapeMarkup('transparency, tint, blending, how long each preset shows and which are dealt'), run: () => this.projectmLookMenu(instance) }] : [this.presetTimeEntry(instance, look)],
         ...this.projectmEntries(state, instance, monitor)
       ] : [
-        { icon: VISUALIZER_ICONS.module, label: 'module ▸', caption: look.module, key: 'm',
+        { icon: VISUALIZER_ICONS.module, label: 'module ▸', caption: 'module', detail: look.module, key: 'm',
           about: `now <b>${escapeMarkup(look.module)}</b>  ·  ${escapeMarkup(`${PICK_ABOUT.module[look.module] ?? 'its own module'}. Shift+H and Shift+L step through the modules`)}`,
           step: delta => this.changeVisualizer(instance, { module: stepChoice(this.glavaModules(), look.module, delta) }),
           run: () => this.pickMenu(instance, 'module', this.glavaModules(), look.module, module => ({ module })) },
         // A look from glava's gallery: its module, settings and colors at once
         ...(this.galleryPresets?.length ? [this.galleryEntry(instance, look)] : [])
       ]),
-      { icon: VISUALIZER_ICONS.opacity, label: 'opacity ▸', caption: `opacity ${look.opacity}`, key: 'o',
+      { icon: VISUALIZER_ICONS.opacity, label: 'opacity ▸', caption: 'opacity', detail: String(look.opacity), key: 'o',
         about: `now <b>${look.opacity}</b>  ·  ${escapeMarkup('how much of it shows over the wallpaper, 0.05 to 1. Shift+H and Shift+L step it by 0.1')}`,
         step: delta => this.changeVisualizer(instance, { opacity: stepValue(delta > 0 ? '+0.1' : '-0.1', look.opacity, { min: 0.05, max: 1 }) }),
         run: () => this.visualizerStep(instance, 'opacity', OPACITIES, current => current.opacity,
           (value, current) => ({ opacity: stepValue(value, current, { min: 0.05, max: 1 }) })) },
       ...(look.engine === 'sleeve' || look.engine === 'projectm' || look.engine === 'lavfi' || look.amplify === undefined ? [] : [
-        { icon: VISUALIZER_ICONS.amplify, label: 'amplify ▸', caption: `amplify ${look.amplify}`, key: 'a',
+        { icon: VISUALIZER_ICONS.amplify, label: 'amplify ▸', caption: 'amplify', detail: String(look.amplify), key: 'a',
           about: `now <b>${look.amplify}</b>  ·  ${escapeMarkup('how high the sound drives it. Shift+H and Shift+L step it by 25')}`,
           step: delta => this.changeVisualizer(instance, { [look.module]: { amplify: stepValue(delta > 0 ? '+25' : '-25', look.amplify, { min: 10, digits: 0 }) } }),
           run: () => this.visualizerStep(instance, 'amplify', AMPLIFIES, current => current.amplify,
@@ -2203,13 +2244,13 @@ export class MenuCommand {
       ]),
       // Along the window's height: bars in every glava, graph and wave from 1.34
       ...(isGlava && ['bars', 'graph', 'wave'].includes(look.module) && (look.module === 'bars' || this.glavaHas('mirrorYX')) ? [
-        { icon: VISUALIZER_ICONS.position, label: 'vertical', caption: look.vertical ? 'vertical' : 'across', key: 'v', active: look.vertical,
+        { icon: VISUALIZER_ICONS.toggle, label: 'vertical', caption: 'vertical', detail: look.vertical ? 'on' : 'off', key: 'v', active: look.vertical,
           about: escapeMarkup(look.vertical ? 'drawn across the window again' : `drawn down the window's height, for a placement along the left or right edge${look.module === 'wave' ? '' : ' (flip puts it on the right)'}`),
           run: () => this.changeVisualizer(instance, { [look.module]: { vertical: !look.vertical } }) }
       ] : []),
       // glava 1.34's glow around what it draws: one more pass a frame
       ...(isGlava && MODULES.includes(look.module) && this.glavaHas('bloom') ? [
-        { icon: VISUALIZER_ICONS.amplify, label: 'bloom ▸', caption: look.bloom ? `bloom ${look.bloom}%` : 'bloom off', key: 'g',
+        { icon: VISUALIZER_ICONS.colors, label: 'bloom ▸', caption: 'bloom', detail: look.bloom ? `${look.bloom}%` : 'off', key: 'g',
           about: `now <b>${look.bloom ? `${look.bloom}%` : 'off'}</b>  ·  ${escapeMarkup('a glow around what GLava draws, which costs one more pass a frame. Shift+H and Shift+L step it by 10')}`,
           step: delta => this.changeVisualizer(instance, { [look.module]: { bloom: stepValue(delta > 0 ? '+10' : '-10', look.bloom, { min: 0, max: 100, digits: 0 }) } }),
           run: () => this.visualizerStep(instance, 'bloom', BLOOM_STEPS, current => current.bloom,
@@ -2217,14 +2258,14 @@ export class MenuCommand {
       ] : []),
       // The module's other settings this glava has (MODULE_SETTINGS)
       ...(isGlava && this.moduleSettings(look).length ? [
-        { icon: VISUALIZER_ICONS.customize, label: 'settings ▸', caption: `${this.moduleSettings(look).length} more`, key: 'x',
+        { icon: VISUALIZER_ICONS.customize, label: 'settings ▸', caption: 'settings', detail: `${this.moduleSettings(look).length} more`, key: 'x',
           about: escapeMarkup(`${look.module}'s other settings: ${this.moduleSettings(look).map(([name]) => name.replace(/_/g, ' ')).join(', ')}`),
           run: () => this.moduleSettingsMenu(instance) }
       ] : []),
-      { icon: VISUALIZER_ICONS.position, label: 'position ▸', caption: look.anchor, key: 'r',
+      { icon: VISUALIZER_ICONS.position, label: 'position ▸', caption: 'position', detail: look.anchor, key: 'r',
         run: () => this.pickMenu(instance, 'position', ANCHORS, look.anchor, anchor => ({ placement: { anchor } })) },
       ...(look.engine === 'projectm' || look.engine === 'lavfi' ? [] : [
-        { icon: VISUALIZER_ICONS.colors, label: 'colors ▸', caption: look.palette.source === 'wallpaper' ? `wall ${look.palette.pick}` : look.palette.source === 'cover' ? `cover ${look.palette.pick}` : look.palette.source === 'cycle' ? 'cycling' : 'fixed colors',
+        { icon: VISUALIZER_ICONS.colors, label: 'colors ▸', caption: 'colors', detail: look.palette.source === 'wallpaper' ? `wall ${look.palette.pick}` : look.palette.source === 'cover' ? `cover ${look.palette.pick}` : look.palette.source === 'cycle' ? 'cycling' : 'fixed colors',
           key: 'c', active: look.palette.source === 'wallpaper' || look.palette.source === 'cover', run: () => this.colorsMenu(instance) }
       ])
     ];
@@ -2236,7 +2277,7 @@ export class MenuCommand {
     const presets = this.galleryPresets;
     const shown = presetOf(look, presets);
     const named = name => presets.find(item => item.name === name);
-    return { icon: VISUALIZER_ICONS.look, label: 'gallery ▸', caption: shown?.name ?? 'none', key: 'p',
+    return { icon: VISUALIZER_ICONS.look, label: 'gallery ▸', caption: 'gallery', detail: shown?.name ?? 'none', key: 'p',
       about: `now <b>${escapeMarkup(shown?.title ?? 'none')}</b>  ·  ${escapeMarkup(`one of GLava's ${presets.length} gallery looks: its module, settings and colors`)}`,
       run: () => this.pickMenu(instance, 'gallery', presets.map(item => item.name), shown?.name ?? 'none', name => presetChanges(named(name), look),
         { about: name => `<b>${escapeMarkup(named(name).title)}</b>${named(name).shows ? `  ${escapeMarkup(named(name).shows)}` : ''}` }) };
@@ -2244,7 +2285,7 @@ export class MenuCommand {
 
   // How long each projectM preset shows
   presetTimeEntry(instance, look) {
-    return { icon: VISUALIZER_ICONS.duration, label: 'preset time ▸', caption: `${look.projectm.preset_duration}s each`, key: 'n',
+    return { icon: VISUALIZER_ICONS.duration, label: 'preset time ▸', caption: 'preset time', detail: `${look.projectm.preset_duration}s each`, key: 'n',
       about: `now <b>${look.projectm.preset_duration}s</b>  ·  ${escapeMarkup('how long each projectM preset shows. Shift+H and Shift+L step it by 10 s')}`,
       step: delta => this.changeVisualizer(instance, { projectm: { preset_duration: stepValue(delta > 0 ? '+10' : '-10', look.projectm.preset_duration, { min: 2, digits: 0 }) } }),
       run: () => this.visualizerStep(instance, 'duration', PRESET_DURATIONS, current => current.projectm.preset_duration,
@@ -2270,7 +2311,7 @@ export class MenuCommand {
       const options = { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} };
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const shown = this.projectmShown(state, instance, null);
-      const entries = this.projectmLookEntries(instance, look, shown?.scales, shown?.deals, shown?.retries ? () => this.sendVisualizer(state, { projectm: { instance, command: 'retry-slow' } }) : null);
+      const entries = keyed(this.projectmLookEntries(instance, look, shown?.scales, shown?.deals, shown?.retries ? () => this.sendVisualizer(state, { projectm: { instance, command: 'retry-slow' } }) : null));
       const picked = await this.show({ prompt: 'look', title: crumbs('customize', 'projectM', 'look'), message: escapeMarkup('how projectM draws, and which presets it deals'),
         columns: entries.length, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
@@ -2286,7 +2327,7 @@ export class MenuCommand {
   projectmLookEntries(instance, look, scales = false, deals = false, retry = null) {
     const { projectm } = look;
     const step = (name, label, icon, key, about, values, limits, by) => ({
-      icon, label: `${label} ▸`, caption: `${label} ${projectm[name] || 'off'}`, key,
+      icon, label: `${label} ▸`, caption: label, detail: String(projectm[name] || 'off'), key,
       about: `now <b>${projectm[name] || 'off'}</b>  ·  ${escapeMarkup(`${about}. Shift+H and Shift+L step it by ${by}`)}`,
       step: delta => this.changeVisualizer(instance, { projectm: { [name]: stepValue(`${delta > 0 ? '+' : '-'}${by}`, projectm[name], limits) } }),
       run: () => this.visualizerStep(instance, label, values, current => current.projectm[name],
@@ -2297,27 +2338,27 @@ export class MenuCommand {
     return [
       step('transparency', 'see-through', VISUALIZER_ICONS.opacity, 't', 'how far the wallpaper shows through the dark parts, 0 to 1 (needs a compositor)', UNIT_STEPS, unit, 0.1),
       step('tint', 'tint', VISUALIZER_ICONS.colors, 'c', `how strongly it is pulled to the colors of the ${cover ? "song's cover" : 'wallpaper'}, 0 to 1`, UNIT_STEPS, unit, 0.1),
-      { icon: VISUALIZER_ICONS.prefer, label: 'tint from', caption: cover ? 'the cover' : 'the wallpaper', key: 'v', active: cover,
+      { icon: VISUALIZER_ICONS.prefer, label: 'tint from', caption: 'tint from', detail: cover ? 'cover' : 'wallpaper', key: 'v', active: cover,
         about: escapeMarkup(`the tint's colors come from the ${cover ? 'wallpaper' : "song's cover"} instead`),
         run: () => this.changeVisualizer(instance, { palette: { source: cover ? 'wallpaper' : 'cover' } }) },
       step('blend', 'blend', VISUALIZER_ICONS.auto, 'b', 'seconds one preset takes to turn into the next', BLEND_STEPS, { min: 0, max: 60, digits: 0 }, 1),
       this.presetTimeEntry(instance, look),
       ...(scales ? [step('scale', 'scale', VISUALIZER_ICONS.module, 'a', 'the share of its size it draws at, stretched over the rest: smaller is cheaper and softer', SCALE_STEPS, { min: 0.1, max: 1 }, 0.1)] : []),
-      { icon: ICONS.keep, label: 'rated ▸', caption: projectm.min_rating ? `${projectm.min_rating} or more` : 'any rating', key: 's',
+      { icon: ICONS.keep, label: 'rated ▸', caption: 'rated', detail: projectm.min_rating ? `${projectm.min_rating} or more` : 'any', key: 's',
         about: escapeMarkup('deals only presets rated this or higher; 0 for all but the skipped'),
         run: () => this.pickMenu(instance, 'rated', [0, 1, 2, 3].map(String), String(projectm.min_rating), value => ({ projectm: { min_rating: Number(value) } })) },
       ...(deals ? [
-        { icon: VISUALIZER_ICONS.module, label: 'looks ▸', caption: projectm.traits.join(', ') || 'any look', key: 'd',
+        { icon: VISUALIZER_ICONS.module, label: 'looks ▸', caption: 'looks', detail: projectm.traits.join(', ') || 'any', key: 'd',
           about: escapeMarkup('deals only presets that look so (after milkglass --analyze)'),
           run: () => this.projectmTraitsMenu(instance) },
-        { icon: VISUALIZER_ICONS.colors, label: 'match colors', caption: projectm.match_colors ? 'matched' : 'any colors', key: 'm', active: projectm.match_colors,
+        { icon: VISUALIZER_ICONS.colors, label: 'match colors', caption: 'match colors', detail: projectm.match_colors ? 'on' : 'off', key: 'm', active: projectm.match_colors,
           about: escapeMarkup(`deals only presets with a color near the ${cover ? "song's cover's" : "wallpaper's"}`),
           run: () => this.changeVisualizer(instance, { projectm: { match_colors: !projectm.match_colors } }) },
-        { icon: VISUALIZER_ICONS.position, label: 'ripples', caption: projectm.pointer === 'ripple' ? 'ripples' : 'no ripples', key: 'p', active: projectm.pointer === 'ripple',
+        { icon: VISUALIZER_ICONS.toggle, label: 'ripples', caption: 'ripples', detail: projectm.pointer === 'ripple' ? 'on' : 'off', key: 'p', active: projectm.pointer === 'ripple',
           about: escapeMarkup('the pointer leaves ripples where it moves over the picture'),
           run: () => this.changeVisualizer(instance, { projectm: { pointer: projectm.pointer === 'ripple' ? 'off' : 'ripple' } }) }
       ] : []),
-      ...(retry ? [{ icon: ICONS.undo, label: 'deal slow ones again', caption: 'slow ones', key: 'w', about: escapeMarkup('deals the presets again that were too slow for this machine'), run: retry }] : [])
+      ...(retry ? [{ icon: ICONS.undo, label: 'deal slow ones again', caption: 'slow ones', detail: 'deal again', key: 'w', about: escapeMarkup('deals the presets again that were too slow for this machine'), run: retry }] : [])
     ];
   }
 
@@ -2449,32 +2490,33 @@ export class MenuCommand {
       const look = instanceLook(section, options, instance);
       const settings = this.moduleSettings(look);
       if (!settings.length) return {};
-      const entries = settings.map(setting => {
+      const entries = keyed(settings.map(setting => {
         const [name, kind, , about, fallback = 0] = setting;
         const set = value => this.changeVisualizer(instance, settingChange(look, setting, value));
         const label = name.replace(/_/g, ' ');
         const value = settingValue(look, setting);
-        const shown = value === undefined ? 'glava\'s' : Object.entries(SETTING_COLORS).find(([, hex]) => hex === value)?.[0] ?? String(value);
+        const shown = settingShown(look, setting);
+        const icon = kind === 'color' || kind === 'tint' ? VISUALIZER_ICONS.colors : kind === 'flag' ? VISUALIZER_ICONS.toggle : kindIcon(name, VISUALIZER_ICONS.customize);
         if (kind === 'flag') {
-          return { icon: VISUALIZER_ICONS.customize, label, caption: value ? 'on' : 'off', active: Boolean(value),
+          return { icon, label, caption: label, detail: shown, active: Boolean(value),
             about: escapeMarkup(`${value ? 'turns it off' : 'turns it on'}: ${about}`), run: () => set(!value) };
         }
         const run = Array.isArray(kind)
-          ? () => this.pickMenu(instance, label, kind, value ?? 'glava\'s', choice => settingChange(look, setting, choice))
+          ? () => this.pickMenu(instance, label, kind, value ?? 'default', choice => settingChange(look, setting, choice))
           : kind === 'color' || kind === 'tint'
             ? () => this.pickMenu(instance, label, [...(kind === 'tint' ? ['none'] : []), ...Object.keys(SETTING_COLORS)], shown,
               picked => settingChange(look, setting, picked === 'none' ? 'none' : SETTING_COLORS[picked]),
               { icon: picked => (picked === 'none' ? VISUALIZER_ICONS.colors : dot(SETTING_COLORS[picked])) })
             : () => this.visualizerStep(instance, label, SETTING_STEPS[kind], current => settingValue(current, setting) ?? fallback,
               (step, current, now) => settingChange(now, setting, stepValue(step, current, STEP_LIMITS[kind])));
-        return { icon: VISUALIZER_ICONS.customize, label: `${label} ▸`, caption: shown, about: escapeMarkup(`now ${shown}  ·  ${about}`), run };
-      });
+        return { icon, label: `${label} ▸`, caption: label, detail: shown, about: escapeMarkup(`now ${shown}  ·  ${about}`), run };
+      }));
       const picked = await this.show({ prompt: 'settings', title: crumbs('customize', instance, 'settings'), message: escapeMarkup(`${instance}: ${look.module}'s settings`),
         entries, keys: [QUIT_KEY], columns: 4 });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
       if (picked.again) continue;
-      const entry = entries[picked];
+      const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
       if (!entry) continue;
       const result = await this.attempt(entry.run);
       if (result.quit) return result;
@@ -2565,29 +2607,29 @@ export class MenuCommand {
       const wallpaper = look.palette.source === 'wallpaper';
       const cover = look.palette.source === 'cover';
       const entries = [
-        { icon: VISUALIZER_ICONS.colors, label: 'fixed', caption: 'fixed', active: !wallpaper && !cover, changes: { palette: { source: 'config' } },
+        { icon: VISUALIZER_ICONS.colors, label: 'fixed', caption: 'fixed', detail: 'the look\'s own', key: 'f', active: !wallpaper && !cover, changes: { palette: { source: 'config' } },
           about: escapeMarkup(`the colors the look sets: ${look.colors.join(' to ') || 'the module\'s own'}`) },
         ...PALETTE_PICKS.map(pick => ({
-          icon: VISUALIZER_ICONS.colors, label: `wallpaper ${pick}`, caption: `wall ${pick}`, active: wallpaper && look.palette.pick === pick,
+          icon: VISUALIZER_ICONS.colors, label: `wallpaper ${pick}`, caption: `wall ${pick}`, detail: 'from the wallpaper', active: wallpaper && look.palette.pick === pick,
           about: escapeMarkup(`from each wallpaper as it loads: ${PICK_WORDS[pick]}`),
           changes: { palette: { source: 'wallpaper', pick } }
         })),
         // The song's cover (the wallpaper's colors while there is none)
         ...PALETTE_PICKS.map(pick => ({
-          icon: VISUALIZER_ICONS.colors, label: `cover ${pick}`, caption: `cover ${pick}`, active: cover && look.palette.pick === pick,
+          icon: VISUALIZER_ICONS.colors, label: `cover ${pick}`, caption: `cover ${pick}`, detail: 'from the cover', active: cover && look.palette.pick === pick,
           about: escapeMarkup(`from the song's cover (the wallpaper's while there is none): ${PICK_WORDS[pick]}`),
           changes: { palette: { source: 'cover', pick } }
         })),
         ...Object.entries(SWATCHES).map(([name, pair]) => {
           const colors = look.colors.length === 2 ? pair : [pair[1]];
           return {
-            icon: colors.map(dot).join(''), label: name, active: !wallpaper && !cover && !look.palette.colors && JSON.stringify(look.colors) === JSON.stringify(colors),
+            icon: colors.map(dot).join(''), label: name, caption: name, detail: 'swatch', active: !wallpaper && !cover && !look.palette.colors && JSON.stringify(look.colors) === JSON.stringify(colors),
             about: `${colors.map(color => `<span foreground="${color}">${color}</span>`).join(' to ')}  ·  ${escapeMarkup('fixed colors')}`,
             changes: { palette: fixedPalette(look), [look.module]: { [look.colorOption]: look.colors.length === 2 ? colors : colors[0] } }
           };
         }),
         // GLava's own color styles: a mode with its colors
-        ...(styles.length ? [{ icon: style ? style.colors.map(dot).join('') : VISUALIZER_ICONS.colors, label: 'style ▸', caption: style ? style.name : 'no style', key: 's',
+        ...(styles.length ? [{ icon: style ? style.colors.map(dot).join('') : VISUALIZER_ICONS.colors, label: 'style ▸', caption: 'style', detail: style ? style.name : 'none', key: 's',
           about: `now <b>${escapeMarkup(style?.title ?? 'none')}</b>  ·  ${escapeMarkup('one of GLava\'s color styles: several colors and how they move')}`,
           run: () => {
             const named = name => styles.find(item => item.name === name);
@@ -2596,26 +2638,29 @@ export class MenuCommand {
           } }] : []),
         // GLava drawing the fixed colors itself (palette.mode, glava 1.24), and how long a turn takes for the modes that turn
         ...(!wallpaper && !cover && MODULES.includes(look.module) ? [
-          { icon: VISUALIZER_ICONS.colors, label: 'mode ▸', caption: `mode ${look.palette.mode ?? 'off'}`, key: 'm',
+          { icon: VISUALIZER_ICONS.colors, label: 'mode ▸', caption: 'mode', detail: look.palette.mode ?? 'off', key: 'm',
             about: `now <b>${escapeMarkup(look.palette.mode ?? 'off')}</b>  ·  ${escapeMarkup(`${PICK_ABOUT['palette mode'][look.palette.mode ?? 'off']}. GLava draws the fixed colors itself (glava 1.24)`)}`,
             run: () => this.pickMenu(instance, 'palette mode', ['off', ...paletteModes(this.glavaVersion ?? null)], look.palette.mode ?? 'off',
               mode => ({ palette: { source: 'config', mode: mode === 'off' ? null : mode } })) },
-          ...(PERIOD_MODES.includes(look.palette.mode) ? [{ icon: VISUALIZER_ICONS.duration, label: 'period ▸', caption: `period ${look.palette.period ?? 30}s`, key: 'p',
+          ...(PERIOD_MODES.includes(look.palette.mode) ? [{ icon: VISUALIZER_ICONS.duration, label: 'period ▸', caption: 'period', detail: `${look.palette.period ?? 30}s`, key: 'p',
             about: `now <b>${look.palette.period ?? 30}s</b>  ·  ${escapeMarkup(`how long ${look.palette.mode} takes to come round`)}`,
             run: () => this.visualizerStep(instance, 'period', PALETTE_PERIODS, current => current.palette.period ?? 30,
               (value, current) => ({ palette: { period: stepValue(value, current, { min: 1, digits: 0 }) } })) }] : [])
         ] : [])
       ];
+      const keyedEntries = keyed(entries);
       const picked = await this.show({ prompt: 'colors', title: crumbs('customize', 'colors'), message: escapeMarkup(`colors: ${wallpaper ? `from the wallpaper (${look.palette.pick})` : cover ? `from the song's cover (${look.palette.pick})` : look.colors.join(' to ')}`),
-        columns: 5, entries, keys: [QUIT_KEY] });
+        columns: 5, entries: keyedEntries, keys: [QUIT_KEY] });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
       if (picked.again) continue;
-      if (entries[picked]?.run) {
-        if ((await entries[picked].run())?.quit) return { quit: true };
+      const entry = picked.key ? keyedEntries.find(candidate => candidate.key === picked.key) : keyedEntries[picked];
+      if (!entry) continue;
+      if (entry.run) {
+        if ((await entry.run())?.quit) return { quit: true };
         continue;
       }
-      await this.changeVisualizer(instance, entries[picked].changes);
+      await this.changeVisualizer(instance, entry.changes);
     }
   }
 

@@ -185,6 +185,19 @@ export function moduleSettings(look, version) {
 const GROUPS = [['center', /^(center|beat_ring)/], ['particles and smoke', /^(particle|sectors|spread|smoke|rise|beat_swell)/]];
 const groupOf = ([name, , , , , place]) => (place ? 'sound' : GROUPS.find(([, pattern]) => pattern.test(name))?.[0] ?? 'module settings');
 
+// A setting's value in words, for the menu's button and the web page: a color by its name, else the value; unset, the
+// word default with the shader's own value where it is known ("default (20)"; a flag is off)
+export function settingShown(look, setting) {
+  const [, kind, , , fallback] = setting;
+  const value = settingValue(look, setting);
+  if (value === undefined) {
+    if (kind === 'flag') return 'off';
+    return fallback === undefined ? 'default' : `default (${fallback})`;
+  }
+  if (kind === 'flag') return value ? 'on' : 'off';
+  return Object.entries(SETTING_COLORS).find(([, hex]) => hex === value)?.[0] ?? String(value);
+}
+
 // The same as fields for the web page, in styleFields' form: each a select of its values, with the live changes each sends
 export function moduleFields(look, version) {
   return moduleSettings(look, version).map(setting => {
@@ -195,7 +208,7 @@ export function moduleFields(look, version) {
         : kind === 'color' || kind === 'tint' ? [...(kind === 'tint' ? [['none', 'none']] : []), ...Object.entries(SETTING_COLORS)]
           : SETTING_STEPS[kind].filter(step => !/^[+-]/.test(step)).map(step => [step, Number(step)]);
     const named = values.find(([, item]) => item === value)?.[0];
-    const current = named ?? (value === undefined ? `glava's${fallback === undefined ? '' : ` (${fallback})`}` : String(value));
+    const current = named ?? settingShown(look, setting);
     const choices = values.map(([choice, item]) => ({ name: choice, value: item, changes: settingChange(look, setting, item) }));
     if (named === undefined) choices.unshift({ name: current, value: null, changes: null });
     const label = name.replace(/_/g, ' ');

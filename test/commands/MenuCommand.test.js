@@ -1125,6 +1125,9 @@ describe('MenuCommand', () => {
       display, rating, thumbnail, workspace, view: command.view, control: sendControl, ask, sleeveVersion: async () => '0.69.0', glavaVersion: async () => '1.33.0', ...overrides
     });
     const captions = menu => menu.entries.map(entry => entry.caption ?? entry.label);
+    // A button as it reads: its name, then its value on the line below
+    const buttons = menu => menu.entries.map(entry => [entry.caption ?? entry.label, entry.detail].filter(Boolean).join(' '));
+    const button = entry => [entry.caption ?? entry.label, entry.detail].filter(Boolean).join(' ');
     const entryOf = (menu, label) => menu.entries.find(item => item.label === label);
 
     beforeEach(async () => {
@@ -1271,7 +1274,7 @@ describe('MenuCommand', () => {
       await open({ glavaVersion: async () => '1.42.0' }).open({ page: 'visualizer' });
       const instance = shown.find(item => item.prompt === 'visualizer 1').entries.map(entry => entry.label);
       // Its glow is on by default; its brightness is in its settings, not the amplify button's steps of 25
-      expect(shown.find(item => item.prompt === 'visualizer 1').entries.find(entry => entry.label === 'bloom ▸').caption).to.equal('bloom 40%');
+      expect(button(shown.find(item => item.prompt === 'visualizer 1').entries.find(entry => entry.label === 'bloom ▸'))).to.equal('bloom 40%');
       expect(instance).to.not.include('amplify ▸');
       expect(requests).to.deep.equal([
         { visualizer_set: { instance: 'main', changes: { halo: { amplify: 11 } } } },
@@ -1383,7 +1386,7 @@ describe('MenuCommand', () => {
         module: 'radial', radial: { center: 'ripples' }, palette: preset.palette, autogain: null,
         sound: { gravity_step: null, smooth_factor: null, avg_frames: null, mirror: null } } } }]);
       const entry = shown.find(item => item.prompt === 'visualizer 1').entries.find(item => item.label === 'gallery ▸');
-      expect(entry).to.include({ key: 'p', caption: 'none' });
+      expect(entry).to.include({ key: 'p', caption: 'gallery', detail: 'none' });
     });
 
     it('sets autogain and the sound as the instance\'s, showing autogain\'s pace while it is on', async () => {
@@ -1417,7 +1420,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'visualizer 1 ▸', 'colors ▸', 'period ▸', '60', null, null, null, null, null];
       await open().open({ page: 'visualizer' });
       expect(requests).to.deep.equal([{ visualizer_set: { instance: 'main', changes: { palette: { period: 60 } } } }]);
-      expect(entryOf(shown.find(item => item.prompt === 'colors'), 'mode ▸').caption).to.equal('mode hue');
+      expect(button(entryOf(shown.find(item => item.prompt === 'colors'), 'mode ▸'))).to.equal('mode hue');
     });
 
     it('gives an instance one of GLava\'s color styles under colors, and a swatch takes it away', async () => {
@@ -1437,8 +1440,8 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'visualizer 1 ▸', 'colors ▸', 'mode ▸', null, 'ember', null, null, null, null];
       await open(overrides).open({ page: 'visualizer' });
       const colors = shown.find(item => item.prompt === 'colors');
-      expect(entryOf(colors, 'style ▸').caption).to.equal('lava');
-      expect(entryOf(colors, 'period ▸').caption).to.equal('period 8s');
+      expect(button(entryOf(colors, 'style ▸'))).to.equal('style lava');
+      expect(button(entryOf(colors, 'period ▸'))).to.equal('period 8s');
       expect(shown.find(item => item.prompt === 'palette mode').entries.map(entry => entry.label)).to.include.members(['flow', 'pulse']);
       expect(requests[0].visualizer_set.changes.palette).to.deep.equal({ source: 'config', colors: null, mode: null });
 
@@ -1661,7 +1664,7 @@ describe('MenuCommand', () => {
       ]);
       const slots = shown.filter(menu => menu.prompt === 'visualizer 1');
       expect(slots.map(menu => menu.selected)).to.deep.equal([undefined, 2, 3, 1]);
-      expect(captions(slots[1])).to.include('opacity 0.9');
+      expect(buttons(slots[1])).to.include('opacity 0.9');
     });
 
     it('sets the word being sung\'s look and its effects in the words menu from sleeve 0.77.0, and the line\'s own color', async () => {
@@ -1674,7 +1677,7 @@ describe('MenuCommand', () => {
       expect(words.entries.map(entry => entry.key)).to.deep.equal(['w', 'e', 'c', 'g', 'o', 'u', 's', 'f', 'x']);
       expect(words.entries.filter(entry => entry.disabled)).to.be.empty;
       // A size the config holds as a number shows as the choice it is, and the effects as they are on
-      expect(captions(words).slice(-4)).to.deep.equal(['word glow none', 'word 1.1x', 'lift none', 'trail']);
+      expect(buttons(words).slice(-4)).to.deep.equal(['word glow none', 'word size 1.1', 'lift none', 'effects trail']);
       expect(words.title).to.deep.equal(crumbs('customize', 'lyrics', 'words'));
       // Opened with trail alone on
       const effects = shown.find(menu => menu.prompt === 'effects');
@@ -1852,7 +1855,7 @@ describe('MenuCommand', () => {
       await open().open({ page: 'visualizer' });
       expect(entryOf(shown.find(menu => menu.prompt === 'customize'), 'projectM ▸').detail).to.equal('bottom');
       const slot = shown.find(menu => menu.prompt === 'projectM');
-      expect(captions(slot)).to.deep.equal(['enabled', 'fps 30', '30s each', 'opacity 1', 'anchored bottom']);
+      expect(buttons(slot)).to.deep.equal(['projectM enabled', 'fps 30', 'preset time 30s each', 'opacity 1', 'region anchored bottom']);
       expect(slot.status).to.deep.equal(['preset  <b>none</b>']);
       expect(requests[0]).to.deep.equal({ visualizer_set: { instance: 'main', changes: { projectm: { fps: 24 } } } });
     });
@@ -1947,7 +1950,7 @@ describe('MenuCommand', () => {
       await open().open({ page: 'visualizer' });
       expect(shown[1].entries.slice(5, 7).map(entry => entry.detail)).to.deep.equal(['bars · bottom', 'radial · bottom']);
       expect(shown[2].title).to.equal('visualizer  ›  customize  ›  visualizer 2');
-      expect(captions(shown[2])).to.deep.equal(['enabled', 'radial', 'opacity 0.8', 'amplify 300', 'anchored bottom', 'fixed colors']);
+      expect(buttons(shown[2])).to.deep.equal(['visualizer 2 enabled', 'module radial', 'opacity 0.8', 'amplify 300', 'region anchored bottom', 'colors fixed colors']);
       expect(requests).to.deep.equal([{ visualizer_set: { instance: 'ring', changes: { module: 'wave' } } }]);
       expect(shown.map(menu => menu.prompt)).to.deep.equal(['visualizer', 'customize', 'visualizer 2', 'module', 'visualizer 2', 'customize', 'visualizer 1', 'customize', 'visualizer']);
     });
@@ -1962,7 +1965,7 @@ describe('MenuCommand', () => {
         { visualizer_set: { instance: 'ring', changes: { visible: true } } }
       ]);
       const slot = shown.filter(menu => menu.prompt === 'visualizer 1');
-      expect(captions(slot[1])).to.deep.equal(['disabled']);
+      expect(buttons(slot[1])).to.deep.equal(['visualizer 1 disabled']);
       expect(entryOf(shown.filter(menu => menu.prompt === 'customize')[1], 'visualizer 1 ▸').detail).to.equal('disabled');
       expect(vis.enabled).to.equal(true);
     });
@@ -1977,12 +1980,14 @@ describe('MenuCommand', () => {
         { visualizer_set: { instance: 'visualizer-2', changes: { rect: null, placement: { anchor: 'top' } } } }
       ]);
       const slot = shown.filter(menu => menu.prompt === 'visualizer 2');
-      expect(captions(slot[1])).to.deep.equal(['enabled', 'radial', 'opacity 0.8', 'amplify 300', 'center', 'wall vivid']);
-      expect(captions(slot[2])).to.include('right half');
+      expect(buttons(slot[1])).to.deep.equal(['visualizer 2 enabled', 'module radial', 'opacity 0.8', 'amplify 300', 'region center', 'colors wall vivid']);
+      expect(buttons(slot[2])).to.include('region right half');
       expect(entryOf(shown.findLast(menu => menu.prompt === 'customize'), 'visualizer 2 ▸').detail).to.equal('radial · top');
     });
 
-    describe('every customize slot, button and choice', () => {
+    describe('every customize slot, button and choice', function () {
+      // Each walk draws every menu of a look, over a second alone; a loaded machine took it past mocha's 2 s
+      this.timeout(10000);
       // The looks walked: GLava alone (the other slots empty, to be added), and sleeve, projectM and two GLava
       // instances, on a sleeve with every word option (0.77.0) and on one with none of them
       const LOOKS = {
@@ -2204,8 +2209,8 @@ describe('MenuCommand', () => {
         // Back as the preset has them
         { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { lyrics_area: '33%x100%+0+0', now: 'full' } } } }
       ]);
-      expect(captions(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['enabled', 'full', 'left', 'opacity 0.8', 'behind: none', 'opacity 1', 'edge hard', 'corners square', 'vertical', 'size 1', 'text auto', 'coming auto', 'glow none',
-        'line auto', 'song fade normal', 'backing plain', 'text 700', 'lettering plain', 'part opacity', 'words fill']);
+      expect(buttons(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['lyrics enabled', 'now panel full', 'align left', 'opacity 0.8', 'behind none', 'opacity 1', 'edge hard', 'corners square', 'direction vertical', 'size 1', 'text auto', 'coming auto', 'glow none',
+        'line auto', 'song fade normal', 'backing plain', 'text 700', 'lettering plain', 'part opacity all 1', 'words fill']);
     });
 
     it('steps the veil\'s strength, and keeps it when another worked-out veil or cover is picked', async () => {
@@ -2231,7 +2236,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'background ▸', 'dark veil', 'text size ▸', '1.5', 'text color ▸', 'warm', 'glow ▸', 'soft', null, null, null];
       await open().open({ page: 'visualizer' });
       const lyrics = shown.find(menu => menu.prompt === 'lyrics');
-      expect(captions(lyrics).slice(-16, -7)).to.deep.equal(['behind: faded cover', 'opacity 0.6', 'edge hard', 'corners square', 'vertical', 'size 1', 'text own', 'coming auto', 'glow none']);
+      expect(buttons(lyrics).slice(-16, -7)).to.deep.equal(['behind faded cover', 'opacity 0.6', 'edge hard', 'corners square', 'direction vertical', 'size 1', 'text own', 'coming auto', 'glow none']);
       const background = shown.find(menu => menu.prompt === 'lyrics background');
       expect(background.entries.map(entry => entry.label)).to.deep.equal(['none', 'light shade', 'dark veil', 'deep veil', 'light veil', 'cover', 'faded cover', 'soft cover']);
       expect(background.entries.find(entry => entry.active).label).to.equal('faded cover');
@@ -2251,7 +2256,7 @@ describe('MenuCommand', () => {
       const panel = shown.find(menu => menu.prompt === 'now panel');
       expect(panel.entries.map(entry => entry.key)).to.deep.equal(['m', 'p', 's', 'g', 'o', 't', 'c', 'r', 'd', 'w', 'e', 'i', 'a', 'z', 'b', undefined, undefined, undefined]);
       // A size the config holds as a number still shows as the choice it is
-      expect(captions(panel).slice(0, 5)).to.deep.equal(['full', 'top-left', 'size 1.2', 'margin normal', 'panel opacity']);
+      expect(buttons(panel).slice(0, 5)).to.deep.equal(['layout full', 'position top-left', 'size 1.2', 'margin normal', 'opacity all 1']);
       expect(shown.find(menu => menu.prompt === 'panel size').entries.find(entry => entry.active).label).to.equal('1.2');
       expect(requests).to.deep.equal([
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--now-scale': '2' } } } } },
@@ -2259,7 +2264,7 @@ describe('MenuCommand', () => {
         { visualizer_set: { instance: 'page', changes: { sleeve: { now_position: 'top-center' } } } }
       ]);
       // The lyrics' own size is another button, untouched
-      expect(captions(shown.find(menu => menu.prompt === 'lyrics'))).to.include('size 1.5');
+      expect(buttons(shown.find(menu => menu.prompt === 'lyrics'))).to.include('size 1.5');
       // The layout lyrics shows no panel: nothing to place or size
       shown.length = 0;
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'lyrics' } }]);
@@ -2276,7 +2281,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'edge ▸', 'fade out', 'corners ▸', 'pill', { stepOn: 'edge ▸', step: 1 }, { stepOn: 'corners ▸', step: -1 }, null, null, null];
       await open({ fork: true }).open({ page: 'visualizer' });
       const lyrics = shown.find(menu => menu.prompt === 'lyrics');
-      expect(captions(lyrics).slice(4, 8)).to.deep.equal(['behind: deep veil', 'opacity 0.82', 'edge wide', 'corners square']);
+      expect(buttons(lyrics).slice(4, 8)).to.deep.equal(['behind deep veil', 'opacity 0.82', 'edge wide', 'corners square']);
       expect(shown.find(menu => menu.prompt === 'edge').entries.map(entry => entry.label)).to.deep.equal(['hard', 'soft', 'wide', 'very wide', 'fade out']);
       // The look keeps wide and square (the fake daemon takes no change), so the steps go from them
       expect(requests).to.deep.equal([
@@ -2304,9 +2309,9 @@ describe('MenuCommand', () => {
       const lyrics = shown.find(menu => menu.prompt === 'lyrics');
       expect(entryOf(lyrics, 'part opacity ▸').about).to.include('past lines 0.4');
       const parts = shown.find(menu => menu.prompt === 'opacity');
-      expect(parts.entries.slice(0, 6).map(entry => entry.caption)).to.deep.equal(['lyrics 1', 'current line 1', 'coming lines 1', 'past lines 0.4', 'glow 1', 'page background 1']);
+      expect(buttons(parts).slice(0, 6)).to.deep.equal(['lyrics 1', 'current line 1', 'coming lines 1', 'past lines 0.4', 'glow 1', 'page background 1']);
       // The later ones wait for sleeve 0.100.0, at sleeve's own value
-      expect(entryOf(parts, 'translation ▸')).to.include({ caption: 'translation 0.75', disabled: true, about: 'needs sleeve 0.100.0 or later (found 0.78.0)' });
+      expect(entryOf(parts, 'translation ▸')).to.include({ caption: 'translation', detail: '0.75', disabled: true, about: 'needs sleeve 0.100.0 or later (found 0.78.0)' });
       expect(requests).to.deep.equal([
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-glow-opacity': '0.6' } } } } },
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-past-opacity': '0.5' } } } } }
@@ -2317,7 +2322,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', 'opacity ▸', { stepOn: 'panel cover ▸', step: -1 }, null, null, null, null, null];
       await open({ sleeveVersion: async () => '0.78.0', fork: true }).open({ page: 'visualizer' });
       const panel = shown.find(menu => menu.prompt === 'opacity');
-      expect(panel.entries.slice(0, 3).map(entry => entry.caption)).to.deep.equal(['now panel 1', 'panel cover 0.5', 'panel text 1']);
+      expect(buttons(panel).slice(0, 3)).to.deep.equal(['now panel 1', 'panel cover 0.5', 'panel text 1']);
       expect(requests).to.deep.equal([{ visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--now-cover-opacity': '0.4' } } } } }]);
 
       // An older sleeve refuses the names: both stay in place, disabled
@@ -2335,7 +2340,7 @@ describe('MenuCommand', () => {
         null, null, null, null, null];
       await open({ sleeveVersion: async () => '0.80.0', fork: true }).open({ page: 'visualizer' });
       const panel = shown.find(menu => menu.prompt === 'now panel');
-      expect(captions(panel).slice(5)).to.deep.equal(['text 1', 'cover 1', 'color gold', 'dim auto', 'glow none', 'weight 400', 'title 700', 'halo off', 'halo size normal', 'backing none', 'cover rounded', 'font own', 'spacing normal']);
+      expect(buttons(panel).slice(5)).to.deep.equal(['text 1', 'cover 1', 'color gold', 'dim auto', 'glow none', 'weight 400', 'title 700', 'halo off', 'halo size normal', 'backing none', 'cover rounded', 'font own', 'spacing normal']);
       const backing = shown.find(menu => menu.prompt === 'panel backing');
       // No backing color yet: the rest of it waits for one
       expect(backing.entries.slice(0, 5).map(entry => Boolean(entry.disabled))).to.deep.equal([false, true, true, true, true]);
@@ -2375,7 +2380,7 @@ describe('MenuCommand', () => {
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', style: { '--song-fade': '1.5s' } } }]);
       picks = ['customize ▸', 'lyrics ▸', 'song fade ▸', 'off', { stepOn: 'song fade ▸', step: 1 }, null, null, null, null];
       await open({ sleeveVersion: async () => '0.81.0', fork: true }).open({ page: 'visualizer' });
-      expect(entryOf(shown.find(menu => menu.prompt === 'lyrics'), 'song fade ▸').caption).to.equal('song fade slow');
+      expect(button(entryOf(shown.find(menu => menu.prompt === 'lyrics'), 'song fade ▸'))).to.equal('song fade slow');
       expect(requests).to.deep.equal([
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--song-fade': '0', '--art-fade': '0ms' } } } } },
         // Up from off, the live change in force
@@ -2392,9 +2397,9 @@ describe('MenuCommand', () => {
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', lyrics_background: '#00000001', style: { '--lyrics-halo': '0.45' } } }]);
       picks = ['customize ▸', 'lyrics ▸', 'backing ▸', 'shape ▸', 'ellipse', 'blur ▸', 'frosted', { stepOn: 'halo size ▸', step: 1 }, null, null, null, null];
       await open({ sleeveVersion: async () => '0.79.0', fork: true }).open({ page: 'visualizer' });
-      expect(entryOf(shown.find(menu => menu.prompt === 'lyrics'), 'backing ▸').caption).to.equal('backing halo soft');
+      expect(button(entryOf(shown.find(menu => menu.prompt === 'lyrics'), 'backing ▸'))).to.equal('backing halo soft');
       const backing = shown.find(menu => menu.prompt === 'backing');
-      expect(backing.entries.slice(0, 4).map(entry => entry.caption)).to.deep.equal(['rectangle', 'blur none', 'halo soft', 'size normal']);
+      expect(buttons(backing).slice(0, 4)).to.deep.equal(['shape rectangle', 'blur none', 'halo soft', 'size normal']);
       expect(backing.entries.slice(0, 4).map(entry => entry.key)).to.deep.equal(['s', 'b', 'a', 'z']);
       expect(entryOf(backing, 'gradient ▸')).to.include({ disabled: true, about: 'needs sleeve 0.100.0 or later (found 0.79.0)' });
       expect(requests).to.deep.equal([
@@ -2463,7 +2468,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'cover ▸', 'sharp', null, 'veiled ▸', null, null, null];
       await open().open({ page: 'visualizer' });
       const labels = menu => menu.entries.map(entry => entry.label);
-      expect(entryOf(shown[2], 'cover ▸').caption).to.equal('swirl');
+      expect(button(entryOf(shown[2], 'cover ▸'))).to.equal('cover swirl');
       expect(shown[3].prompt).to.equal('cover');
       expect(labels(shown[3])).to.deep.equal(['blurred', 'flow', 'swirl', 'sharp', 'slow-swirl', 'sunamu', 'sunamu-tinted', 'soft', 'soft-tinted', 'offset', 'vivid',
         'sharp-tinted', 'collage', 'collage-tinted', 'duotone']);
