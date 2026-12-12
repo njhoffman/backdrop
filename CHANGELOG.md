@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Renaming or deleting in the config the preset in force (picked in the menu or automatically, or a monitor's own) no longer turns the visualizer off: the daemon drops it and uses `visualizer.preset`.
 - A song skipped to after a pause longer than `visualizer.auto.song_grace` gets the whole grace for its lyrics to load, instead of dropping at once to a look without lyrics.
 - A lyrics page change (shown or hidden, the veil, lyric colors) that sleeved did not answer in time is sent again through `sleeve ctl` instead of being lost until sleeved restarts.
+- A wallpaper that cannot be sampled for visualizer colors is tried once per load, not again on every lyrics, music or cover event.
 
 ### Changed
 

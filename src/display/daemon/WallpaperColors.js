@@ -106,11 +106,15 @@ export class WallpaperColors {
     return veilBackground(pixels, this.shownDim(monitor, cached), area, VEIL_KINDS[kind] ?? {});
   }
 
-  // Samples what a monitor shows (in the background, once per item) and recolors its visualizers
+  // Samples what a monitor shows (in the background, once per item) and recolors its visualizers. An item that failed
+  // is not sampled again while it shows (one undecodable file would run ffmpeg on every lyrics or music event); the
+  // next item, or the same one loaded again later, tries afresh.
   sampleScreen(name) {
     const screen = this.daemon.screens.get(name);
     const media = screen?.media;
-    if (!media || this.daemon.samples.get(name)?.mediaId === media.id || this.daemon.sampling.get(name)?.mediaId === media.id) {
+    this.failed ??= new Map();
+    if (this.failed.has(name) && this.failed.get(name) !== media?.id) this.failed.delete(name);
+    if (!media || this.failed.get(name) === media.id || this.daemon.samples.get(name)?.mediaId === media.id || this.daemon.sampling.get(name)?.mediaId === media.id) {
       return this.daemon.sampling.get(name)?.done ?? Promise.resolve();
     }
     const done = (async () => {
@@ -122,6 +126,7 @@ export class WallpaperColors {
         await this.daemon.visualizers.recolor?.(name);
         await this.daemon.writeState();
       } catch (error) {
+        if (this.daemon.screens.get(name)?.media?.id === media.id) this.failed.set(name, media.id);
         this.daemon.logger.warn('Sampling the wallpaper for visualizer colors failed', { monitor: name, mediaId: media.id, error: error.message });
       } finally {
         if (this.daemon.sampling.get(name)?.mediaId === media.id) this.daemon.sampling.delete(name);

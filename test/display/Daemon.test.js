@@ -2506,6 +2506,18 @@ describe('Daemon', () => {
       await daemon.sampling.get('DP-1')?.done;
       expect(warnings).to.deep.include(['Sampling the wallpaper for visualizer colors failed', 'ffmpeg missing']);
       expect(daemon.colorsFor(daemon.monitors.get('DP-1'), instance, daemon.monitors.get('DP-1'))).to.equal(null);
+      // Not sampled again while the item shows, however often its colors are asked for
+      const failures = () => warnings.filter(([message]) => message.startsWith('Sampling the wallpaper')).length;
+      for (let i = 0; i < 3; i++) {
+        daemon.colorsFor(daemon.monitors.get('DP-1'), instance, daemon.monitors.get('DP-1'));
+        await daemon.sampleScreen('DP-1');
+      }
+      expect(failures()).to.equal(1);
+      // The next item tries afresh
+      db.addMedia({ kind: 'image', source: 'local', source_id: 2, path: '/m/b.png', width: 2560, height: 1440 });
+      await load('/m/b.png');
+      await daemon.sampling.get('DP-1')?.done;
+      expect(failures()).to.equal(2);
     });
   });
 });
