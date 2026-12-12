@@ -390,6 +390,14 @@ describe('WebServer', () => {
       expect((await get('/previews/8.jpg')).status).to.equal(404);
     });
 
+    it('fetches a picture asked for twice at once only once, and leaves no piece behind', async () => {
+      await fs.remove(path.join(config.get().paths.thumbnails, 'previews'));
+      const responses = await Promise.all([get('/previews/7.jpg'), get('/previews/7.jpg')]);
+      expect(responses.map(response => response.status)).to.deep.equal([200, 200]);
+      expect(fetched).to.have.length(1);
+      expect(await fs.readdir(path.join(config.get().paths.thumbnails, 'previews'))).to.deep.equal(['7.jpg']);
+    });
+
     it('fetches pictures only over https from the source\'s picture host', async () => {
       for (const url of ['http://images.pexels.com/a.jpg', 'https://example.com/a.jpg', 'https://127.0.0.1/a.jpg']) {
         const error = await fetchPreview(url).catch(caught => caught);

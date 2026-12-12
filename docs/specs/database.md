@@ -1,7 +1,7 @@
 # Database
 
 SQLite via the built-in `node:sqlite` module (synchronous). The schema version is stored in
-`PRAGMA user_version` (currently 9); opening a database with a newer version fails rather than guessing.
+`PRAGMA user_version` (currently 15); opening a database with a newer version fails rather than guessing.
 Foreign keys are enforced, and file databases use WAL so the daemon and CLI can share them.
 
 ## media
@@ -23,6 +23,8 @@ One row per item, from any source.
 | `speed` | mpv playback speed (0.01-100), one per item, default 1.0 |
 | `dim` | 0 (none) to 100 (black), applied as mpv `contrast` = -dim, a plain darkening; added in v5, default 0 |
 | `duplicate_of` | set when a download's content matched this media id; the item is never downloaded again. Added in v6; no foreign key, so it stays hidden if the original is removed |
+| `bounce` | 1 or 0: the video plays backwards at its end and forwards again (`backdrop bounce`); `NULL` follows `display.video_loop`. Added in v10 |
+| `preview_url` | a search result's picture, for the web Search page before it is downloaded. Added in v14 |
 | `tags`, `variants` | JSON arrays; `tags` holds the source's own descriptions (e.g. Pexels alt text), `variants` download options `{url, width, height, ...}` |
 | `author`, `page_url` | attribution |
 | `added_at`, `updated_at` | timestamps (UTC) |
@@ -51,9 +53,15 @@ counts toward an item only when that item played through the whole interval. Add
 | `seconds`, `cpu_seconds` | wall time sampled and the CPU time mpv used in it; average CPU % is `cpu_seconds / seconds * 100` |
 | `hwdec` | decoder mpv last reported (`hwdec-current`): a hardware API such as `vaapi`, or `no` for software |
 
+## plays
+
+Each item a monitor showed, for `backdrop history`: `media_id` (cascades), `monitor`, `started_at` (ISO UTC) and
+`seconds`, how long it stayed, `NULL` while it plays. The daemon writes them (`startPlay`, `endPlay`); a start
+closes those a daemon that died left open (`closeOpenPlays`). The newest 5000 are kept. Added in v13.
+
 ## ratings
 
-Full history; the current rating is the row with the highest `id` for the item.
+Full history; the item's status follows its latest rating by `created_at`, then `id` (`statusOf`).
 
 | Column | Notes |
 | --- | --- |
@@ -63,6 +71,8 @@ Full history; the current rating is the row with the highest `id` for the item.
 | `resolution` | monitor resolution at rating time, e.g. `1920x1080` |
 | `previous_path`, `rated_path` | file location before and after the rating; nullable for imports and pre-v4 history. `download --upgrade` renames them along with the file |
 | `final` | 1 when undo must skip the rating: purge sets it on every rating of a purged item, `undo --discard` on one rating. Added in v9 |
+| `created_at` | when it was given (UTC); a rating from the other machine keeps its own time |
+| `origin` | `host:seq` of the sync log entry that carries it, unique (see sync_log). Added in v15 |
 
 Adding a rating sets the item's status in the same transaction. Undo deletes the most recent rating
 across all items and restores the status from the previous rating, or `new` if none is left.
@@ -81,11 +91,43 @@ return it credit the original, so the original lists every query that found eith
 
 One row per source file the importer has looked at: `source_path` (primary key), `size`, `mtime_ms`,
 `sha256`, `media_id` (set null if the media is deleted), `status` (`imported`, `duplicate`, `too_small`,
-`unsupported`, `failed`), `detail`, `checked_at`. A file is re-examined only when its size or mtime changes.
+`unsupported`, `failed`), `detail`, `checked_at`, and `ffprobe_version` (v11), so an unsupported file is probed again
+after an FFmpeg upgrade. A file is re-examined only when its size or mtime changes. v12 indexes `search_results` and
+`imported_files` by `media_id`.
+
+## sync_log
+
+Every rating, undo, speed and bounce change made here or received from the other machine, for rating sync
+(`docs/specs/sync.md`). Added in v15, backfilled from the history at the migration.
+
+| Column | Notes |
+| --- | --- |
+| `host`, `seq` | primary key: the machine's id (the `sync.host` setting) and its own counter (the `sync` sequence) |
+| `kind` | `rating`, `undo`, `speed` or `bounce` |
+| `item` | `source:source_id`, or `sha256:HASH` for a local import; indexed |
+| `payload` | JSON: the change, and for a rating the item's source fields |
+| `created_at` | when the change was made, on its machine's clock |
+| `applied` | 0 while the item is not here yet; applied when it arrives |
 
 ## settings
 
-JSON values by key: `mode` (`video` or `image`) and `last_media:<mode>:<monitor>` (media id).
+JSON values by key:
+
+| Key | Value |
+| --- | --- |
+| `mode` | `video` or `image`, as `backdrop mode` set it |
+| `mode_hold` | the mode the load or battery holds over it, or null |
+| `last_media:<mode>:<monitor>` | the item a monitor showed last in a mode, where its playlist resumes |
+| `playlist_filter`, `schedule_filter` | the filter `backdrop playlist` set, and the `display.schedule` rule in force |
+| `wallpaper_preset` | the wallpaper preset playing in place of the library, or null |
+| `span` | whether `backdrop span` is on, over `display.span` |
+| `visualizer_auto`, `visualizer_prefer` | the automatic preset on or off, and what it follows |
+| `offload_accept`, `offload_send`, `offload_paused` | the `backdrop offload` switches over the config |
+| `bounce_encodes` | encodes per day for `doctor`, the last week |
+| `notify_id:<name>`, `notify_waiter:<name>` | the notification a later one replaces, and its waiter |
+| `source_rate_limit:<source>` | a source's rate limit as its last response gave it |
+| `sync.host` | this database's id for rating sync, made once |
+| `sync.download_failed` | kept items whose download failed, by id, with when; tried again after a day |
 
 ## Transactions
 
@@ -94,4 +136,5 @@ JSON values by key: `mode` (`video` or `image`) and `last_media:<mode>:<monitor>
 ## sequences
 
 Named counters (`nextSequence(name)`) that only count up. Local imports use the `local` sequence so
-`local-<n>` names are never reused after deletion.
+`local-<n>` names are never reused after deletion; rating sync numbers this machine's changes with `sync`, kept
+past its entries already in the log.

@@ -206,6 +206,14 @@ describe('ConfigManager', () => {
         path.join(os.homedir(), 'Videos')
       ]);
     });
+
+    it('resolves relative paths against the config file\'s folder, not the working directory', async () => {
+      await writeConfig({ paths: { media: 'media' }, library: { import_dirs: ['walls', '../shared'] } });
+      await configManager.initialize();
+      const folder = path.dirname(configPath);
+      expect(configManager.get().paths.media).to.equal(path.join(folder, 'media'));
+      expect(configManager.get().library.import_dirs).to.deep.equal([path.join(folder, 'walls'), path.resolve(folder, '../shared')]);
+    });
   });
 
   describe('merging', () => {

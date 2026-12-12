@@ -168,7 +168,7 @@ async function startXvfb(attempts = 3) {
       const { result } = await startShown(() => view(menu));
       await sleep(300);
       const shot = path.join(dir, `${runs.length}-${(menu.prompt ?? 'menu').replace(/\W+/g, '_')}.png`);
-      execFileSync('import', ['-window', 'root', shot], { env });
+      execFileSync('import', ['-window', 'root', shot], { env, timeout: 5000 });
       screenshots.push(shot);
       await pressUntilClosed(runs.at(-1), queue.shift() ?? 'Escape');
       return result;
@@ -357,7 +357,7 @@ async function startXvfb(attempts = 3) {
         const deadline = Date.now() + 15000;
         while (!done && Date.now() < deadline) {
           const shot = path.join(dir, `kept-${screenshots.length}.png`);
-          execFileSync('import', ['-window', 'root', shot], { env });
+          execFileSync('import', ['-window', 'root', shot], { env, timeout: 5000 });
           screenshots.push(shot);
           xdotool(['key', ...key.split(' ')]);
           for (let waited = 0; !done && waited < 2000; waited += 50) await sleep(50);
@@ -366,8 +366,7 @@ async function startXvfb(attempts = 3) {
         return result;
       };
       try {
-        const first = view({ ...base, selected: 3 });
-        await waitForRofi();
+        const { result: first } = await startShown(() => view({ ...base, selected: 3 }));
         const window = rofiWindow();
         await sleep(300);
         expect(await settled(first, 'shift+l')).to.deep.equal({ step: 1, index: 3 });
@@ -394,8 +393,7 @@ async function startXvfb(attempts = 3) {
       const socketPath = path.join(dir, 'typing.sock');
       const view = forkView([], spawnRofi, FORK_THEME, { persist: true, relayout: true, inputEvents: true, socketPath });
       try {
-        const first = view(menu());
-        await waitForRofi();
+        const { result: first } = await startShown(() => view(menu()));
         await sleep(300);
         xdotool(['key', 'Return']);
         expect(await first).to.equal(0);
@@ -411,18 +409,20 @@ async function startXvfb(attempts = 3) {
         xdotool(['type', '--delay', '40', 'hello']);
         await sleep(800);
         const shot = path.join(dir, `typing-${screenshots.length}.png`);
-        execFileSync('import', ['-window', 'root', shot], { env });
+        execFileSync('import', ['-window', 'root', shot], { env, timeout: 5000 });
         screenshots.push(shot);
         xdotool(['key', 'Return']);
         const picked = await Promise.race([named, sleep(5000).then(() => 'no answer')]);
-        expect(typed).to.deep.equal(['hello']);
+        // Each change rofi saw: under load it reports a word as it grows ('hell', then 'hello')
+        expect(typed.at(-1)).to.equal('hello');
+        expect(typed.every(text => 'hello'.startsWith(text))).to.equal(true);
         expect(picked).to.equal(0);
         expect(entries[0].label).to.equal('hello');
         // The next menu, with no entry, shows every row: the typed text does not stay behind as a filter
         const after = view(menu());
         await sleep(500);
         const shot2 = path.join(dir, `typing-${screenshots.length}.png`);
-        execFileSync('import', ['-window', 'root', shot2], { env });
+        execFileSync('import', ['-window', 'root', shot2], { env, timeout: 5000 });
         screenshots.push(shot2);
         xdotool(['key', 'Right', 'Return']);
         expect(await Promise.race([after, sleep(5000).then(() => 'no answer')])).to.equal(1);
@@ -453,8 +453,7 @@ async function startXvfb(attempts = 3) {
         }
       };
       try {
-        const first = view(base);
-        await waitForRofi();
+        const { result: first } = await startShown(() => view(base));
         const rest = await capture();
         expect(differing(rest, await capture())).to.equal(0);
         xdotool(['key', 'u']);
@@ -481,8 +480,7 @@ async function startXvfb(attempts = 3) {
       try {
         const names = ['calm', 'lyrics', 'lyrics-side', 'glow-ring', 'ring', 'wave'];
         const list = typing => view({ prompt: 'load', entries: names.map(label => ({ label, icon: null })), keys: typing ? [] : ['q'], typing });
-        const first = list(false);
-        await waitForRofi();
+        const { result: first } = await startShown(() => list(false));
         await sleep(300);
         xdotool(['key', 'Escape']);
         expect(await first).to.equal(null);
@@ -492,7 +490,7 @@ async function startXvfb(attempts = 3) {
         xdotool(['type', '--delay', '40', 'ri']);
         await sleep(500);
         const shot = path.join(dir, `filter-${screenshots.length}.png`);
-        execFileSync('import', ['-window', 'root', shot], { env });
+        execFileSync('import', ['-window', 'root', shot], { env, timeout: 5000 });
         screenshots.push(shot);
         xdotool(['key', 'Return']);
         expect(await Promise.race([filtered, sleep(5000).then(() => 'no answer')])).to.equal(names.indexOf('ring'));
@@ -518,7 +516,7 @@ async function startXvfb(attempts = 3) {
         xdotool(['key', 'shift+Return']);
         await sleep(300);
         const shot = path.join(dir, `multi-${screenshots.length}.png`);
-        execFileSync('import', ['-window', 'root', shot], { env });
+        execFileSync('import', ['-window', 'root', shot], { env, timeout: 5000 });
         screenshots.push(shot);
         xdotool(['key', 'Return']);
         expect(await Promise.race([several, sleep(5000).then(() => 'no answer')])).to.deep.equal({ checked: [1, 2] });
@@ -543,8 +541,7 @@ async function startXvfb(attempts = 3) {
       try {
         const names = ['everything', 'ocean', 'night', 'forest'];
         const plain = { prompt: 'main', entries: names.map(label => ({ label, icon: null })), keys: ['q'] };
-        const first = view(plain);
-        await waitForRofi();
+        const { result: first } = await startShown(() => view(plain));
         await sleep(300);
         xdotool(['key', 'Return']);
         expect(await Promise.race([first, sleep(5000).then(() => 'no answer')])).to.equal(0);
@@ -607,7 +604,7 @@ async function startXvfb(attempts = 3) {
           await sleep(300);
           while (draws === before && !finished && Date.now() < deadline) {
             const shot = path.join(dir, `menus-${screenshots.length}.png`);
-            execFileSync('import', ['-window', 'root', shot], { env });
+            execFileSync('import', ['-window', 'root', shot], { env, timeout: 5000 });
             screenshots.push(shot);
             xdotool(['key', key]);
             for (let waited = 0; draws === before && !finished && waited < 2000; waited += 50) await sleep(50);
@@ -665,7 +662,7 @@ async function startXvfb(attempts = 3) {
           await sleep(300);
           while (draws === before && !finished && Date.now() < deadline) {
             const shot = path.join(dir, `menus-${screenshots.length}.png`);
-            execFileSync('import', ['-window', 'root', shot], { env });
+            execFileSync('import', ['-window', 'root', shot], { env, timeout: 5000 });
             screenshots.push(shot);
             xdotool(['key', key]);
             for (let waited = 0; draws === before && !finished && waited < 2000; waited += 50) await sleep(50);

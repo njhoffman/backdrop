@@ -246,7 +246,7 @@ individually:
 | `worker` | `$XDG_CACHE_HOME/backdrop/worker` (sources and copies of `backdrop worker` jobs for other machines) |
 | `runtime` | `$XDG_RUNTIME_DIR/backdrop`, or `$TMPDIR/backdrop-<uid>` without it |
 
-Paths and `library.import_dirs` expand a leading `~`, `$VAR` and `${VAR}`; unknown variables are left as-is.
+Paths and `library.import_dirs` expand a leading `~`, `$VAR` and `${VAR}`; unknown variables are left as-is. A relative path is relative to the config file's folder, not the working directory.
 
 ## Saving
 

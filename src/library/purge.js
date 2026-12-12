@@ -74,6 +74,33 @@ export async function pruneThumbnails({ config, database, logger }) {
       logger.warn('Failed to remove a thumbnail', { name, error: error.message });
     }
   }
+  removed += await prunePreviews(path.join(dir, 'previews'), database, logger);
   if (removed) logger.info('Removed thumbnails of items gone', { removed });
+  return removed;
+}
+
+// The web Search page's pictures (previews/<id>.jpg) of results no longer shown there: downloaded (they have a
+// thumbnail of their own), removed, or without a picture; and pieces a crash left mid-write
+async function prunePreviews(dir, database, logger) {
+  let names;
+  try {
+    names = await fs.readdir(dir);
+  } catch {
+    return 0;
+  }
+  let removed = 0;
+  for (const name of names) {
+    const match = /^(\d+)\.jpg$/.exec(name);
+    const media = match ? database.getMedia(Number(match[1])) : null;
+    if (match && media && !media.path && media.preview_url) continue;
+    // A piece being written now (a fetch takes at most 15 s)
+    if (!match && Date.now() - (await fs.stat(path.join(dir, name)).catch(() => null))?.mtimeMs < 600_000) continue;
+    try {
+      await fs.remove(path.join(dir, name));
+      removed++;
+    } catch (error) {
+      logger.warn('Failed to remove a search picture', { name, error: error.message });
+    }
+  }
   return removed;
 }

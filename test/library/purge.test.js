@@ -78,6 +78,25 @@ describe('trash purge', () => {
     expect((await fs.readdir(thumbnails)).sort()).to.deep.equal([...names(kept), 'notes.txt'].sort());
   });
 
+  it('removes the search pictures of results downloaded, removed or without a picture, and old pieces', async () => {
+    const previews = path.join(dir, 'thumbnails', 'previews');
+    config.set('paths.thumbnails', path.join(dir, 'thumbnails'));
+    const shown = db.addMedia({ kind: 'image', source: 'pexels', source_id: 'a', preview_url: 'https://images.pexels.com/a.jpg' });
+    const downloaded = db.addMedia({ kind: 'image', source: 'pexels', source_id: 'b', path: path.join(dir, 'b.jpg'), preview_url: 'https://images.pexels.com/b.jpg' });
+    const bare = db.addMedia({ kind: 'image', source: 'pexels', source_id: 'c' });
+    for (const name of [shown, downloaded, bare, 998].map(id => `${id}.jpg`)) await fs.outputFile(path.join(previews, name), 'x');
+    await fs.outputFile(path.join(previews, `${shown}.jpg.1.part`), 'x');
+    const old = path.join(previews, `${bare}.jpg.2.part`);
+    await fs.outputFile(old, 'x');
+    const hourAgo = new Date(Date.now() - 3600_000);
+    await fs.utimes(old, hourAgo, hourAgo);
+
+    const result = await run();
+
+    expect(result.thumbnails).to.equal(4);
+    expect((await fs.readdir(previews)).sort()).to.deep.equal([`${shown}.jpg`, `${shown}.jpg.1.part`]);
+  });
+
   it('lists without deleting on a dry run', async () => {
     const id = await skipped('old.jpg');
     const result = await run({ dryRun: true });

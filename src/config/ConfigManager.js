@@ -532,13 +532,14 @@ export class ConfigManager {
     }
   }
 
-  // Expands paths and fills credentials from the environment without writing them back to disk
+  // Expands paths and fills credentials from the environment without writing them back to disk. A relative path in
+  // the file is relative to the file's folder, so the daemon (cwd ~ under systemd) and every CLI run agree on it.
   normalize(config) {
     for (const key of Object.keys(config.paths)) {
-      config.paths[key] = this.expandPath(config.paths[key]);
+      config.paths[key] = this.configPathValue(config.paths[key]);
     }
     // Not a list only in a tolerant load, where the error is already recorded
-    if (Array.isArray(config.library?.import_dirs)) config.library.import_dirs = config.library.import_dirs.map(dir => this.expandPath(dir));
+    if (Array.isArray(config.library?.import_dirs)) config.library.import_dirs = config.library.import_dirs.map(dir => this.configPathValue(dir));
 
     if (config.sources?.pexels && !config.sources.pexels.api_key && process.env.PEXELS_API) {
       config.sources.pexels.api_key = process.env.PEXELS_API;
@@ -671,6 +672,13 @@ export class ConfigManager {
 
   getSource(name) {
     return this.get().sources[name];
+  }
+
+  // A path from the config file: expanded, and resolved against the file's folder when relative
+  configPathValue(value) {
+    const expanded = this.expandPath(value);
+    if (typeof expanded !== 'string' || !expanded || path.isAbsolute(expanded)) return expanded;
+    return path.resolve(path.dirname(this.configPath), expanded);
   }
 
   expandPath(pathStr) {

@@ -400,10 +400,22 @@ export class WebServer {
     if (!url) throw new HttpError(404, 'No picture for this result');
     const file = path.join(this.config.get().paths.thumbnails, 'previews', `${id}.jpg`);
     if (!await fs.pathExists(file)) {
-      const bytes = await this.fetchImage(url).catch(error => {
-        throw new HttpError(502, `Cannot fetch the picture: ${error.message}`);
-      });
-      await fs.outputFile(file, bytes);
+      // One fetch per picture at a time: the page asks for each once per view, and two at once wrote the same file
+      this.fetchingPreviews ??= new Map();
+      let fetching = this.fetchingPreviews.get(id);
+      if (!fetching) {
+        fetching = (async () => {
+          const bytes = await this.fetchImage(url).catch(error => {
+            throw new HttpError(502, `Cannot fetch the picture: ${error.message}`);
+          });
+          // Written whole and renamed: a crash mid-write left a cut picture served from then on
+          const partial = `${file}.${process.pid}.part`;
+          await fs.outputFile(partial, bytes);
+          await fs.rename(partial, file);
+        })().finally(() => this.fetchingPreviews.delete(id));
+        this.fetchingPreviews.set(id, fetching);
+      }
+      await fetching;
     }
     return this.sendFile(response, file, 'private, max-age=3600', 'No picture for this result');
   }
