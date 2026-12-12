@@ -234,6 +234,29 @@ describe('VisualizerManager', () => {
       await manager.stop();
     });
 
+    it('keeps a monitor\'s own wallpaper preset with the visualizer off, unlike the one for every monitor', async () => {
+      const told = [];
+      config.set('visualizer.presets', { still: { visible: false, wallpaper: 'stills' }, stormy: { wallpaper: 'storms' } });
+      config.set('visualizer.monitor_presets', { 'HDMI-1': 'still' });
+      config.set('visualizer.preset', 'stormy');
+      manager = makeManager({ onWallpaperPreset: (preset, monitors) => told.push([preset, monitors]) });
+      await manager.configure();
+      await manager.sync();
+      await manager.setEnabled(false);
+      expect(manager.wallpaperPreset).to.equal(null);
+      expect(manager.monitorWallpaperPresets).to.deep.equal({ 'HDMI-1': 'stills' });
+      expect(told.at(-1)).to.deep.equal([null, { 'HDMI-1': 'stills' }]);
+      await manager.stop();
+      // Off from the start too
+      told.length = 0;
+      config.set('visualizer.enabled', false);
+      manager = makeManager({ onWallpaperPreset: (preset, monitors) => told.push([preset, monitors]) });
+      await manager.configure();
+      await manager.sync();
+      expect(told.at(-1)).to.deep.equal([null, { 'HDMI-1': 'stills' }]);
+      await manager.stop();
+    });
+
     it('starts on visualizer.monitor_presets, and keeps an assignment through a switch of the preset for every monitor', async () => {
       config.set('visualizer.monitor_presets', { 'HDMI-1': 'bare' });
       await manager.configure();

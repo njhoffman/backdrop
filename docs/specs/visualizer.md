@@ -594,7 +594,9 @@ visualizer:
 
 A look can name what the wallpaper plays (2026-12-04): `wallpaper` in the section or a preset takes true, false (the
 look needs none) or the name of a wallpaper preset from `display.wallpapers`, over the built-in ones (`all videos`,
-`all images`, `3 star videos`, `3 star images`, `all videos 60s`, `src/display/wallpapers.js`):
+`all images`, `3 star videos`, `3 star images`, `all videos 60s`, `src/display/wallpapers.js`). The look for every
+monitor names it only while the visualizer is on; a monitor's own preset (`monitor_presets`) names it whatever the
+visualizer does (2026-12-12), so a monitor kept on stills stays on them with the visualizer off:
 
 ```yaml
 display:

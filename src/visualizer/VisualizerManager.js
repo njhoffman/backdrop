@@ -371,9 +371,10 @@ export class VisualizerManager {
     return this.active ? this.settings?.wallpaperPreset ?? null : null;
   }
 
-  // The wallpaper presets the monitors' own presets name, by monitor, beside the one for every monitor (wallpaperPreset)
+  // The wallpaper presets the monitors' own presets name, by monitor, beside the one for every monitor (wallpaperPreset).
+  // Unlike that one, these hold with the visualizer off: a monitor given its own preset keeps its wallpaper (stills on
+  // DP-0) whatever the visualizer does.
   get monitorWallpaperPresets() {
-    if (!this.active) return {};
     return Object.fromEntries(Object.entries(this.settings?.monitorLooks ?? {}).map(([monitor, look]) => [monitor, look.wallpaperPreset ?? null]));
   }
 

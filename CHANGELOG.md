@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Saving several settings on the web Config page writes the file once: they all land or none does.
 - When a rating cannot be saved and its file cannot be moved back either, both errors are reported with where the file is now.
 
+### Changed
+
+- A monitor's own visualizer preset keeps its wallpaper preset with the visualizer off (DP-0's stills stay stills); the preset for every monitor still names one only while the visualizer runs.
+
 ## [3.110.0] - 2026-12-12
 
 ### Added
