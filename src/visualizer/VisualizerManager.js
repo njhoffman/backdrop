@@ -1793,13 +1793,19 @@ export class VisualizerManager {
     const ranges = (this.settings?.instances ?? []).flatMap(instance => (instance.palette?.tint ?? []).map(item => item.time));
     const wait = this.active && !this.stopping ? untilNextBoundary(ranges, this.now()) : null;
     if (wait === null) return;
-    this.tintTimer = setTimeout(() => {
-      this.tintTimer = null;
-      Promise.all([...this.monitors.keys()].map(name => this.recolor(name, { seconds: TINT_FADE_SECONDS })))
-        .catch(error => this.logger.warn('Visualizer tint failed', { error: error.message }))
-        .finally(() => this.scheduleTint());
-    }, wait + TINT_MARGIN_MS);
+    this.tintTimer = setTimeout(() => this.retint(), wait + TINT_MARGIN_MS);
     this.tintTimer.unref?.();
+  }
+
+  // Fades every monitor's colors to the tint that holds now, and sets the timer for the next: at a tint's start or end,
+  // and when the daemon finds the clock jumped (after a suspend the timer fires late)
+  retint() {
+    clearTimeout(this.tintTimer);
+    this.tintTimer = null;
+    if (!this.active || this.stopping) return;
+    Promise.all([...this.monitors.keys()].map(name => this.recolor(name, { seconds: TINT_FADE_SECONDS })))
+      .catch(error => this.logger.warn('Visualizer tint failed', { error: error.message }))
+      .finally(() => this.scheduleTint());
   }
 
   // A new song: each running GLava instance with palette.song_pulse brightens by it toward white and fades back to

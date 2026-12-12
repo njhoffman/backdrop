@@ -44,6 +44,10 @@ import { SyncSchedule, SYNC_CHECK_MS } from './daemon/Sync.js';
 // A queued task running longer than this is logged with where it was queued from; checked this often
 export const QUEUE_SLOW_MS = 30_000;
 const QUEUE_CHECK_MS = 10_000;
+// How often the wall clock is compared with the monotonic one, and the difference that counts as a jump (a suspend,
+// or the time set): Node's timers run on the monotonic clock, which stands still while the machine sleeps
+const CLOCK_CHECK_MS = 60_000;
+const CLOCK_JUMP_MS = 120_000;
 
 // The first stack line outside Daemon.enqueue: the file and line of the code that queued a task (src/... :LINE)
 export function queuedFrom(stack = '') {
@@ -173,7 +177,7 @@ export class Daemon {
     spawn = spawnProcess, exec = runBounded, connect = MpvClient.connect, kill = process.kill,
     restartDelay = RESTART_DELAY_MS, giveUpRetry = GIVE_UP_RETRY_MS, firstFileTimeout = FIRST_FILE_TIMEOUT_MS, stopGrace = STOP_GRACE_MS, dimFade = DIM_FADE_MS, wallpaperFadeStep = WALLPAPER_FADE_STEP_MS,
     healthInterval = HEALTH_INTERVAL_MS, purgeInterval = PURGE_INTERVAL_MS, importProgressInterval = IMPORT_PROGRESS_MS,
-    monitorInterval = MONITOR_POLL_MS, now = Date.now, readFile, readPower, syncInterval = SYNC_CHECK_MS, runSync = null,
+    monitorInterval = MONITOR_POLL_MS, now = Date.now, monotonic = () => performance.now(), clockInterval = CLOCK_CHECK_MS, readFile, readPower, syncInterval = SYNC_CHECK_MS, runSync = null,
     importer = new Importer({ config, database, logger }),
     purge = () => purgeTrash({ config, database, logger }),
     thumbnail = media => thumbnailFor(media, config.get().paths.thumbnails, { logger, nice: true }),
@@ -252,6 +256,9 @@ export class Daemon {
     this.importProgressInterval = importProgressInterval;
     this.monitorInterval = monitorInterval;
     this.now = now;
+    this.monotonic = monotonic;
+    this.clockInterval = clockInterval;
+    this.clockMark = null;
     this.readFile = readFile;
     this.gpuMemory = gpuMemory;
     this.probeCopy = probeCopy;
@@ -450,10 +457,13 @@ export class Daemon {
       // Before the wallpapers, since the look in use can do without them
       await this.visualizers.configure();
       for (const monitor of monitors) this.monitors.set(monitor.name, monitor);
-      // The span's one area, or each monitor
-      for (const monitor of this.wallpaperMonitors()) {
-        if (this.showsWallpaperOn(monitor.name)) await this.startScreen(monitor);
-      }
+      // The span's one area, or each monitor. One that fails is cleaned up and tried again later (startWallpaper),
+      // while the others run; with none started the cause is likely shared (a socket path too long, mpv missing), so
+      // the start fails with it
+      const wanted = this.wallpaperMonitors().filter(monitor => this.showsWallpaperOn(monitor.name));
+      let failure = null;
+      for (const monitor of wanted) await this.startWallpaper(monitor, { onError: error => { failure ??= error; } });
+      if (failure && !wanted.some(monitor => this.screens.has(monitor.name))) throw failure;
     } catch (error) {
       await this.stop();
       throw error;
@@ -495,6 +505,8 @@ export class Daemon {
     this.every(this.powerInterval(), () => this.enqueue(() => this.power.check()));
     this.every(IDLE_CHECK_MS, () => this.enqueue(() => this.screensaver.checkIdle()));
     this.every(QUEUE_CHECK_MS, () => this.checkQueue());
+    this.checkClock();
+    this.every(this.clockInterval, () => this.checkClock());
     // Rating sync with sync.peer: a child process, outside the queue (docs/specs/sync.md)
     this.every(this.syncInterval, () => this.sync.tick());
   }
@@ -659,8 +671,9 @@ export class Daemon {
       if (this.monitors.has(monitor.name) || this.stopping) continue;
       this.logger.info('Monitor added', { monitor: monitor.name, geometry: geometry(monitor) });
       this.monitors.set(monitor.name, monitor);
-      // Spanning, the span starts again over the new area below
-      if (!this.spanChosen() && this.showsWallpaperOn(monitor.name) && !await this.startWallpaper(monitor)) {
+      // Spanning, the span starts again over the new area below; span chosen with nothing wide enough to span, the
+      // monitor gets its own, which syncSpan would not start
+      if (!this.spanning() && this.showsWallpaperOn(monitor.name) && !await this.startWallpaper(monitor)) {
         // Left out so the next poll tries again
         this.monitors.delete(monitor.name);
       }
@@ -676,12 +689,13 @@ export class Daemon {
   }
 
   // Starts a monitor's wallpaper; a failure is logged and cleaned up. Resolves to whether it started.
-  async startWallpaper(monitor) {
+  async startWallpaper(monitor, { onError = null } = {}) {
     try {
       await this.startScreen(monitor);
       return true;
     } catch (error) {
       this.logger.error('Failed to start monitor', { monitor: monitor.name, error: error.message });
+      onError?.(error);
       const screen = this.screens.get(monitor.name);
       if (screen) {
         this.screens.delete(monitor.name);
@@ -781,6 +795,25 @@ export class Daemon {
     }
   }
 
+  // The timers for wall-clock times (display.schedule, display.night_dim, the automatic preset's time rules, the
+  // visualizer tints) wait on the monotonic clock, so after a suspend they fire as late as the machine slept. When the
+  // wall clock moved apart from the monotonic one, each is decided now and set again. Returns whether it jumped.
+  checkClock() {
+    const mark = { wall: this.now(), mono: this.monotonic() };
+    const last = this.clockMark;
+    this.clockMark = mark;
+    if (!last || this.stopping) return false;
+    const jump = (mark.wall - last.wall) - (mark.mono - last.mono);
+    if (Math.abs(jump) < CLOCK_JUMP_MS) return false;
+    this.logger.info('The clock jumped (a suspend, or the time set): following timed changes again', { seconds: Math.round(jump / 1000) });
+    this.enqueue(() => this.schedule.apply());
+    this.dims.scheduleNight();
+    this.dims.applyDims().catch(error => this.logger.warn('Failed to apply the night dim', { error: error.message }));
+    this.enqueue(() => this.autoPreset.decide());
+    this.visualizers.retint?.();
+    return true;
+  }
+
   // Runs fn, sync or async, logging what it throws: for event and timer callbacks, whose failures would otherwise be
   // unhandled and stop the whole daemon (crash) over one load, tick or event
   guard(message, fn) {
@@ -873,13 +906,19 @@ export class Daemon {
         return summary;
       }
 
+      // Each screen on its own: one restarting or still starting (no open client) misses the items until its
+      // playlist loads again, which reads the library, and the others still get them
       for (const screen of this.screens.values()) {
-        if (this.playingStreams(this.screenMode(screen.monitor), screen.monitor)) continue;
-        const added = await appendToPlaylist(screen.client, {
-          database: this.database, config: this.config.get(), mode: this.screenMode(screen.monitor), monitor: screen.monitor, mediaIds: imported,
-          exclude: this.dropped
-        });
-        this.logger.info('Added imported media to playlist', { monitor: screen.monitor.name, added });
+        if (!screen.client || screen.client.closed || this.playingStreams(this.screenMode(screen.monitor), screen.monitor)) continue;
+        try {
+          const added = await appendToPlaylist(screen.client, {
+            database: this.database, config: this.config.get(), mode: this.screenMode(screen.monitor), monitor: screen.monitor, mediaIds: imported,
+            exclude: this.dropped
+          });
+          this.logger.info('Added imported media to playlist', { monitor: screen.monitor.name, added });
+        } catch (error) {
+          this.logger.warn('Failed to add imported media to a playlist', { monitor: screen.monitor.name, error: error.message });
+        }
       }
       return summary;
     } catch (error) {
@@ -1435,16 +1474,16 @@ export class Daemon {
     if (this.stopping || this.screens.get(screen.monitor.name) !== screen) {
       return;
     }
-    try {
-      await this.startScreen(screen.monitor);
-      this.logger.info('mpv restarted', { monitor: screen.monitor.name });
-      // Keeps the visualizer above the new wallpaper window (every monitor's, under the span)
-      if (screen.monitor.name === SPAN) this.visualizers.restackAll();
-      else this.visualizers.restack(screen.monitor.name);
-      await this.writeState();
-    } catch (error) {
-      this.logger.error('Failed to restart monitor', { monitor: screen.monitor.name, error: error.message });
+    // A restart that fails is stopped and tried again later (startWallpaper), not left half started with no client
+    if (!await this.startWallpaper(screen.monitor)) {
+      await this.writeState().catch(error => this.logger.warn('Failed to write state', { error: error.message }));
+      return;
     }
+    this.logger.info('mpv restarted', { monitor: screen.monitor.name });
+    // Keeps the visualizer above the new wallpaper window (every monitor's, under the span)
+    if (screen.monitor.name === SPAN) this.visualizers.restackAll();
+    else this.visualizers.restack(screen.monitor.name);
+    await this.writeState();
   }
 
   // Tries a given-up monitor again later, through the daemon's queue, unless it came back meanwhile
@@ -1571,9 +1610,10 @@ export class Daemon {
       dim_floor: this.dims.shownDim(null),
       visualizer: this.visualizers.summary(), auto: this.autoPreset.summary(), screensaver: this.screensaver.summary(), smoothing: this.smoothing.summary(), bounce: this.bounce.summary(),
       offload: this.offload.summary(), offload_status: { ...this.offload.hostsSummary?.(), paused: this.encodesPaused },
-      // The span's area and monitors while one wallpaper covers them all (backdrop span), else null; span_chosen
+      // The span's area and monitors while one wallpaper covers them all (backdrop span), else null,
       // whether it is asked for (it waits for a second monitor or something wide enough)
-      span: this.screens.has(SPAN) ? (({ x, y, width, height, monitors: names }) => ({ x, y, width, height, monitors: names }))(this.screens.get(SPAN).monitor) : null,
+      // with its socket and least width, so the CLI loads the span's playlist there, not a monitor's
+      span: this.screens.has(SPAN) ? (({ monitor: { x, y, width, height, monitors: names, minWidth }, socketPath }) => ({ x, y, width, height, monitors: names, minWidth, socket: socketPath }))(this.screens.get(SPAN)) : null,
       span_chosen: this.spanChosen(),
       audio: this.audioRelay.summary(), dropped: [...this.dropped]
     });

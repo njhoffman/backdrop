@@ -53,6 +53,19 @@ describe('DownloadCommand', () => {
     expect(db.getMedia(fresh).path).to.equal(null);
   });
 
+  it('downloads a purged item again when it is kept elsewhere, though its hash is its own', async () => {
+    const id = add();
+    await command.download({ total: 1 });
+    // Purged: the file gone, the hash kept; then kept on the other machine
+    await fs.remove(db.getMedia(id).path);
+    db.updateMedia(id, { path: null });
+    db.setStatus(id, 'kept');
+    const result = await command.download({ kept: true, ids: [id], total: 1 });
+    expect(result).to.include({ failed: 0 });
+    expect(result.downloaded).to.deep.equal([id]);
+    expect(db.getMedia(id)).to.include({ status: 'kept', duplicate_of: null, path: path.join(dir, 'inbox', `remote-${id}.mp4`) });
+  });
+
   it('skips undersized and already downloaded items and fills the requested successful count', async () => {
     add(1, [variant(640, 480)]);
     const done = add(2); db.updateMedia(done, { path: '/existing.mp4' });

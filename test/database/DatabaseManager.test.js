@@ -252,6 +252,20 @@ describe('DatabaseManager', () => {
     });
   });
 
+  describe('latest rating', () => {
+    it('takes the latest by when it was made in the star filter and stats, not the highest id', () => {
+      const id = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/1.mp4', width: 1920, height: 1080 });
+      db.addRating(id, 3, '1920x1080');
+      // A rating from the peer made earlier arrives later, so it gets the higher id
+      db.db.prepare(`INSERT INTO ratings (media_id, rating, orientation, created_at, origin)
+        VALUES (?, 1, 'landscape', '2000-01-01 00:00:00', 'peer:1')`).run(id);
+      expect(db.findMedia({ minRating: 3 }).map(item => item.id)).to.deep.equal([id]);
+      expect(db.countMedia({ minRating: 2 })).to.equal(1);
+      const ratings = db.getDetailedStats().ratings;
+      expect(ratings.map(row => [row.rating, row.count])).to.deep.equal([[3, 1]]);
+    });
+  });
+
   describe('tag counts', () => {
     it('counts the tags of downloaded items, most common first', () => {
       db.addMedia({ kind: 'video', source: 'local', source_id: 1, original_name: 'ocean night.mp4', path: '/m/1.mp4' });

@@ -16,6 +16,11 @@ export class MpvClient extends EventEmitter {
     this.pending = new Map();
   }
 
+  // Not connected: not yet open, or its socket closed (mpv gone, or close())
+  get closed() {
+    return !this.socket;
+  }
+
   static async connect(socketPath, { attempts = 1, delay = 200, timeout } = {}) {
     let lastError;
     for (let attempt = 0; attempt < attempts; attempt++) {

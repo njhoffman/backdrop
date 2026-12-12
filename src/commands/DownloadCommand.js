@@ -249,8 +249,9 @@ export class DownloadCommand {
       // The source's duration can be rounded or missing; the file's is the one that plays
       if (tooShort(info, this.config)) throw new Error(`Downloaded video is ${info.duration.toFixed(1)} s, shorter than library.min_duration`);
       const sha256 = await hashFile(partial);
+      // A purged item keeps its hash, so the same content downloaded again finds the item itself: not a duplicate
       const duplicate = this.database.getMediaBySha256(sha256);
-      if (duplicate) {
+      if (duplicate && duplicate.id !== media.id) {
         this.database.markDuplicate(media.id, duplicate.id);
         return this.database.getMedia(media.id);
       }
@@ -260,7 +261,7 @@ export class DownloadCommand {
         const latest = this.database.getMedia(media.id);
         if (!latest || latest.path || latest.status !== media.status) throw new Error('Media changed during download');
         const duplicate = this.database.getMediaBySha256(sha256);
-        if (duplicate) throw new Error(`Duplicate content of #${duplicate.id}`);
+        if (duplicate && duplicate.id !== media.id) throw new Error(`Duplicate content of #${duplicate.id}`);
         this.database.updateMedia(media.id, { path: file, sha256, kind: info.kind,
           width: info.width, height: info.height, duration: info.duration, fps: info.fps ?? null, original_name: path.basename(file) });
       });

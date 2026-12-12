@@ -31,8 +31,10 @@ export function relayModules(listing) {
 }
 
 export class RelayPipe {
-  constructor({ host, spawn, exec, logger, ssh = 'ssh', firstDelay = FIRST_DELAY_MS, maxDelay = MAX_DELAY_MS, now = Date.now }) {
-    Object.assign(this, { host, spawn, exec, logger, ssh, firstDelay, maxDelay, now });
+  // onSinkMade: RELAY_SINK was gone when the pipe started again (the sound server here restarted) and was made anew, so
+  // what records its monitor has to open it again
+  constructor({ host, spawn, exec, logger, ssh = 'ssh', firstDelay = FIRST_DELAY_MS, maxDelay = MAX_DELAY_MS, now = Date.now, onSinkMade = null }) {
+    Object.assign(this, { host, spawn, exec, logger, ssh, firstDelay, maxDelay, now, onSinkMade });
     this.sink = null;
     this.children = [];
     this.running = false;
@@ -60,13 +62,27 @@ export class RelayPipe {
     await this.release();
   }
 
-  // Makes RELAY_SINK unless it is there already (left by a daemon that was killed)
+  // Makes RELAY_SINK unless it is there already (left by a daemon that was killed). Resolves to whether it made it.
   async makeSink() {
     try {
-      if (relayModules(await this.exec('pactl', ['list', 'short', 'modules'])).length) return;
+      if (relayModules(await this.exec('pactl', ['list', 'short', 'modules'])).length) return false;
       await this.exec('pactl', ['load-module', 'module-null-sink', `sink_name=${RELAY_SINK}`, `sink_properties=device.description=${shellQuote(`relay from ${this.host}`)}`]);
+      return true;
     } catch (error) {
       this.logger.warn('Failed to make the relay sink', { error: error.message });
+      return false;
+    }
+  }
+
+  // A restart of the pipe: the sink made again first, since a restart of the sound server here, which ends pacat,
+  // takes the null sink with it
+  async reopen() {
+    const made = await this.makeSink();
+    if (!this.running || this.children.length) return;
+    this.open();
+    if (made) {
+      this.logger.info('Made the relay sink again', { host: this.host });
+      await Promise.resolve(this.onSinkMade?.()).catch(error => this.logger.warn('Failed to follow the new relay sink', { error: error.message }));
     }
   }
 
@@ -101,7 +117,7 @@ export class RelayPipe {
       this.logger.warn('Audio relay ended, starting it again', { host: this.host, which, code, delay: this.delay });
       this.timer = setTimeout(() => {
         this.timer = null;
-        if (this.running && !this.children.length) this.open();
+        if (this.running && !this.children.length) this.reopen();
       }, this.delay);
       this.delay = Math.min(this.delay * 2, this.maxDelay);
     };

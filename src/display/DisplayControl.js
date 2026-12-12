@@ -4,6 +4,7 @@ import { sendControl } from './control.js';
 import { readNextFilters } from './nextFilters.js';
 import { MpvClient } from './MpvClient.js';
 import { pointerMonitor, run } from './Monitors.js';
+import { SPAN } from './span.js';
 import { dimFloor, readState } from './state.js';
 import { fadeOutBeforeSwitch } from './daemon/WallpaperFade.js';
 import { MODES, MODE_KINDS, appendToPlaylist, contrastFor, displayMode, dropEntries, getChosenMode, getMode, getModeHold, getPlaylistFilter, getWallpaperPreset, loadPlaylist, otherMode, playlistMatch, queueMatching, setMode, setPlaylistFilter } from './Playlist.js';
@@ -58,8 +59,12 @@ export function parseBounce(spec, media, display) {
 }
 
 // Monitors with a running wallpaper (an mpv socket); none while the wallpaper is off or the daemon stopped
-function wallpaperMonitors(state) {
-  return (state?.monitors ?? []).filter(monitor => monitor.socket);
+// The wallpapers to load a playlist into: each monitor's, or while one wallpaper spans them the span, once, as the
+// daemon's span monitor (its area, least width and spanFits), never a monitor's playlist in the span's mpv
+export function wallpaperMonitors(state) {
+  const monitors = (state?.monitors ?? []).filter(monitor => monitor.socket);
+  const span = state?.span?.socket ? { ...state.span, name: SPAN, span: true, primary: false } : null;
+  return span ? [span, ...monitors.filter(monitor => monitor.socket !== span.socket)] : monitors;
 }
 
 // Talks to the running daemon's mpv instances; the target is the monitor under the pointer

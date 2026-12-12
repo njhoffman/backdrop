@@ -98,6 +98,28 @@ describe('RelayPipe', () => {
     expect(warnings.map(([message]) => message)).to.deep.equal(['Audio relay ended, starting it again', 'Audio relay ended, starting it again']);
   });
 
+  it('makes the sink again when the sound server here lost it, and says so', async () => {
+    let made = 0;
+    const relay = new RelayPipe({
+      host: 'charon', exec, spawn, firstDelay: 100, maxDelay: 300, now: () => clock.now, onSinkMade: () => { made++; },
+      logger: { info() {}, debug() {}, warn: (message, meta) => warnings.push([message, meta]) }
+    });
+    await relay.start('a');
+    expect(made).to.equal(0);
+    // pipewire-pulse restarted: the null sink is gone, and pacat with it
+    modules = '';
+    children[1].child.emit('exit', 1);
+    await clock.tickAsync(100);
+    expect(children).to.have.length(4);
+    expect(calls.filter(call => call.startsWith('load-module'))).to.have.length(2);
+    expect(made).to.equal(1);
+    // An end with the sink still there makes nothing
+    children[3].child.emit('exit', 1);
+    await clock.tickAsync(200);
+    expect(children).to.have.length(6);
+    expect(made).to.equal(1);
+  });
+
   it('stops the pipe and removes the sink, starting nothing after', async () => {
     const relay = pipe();
     await relay.start('a');

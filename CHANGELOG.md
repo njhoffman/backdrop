@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.115.1] - 2026-12-12
+
+### Fixed
+
+- While one wallpaper spans the monitors, `mode`, `playlist`, imports and moves load the span's playlist once, with only
+  items wide enough to span, where they loaded each monitor's playlist into it, sized for one monitor.
+- A monitor that changes or is plugged in while span is chosen but has nothing wide enough to span gets its own
+  wallpaper, where it stayed black until the next change.
+- A wallpaper whose mpv cannot be reached on a restart is stopped and tried again later, where it was left half started
+  and black; at start one monitor that fails no longer stops the daemon and the other monitors (the start fails only
+  when none starts).
+- `display.schedule`, `display.night_dim`, the automatic preset's times and the visualizer tints follow the clock again
+  after a suspend, where they switched as many hours late as the machine slept.
+- A wallpaper preset's stream follows the music dim and the night dim as they change.
+- An import adds its items to the other monitors when one is restarting, where the whole run stopped.
+- The audio relay makes its sink again after the sound server here restarts, and the visualizer reads it again.
+- An item purged from the trash downloads again when it is kept on the other machine, where every try failed as a
+  duplicate of itself.
+- The star filter (`--min-rating`, the playlist filter, the web Library) and `stats` take an item's latest rating by
+  when it was made, as its status does, so an older rating synced later no longer counts.
+
 ## [3.115.0] - 2026-12-12
 
 ### Changed

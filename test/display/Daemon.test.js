@@ -385,7 +385,7 @@ describe('Daemon', () => {
       expect(spawned).to.have.length(1);
       expect(spawned[0].args).to.include('3640x1920+0+0');
       const state = await readState(tempDir);
-      expect(state.span).to.deep.equal({ x: 0, y: 0, width: 3640, height: 1920, monitors: ['DP-1', 'HDMI-1'] });
+      expect(state.span).to.deep.equal({ x: 0, y: 0, width: 3640, height: 1920, monitors: ['DP-1', 'HDMI-1'], minWidth: 2560, socket: path.join(tempDir, 'span.sock') });
       expect(state.monitors.map(monitor => monitor.socket)).to.deep.equal([path.join(tempDir, 'span.sock'), path.join(tempDir, 'span.sock')]);
       // Only the wide item: the 4:3 one is far narrower than the monitors together
       const loaded = clients[0].client.commands.filter(call => call[0] === 'loadfile').map(call => call[1]);
@@ -407,6 +407,19 @@ describe('Daemon', () => {
       setSpan(db, false);
       await daemon.syncSpan();
       expect([...daemon.screens.keys()].sort()).to.deep.equal(['DP-1', 'HDMI-1']);
+      await daemon.stop();
+    });
+
+    it('gives a monitor that changes its own wallpaper while span waits for something wide enough', async () => {
+      db.addMedia({ kind: 'video', source: 'local', source_id: 'flat', path: '/m/flat.mp4', width: 1080, height: 1080 });
+      setSpan(db, true);
+      const daemon = makeDaemon();
+      await daemon.start();
+      expect([...daemon.screens.keys()].sort()).to.deep.equal(['DP-1', 'HDMI-1']);
+      layout = LISTMONITORS_TWO.replace('HDMI-1 connected 1080x1920+2560+0\n', 'HDMI-1 connected 1920x1080+2560+0\n');
+      await daemon.checkMonitors();
+      expect([...daemon.screens.keys()].sort()).to.deep.equal(['DP-1', 'HDMI-1']);
+      expect(daemon.screens.get('HDMI-1').monitor).to.include({ width: 1920, height: 1080 });
       await daemon.stop();
     });
 
@@ -661,6 +674,29 @@ describe('Daemon', () => {
       expect(calls).to.deep.equal([{ dirs: ['/walls'], resolution: '2560x1440', stopping: false, whenLocked: 'skip', concurrency: 2 }]);
       const appended = clients.map(c => c.client.commands.filter(cmd => cmd[0] === 'loadfile' && cmd[2] === 'append-play'));
       expect(appended).to.deep.equal([[['loadfile', '/m/1.mp4', 'append-play']], [['loadfile', '/m/1.mp4', 'append-play']]]);
+      await daemon.stop();
+    });
+
+    it('appends imported media to the other monitors when one has no open connection', async () => {
+      config.set('library.import_dirs', ['/walls']);
+      const fits = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/1.mp4', width: 2560, height: 1920 });
+      const warnings = [];
+      const daemon = makeDaemon({
+        logger: { ...silentLogger, warn: (message, meta) => warnings.push(message) },
+        importer: {
+          importDirs: async () => {
+            // One restarting: its connection closed; the other's appends fail
+            clients[0].client.close();
+            clients[1].client.command = async () => { throw new Error('mpv connection is not open'); };
+            return { imported: [fits] };
+          }
+        }
+      });
+      await daemon.start();
+      const summary = await daemon.importing;
+      expect(summary).to.not.equal(null);
+      expect(clients[0].client.commands.filter(cmd => cmd[2] === 'append-play')).to.deep.equal([]);
+      expect(warnings).to.include('Failed to add imported media to a playlist');
       await daemon.stop();
     });
 
@@ -1006,6 +1042,40 @@ describe('Daemon', () => {
       expect(spawned).to.have.length(3);
       expect(spawned[2].args).to.include('2560x1440+0+0');
       expect(clients[0].client.closed).to.be.true;
+      await daemon.stop();
+    });
+
+    it('stops a restart that cannot reach mpv and tries the monitor again later, not leaving it half started', async () => {
+      const daemon = makeDaemon({ giveUpRetry: 30 });
+      await daemon.start();
+      const name = spawned[0].args.includes('2560x1440+0+0') ? 'DP-1' : 'HDMI-1';
+      connectError = new Error('Cannot connect to mpv');
+      spawned[0].child.exit(1);
+      for (let waited = 0; !daemon.retries.has(name) && waited < 2000; waited += 10) await new Promise(resolve => setTimeout(resolve, 10));
+      // The half-started xwinwrap is ended and out of screens, so state.json names no socket without a client
+      expect(daemon.screens.has(name)).to.equal(false);
+      expect(spawned[2].child.killed || kills.some(([pid]) => Math.abs(pid) === spawned[2].child.pid)).to.equal(true);
+      connectError = null;
+      for (let waited = 0; !daemon.screens.has(name) && waited < 2000; waited += 10) await new Promise(resolve => setTimeout(resolve, 10));
+      expect(daemon.screens.get(name).client).to.not.equal(null);
+      await daemon.stop();
+    });
+
+    it('starts with the monitors that start, trying one that failed again later', async () => {
+      let connects = 0;
+      const daemon = makeDaemon({
+        giveUpRetry: 30,
+        connect: async socketPath => {
+          if (connects++ === 0) throw new Error('Cannot connect to mpv');
+          const client = new FakeMpvClient();
+          clients.push({ socketPath, client });
+          return client;
+        }
+      });
+      await daemon.start();
+      expect(daemon.screens.size).to.equal(1);
+      for (let waited = 0; daemon.screens.size < 2 && waited < 2000; waited += 10) await new Promise(resolve => setTimeout(resolve, 10));
+      expect(daemon.screens.size).to.equal(2);
       await daemon.stop();
     });
 
@@ -2410,6 +2480,30 @@ describe('Daemon', () => {
     });
   });
 
+  describe('clock jumps', () => {
+    it('follows the schedule, night dim, automatic preset and tints again when the wall clock jumps, as after a suspend', async () => {
+      let wall = Date.parse('2026-12-12T23:00:00');
+      let mono = 1000;
+      const daemon = makeDaemon({ now: () => wall, monotonic: () => mono, clockInterval: 0 });
+      await daemon.start();
+      const calls = [];
+      daemon.schedule.apply = async () => { calls.push('schedule'); };
+      daemon.dims.scheduleNight = () => calls.push('night');
+      daemon.dims.applyDims = async () => { calls.push('dims'); };
+      daemon.autoPreset.decide = async () => { calls.push('auto'); };
+      daemon.visualizers.retint = () => calls.push('tint');
+      // A minute of both: no jump
+      wall += 60_000; mono += 60_000;
+      expect(daemon.checkClock()).to.equal(false);
+      // Asleep for nine hours: the wall clock moved, the monotonic one a minute
+      wall += 9 * 3600_000; mono += 60_000;
+      expect(daemon.checkClock()).to.equal(true);
+      await daemon.enqueue(async () => {});
+      expect(calls.sort()).to.deep.equal(['auto', 'dims', 'night', 'schedule', 'tint']);
+      await daemon.stop();
+    });
+  });
+
   describe('wallpaper dim while music plays', () => {
     let daemon, visualizers;
     beforeEach(async () => {
@@ -2450,6 +2544,17 @@ describe('Daemon', () => {
       visualizers.musicDim = 0;
       await daemon.applyDims();
       expect(client.properties.contrast).to.equal(-5);
+    });
+
+    it('dims a wallpaper preset\'s stream with the music and back, though it has no item', async () => {
+      const screen = [...daemon.screens.values()].find(each => each.client === clients[0].client);
+      Object.assign(screen, { media: null, stream: { url: 'https://example.invalid/live', speed: 1 } });
+      visualizers.musicDim = 30;
+      await daemon.applyDims();
+      expect(clients[0].client.properties.contrast).to.equal(-30);
+      visualizers.musicDim = 0;
+      await daemon.applyDims();
+      expect(clients[0].client.properties.contrast).to.equal(0);
     });
 
     it('fades the music dim in steps, and a load ends the fade with the item\'s contrast at once', async () => {

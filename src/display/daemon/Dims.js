@@ -51,14 +51,15 @@ export class Dims {
     this.nightTimer = null;
   }
 
-  // Sets every wallpaper's contrast again when the music dim changes, with each item's dim read again
+  // Sets every wallpaper's contrast again when the music or night dim changes, streams included, with each item's dim read again
   // (`backdrop dim` may have changed it since it loaded), fading to it (fadeContrast)
   async applyDims() {
     const daemon = this.daemon;
     if (daemon.stopping) return;
     await Promise.all([...daemon.screens.values()].map(async screen => {
-      if (!screen.client || !screen.media) return;
-      screen.media = daemon.database.getMedia(screen.media.id) ?? screen.media;
+      // A wallpaper preset's stream has no item, and no dim of its own: the music and night dims only
+      if (!screen.client || (!screen.media && !screen.stream)) return;
+      if (screen.media) screen.media = daemon.database.getMedia(screen.media.id) ?? screen.media;
       try {
         await this.fadeContrast(screen, contrastFor(this.shownDim(screen.media)));
       } catch (error) {

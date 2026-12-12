@@ -571,8 +571,9 @@ export class DatabaseManager {
         ratingConditions.push('r.orientation = ?');
         params.push(filters.orientation);
       }
-      // Only the latest rating counts, so an item re-rated lower drops out of higher filters
-      ratingConditions.push('r.id = (SELECT MAX(id) FROM ratings WHERE media_id = m.id)');
+      // Only the latest rating counts, so an item re-rated lower drops out of higher filters; latest by when it was
+      // made, as for the status, since a synced rating gets a higher id than a newer one here
+      ratingConditions.push(`r.id = (SELECT id FROM ratings WHERE media_id = m.id ORDER BY ${LATEST_RATING} LIMIT 1)`);
       conditions.push(`EXISTS (SELECT 1 FROM ratings r WHERE ${ratingConditions.join(' AND ')})`);
     }
     return { conditions, params };
@@ -910,10 +911,10 @@ export class DatabaseManager {
   // Breakdowns for `backdrop stats`; duplicates are left out everywhere
   getDetailedStats({ since = null, topQueries = 5 } = {}) {
     const all = sql => this.db.prepare(sql).all();
-    // Current rating of every rated item: its latest rating row
+    // Current rating of every rated item: its latest rating row, by when it was made (LATEST_RATING)
     const current = `
       SELECT r.* FROM ratings r
-      JOIN (SELECT media_id, MAX(id) AS id FROM ratings GROUP BY media_id) latest ON latest.id = r.id`;
+      WHERE r.id = (SELECT id FROM ratings WHERE media_id = r.media_id ORDER BY ${LATEST_RATING} LIMIT 1)`;
 
     const kinds = all(`
       SELECT kind,

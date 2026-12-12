@@ -419,6 +419,31 @@ describe('DisplayControl', () => {
       });
     });
 
+    describe('while one wallpaper spans the monitors', () => {
+      beforeEach(async () => {
+        const socket = path.join(tempDir, 'span.sock');
+        await writeDaemonState(tempDir, {
+          pid: process.pid,
+          monitors: MONITORS.map(m => ({ ...m, socket })),
+          span: { x: 0, y: 0, width: 3640, height: 1920, monitors: ['DP-1', 'HDMI-1'], minWidth: 2560, socket }
+        });
+      });
+
+      it('loads the span\'s playlist once, with only items wide enough to span, for a mode change, a filter and an append', async () => {
+        const wide = db.addMedia({ kind: 'image', source: 'local', source_id: 1, path: '/m/wide.png', width: 7680, height: 4000, original_name: 'ocean.png' });
+        db.addMedia({ kind: 'image', source: 'local', source_id: 2, path: '/m/tall.png', width: 4000, height: 6000, original_name: 'ocean2.png' });
+        const span = clientFor('span');
+        expect((await control.mode('image')).counts).to.deep.equal({ span: 1 });
+        expect(span.commands.filter(cmd => cmd[0] === 'loadfile').map(cmd => cmd[1])).to.deep.equal(['/m/wide.png']);
+        span.commands = [];
+        expect((await control.playlist({ tag: ['ocean'] })).monitors).to.deep.equal({ span: { count: 1, fallback: false } });
+        expect(span.commands.filter(cmd => cmd[0] === 'loadfile').map(cmd => cmd[1])).to.deep.equal(['/m/wide.png']);
+        span.commands = [];
+        span.properties.playlist = [];
+        expect(await control.appendMedia([wide])).to.deep.equal({ span: 1 });
+      });
+    });
+
     describe('appendMedia', () => {
       it('appends to every monitor in the current mode', async () => {
         const id = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/v.mp4', width: 4000, height: 4000 });
