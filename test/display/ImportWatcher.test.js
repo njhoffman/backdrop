@@ -39,7 +39,7 @@ describe('ImportWatcher', () => {
       importDirs: async (monitor, options) => { runs.push({ monitor: monitor.name, ...options }); return results.shift() ?? { imported: [] }; },
       ...overrides
     };
-    return new ImportWatcher(daemon, { settle: 10, retry: 30 });
+    return new ImportWatcher(daemon, { settle: 10, retry: 30, rewatch: 1000 });
   }
   // Waits for a scheduled pass to run
   const settled = async (ms = 25) => { await sleep(ms); await daemon.importing; };
@@ -131,15 +131,37 @@ describe('ImportWatcher', () => {
     watcher.stop();
   });
 
-  it('stops watching a folder whose watch fails', () => {
+  it('stops watching a folder whose watch fails and tries it again later, warning once', async () => {
     const watcher = makeWatcher();
     watcher.start();
+    warnings = [];
     watched[0].watcher.emit('error', new Error('ENOENT'));
 
     expect(watched[0].watcher.closed).to.be.true;
     expect(watcher.watching).to.deep.equal([path.join(tempDir, 'b')]);
+    expect(warnings).to.have.length(1);
     expect(warnings[0][1]).to.include({ error: 'ENOENT' });
+    await sleep(1000);
+    expect(watcher.watching).to.have.members([path.join(tempDir, 'a'), path.join(tempDir, 'b')]);
+    // Back, it imports what came meanwhile
+    await settled();
+    expect(runs).to.have.length(1);
     watcher.stop();
+  });
+
+  it('watches a missing import folder once it appears, warning once while it is missing', async () => {
+    const watcher = makeWatcher();
+    watcher.start();
+    const missing = path.join(tempDir, 'missing');
+    expect(watcher.watching).to.not.include(missing);
+    await sleep(1000);
+    expect(warnings.filter(([, meta]) => meta.dir === missing)).to.have.length(1);
+    await fs.ensureDir(missing);
+    await sleep(1000);
+    expect(watcher.watching).to.include(missing);
+    watcher.stop();
+    await sleep(5000);
+    expect(watched.filter(entry => entry.dir === missing)).to.have.length(1);
   });
 
   it('does nothing once the daemon is stopping', async () => {

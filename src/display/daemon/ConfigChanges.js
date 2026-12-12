@@ -2,6 +2,9 @@ import path from 'path';
 import { notifyError } from '../../utils/notify.js';
 import { visualizerSettings } from '../../visualizer/settings.js';
 
+// How often a config watch that failed is tried again
+export const CONFIG_REWATCH_MS = 60_000;
+
 // Settings a saved config change applies to the running daemon, by how: taken in (read where used),
 // durations (also changed on what plays now), bounce (playlist entries swapped), eligibility (playlists brought in line, keeping what plays), monitors (layout
 // reconciled) or imports (the folders imported). Any other display, library or paths setting needs a
@@ -36,19 +39,56 @@ export class ConfigChanges {
   // Applies saved changes to the config file without a restart (see applyConfigChange). The directory is
   // watched rather than the file, since editors often save by renaming a new file over it; changes are read
   // once the file has been quiet for configSettle.
-  watch() {
+  // A watch that fails, or cannot start (the folder gone for a moment), is tried again every rewatch ms, logged once;
+  // once back, the file is read again, since a change may have come meanwhile
+  watch({ again = false } = {}) {
     const file = this.daemon.config.configPath;
-    if (!this.daemon.watch || !file) return;
+    if (!this.daemon.watch || !file || this.daemon.stopping) return;
+    const rewatch = () => {
+      if (this.rewatchTimer || this.daemon.stopping) return;
+      this.rewatchTimer = setTimeout(() => {
+        this.rewatchTimer = null;
+        this.watch({ again: true });
+      }, this.rewatchMs ?? CONFIG_REWATCH_MS);
+      this.rewatchTimer.unref?.();
+    };
+    const warnOnce = (message, meta) => {
+      if (this.warned) return;
+      this.warned = true;
+      this.daemon.logger.warn(message, { file, ...meta });
+    };
     try {
-      this.daemon.configWatcher = this.daemon.watch(path.dirname(file), (event, name) => {
+      const watcher = this.daemon.watch(path.dirname(file), (event, name) => {
         if (name && name !== path.basename(file)) return;
-        clearTimeout(this.daemon.configTimer);
-        this.daemon.configTimer = setTimeout(() => this.daemon.enqueue(() => this.apply()), this.daemon.configSettle);
+        this.changed();
       });
-      this.daemon.configWatcher.on('error', error => this.daemon.logger.warn('Config watch failed', { error: error.message }));
+      this.daemon.configWatcher = watcher;
+      watcher.on('error', error => {
+        warnOnce('Config watch failed; trying it again later', { error: error.message });
+        watcher.close();
+        if (this.daemon.configWatcher === watcher) this.daemon.configWatcher = null;
+        rewatch();
+      });
+      if (again) {
+        this.warned = false;
+        this.daemon.logger.info('Watching the config file again', { file });
+        this.changed();
+      }
     } catch (error) {
-      this.daemon.logger.warn('Not watching the config file; use `backdrop visualizer reload`', { file, error: error.message });
+      warnOnce('Not watching the config file for now; trying it again later (backdrop visualizer reload reads it)', { error: error.message });
+      rewatch();
     }
+  }
+
+  // A change to the file: applied once it has been quiet for configSettle
+  changed() {
+    clearTimeout(this.daemon.configTimer);
+    this.daemon.configTimer = setTimeout(() => this.daemon.enqueue(() => this.apply()), this.daemon.configSettle);
+  }
+
+  stopWatching() {
+    clearTimeout(this.rewatchTimer);
+    this.rewatchTimer = null;
   }
 
   // Applies a saved config file. The whole file is loaded and checked again first: a file that no longer

@@ -6,6 +6,8 @@ import path from 'path';
 export const IMPORT_SETTLE_MS = 2000;
 // How long to wait before trying again when `backdrop import` holds the import lock
 export const IMPORT_RETRY_MS = 10_000;
+// How often a folder missing or whose watch failed is tried again
+export const WATCH_RETRY_MS = 60_000;
 
 function isInside(file, dir) {
   const relative = path.relative(dir, file);
@@ -18,12 +20,16 @@ function isInside(file, dir) {
 // inotify sees changes made on this machine only, so files a network share gains from elsewhere wait for
 // the next start or `backdrop import`.
 export class ImportWatcher {
-  constructor(daemon, { settle = IMPORT_SETTLE_MS, retry = IMPORT_RETRY_MS } = {}) {
+  constructor(daemon, { settle = IMPORT_SETTLE_MS, retry = IMPORT_RETRY_MS, rewatch = WATCH_RETRY_MS } = {}) {
     this.daemon = daemon;
     this.settle = settle;
     this.retry = retry;
+    this.rewatch = rewatch;
     this.watchers = [];
     this.timer = null;
+    this.rewatchTimer = null;
+    // Folders warned about, so a folder missing for days is logged once
+    this.warned = new Set();
   }
 
   get watching() {
@@ -33,27 +39,66 @@ export class ImportWatcher {
   // Watches the configured folders, replacing any earlier watches; nothing when watching is off
   start() {
     this.stop();
+    this.warned.clear();
     const { library } = this.daemon.config.get();
     if (!this.daemon.watch || !library.watch_imports) return;
+    this.watchMissing();
+    if (this.watchers.length) this.daemon.logger.info('Watching import folders', { dirs: this.watching });
+  }
+
+  // Watches each configured folder not watched yet; one missing, or whose watch fails, is tried again every
+  // rewatch ms (logged once), and a folder that comes back is imported from
+  watchMissing() {
+    const { library } = this.daemon.config.get();
+    if (this.daemon.stopping || !this.daemon.watch || !library.watch_imports) return;
+    let missing = false;
     for (const dir of library.import_dirs) {
-      if (!fs.existsSync(dir)) continue;
+      if (this.watching.includes(dir)) continue;
+      if (!fs.existsSync(dir)) {
+        missing = true;
+        this.warnOnce(dir, 'Import folder missing; watching for it', {});
+        continue;
+      }
       try {
         const watcher = this.daemon.watch(dir, { recursive: true }, (event, name) => this.changed(dir, name));
         watcher.on('error', error => {
-          this.daemon.logger.warn('Import folder watch failed', { dir, error: error.message });
+          this.warnOnce(dir, 'Import folder watch failed; trying it again later', { error: error.message });
           this.unwatch(watcher);
+          this.scheduleRewatch();
         });
         this.watchers.push({ dir, watcher });
+        if (this.warned.delete(dir)) {
+          this.daemon.logger.info('Watching import folder again', { dir });
+          this.schedule(this.settle);
+        }
       } catch (error) {
-        this.daemon.logger.warn('Not watching import folder', { dir, error: error.message });
+        missing = true;
+        this.warnOnce(dir, 'Not watching import folder; trying it again later', { error: error.message });
       }
     }
-    if (this.watchers.length) this.daemon.logger.info('Watching import folders', { dirs: this.watching });
+    if (missing) this.scheduleRewatch();
+  }
+
+  warnOnce(dir, message, meta) {
+    if (this.warned.has(dir)) return;
+    this.warned.add(dir);
+    this.daemon.logger.warn(message, { dir, ...meta });
+  }
+
+  scheduleRewatch() {
+    if (this.rewatchTimer || this.daemon.stopping) return;
+    this.rewatchTimer = setTimeout(() => {
+      this.rewatchTimer = null;
+      this.watchMissing();
+    }, this.rewatch);
+    this.rewatchTimer.unref?.();
   }
 
   stop() {
     clearTimeout(this.timer);
     this.timer = null;
+    clearTimeout(this.rewatchTimer);
+    this.rewatchTimer = null;
     for (const { watcher } of this.watchers) watcher.close();
     this.watchers = [];
   }

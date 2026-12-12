@@ -1397,6 +1397,7 @@ export class Daemon {
     this.retries.clear();
     this.dims.stopNight();
     clearTimeout(this.configTimer);
+    this.configChanges.stopWatching();
     this.configWatcher?.close();
     this.importWatcher.stop();
     this.outputWatcher?.stop();

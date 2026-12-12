@@ -1981,6 +1981,22 @@ describe('Daemon', () => {
       expect(daemon.importWatcher.watching).to.deep.equal([]);
     });
 
+    it('watches the config directory again after its watch fails, reading the file once it is back', async () => {
+      const warns = [];
+      daemon.logger = { ...silentLogger, warn: (message, meta) => warns.push(message) };
+      daemon.configChanges.rewatchMs = 10;
+      const first = watched.watcher;
+      first.emit('error', new Error('EMFILE'));
+      first.emit('error', new Error('EMFILE'));
+      expect(first.closed).to.be.true;
+      expect(warns.filter(message => /Config watch failed/.test(message))).to.have.length(1);
+      sections.push({ ...config.get().visualizer, opacity: 0.4 });
+      await new Promise(resolve => setTimeout(resolve, 40));
+      await daemon.queue;
+      expect(watched.watcher).to.not.equal(first);
+      expect(calls).to.include('refresh');
+    });
+
     it('watches the config directory and refreshes the visualizer when its section changed', async () => {
       expect(watched.dir).to.equal(path.join(tempDir, 'config'));
       sections.push({ ...config.get().visualizer, opacity: 0.5 });

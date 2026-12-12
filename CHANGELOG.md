@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - After a daemon killed with SIGKILL, a new process reusing its pid no longer makes `start` think it still runs, leaving its wallpapers up.
 - Dropping a file that failed to play no longer removes another playlist entry when a `next` moved entries at the same moment.
 - A request the daemon cannot apply (`backdrop next`, `stop -m`, a menu action) reports the daemon's error at once instead of waiting 15 s and saying the daemon did not answer.
+- An import folder missing at start, or whose watch failed, is watched again once it is back (tried every minute, logged once), and so is the config file after its watch fails; what changed meanwhile is taken in.
 
 ## [3.110.0] - 2026-12-12
 
