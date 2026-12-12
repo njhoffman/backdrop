@@ -39,6 +39,7 @@ import { settlesWithin } from '../utils/wait.js';
 import { daemonLockPath, statePath, nextFiltersPath } from './runtimeFiles.js';
 import { FileLock } from '../utils/fileLock.js';
 import { Screensaver, IDLE_CHECK_MS, reservedPresets } from './daemon/Screensaver.js';
+import { SyncSchedule, SYNC_CHECK_MS } from './daemon/Sync.js';
 
 // A queued task running longer than this is logged with where it was queued from; checked this often
 export const QUEUE_SLOW_MS = 30_000;
@@ -172,7 +173,7 @@ export class Daemon {
     spawn = spawnProcess, exec = runBounded, connect = MpvClient.connect, kill = process.kill,
     restartDelay = RESTART_DELAY_MS, giveUpRetry = GIVE_UP_RETRY_MS, firstFileTimeout = FIRST_FILE_TIMEOUT_MS, stopGrace = STOP_GRACE_MS, dimFade = DIM_FADE_MS, wallpaperFadeStep = WALLPAPER_FADE_STEP_MS,
     healthInterval = HEALTH_INTERVAL_MS, purgeInterval = PURGE_INTERVAL_MS, importProgressInterval = IMPORT_PROGRESS_MS,
-    monitorInterval = MONITOR_POLL_MS, now = Date.now, readFile, readPower,
+    monitorInterval = MONITOR_POLL_MS, now = Date.now, readFile, readPower, syncInterval = SYNC_CHECK_MS, runSync = null,
     importer = new Importer({ config, database, logger }),
     purge = () => purgeTrash({ config, database, logger }),
     thumbnail = media => thumbnailFor(media, config.get().paths.thumbnails, { logger, nice: true }),
@@ -246,6 +247,7 @@ export class Daemon {
     this.importer = importer;
     this.importing = Promise.resolve();
     this.healthInterval = healthInterval;
+    this.syncInterval = syncInterval;
     this.purgeInterval = purgeInterval;
     this.importProgressInterval = importProgressInterval;
     this.monitorInterval = monitorInterval;
@@ -316,6 +318,7 @@ export class Daemon {
     // After the cover's colors, so a pulse fades back to them
     this.nowPlaying.subscribe(kind => (kind === 'cover' ? this.songPulse() : undefined));
     this.autoPreset = new AutoPreset(this, { nowPlaying: this.nowPlaying });
+    this.sync = new SyncSchedule(this, { run: runSync });
     this.audioRelay = new AudioRelay(this, audioRelay);
     this.loadInterval = loadInterval;
     this.queue = Promise.resolve();
@@ -485,6 +488,8 @@ export class Daemon {
     this.every(this.powerInterval(), () => this.enqueue(() => this.power.check()));
     this.every(IDLE_CHECK_MS, () => this.enqueue(() => this.screensaver.checkIdle()));
     this.every(QUEUE_CHECK_MS, () => this.checkQueue());
+    // Rating sync with sync.peer: a child process, outside the queue (docs/specs/sync.md)
+    this.every(this.syncInterval, () => this.sync.tick());
   }
 
   // Wanted by the user and allowed by the system load (a look may still hide it on a monitor: showsWallpaperOn)

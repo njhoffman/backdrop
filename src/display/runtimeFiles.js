@@ -49,3 +49,12 @@ export function webPath(runtimeDir) {
 export function audioPath(runtimeDir) {
   return path.join(runtimeDir, 'audio.json');
 }
+
+// Rating sync (docs/specs/sync.md): one `backdrop sync` at a time, and the last one's result
+export function syncLockPath(runtimeDir) {
+  return path.join(runtimeDir, 'sync.lock');
+}
+
+export function syncStatusPath(runtimeDir) {
+  return path.join(runtimeDir, 'sync-status.json');
+}

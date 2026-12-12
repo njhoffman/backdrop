@@ -504,6 +504,27 @@ SSH. --host does any of these on that machine instead.`,
     ],
     seeAlso: ['backdrop encodes', 'backdrop copies']
   },
+  sync: {
+    summary: 'Sync ratings, undo, speed and bounce with another machine',
+    description: `Exchanges the changes each machine has not seen with sync.peer over SSH (it runs backdrop sync there).
+Ratings merge, an item's status following its latest rating wherever it was made; an undo takes its rating back on both;
+the latest speed or bounce wins. Files follow the status on each machine, and items kept there that have no file here
+are downloaded. Dim stays per machine. With sync.peer, the daemon syncs within 15 s of a change made here, and every
+sync.interval_minutes.`,
+    usage: ['backdrop sync [now | status] [switches]'],
+    commands: [
+      ['now', 'Sync now (the default)'],
+      ['status', 'The peer, this machine\'s changes and the last sync']
+    ],
+    // The action's words are the Commands
+    arguments: [],
+    examples: [
+      ['backdrop sync', 'Sync with sync.peer now'],
+      ['backdrop sync --peer charon', 'Sync with charon, whatever sync.peer says'],
+      ['backdrop sync status', 'When it last synced, and what came and went']
+    ],
+    seeAlso: ['backdrop keep', 'backdrop undo', 'backdrop speed']
+  },
   encodes: {
     summary: 'Show, gate or force the background encodes',
     description: `The reversing for bounce and the smoothing wait for the load to stay low. gate sets the load they wait

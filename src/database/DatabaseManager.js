@@ -1,9 +1,10 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'path';
 import fs from 'fs-extra';
+import { randomBytes } from 'crypto';
 import { tagsFor } from '../library/tags.js';
 
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 15;
 export const IMPORT_STATUSES = ['imported', 'duplicate', 'too_small', 'unsupported', 'failed'];
 export const MEDIA_KINDS = ['image', 'video', 'gif'];
 export const MEDIA_STATUSES = ['new', 'kept', 'skipped'];
@@ -166,7 +167,61 @@ const MIGRATIONS = [`
 `, `
   -- A small picture of a source's item from the search, shown by the web Search panel before it is downloaded
   ALTER TABLE media ADD COLUMN preview_url TEXT;
-`];
+`, database => {
+  // Rating sync (docs/specs/sync.md): a host id, the change log, and the entry that made each rating; every rating,
+  // speed and bounce there is goes into the log, so the first exchange carries the whole history
+  database.db.exec(`
+    CREATE TABLE IF NOT EXISTS sync_log (
+      host TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('rating', 'undo', 'speed', 'bounce')),
+      item TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      applied INTEGER NOT NULL DEFAULT 1,
+      PRIMARY KEY (host, seq)
+    );
+    CREATE INDEX IF NOT EXISTS idx_sync_log_item ON sync_log (item);
+    ALTER TABLE ratings ADD COLUMN origin TEXT;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_ratings_origin ON ratings (origin);
+  `);
+  database.syncHost();
+  const media = new Map();
+  const mediaOf = id => media.get(id) ?? media.set(id, database.getMedia(id)).get(id);
+  const setOrigin = database.db.prepare('UPDATE ratings SET origin = ? WHERE id = ?');
+  for (const rating of database.db.prepare('SELECT * FROM ratings ORDER BY id').all()) {
+    const origin = database.logChange('rating', mediaOf(rating.media_id), ratingPayload(rating, mediaOf(rating.media_id), { backfill: true }), rating.created_at);
+    if (origin) setOrigin.run(origin, rating.id);
+  }
+  for (const item of database.db.prepare('SELECT * FROM media WHERE speed != 1 OR bounce IS NOT NULL ORDER BY id').all().map(row => database.getMedia(row.id))) {
+    if (item.speed !== 1) database.logChange('speed', item, { speed: item.speed }, item.updated_at);
+    if (item.bounce !== null) database.logChange('bounce', item, { bounce: item.bounce }, item.updated_at);
+  }
+}];
+
+// The item an entry of the sync log names on every machine: SOURCE:SOURCE_ID, or sha256:HASH for a local import (its
+// source id is this machine's own); null for one with neither, which is not synced
+export function syncItem(media) {
+  if (!media) return null;
+  if (media.source !== 'local') return `${media.source}:${media.source_id}`;
+  return media.sha256 ? `sha256:${media.sha256}` : null;
+}
+
+// The source fields another machine needs to make a row for an item it lacks
+export const SYNCED_MEDIA_FIELDS = ['kind', 'source', 'source_id', 'width', 'height', 'duration', 'sha256', 'tags', 'variants', 'author', 'page_url', 'preview_url', 'original_name'];
+
+export function ratingPayload(rating, media, { backfill = false } = {}) {
+  return {
+    rating: rating.rating, orientation: rating.orientation ?? null, resolution: rating.resolution ?? null,
+    media: Object.fromEntries(SYNCED_MEDIA_FIELDS.filter(field => media[field] !== undefined).map(field => [field, media[field]])),
+    ...(backfill ? { backfill: true } : {})
+  };
+}
+
+// Now, as SQLite's CURRENT_TIMESTAMP writes it (UTC, to the second)
+export function sqlNow(date = new Date()) {
+  return date.toISOString().replace('T', ' ').slice(0, 19);
+}
 
 // The plays kept for backdrop history: the newest this many
 export const PLAYS_KEPT = 5000;
@@ -274,6 +329,28 @@ export class DatabaseManager {
       }
       throw error;
     }
+  }
+
+  // This database's id in the sync log, made once
+  syncHost() {
+    let host = this.getSetting('sync.host');
+    if (!host) {
+      host = randomBytes(6).toString('hex');
+      this.setSetting('sync.host', host);
+    }
+    return host;
+  }
+
+  // Adds a change made here to the sync log (docs/specs/sync.md); returns its HOST:SEQ, or null for an item that is
+  // not synced (a local import not yet hashed)
+  logChange(kind, media, payload, createdAt = sqlNow()) {
+    const item = syncItem(media);
+    if (!item) return null;
+    const host = this.syncHost();
+    const seq = this.nextSequence('sync');
+    this.db.prepare('INSERT INTO sync_log (host, seq, kind, item, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(host, seq, kind, item, JSON.stringify(payload), createdAt);
+    return `${host}:${seq}`;
   }
 
   // Returns the next value of a named counter; values are never reused, even after rows are deleted
@@ -489,8 +566,12 @@ export class DatabaseManager {
     }
   }
 
-  setSpeed(id, speed) {
-    this.updateMedia(id, { speed });
+  // log: false for a change from another machine, already in the log
+  setSpeed(id, speed, { log = true } = {}) {
+    this.transaction(() => {
+      this.updateMedia(id, { speed });
+      if (log) this.logChange('speed', this.getMedia(id), { speed });
+    });
   }
 
   // 0 (full brightness) to 100 (black); applied as mpv contrast -dim
@@ -505,9 +586,12 @@ export class DatabaseManager {
   }
 
   // true or false for the item, null to follow display.video_loop
-  setBounce(id, bounce) {
+  setBounce(id, bounce, { log = true } = {}) {
     if (bounce !== null && typeof bounce !== 'boolean') throw new Error('Bounce must be true, false or null');
-    this.updateMedia(id, { bounce });
+    this.transaction(() => {
+      this.updateMedia(id, { bounce });
+      if (log) this.logChange('bounce', this.getMedia(id), { bounce });
+    });
   }
 
   // Whether any item bounces on its own, so the daemon looks ahead for bounces with display.video_loop: loop
@@ -525,12 +609,15 @@ export class DatabaseManager {
     }
 
     return this.transaction(() => {
+      const createdAt = sqlNow();
+      const fields = { rating, orientation: orientationOf(resolution), resolution };
+      const origin = this.logChange('rating', this.getMedia(mediaId), ratingPayload(fields, this.getMedia(mediaId)), createdAt);
       const result = this.db.prepare(`
-        INSERT INTO ratings (media_id, rating, orientation, resolution, previous_path, rated_path)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).run(mediaId, rating, orientationOf(resolution), resolution, previousPath, ratedPath);
+        INSERT INTO ratings (media_id, rating, orientation, resolution, previous_path, rated_path, created_at, origin)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(mediaId, rating, fields.orientation, resolution, previousPath, ratedPath, createdAt, origin);
 
-      this.setStatus(mediaId, statusForRating(rating));
+      this.setStatus(mediaId, this.statusOf(mediaId));
       return Number(result.lastInsertRowid);
     });
   }
@@ -539,9 +626,15 @@ export class DatabaseManager {
     return this.db.prepare('SELECT * FROM ratings WHERE media_id = ? AND id < ? ORDER BY id DESC LIMIT 1').get(mediaId, beforeId) ?? null;
   }
 
+  // The status an item's ratings give: its latest by created_at (then id), wherever it was made; new with none
+  statusOf(mediaId) {
+    const latest = this.db.prepare('SELECT rating FROM ratings WHERE media_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(mediaId);
+    return latest ? statusForRating(latest.rating) : 'new';
+  }
+
   // Every item's latest rating, as a Map of media id to 0-3 (display.rating_weights)
   latestRatings() {
-    const rows = this.db.prepare('SELECT r.media_id, r.rating FROM ratings r WHERE r.id = (SELECT MAX(id) FROM ratings WHERE media_id = r.media_id)').all();
+    const rows = this.db.prepare('SELECT r.media_id, r.rating FROM ratings r WHERE r.id = (SELECT id FROM ratings WHERE media_id = r.media_id ORDER BY created_at DESC, id DESC LIMIT 1)').all();
     return new Map(rows.map(row => [row.media_id, row.rating]));
   }
 
@@ -595,8 +688,8 @@ export class DatabaseManager {
       }
 
       this.db.prepare('DELETE FROM ratings WHERE id = ?').run(rating.id);
-      const previous = this.getLatestRating(rating.media_id);
-      this.setStatus(rating.media_id, previous ? statusForRating(previous.rating) : 'new');
+      if (rating.origin) this.logChange('undo', this.getMedia(rating.media_id), { origin: rating.origin });
+      this.setStatus(rating.media_id, this.statusOf(rating.media_id));
 
       return { rating: { ...rating }, media: this.getMedia(rating.media_id) };
     });

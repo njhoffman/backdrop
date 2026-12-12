@@ -115,6 +115,7 @@ class BackdropApp {
     const purger = command('PurgeCommand');
     const copies = command('CopiesCommand');
     const worker = command('WorkerCommand', { version });
+    const sync = command('SyncCommand');
     const notifyWait = command('NotifyWaitCommand');
     const history = command('HistoryCommand');
     const rescanner = command('RescanCommand');
@@ -432,6 +433,16 @@ class BackdropApp {
       .requiredOption('--monitor <MONITOR>', 'The monitor it was shown for').requiredOption('--media <ID>', 'The item it shows')
       .argument('<args...>', 'notify-send\'s arguments')
       .action(this.action((args, options) => notifyWait.run(args, options)));
+    program
+      .command('sync')
+      .description('Sync ratings, undo, speed and bounce with another machine')
+      .addArgument(new Argument('[action]', 'now or status; none syncs now').choices(['now', 'status']))
+      .option('--peer <HOST>', 'The machine to sync with, an SSH destination (default: sync.peer)')
+      .option('--no-download', 'Leave the items kept there without a file here undownloaded')
+      .option('-q, --quiet', 'Print nothing but errors (the daemon runs it so)')
+      .addOption(new Option('--serve', 'The other end of a sync, over stdin and stdout (run over SSH)').hideHelp())
+      .option(...jsonOption)
+      .action(this.action((action, options) => sync.run(action ?? 'now', options)));
     program.command('worker', { hidden: true }).description('Encode one job for a daemon on another machine (offload.hosts), which runs this over SSH')
       .option('--hello', 'Print what this worker can do, as JSON, and exit')
       .action(this.action(options => worker.run(options)));

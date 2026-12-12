@@ -211,6 +211,12 @@ const SECTIONS = {
     watch_command: field(nonEmpty, { readOnly: true, kind: 'text', help: 'The command the peer runs to report what it plays, in a login shell there' }),
     lyrics: field(boolean, { kind: 'boolean', help: 'As the client, sleeve shows the song the peer plays, from its sleeved over SSH' })
   },
+  sync: {
+    peer: field(sshHost, { kind: 'text', nullable: true, help: 'The machine to sync ratings, speed and bounce with, an SSH destination (passwordless); empty for none' }),
+    interval_minutes: field(positive, { kind: 'number', min: 0.5, step: 1, help: 'Minutes between syncs for the other machine\'s changes; one made here syncs within 15 s' }),
+    download_kept: field(boolean, { kind: 'boolean', help: 'Download the items kept on the other machine that have no file here' }),
+    command: field(nonEmpty, { readOnly: true, kind: 'text', help: 'The command the peer runs for a sync, in a login shell there' })
+  },
   web: {
     port: field(integer(1, 65535), { kind: 'integer', min: 1, max: 65535, help: 'Port `backdrop web` listens on; a taken one falls back to a free port' })
   },

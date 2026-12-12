@@ -1,0 +1,228 @@
+import os from 'os';
+import path from 'path';
+import readline from 'readline';
+import { spawn as spawnProcess } from 'child_process';
+import fs from 'fs-extra';
+import { FileLock } from '../utils/fileLock.js';
+import { syncLockPath, syncStatusPath } from '../display/runtimeFiles.js';
+import { applyEntries, applyPending, entriesAfter, seenVector } from '../sync/log.js';
+
+// Rating sync with another machine (docs/specs/sync.md): `backdrop sync` runs the client, `backdrop sync --serve` the
+// other end over SSH. Both apply what they are sent, then move files to where their status puts them and update their
+// own daemon's playlists; the client also fetches the items kept elsewhere that have no file here.
+
+export const SYNC_PROTOCOL = 1;
+const SSH_OPTIONS = ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4'];
+// An exchange that takes longer than this has hung: the peer is killed and the sync fails
+const EXCHANGE_TIMEOUT_MS = 120_000;
+
+export function shellQuote(word) {
+  return `'${String(word).replace(/'/g, `'\\''`)}'`;
+}
+
+// What ssh runs on the peer: a login shell, so PATH has node as the user's shell sets it
+export function serveCommand(command) {
+  return `bash -lc ${shellQuote(`exec ${command}`)}`;
+}
+
+// Reads JSON lines one at a time from a stream: next() resolves with the next message, or null at the end
+function lineReader(input) {
+  const lines = readline.createInterface({ input, crlfDelay: Infinity });
+  const queue = [];
+  const waiters = [];
+  let ended = false;
+  lines.on('line', line => {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (waiters.length) waiters.shift()(message);
+    else queue.push(message);
+  });
+  lines.on('close', () => {
+    ended = true;
+    for (const resolve of waiters.splice(0)) resolve(null);
+  });
+  return {
+    next: () => (queue.length ? Promise.resolve(queue.shift()) : ended ? Promise.resolve(null) : new Promise(resolve => waiters.push(resolve))),
+    close: () => lines.close()
+  };
+}
+
+const writeLine = (output, message) => output.write(`${JSON.stringify(message)}\n`);
+
+export class SyncService {
+  constructor({ config, database, logger, control = null, download = null, spawn = spawnProcess, ssh = 'ssh', hostname = os.hostname(), timeout = EXCHANGE_TIMEOUT_MS }) {
+    Object.assign(this, { config, database, logger, control, download, spawn, ssh, hostname, timeout });
+  }
+
+  get settings() {
+    return this.config.get().sync ?? {};
+  }
+
+  get runtimeDir() {
+    return this.config.get().paths.runtime;
+  }
+
+  hello() {
+    return { type: 'hello', protocol: SYNC_PROTOCOL, host: this.database.syncHost(), name: this.hostname, seen: seenVector(this.database) };
+  }
+
+  // The other end, on stdin and stdout: answers the client's hello with what it lacks, then applies what it sends
+  async serve(input = process.stdin, output = process.stdout) {
+    const reader = lineReader(input);
+    try {
+      const hello = await reader.next();
+      if (hello?.type !== 'hello' || hello.protocol !== SYNC_PROTOCOL) {
+        writeLine(output, { type: 'error', error: `Sync protocol ${SYNC_PROTOCOL} expected, not ${hello?.protocol ?? 'none'}` });
+        return { applied: 0 };
+      }
+      writeLine(output, { ...this.hello(), entries: entriesAfter(this.database, hello.seen ?? {}) });
+      const message = await reader.next();
+      const entries = message?.type === 'entries' && Array.isArray(message.entries) ? message.entries : [];
+      const result = await this.take(entries);
+      writeLine(output, { type: 'done', applied: result.applied });
+      this.logger.info('Sync served', { peer: hello.name ?? hello.host, received: result.applied });
+      return result;
+    } finally {
+      reader.close();
+    }
+  }
+
+  // One sync with peer (sync.peer by default): the exchange, then downloads. Returns { peer, received, sent, moved,
+  // downloaded }, and writes it to sync-status.json; a sync already running here makes this one return { busy: true }.
+  async run({ peer = this.settings.peer, download = this.settings.download_kept !== false } = {}) {
+    if (!peer) throw new Error('No machine to sync with: set sync.peer (or pass --peer)');
+    const lock = new FileLock(syncLockPath(this.runtimeDir));
+    if (!lock.tryAcquire()) return { busy: true, peer };
+    const started = Date.now();
+    try {
+      const result = { peer, ...(await this.exchange(peer)) };
+      const pending = await this.take(null);
+      result.received += pending.applied;
+      result.moved += pending.moved;
+      result.downloaded = download ? await this.fetchKept() : 0;
+      await this.writeStatus({ ok: true, at: new Date().toISOString(), ms: Date.now() - started, ...result });
+      this.logger.info('Synced', result);
+      return result;
+    } catch (error) {
+      await this.writeStatus({ ok: false, at: new Date().toISOString(), peer, error: error.message });
+      throw error;
+    } finally {
+      lock.release();
+    }
+  }
+
+  async exchange(peer) {
+    const command = this.settings.command ?? 'backdrop sync --serve';
+    const child = this.spawn(this.ssh, [...SSH_OPTIONS, peer, '--', serveCommand(command)], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let stderr = '';
+    child.stderr?.on('data', chunk => { stderr = `${stderr}${chunk}`.slice(-2000); });
+    const exited = new Promise(resolve => child.on('close', code => resolve(code)));
+    child.on('error', () => {});
+    const reader = lineReader(child.stdout);
+    const timer = setTimeout(() => child.kill('SIGTERM'), this.timeout);
+    const failed = async what => {
+      child.kill('SIGTERM');
+      const code = await exited;
+      const detail = stderr.trim().split('\n').at(-1);
+      return new Error(`Sync with ${peer} failed: ${what}${detail ? ` (${detail})` : code ? ` (exit ${code})` : ''}`);
+    };
+    try {
+      writeLine(child.stdin, this.hello());
+      const hello = await reader.next();
+      if (hello?.type === 'error') throw await failed(hello.error);
+      if (hello?.type !== 'hello' || hello.protocol !== SYNC_PROTOCOL) throw await failed(hello ? `protocol ${hello.protocol} there, ${SYNC_PROTOCOL} here` : 'no answer');
+      if (hello.host === this.database.syncHost()) throw await failed('it is this database');
+      const received = await this.take(hello.entries ?? []);
+      const outgoing = entriesAfter(this.database, hello.seen ?? {});
+      writeLine(child.stdin, { type: 'entries', entries: outgoing });
+      const done = await reader.next();
+      if (done?.type !== 'done') throw await failed('it did not confirm');
+      child.stdin.end();
+      return { peer_name: hello.name ?? null, received: received.applied, sent: outgoing.length, moved: received.moved };
+    } finally {
+      clearTimeout(timer);
+      reader.close();
+      child.stdin.end?.();
+    }
+  }
+
+  // Applies entries (null: the entries held for items that were missing), then moves the files of the items they changed
+  async take(entries) {
+    const { applied, touched } = entries === null ? applyPending(this.database) : applyEntries(this.database, entries);
+    const moved = await this.follow(touched);
+    return { applied, moved };
+  }
+
+  // Each changed item's file goes where its status puts it (skipped: the trash, kept: the library, new: the inbox), as a
+  // rating here moves it, and the playlists follow. A file outside those three folders stays where it is.
+  async follow(touched) {
+    const { paths } = this.config.get();
+    const folders = { skipped: paths.trash, kept: paths.media, new: paths.inbox };
+    const managed = new Set(Object.values(folders).map(folder => path.resolve(folder)));
+    let moved = 0;
+    for (const before of touched) {
+      const media = this.database.getMedia(before.id);
+      if (!media?.path || media.status === before.status) continue;
+      const from = media.path;
+      const folder = path.resolve(path.dirname(from));
+      const target = path.join(folders[media.status], path.basename(from));
+      if (managed.has(folder) && folder !== path.resolve(folders[media.status])) {
+        try {
+          await fs.move(from, target, { overwrite: false });
+          this.database.updateMedia(media.id, { path: target });
+          moved++;
+        } catch (error) {
+          this.logger.warn('Sync could not move a file', { mediaId: media.id, from, to: target, error: error.message });
+          continue;
+        }
+      }
+      await this.playlists(before, this.database.getMedia(media.id));
+    }
+    return moved;
+  }
+
+  async playlists(before, media) {
+    if (!this.control) return;
+    try {
+      if (media.status === 'skipped') {
+        await this.control.removeMedia({ ...media, path: before.path ?? media.path });
+        return;
+      }
+      if (before.path && before.path !== media.path) await this.control.refreshMedia({ ...media, path: before.path });
+      await this.control.appendMedia([media.id]);
+    } catch (error) {
+      this.logger.warn('Sync changed an item but its playlist update failed', { mediaId: media.id, error: error.message });
+    }
+  }
+
+  // Items kept on the other machine that have no file here: downloaded, then into the library
+  async fetchKept() {
+    const kept = this.database.findMedia({ downloaded: false, status: 'kept' }).filter(media => media.source !== 'local');
+    if (!kept.length || !this.download) return 0;
+    let summary;
+    try {
+      summary = await this.download().download({ kept: true, ids: kept.map(media => media.id), total: kept.length });
+    } catch (error) {
+      this.logger.warn('Sync could not download the kept items', { error: error.message });
+      return 0;
+    }
+    const downloaded = (summary.downloaded ?? []).map(item => item.id ?? item);
+    await this.follow(downloaded.map(id => ({ id, path: null, status: 'new' })));
+    return downloaded.length;
+  }
+
+  async writeStatus(status) {
+    const file = syncStatusPath(this.runtimeDir);
+    await fs.ensureDir(path.dirname(file));
+    await fs.writeJson(`${file}.tmp`, status);
+    await fs.rename(`${file}.tmp`, file);
+  }
+
+  async status() {
+    return fs.readJson(syncStatusPath(this.runtimeDir)).catch(() => null);
+  }
+}

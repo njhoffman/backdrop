@@ -1903,7 +1903,10 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [ ] **The worker fetches Pexels sources itself.** (p3) [perf] (added 2026-11-15) Off the LAN, uploading each video from the laptop is
       the slow part of an offloaded job. For a Pexels item the job could carry the chosen variant's URL and the
       worker download it (`src/offload/worker.js`), falling back to the upload for local imports.
-- [~] **Rating sync.** (p2) [feature] (added 2026-11-15) Schema v12 (v11 went to import retry): a host id per database and a change log keyed by (host, sequence)
+- [x] **Rating sync.** (p2) [feature] (added 2026-11-15) (done 2026-12-12 08:19) Schema v12 (v11 went to import retry): a host id per database and a change log keyed by (host, sequence)
+      Done (3.113.0, `docs/specs/sync.md`): schema v15 (`sync_log`, `ratings.origin`, host id in settings), `backdrop sync`
+      over SSH with `sync.peer`, the daemon spawning it within 15 s of a change and every 5 minutes, files following the
+      status, items kept elsewhere downloaded here, local imports matched by sha256 and applied once imported.
       for ratings, undo events and per-item attributes (speed, bounce; dim stays per machine). Peers exchange entries
       after each host's high-water mark (`ssh minerva backdrop sync --serve`); ratings merge as a set union, attributes
       last writer wins. Items match on (source, source_id), or sha256 for local imports; verdicts for media a machine

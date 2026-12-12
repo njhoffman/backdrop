@@ -27,10 +27,10 @@ export function appliesWhen(key) {
   const [section] = key.split('.');
   if (['sources', 'menu', 'output'].includes(section)) return 'command';
   if (section === 'web') return 'web';
-  // load, power and audio_relay start again with a saved change (ConfigChanges.applySettings); the battery's
+  // load, power and audio_relay start again with a saved change (ConfigChanges.applySettings), sync is read at each turn; the battery's
   // poll interval waits for a restart
   if (key === 'power.poll_seconds') return 'daemon';
-  if (['load', 'power', 'audio_relay'].includes(section) || LIVE_SETTINGS[key] !== undefined) return 'live';
+  if (['load', 'power', 'audio_relay', 'sync'].includes(section) || LIVE_SETTINGS[key] !== undefined) return 'live';
   return 'daemon';
 }
 

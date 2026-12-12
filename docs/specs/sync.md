@@ -1,0 +1,58 @@
+# Rating sync
+
+Ratings and the attributes a person gives an item (speed, bounce) follow it between machines (minerva and charon),
+both ways, over SSH. Media files do not travel: each machine downloads or imports its own. Dim stays per machine.
+Decided 2026-11-15 (what syncs) and 2026-12-12 (when it runs, what a missing item does).
+
+## The change log
+
+Every database has a host id (`settings` key `sync.host`, random, made by the v15 migration) and a change log,
+`sync_log`, keyed by (host, seq): each machine numbers its own changes, and keeps the other's with their numbers.
+
+| kind | payload | written by |
+|---|---|---|
+| `rating` | `rating`, `orientation`, `resolution`, and `media`, the item's source fields (to make a row for an item the other machine lacks) | `addRating` |
+| `undo` | `origin`, the `host:seq` of the rating it takes back | `undoLastRating` |
+| `speed` | `speed` | `setSpeed` |
+| `bounce` | `bounce` (true, false or null) | `setBounce` |
+
+Each entry names its item by `item`: `SOURCE:SOURCE_ID` (`pexels:123`), or `sha256:HASH` for a local import, which
+has no shared id; an item with neither is not logged. Each entry has its `created_at`, UTC, as SQLite writes it.
+
+A rating keeps the entry that made it in `ratings.origin` (`host:seq`). The migration logs every rating there was
+(marked `backfill`) and every speed and bounce set, so the first exchange carries the whole history. A backfilled
+rating that arrives for an item already holding a rating of the same value is not added again: both machines rated it
+before they synced.
+
+## Merging
+
+- **Ratings** merge as a set: a rating from the other machine is added (`final`, so undo here never takes it back).
+  An item's status comes from its latest rating by `created_at`, then id, wherever it was made.
+- **Undo** removes the rating its `origin` names, wherever that rating was made, and the status follows.
+- **Speed and bounce**: the latest `created_at` wins (the host id breaks a tie).
+- **An item the machine lacks**: a Pexels (or other source) item gets a row with no file from the entry's `media`
+  fields, so a skip stops it being downloaded, and a keep queues it for download (`sync.download_kept`). A local import
+  stays an entry not yet applied (`applied = 0`) until a file with that sha256 is imported here, which applies it.
+- **Files follow the status**: a skip moves the file to the trash and out of the playlists; a keep moves it to the
+  library (from the inbox or the trash); new puts it back in the inbox, as rating and undo here do.
+
+## The exchange
+
+`backdrop sync` connects to `sync.peer` over SSH and runs `sync.command` there (`backdrop sync --serve`), speaking
+JSON lines on stdin and stdout:
+
+1. client: `{ type: 'hello', protocol, host, name, seen }`, where `seen` maps each host id to the highest seq it holds
+2. server: the same hello, with `entries`, every entry the client has not seen
+3. client applies them, then sends `{ type: 'entries', entries }`, every entry the server has not seen
+4. server applies them and answers `{ type: 'done', applied }`
+
+Both sides move files and update their own daemon's playlists as they apply. Downloads of kept items wait for each
+machine's own `backdrop sync` (the server side would hold the session open), which downloads every kept item of a
+source that has no file, after the exchange. One sync runs at a time per machine (`sync.lock` in the runtime dir).
+
+## When
+
+With `sync.peer` set, the daemon runs `backdrop sync --quiet` as a child: within `CHECK_MS` (15 s) of a change made
+here (the log's own head moved), and every `sync.interval_minutes` (5) for the other machine's changes. A failed
+sync (the peer off, asleep, or off the LAN) is retried at the next turn; the last result is in `sync-status.json` in the
+runtime dir, for `backdrop sync status`.

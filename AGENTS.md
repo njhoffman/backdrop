@@ -138,6 +138,13 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   at `smooth_fps`, one at a time, playing them through an EDL URL tagged with the library path (`backdrop_path`,
   read by `entryPath`; `forwardPath` gives the file mpv plays, `playsBounce` whether a reversed half follows). Mpv
   blends frames for a slowed video meanwhile. A speed change sends an `item` control request so the copy follows.
+- **Rating sync** (`src/sync/log.js`, `src/services/SyncService.js`, `daemon/Sync.js`, `docs/specs/sync.md`) - schema v15:
+  `sync_log` keyed by (host, seq), `settings` `sync.host`, `ratings.origin`; `addRating`, `undoLastRating`, `setSpeed` and
+  `setBounce` log their change (`{ log: false }` for one from the peer). `backdrop sync` runs `backdrop sync --serve` on
+  `sync.peer` over SSH (JSON lines), `applyEntries` merges, `SyncService.follow` moves files to their status's folder and
+  updates playlists through DisplayControl, and kept items with no file are downloaded. The daemon spawns `backdrop sync
+  --quiet` (never in its queue) within 15 s of a change here and every `sync.interval_minutes`. Status comes from
+  `statusOf`, the latest rating by `created_at`.
 - **Offload** (`src/offload/`, `docs/specs/offload.md`) - with `offload.hosts`, `RemoteEncoder` has reversed and
   smoothed copies made on another machine by `backdrop worker` (hidden): rsync carries the files, the job goes over
   SSH as JSON with a heartbeat, and the worker stops when its stdin closes or goes quiet. `Daemon.reverseAnywhere`

@@ -87,8 +87,9 @@ export class DownloadCommand {
   }
 
   // match holds the --query, --tag and --keywords filters
-  pendingItems(kind, source, match = {}) {
-    return this.database.findMedia({ downloaded: false, status: 'new', kind, ...(source ? { source } : {}), ...match });
+  // status: 'kept' for items another machine kept that have no file here (rating sync)
+  pendingItems(kind, source, match = {}, status = 'new') {
+    return this.database.findMedia({ downloaded: false, status, kind, ...(source ? { source } : {}), ...match });
   }
 
   // The variants stored at search time that a download may use (see Source.usableVariants), offline
@@ -161,7 +162,7 @@ export class DownloadCommand {
     if (options.upgrade) return this.upgrade(options);
     const { total, kind, target, match } = await this.filters(options);
     // ids: only these pending items, in that order (the web Search panel's picks)
-    const pending = this.pendingItems(kind, options.source, match);
+    const pending = this.pendingItems(kind, options.source, match, options.kept ? 'kept' : 'new');
     const items = options.ids ? options.ids.map(id => pending.find(media => media.id === id)).filter(Boolean) : pending;
     // errors: [{ id, error }], for a caller that shows them (the web Search panel)
     const summary = { downloaded: [], duplicates: [], skipped: 0, short: 0, failed: 0, bytes: 0, errors: [] };

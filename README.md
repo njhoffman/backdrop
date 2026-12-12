@@ -151,6 +151,9 @@ backdrop stats                                # The totals
 backdrop stats --json                         # As JSON
 backdrop completion zsh > "${fpath[1]}/_backdrop"  # Install it for zsh, then restart zsh
 source <(backdrop completion bash)            # Load it in bash
+backdrop sync                                 # Sync with sync.peer now
+backdrop sync --peer charon                   # Sync with charon, whatever sync.peer says
+backdrop sync status                          # When it last synced, and what came and went
 backdrop visualizer preset                    # List the presets, the active one starred
 backdrop visualizer preset lyrics-veil        # Switch to lyrics-veil
 backdrop visualizer preset lyrics-stage -m HDMI-0  # Show lyrics-stage on HDMI-0 alone

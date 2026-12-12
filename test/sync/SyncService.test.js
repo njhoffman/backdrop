@@ -1,0 +1,178 @@
+import { expect } from 'chai';
+import sinon from 'sinon';
+import os from 'os';
+import path from 'path';
+import fs from 'fs-extra';
+import { EventEmitter } from 'events';
+import { PassThrough } from 'stream';
+import { DatabaseManager } from '../../src/database/DatabaseManager.js';
+import { SyncService, serveCommand } from '../../src/services/SyncService.js';
+import { SyncSchedule } from '../../src/display/daemon/Sync.js';
+import { makeConfig, silentLogger } from '../helpers/fakes.js';
+
+// One machine: its folders, database, display control stand-in and sync service
+async function machine(root, name) {
+  const dir = path.join(root, name);
+  const config = makeConfig({
+    'paths.runtime': path.join(dir, 'run'), 'paths.media': path.join(dir, 'media'), 'paths.trash': path.join(dir, 'trash'),
+    'paths.inbox': path.join(dir, 'inbox'), 'sync.peer': name === 'minerva' ? 'charon' : 'minerva'
+  });
+  for (const folder of ['media', 'trash', 'inbox']) await fs.ensureDir(path.join(dir, folder));
+  const database = new DatabaseManager();
+  database.initialize(':memory:');
+  const control = { removeMedia: sinon.stub().resolves(), appendMedia: sinon.stub().resolves({}), refreshMedia: sinon.stub().resolves() };
+  return { dir, config, database, control };
+}
+
+// A spawn standing in for ssh: the other machine's `backdrop sync --serve`, in this process over pipes
+function sshTo(peer, calls = []) {
+  return (file, args) => {
+    calls.push([file, args]);
+    const child = new EventEmitter();
+    child.stdin = new PassThrough();
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.kill = () => { child.stdin.end(); child.stdout.end(); };
+    peer.serve(child.stdin, child.stdout).finally(() => {
+      child.stdout.end();
+      setImmediate(() => child.emit('close', 0));
+    });
+    return child;
+  };
+}
+
+describe('SyncService', () => {
+  let root;
+  let minerva;
+  let charon;
+
+  beforeEach(async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-sync-'));
+    minerva = await machine(root, 'minerva');
+    charon = await machine(root, 'charon');
+    charon.service = new SyncService({ ...charon, logger: silentLogger, hostname: 'charon' });
+  });
+
+  afterEach(async () => {
+    minerva.database.close();
+    charon.database.close();
+    await fs.remove(root);
+  });
+
+  const service = (options = {}) => new SyncService({ ...minerva, logger: silentLogger, hostname: 'minerva', spawn: sshTo(charon.service, options.calls), ...options });
+
+  it('exchanges both ways over the peer\'s backdrop sync --serve, moving files to where their status puts them', async () => {
+    // Both have the item, in the inbox; charon skips it, minerva keeps another
+    const file = path.join(minerva.dir, 'inbox', 'remote-1.mp4');
+    await fs.outputFile(file, 'video');
+    const here = minerva.database.addMedia({ kind: 'video', source: 'pexels', source_id: '1', path: file });
+    const there = charon.database.addMedia({ kind: 'video', source: 'pexels', source_id: '1', path: path.join(charon.dir, 'inbox', 'remote-1.mp4') });
+    await fs.outputFile(path.join(charon.dir, 'inbox', 'remote-1.mp4'), 'video');
+    charon.database.addRating(there, 0);
+    const mine = path.join(minerva.dir, 'inbox', 'remote-2.mp4');
+    await fs.outputFile(mine, 'video');
+    const kept = minerva.database.addMedia({ kind: 'video', source: 'pexels', source_id: '2', path: mine });
+    minerva.database.addRating(kept, 2);
+
+    const calls = [];
+    const result = await service({ calls }).run({ download: false });
+    expect(result).to.include({ peer: 'charon', peer_name: 'charon', received: 1, sent: 1, moved: 1, downloaded: 0 });
+    expect(calls[0][1].slice(-3)).to.deep.equal(['charon', '--', serveCommand('backdrop sync --serve')]);
+    // The skip from charon: minerva's file in the trash and out of its playlists
+    expect(minerva.database.getMedia(here)).to.include({ status: 'skipped', path: path.join(minerva.dir, 'trash', 'remote-1.mp4') });
+    expect(await fs.pathExists(path.join(minerva.dir, 'trash', 'remote-1.mp4'))).to.equal(true);
+    expect(minerva.control.removeMedia.calledOnce).to.equal(true);
+    // minerva's keep: a row with no file on charon, kept
+    expect(charon.database.getMediaBySource('pexels', '2')).to.include({ status: 'kept', path: null });
+    // The result for status
+    expect(await service().status()).to.include({ ok: true, received: 1, sent: 1 });
+  });
+
+  it('downloads the items kept elsewhere that have no file here, into the library', async () => {
+    const remote = charon.database.addMedia({ kind: 'image', source: 'pexels', source_id: '5' });
+    charon.database.db.prepare("UPDATE media SET path = '/x/remote-5.jpg' WHERE id = ?").run(remote);
+    charon.database.addRating(remote, 1);
+    const download = sinon.stub().callsFake(async ({ ids }) => {
+      const file = path.join(minerva.dir, 'inbox', 'remote-5.jpg');
+      await fs.outputFile(file, 'jpeg');
+      minerva.database.updateMedia(ids[0], { path: file });
+      return { downloaded: ids };
+    });
+    const result = await service({ download: () => ({ download }) }).run();
+    expect(download.firstCall.args[0]).to.include({ kept: true, total: 1 });
+    expect(result.downloaded).to.equal(1);
+    expect(minerva.database.getMediaBySource('pexels', '5').path).to.equal(path.join(minerva.dir, 'media', 'remote-5.jpg'));
+  });
+
+  it('says why a sync failed, records it, and runs one at a time', async () => {
+    const silent = () => {
+      const child = new EventEmitter();
+      child.stdin = new PassThrough();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.kill = () => {};
+      setImmediate(() => {
+        child.stderr.write('ssh: connect to host charon port 22: No route to host\n');
+        child.stdout.end();
+        setImmediate(() => child.emit('close', 255));
+      });
+      return child;
+    };
+    const error = await service({ spawn: silent }).run().catch(caught => caught);
+    expect(error.message).to.equal('Sync with charon failed: no answer (ssh: connect to host charon port 22: No route to host)');
+    expect(await service().status()).to.include({ ok: false });
+    const none = await service({ config: makeConfig({ 'paths.runtime': minerva.config.get().paths.runtime }) }).run().catch(caught => caught.message);
+    expect(none).to.equal('No machine to sync with: set sync.peer (or pass --peer)');
+  });
+
+  it('refuses a peer that is this same database', async () => {
+    const self = new SyncService({ ...minerva, logger: silentLogger });
+    const error = await service({ spawn: sshTo(self) }).run().catch(caught => caught);
+    expect(error.message).to.match(/it is this database/);
+  });
+});
+
+describe('SyncSchedule', () => {
+  const daemon = (peer = 'charon') => {
+    let head = 0;
+    const state = { clock: 0 };
+    return {
+      state,
+      setHead: value => { head = value; },
+      daemon: {
+        stopping: false, now: () => state.clock, logger: silentLogger,
+        config: { get: () => ({ sync: { peer, interval_minutes: 5 } }) },
+        database: { syncHost: () => 'me', db: { prepare: () => ({ get: () => ({ seq: head }) }) } }
+      }
+    };
+  };
+
+  it('syncs at once, after a change made here, and every interval otherwise', async () => {
+    const { daemon: fake, state, setHead } = daemon();
+    const run = sinon.stub().resolves();
+    const schedule = new SyncSchedule(fake, { run });
+    await schedule.tick();
+    expect(run.callCount).to.equal(1);
+    state.clock = 15_000;
+    expect(schedule.tick()).to.equal(null);
+    setHead(4);
+    await schedule.tick();
+    expect(run.callCount).to.equal(2);
+    state.clock = 15_000 + 5 * 60_000;
+    await schedule.tick();
+    expect(run.callCount).to.equal(3);
+  });
+
+  it('waits for the interval after a failure, whatever changes, and does nothing without a peer', async () => {
+    const { daemon: fake, state, setHead } = daemon();
+    const run = sinon.stub().rejects(new Error('No route to host'));
+    const schedule = new SyncSchedule(fake, { run });
+    await schedule.tick();
+    state.clock = 30_000;
+    setHead(9);
+    expect(schedule.tick()).to.equal(null);
+    expect(run.callCount).to.equal(1);
+    const none = daemon(null);
+    expect(new SyncSchedule(none.daemon, { run }).tick()).to.equal(null);
+  });
+});

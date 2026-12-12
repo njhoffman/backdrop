@@ -7,9 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.113.0] - 2026-12-12
+
 ### Changed
 
 - The web interface no longer uses a cookie: the page keeps this run's token in the browser's localStorage and sends it with each request. Browsers send 127.0.0.1 cookies to every port, so any other local server the browser visited received the token. Open the address `backdrop web` prints once per run; an older page asks for it again.
+- An item's status follows its latest rating by time rather than by the order the ratings were stored, so a rating made on the other machine counts when it is newer.
+
+### Added
+
+- Rating sync with another machine (`backdrop sync`, the `sync` config section, docs/specs/sync.md): ratings, undo, speed and bounce go both ways over SSH with `sync.peer`; files follow the status on each machine, and items kept on the other machine are downloaded here. With a peer set, the daemon syncs within 15 s of a change and every 5 minutes. The database moves to schema v15, which logs every rating, speed and bounce there was, so the first sync carries the whole history. Dim stays per machine.
 
 ## [3.112.2] - 2026-12-12
 

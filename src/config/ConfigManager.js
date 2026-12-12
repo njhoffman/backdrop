@@ -365,6 +365,13 @@ export class ConfigManager {
         // As the client, sleeve's pages show the song the server plays, from its sleeved over SSH
         lyrics: true
       },
+      // Ratings, undo, speed and bounce with another machine (docs/specs/sync.md); off without a peer
+      sync: {
+        peer: null,
+        interval_minutes: 5,
+        download_kept: true,
+        command: 'backdrop sync --serve'
+      },
       // `backdrop web` (docs/specs/web.md); a taken port falls back to a free one
       web: {
         port: 7737
