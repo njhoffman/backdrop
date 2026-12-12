@@ -33,6 +33,7 @@ describe('RatingCommand', () => {
   async function fails(fn, text) {
     let caught; try { await fn(); } catch (error) { caught = error; }
     expect(caught?.message).to.include(text);
+    return caught;
   }
 
   it('keeps the exact socket path and records the target monitor orientation', async () => {
@@ -111,6 +112,24 @@ describe('RatingCommand', () => {
     expect(db.getMedia(id)).to.include({ status: 'new', path: original });
     expect(db.getLatestRating(id)).to.be.null;
     expect(await fs.pathExists(original)).to.be.true;
+  });
+
+  it('reports both errors, and where the file is, when it cannot be moved back after a failed write', async () => {
+    const original = db.getMedia(id).path;
+    sinon.stub(db, 'updateMedia').throws(new Error('database failed'));
+    // Something takes the old place while the rating fails
+    const move = fs.move;
+    sinon.stub(fs, 'move').callsFake(async (from, to, options) => {
+      if (to === original) {
+        await fs.outputFile(original, 'other');
+      }
+      return move.call(fs, from, to, options);
+    });
+    const error = await fails(() => command.keep(), 'database failed');
+    expect(error.message).to.include('could not be moved back');
+    expect(error.message).to.include('already exists');
+    expect(error.path).to.equal(path.join(config.get().paths.media, path.basename(original)));
+    expect(await fs.pathExists(error.path)).to.be.true;
   });
 
   it('explains that a skip cannot be undone once its file was purged from trash', async () => {

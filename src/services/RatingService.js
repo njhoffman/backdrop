@@ -124,7 +124,18 @@ export class RatingService {
     try {
       return this.database.transaction(commit);
     } catch (error) {
-      if (moved) await fs.move(to, from, { overwrite: false });
+      if (!moved) throw error;
+      try {
+        await fs.move(to, from, { overwrite: false });
+      } catch (restoreError) {
+        // Both, and where the file is now, since the database still names the old path
+        this.logger.error('Rating not saved, and its file could not be moved back', { from, to, error: error.message, restoreError: restoreError.message });
+        const both = new Error(`${error.message}; the file could not be moved back (${restoreError.message}) and is now at ${to}`);
+        both.cause = error;
+        both.restoreError = restoreError;
+        both.path = to;
+        throw both;
+      }
       throw error;
     }
   }

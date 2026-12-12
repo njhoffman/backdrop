@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A search that read no page (rate limited or failed) is not kept, so it no longer shows in the facets, completion or `--query` matching.
 - An item from Pexels taken out with `backdrop remove` stays known as skipped without a file, so the next search for the same query does not offer it again and `download` does not fetch it.
 - Saving several settings on the web Config page writes the file once: they all land or none does.
+- When a rating cannot be saved and its file cannot be moved back either, both errors are reported with where the file is now.
 
 ## [3.110.0] - 2026-12-12
 
