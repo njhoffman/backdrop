@@ -303,7 +303,7 @@ export class WebServer {
   }
 
   playing(playing) {
-    return playingJson(this.database, playing);
+    return playingJson(this.database, playing, { config: this.config.get() });
   }
 
   // Parts on and off from the page: { wallpaper, visualizer }, each true, false or left out. Parts turned on start the

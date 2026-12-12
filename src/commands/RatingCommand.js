@@ -30,7 +30,7 @@ export class RatingCommand {
       throw error;
     }
     this.printKept(result, options, json);
-    if (result.playing) printPlaying(this.database, result.playing, result.options);
+    if (result.playing) printPlaying(this.database, result.playing, result.options, { config: this.config.get() });
     return result.rated;
   }
 
@@ -66,7 +66,7 @@ export class RatingCommand {
       throw error;
     }
     this.printRating(result.rated, result.warnings);
-    printPlaying(this.database, result.playing, result.options);
+    printPlaying(this.database, result.playing, result.options, { config: this.config.get() });
     return result.rated;
   }
 
@@ -95,7 +95,7 @@ export class RatingCommand {
 
   async goNext(options = {}) {
     const { media, playing, options: resolved } = await this.service.goNext(options);
-    printPlaying(this.database, playing, resolved);
+    printPlaying(this.database, playing, resolved, { config: this.config.get() });
     return media;
   }
 }

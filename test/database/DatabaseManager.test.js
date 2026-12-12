@@ -814,6 +814,19 @@ describe('DatabaseManager', () => {
     });
   });
 
+  describe('filters in any script', () => {
+    it('matches tags, keywords and queries without regard to case beyond ASCII', () => {
+      const id = db.addMedia({ kind: 'image', source: 'local', source_id: 1, path: '/m/a.jpg', original_name: 'Été.jpg', tags: ['Ünïcode'] });
+      db.addSearchResult(db.addSearch('pexels', 'Ørken'), id, 1);
+      const ids = filters => db.findMedia(filters).map(media => media.id);
+      expect(ids({ tags: ['ÜNÏCODE'] })).to.deep.equal([id]);
+      expect(ids({ keywords: ['ÉTÉ'] })).to.deep.equal([id]);
+      expect(ids({ keywords: ['ünï'] })).to.deep.equal([id]);
+      expect(ids({ queries: ['ØRKEN'] })).to.deep.equal([id]);
+      expect(ids({ keywords: ['ørk'] })).to.deep.equal([id]);
+    });
+  });
+
   describe('plays', () => {
     it('closes the plays a stopped daemon left open, at the next play or the last sample', () => {
       const a = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/a.mp4' });

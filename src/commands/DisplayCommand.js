@@ -400,7 +400,7 @@ export class DisplayCommand {
     const json = wantsJson(options);
     const { monitor, path, media, rating } = await this.control.current(options.monitor);
     if (json) {
-      out.json(playingJson(this.database, { monitor, media, rating }));
+      out.json(playingJson(this.database, { monitor, media, rating }, { config: this.config.get() }));
       return;
     }
     if (!path) {
@@ -426,12 +426,12 @@ export class DisplayCommand {
   // Filters and order given here stay in effect until next --clear or a daemon restart
   async next(options = {}) {
     const { playing, options: resolved } = await this.service.next(options);
-    printPlaying(this.database, playing, resolved);
+    printPlaying(this.database, playing, resolved, { config: this.config.get() });
   }
 
   async prev(options = {}) {
     const { playing } = await this.service.prev(options);
-    printPlaying(this.database, playing, options);
+    printPlaying(this.database, playing, options, { config: this.config.get() });
   }
 
   async speed(value, options) {
@@ -491,13 +491,13 @@ export class DisplayCommand {
     const { mode, held, counts, running, playing } = await this.service.mode(requested, options);
     // --json: the new mode and what the target monitor now plays, or a null monitor when stopped
     if (wantsJson(options)) {
-      out.json({ mode, ...(held ? { held } : {}), ...(playing ? playingJson(this.database, playing) : { monitor: null, item: null }) });
+      out.json({ mode, ...(held ? { held } : {}), ...(playing ? playingJson(this.database, playing, { config: this.config.get() }) : { monitor: null, item: null }) });
       return;
     }
     out.row('Mode', `${fmt.cyan(mode)}${held ? fmt.dim(` (showing ${held}s until the system load falls)`) : ''}`);
     for (const [name, count] of Object.entries(running ? counts : {})) {
       out.print(`  ${fmt.bold(name)}: ${count ? `${count} items` : fmt.yellow(`no ${mode}s at this resolution`)}`);
     }
-    if (playing) printPlaying(this.database, playing, options);
+    if (playing) printPlaying(this.database, playing, options, { config: this.config.get() });
   }
 }

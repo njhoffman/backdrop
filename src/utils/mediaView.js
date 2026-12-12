@@ -82,6 +82,9 @@ export function wantsJson(options = {}) {
 
 const round = (value, digits = 1) => (Number.isFinite(value) ? Math.round(value * 10 ** digits) / 10 ** digits : null);
 
+// SQLite's UTC 'YYYY-MM-DD HH:MM:SS' as ISO, as history's started_at is
+const isoTime = value => (typeof value === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(value) ? `${value.replace(' ', 'T')}Z` : value ?? null);
+
 // The --json form of a media item; fields are documented in docs/specs/json.md. Internal columns
 // (variants, hashes, duplicate links) stay out so scripts do not depend on the schema.
 // config, when given, adds bounce_state (src/display/bounce.js): off, ready, or reversing while its copy is made
@@ -103,7 +106,7 @@ export function mediaJson(database, media, rating = database.getLatestRating(med
     bounce: media.kind === 'image' ? null : media.bounce ?? null,
     ...(config ? { bounce_state: bounceState(media, config) } : {}),
     status: media.status,
-    rating: rating ? { value: rating.rating, orientation: rating.orientation, at: rating.created_at } : null,
+    rating: rating ? { value: rating.rating, orientation: rating.orientation, at: isoTime(rating.created_at) } : null,
     tags: database.getTags(media.id),
     queries: database.getQueries(media.id),
     playback: stats ? {
@@ -116,19 +119,20 @@ export function mediaJson(database, media, rating = database.getLatestRating(med
   };
 }
 
-// What a monitor plays, for --json: the item is null when nothing from the library is playing
-export function playingJson(database, { monitor, media, rating }) {
+// What a monitor plays, for --json: the item is null when nothing from the library is playing; config adds
+// bounce_state, as mediaJson
+export function playingJson(database, { monitor, media, rating }, { config } = {}) {
   return {
     monitor: { name: monitor.name, width: monitor.width, height: monitor.height },
-    item: media ? mediaJson(database, media, rating) : null
+    item: media ? mediaJson(database, media, rating, { config }) : null
   };
 }
 
 // What a monitor plays after a command switched it: the full block, one line with --line, or --json
-export function printPlaying(database, { monitor, path, media, rating }, options = {}) {
+export function printPlaying(database, { monitor, path, media, rating }, options = {}, { config } = {}) {
   const { line = false } = options;
   if (wantsJson(options)) {
-    out.json(playingJson(database, { monitor, media, rating }));
+    out.json(playingJson(database, { monitor, media, rating }, { config }));
   } else if (!path) {
     out.info(`${monitor.name}: nothing playing`);
   } else if (!media) {

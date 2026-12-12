@@ -227,7 +227,7 @@ function endWaiter(database, name) {
 // Errors from commands run without a terminal (the rofi menu), shown whatever display.notify says
 export async function notifyError(message, { logger } = {}) {
   try {
-    await settings.exec('notify-send', ['--app-name=backdrop', `--icon=${APP_ICON}`, '--urgency=critical', 'backdrop', escapeMarkup(message)]);
+    await settings.exec('notify-send', ['--app-name=backdrop', `--icon=${APP_ICON}`, '--urgency=critical', '--', 'backdrop', escapeMarkup(message)]);
   } catch (error) {
     logger?.warn('Error notification failed', { error: error.message });
   }
@@ -236,7 +236,7 @@ export async function notifyError(message, { logger } = {}) {
 // The daemon changing what it shows for the system load, or playing everything when the playlist filter matches nothing
 export async function notifyLoad(message, { logger } = {}) {
   try {
-    await settings.exec('notify-send', ['--app-name=backdrop', `--icon=${APP_ICON}`, 'backdrop', escapeMarkup(message)]);
+    await settings.exec('notify-send', ['--app-name=backdrop', `--icon=${APP_ICON}`, '--', 'backdrop', escapeMarkup(message)]);
   } catch (error) {
     logger?.warn('Notification failed', { error: error.message });
   }

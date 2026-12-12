@@ -339,6 +339,8 @@ describe('DisplayCommand', () => {
       const current = JSON.parse(lines.at(-1));
       expect(current.monitor).to.deep.equal({ name: 'DP-1', width: 1920, height: 1080 });
       expect(current.item.rating.value).to.equal(3);
+      expect(current.item.bounce_state).to.equal('off');
+      expect(current.item.rating.at).to.match(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
 
       command.control = { current: async () => ({ monitor: monitors[0], path: null, media: null, rating: null }) };
       await command.current({ json: true });

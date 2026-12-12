@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A rule saved from the visualizer menu, or a `visualizer reload` that changes `visualizer.auto`, picks the automatic preset again at once.
 - `backdrop speed` stops a step at mpv's range (0.01 to 100) instead of failing, and names the range when a value is outside it.
 - `backdrop history` no longer shows items playing for good after the daemon died: a start closes the plays left open, at the next play on that monitor or the item's last playback sample.
+- `--json` with `--line` or `--header` is refused as a usage error, without a stack trace.
+- Tags, keywords and queries match without regard to case in every script (`--tag Ünïcode` finds `ünïcode`).
+- An error or load notification whose message starts with a dash is shown instead of failing.
+- `current`, `next`, `mode`, `keep`/`skip --next` and the web page give `bounce_state` with the playing item, and `rating.at` is ISO UTC everywhere in the JSON.
 
 ## [3.113.2] - 2026-12-12
 

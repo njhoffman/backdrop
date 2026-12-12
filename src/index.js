@@ -164,7 +164,14 @@ class BackdropApp {
       // the command acts: refused in its printing, skip would have trashed an item and exited 1, so a retry skips another
       .hook('preAction', async (root, command) => {
         const { wantsJson } = await import('./utils/mediaView.js');
-        setJsonOutput(wantsJson(command.opts()));
+        let json;
+        try {
+          json = wantsJson(command.opts());
+        } catch (error) {
+          // A usage error, as commander's own: said once on stderr, exit 1, no stack
+          command.error(`error: ${error.message}`);
+        }
+        setJsonOutput(json);
       });
 
     program

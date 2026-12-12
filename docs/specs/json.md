@@ -30,7 +30,7 @@ A library item, as printed by every command below.
 | `status` | `"new"`, `"kept"` or `"skipped"` | |
 | `stats` | `{ library: { kinds: [{ kind, total, new, kept, skipped, pending, duration }], total }, ratings: { byRating: [skipped, 1, 2, 3], rated, orientations, changes, last }, resolutions: [{ bucket, count }], sources, queries, tags: [{ tag, count }] (the ten most common of the new and kept items), recent: { days, added, ratings, searches, searches_all_time, duplicates }, storage: { dirs: [{ name, path, files, bytes }], bytes, trashDays }, monitors, playback: { groups, expensive, software }, quota }`, where `monitors` is null while the daemon is stopped, else `[{ name, width, height, eligible: { video, image } }]`, and `quota` the last Pexels rate limit seen (`{ source, remaining, limit, reset }`) or null |
 | `doctor` | `{ ok, failed, warned, checks: [{ group, name, status, detail, hint }] }`, where `group` is tools, display, screensaver, config, daemon, library or visualizer, `status` is ok, warn or fail, and `hint` (on some) names the fix |
-| `rating` | object or null | `{ value, orientation, at }`: 0 (skip) to 3, the orientation of the monitor it was given on, UTC time |
+| `rating` | object or null | `{ value, orientation, at }`: 0 (skip) to 3, the orientation of the monitor it was given on, and the time as ISO UTC (`2026-12-12T10:00:00Z`) |
 | `tags` | string[] | derived from the file name, page and description |
 | `queries` | string[] | searches that found the item |
 | `playback` | object or null | `{ cpu_percent, seconds, decoder }`: mpv's average CPU (percent of one core) over the seconds sampled, and the last decoder (`vaapi` and the like, or `software`); fields are null until sampled |

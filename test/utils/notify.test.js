@@ -179,6 +179,13 @@ describe('notify', () => {
     expect(fs.existsSync(APP_ICON)).to.equal(true);
   });
 
+  it('ends the switches before a message that starts with a dash, which notify-send would read as one', async () => {
+    await notifyError('--count goes with --next');
+    await notifyLoad('-1 monitor');
+    for (const args of recorded.slice(-2)) expect(args.slice(-3)).to.deep.equal(['--', 'backdrop', args.at(-1)]);
+    expect(recorded.at(-2).at(-1)).to.equal('--count goes with --next');
+  });
+
   it('notifies from commands only in commands mode and validates the setting', async () => {
     const config = makeConfig();
     const playing = { monitor, media: video(), rating: null };

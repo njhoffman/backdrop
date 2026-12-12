@@ -272,6 +272,8 @@ export class DatabaseManager {
       this.db = new DatabaseSync(dbPath);
       this.db.exec('PRAGMA foreign_keys = ON');
       this.db.exec('PRAGMA busy_timeout = 5000');
+      // lower() for every script: SQLite's folds ASCII only, so a filter for 'Ünïcode' missed 'ünïcode'
+      this.db.function('fold', { deterministic: true }, value => (value === null || value === undefined ? value : String(value).toLowerCase()));
       if (dbPath !== ':memory:') {
         this.db.exec('PRAGMA journal_mode = WAL');
       }
@@ -529,20 +531,20 @@ export class DatabaseManager {
     }
     if (filters.excludeLocal) conditions.push("m.source <> 'local'");
     for (const tag of filters.tags ?? []) {
-      conditions.push('EXISTS (SELECT 1 FROM media_tags t WHERE t.media_id = m.id AND t.tag = lower(?))');
+      conditions.push('EXISTS (SELECT 1 FROM media_tags t WHERE t.media_id = m.id AND t.tag = fold(?))');
       params.push(tag);
     }
     if (filters.queries?.length) {
       conditions.push(`EXISTS (SELECT 1 FROM search_results sr JOIN searches s ON s.id = sr.search_id
-        WHERE sr.media_id = m.id AND lower(s.query) IN (${filters.queries.map(() => 'lower(?)').join(', ')}))`);
+        WHERE sr.media_id = m.id AND fold(s.query) IN (${filters.queries.map(() => 'fold(?)').join(', ')}))`);
       params.push(...filters.queries);
     }
     for (const keyword of filters.keywords ?? []) {
-      conditions.push(`(instr(lower(COALESCE(m.original_name, '')), lower(?)) > 0
-        OR instr(lower(m.tags), lower(?)) > 0 OR EXISTS (
-          SELECT 1 FROM media_tags t WHERE t.media_id = m.id AND instr(t.tag, lower(?)) > 0) OR EXISTS (
+      conditions.push(`(instr(fold(COALESCE(m.original_name, '')), fold(?)) > 0
+        OR instr(fold(m.tags), fold(?)) > 0 OR EXISTS (
+          SELECT 1 FROM media_tags t WHERE t.media_id = m.id AND instr(t.tag, fold(?)) > 0) OR EXISTS (
           SELECT 1 FROM search_results sr JOIN searches s ON s.id = sr.search_id
-          WHERE sr.media_id = m.id AND instr(lower(s.query), lower(?)) > 0))`);
+          WHERE sr.media_id = m.id AND instr(fold(s.query), fold(?)) > 0))`);
       params.push(keyword, keyword, keyword, keyword);
     }
     if (filters.minRating !== undefined || filters.orientation !== undefined) {
@@ -769,7 +771,7 @@ export class DatabaseManager {
     return this.db.prepare(`
       SELECT s.query FROM search_results sr JOIN searches s ON s.id = sr.search_id
       WHERE sr.media_id = ?
-      GROUP BY lower(s.query)
+      GROUP BY fold(s.query)
       ORDER BY MIN(s.id)
     `).all(mediaId).map(row => row.query);
   }
@@ -781,7 +783,7 @@ export class DatabaseManager {
     const params = kinds ?? [];
     const from = `FROM search_results r JOIN searches s ON s.id = r.search_id JOIN media m ON m.id = r.media_id
       WHERE m.path IS NOT NULL AND m.duplicate_of IS NULL${kindFilter}`;
-    const rows = this.db.prepare(`SELECT lower(s.query) AS query, COUNT(DISTINCT m.id) AS count ${from} GROUP BY lower(s.query)`)
+    const rows = this.db.prepare(`SELECT fold(s.query) AS query, COUNT(DISTINCT m.id) AS count ${from} GROUP BY fold(s.query)`)
       .all(...params);
     const { total } = this.db.prepare(`SELECT COUNT(DISTINCT m.id) AS total ${from}`).get(...params);
     return { byQuery: new Map(rows.map(row => [row.query, row.count])), total };
@@ -813,7 +815,7 @@ export class DatabaseManager {
 
   // Distinct queries of every saved search, oldest first
   getSearchQueries() {
-    return this.db.prepare('SELECT query FROM searches GROUP BY lower(query) ORDER BY MIN(id)').all().map(row => row.query);
+    return this.db.prepare('SELECT query FROM searches GROUP BY fold(query) ORDER BY MIN(id)').all().map(row => row.query);
   }
 
   getSearchResults(searchId) {
