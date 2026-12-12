@@ -1506,7 +1506,7 @@ export function liveTarget(key) {
   return at > 0 ? { name: key.slice(0, at), monitor: key.slice(at + 1) } : { name: key, monitor: null };
 }
 
-function mainLive(live) {
+export function mainLive(live) {
   if (!live) return live;
   return Object.fromEntries(Object.entries(live).filter(([key]) => liveTarget(key).monitor === null));
 }

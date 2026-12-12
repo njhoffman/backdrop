@@ -21,7 +21,7 @@ import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { SETTING_COLORS, SETTING_STEPS, STEP_LIMITS, SWATCHES, moduleSettings, settingChange, settingShown, settingValue } from '../visualizer/moduleSettings.js';
 import { styleFields } from '../visualizer/styleFields.js';
-import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_LATER_EFFECTS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary, monitorLive } from '../visualizer/settings.js';
+import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_LATER_EFFECTS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary, mainLive, monitorLive } from '../visualizer/settings.js';
 import { PERIOD_MODES, fixedPalette, paletteModes, readStyles, styleChanges, styleOf } from '../visualizer/paletteStyles.js';
 import { presetChanges, presetOf, readPresets } from '../visualizer/galleryPresets.js';
 import { presetPictures, projectmFolders } from '../visualizer/projectmPresets.js';
@@ -197,6 +197,23 @@ export function keyed(entries, reserved = [QUIT_KEY], most = BACK_KEY - 1) {
     left -= 1;
     return { ...entry, key: letter };
   });
+}
+
+// What the visualizer menu's save keeps, from state: the look on the monitor under the pointer (monitor) when it has
+// changes, else the first other look that has: the one for every monitor, then each monitor's own preset in order. With
+// none changed, the pointer's. own is the monitor's own preset when the look is one, target that monitor.
+export function savingLook(state, monitor) {
+  const visualizer = state.visualizer ?? {};
+  const live = visualizer.live ?? {};
+  const main = { saving: { preset: visualizer.preset ?? null, live: mainLive(live) ?? {} }, own: null, target: null };
+  const ownLook = item => ({ saving: { preset: item.preset, live: monitorLive(live, item.name) ?? {}, monitor: item.name }, own: item.preset, target: item.name });
+  const monitors = state.monitors ?? [];
+  const pointer = monitors.find(item => item.name === monitor);
+  const first = pointer?.preset ? ownLook(pointer) : { ...main, target: monitor };
+  const others = [...(pointer?.preset ? [main] : []), ...monitors.filter(item => item.preset && item.name !== monitor).map(ownLook)];
+  const changed = look => Object.keys(look.saving.live).length > 0;
+  const look = [first, ...others].find(changed) ?? first;
+  return { ...look, target: look.target ?? monitor, unsaved: changed(look) };
 }
 
 // The look's wallpaper in words: disabled, the user's own playlist, or a wallpaper preset's name
@@ -512,7 +529,7 @@ function menuTitle(menu) {
 }
 
 // Keys to bind for a menu: its buttons' keys, then the menu-wide ones
-function menuKeys(menu) {
+export function menuKeys(menu) {
   return [...new Set([...menu.entries.map(entry => entry.key).filter(Boolean), ...(menu.keys ?? [])])];
 }
 
@@ -1493,10 +1510,10 @@ export class MenuCommand {
       const options = { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
       const on = Boolean(visualizer.enabled);
       const changed = Object.keys(options.live).length > 0;
-      // What save keeps: the look the monitor under the pointer shows, its own preset with its changes when it has one
-      const own = (state.monitors ?? []).find(item => item.name === monitor)?.preset ?? null;
-      const saving = own ? { preset: own, live: monitorLive(visualizer.live ?? {}, monitor) ?? {}, monitor } : options;
-      const unsaved = Object.keys(saving.live).length > 0;
+      // What save keeps: the look the monitor under the pointer shows (its own preset with its changes when it has one),
+      // else the first look with changes not saved: the one for every monitor, or another monitor's own preset (changed
+      // through monitors or customize's monitor)
+      const { saving, own, unsaved, target: saveTarget } = savingLook(state, monitor);
       // The automatic preset (backdrop visualizer auto), off by default
       const auto = state.auto ?? { enabled: false, prefer: 'wallpaper' };
       const entries = [
@@ -1515,9 +1532,9 @@ export class MenuCommand {
         { icon: VISUALIZER_ICONS.reset, label: 'reset preset', key: 'r', disabled: !changed,
           about: escapeMarkup(changed ? `drops the changes made here, back to ${options.preset ?? 'the config'} as saved` : 'nothing changed from the preset'),
           run: () => this.sendVisualizer(state, { visualizer_reset: true }) },
-        { icon: VISUALIZER_ICONS.save, label: 'save preset ▸', caption: 'save preset', key: 's', disabled: !unsaved, ...(own ? { detail: monitor } : {}),
-          about: escapeMarkup(!unsaved ? `nothing changed to save${own ? ` in ${own} on ${monitor}` : ''}`
-            : own ? `writes ${own} on ${monitor} with its changes into the config as a preset, and gives ${monitor} that preset`
+        { icon: VISUALIZER_ICONS.save, label: 'save preset ▸', caption: 'save preset', key: 's', disabled: !unsaved, ...(own ? { detail: saveTarget } : {}),
+          about: escapeMarkup(!unsaved ? `nothing changed to save${own ? ` in ${own} on ${saveTarget}` : ''}`
+            : own ? `writes ${own} on ${saveTarget} with its changes into the config as a preset, and gives ${saveTarget} that preset`
               : 'writes the look with its changes into the config as a preset, under its name or a new one'),
           run: () => this.savePreset(state, section, saving) },
         // A rule for the automatic preset: only a preset that is saved as it shows
@@ -1584,6 +1601,8 @@ export class MenuCommand {
       const byHand = visualizer.monitorPresets?.[name] ?? null;
       const byAuto = visualizer.autoMonitorPresets?.[name] ?? null;
       const own = byHand ?? byAuto;
+      const saving = { preset: own, live: monitorLive(visualizer.live ?? {}, name) ?? {}, monitor: name };
+      const unsaved = Boolean(own) && Object.keys(saving.live).length > 0;
       const entries = [
         { icon: VISUALIZER_ICONS.power, label: off ? 'turn on here' : 'turn off here', caption: 'backdrop', detail: off ? 'off' : 'on', key: 'b', active: !off,
           about: escapeMarkup(off ? `starts the wallpaper and the visualizer on ${name} again` : `stops the wallpaper and the visualizer on ${name} alone (backdrop stop -m ${name})`),
@@ -1596,7 +1615,11 @@ export class MenuCommand {
           run: () => this.visualizer.setMonitorPreset(name, null) },
         { icon: VISUALIZER_ICONS.customize, label: 'customize ▸', caption: 'customize', detail: own ?? 'as all', key: 'c', disabled: !own,
           about: escapeMarkup(own ? `changes ${own} on ${name} live, apart from the other monitors` : `give ${name} a preset of its own first`),
-          run: () => this.customizeMenu(monitor, { target: name }) }
+          run: () => this.customizeMenu(monitor, { target: name }) },
+        { icon: VISUALIZER_ICONS.save, label: 'save preset ▸', caption: 'save preset', key: 's', disabled: !unsaved,
+          about: escapeMarkup(!own ? `${name} has no preset of its own to save` : !unsaved ? `nothing changed to save in ${own} on ${name}`
+            : `writes ${own} on ${name} with its changes into the config as a preset, and gives ${name} that preset`),
+          run: () => this.savePreset(state, section, saving) }
       ];
       const picked = await this.show({ prompt: name, title: crumbs('monitors', name), message: escapeMarkup(`${name}: ${monitorWords(state, shown)}`),
         entries, keys: [QUIT_KEY], columns: entries.length });
@@ -1859,11 +1882,12 @@ export class MenuCommand {
       setting('now_weight', 'e', VISUALIZER_ICONS.lyrics, 'weight', 'the panel text\'s font weight'),
       setting('now_title_weight', 'i', VISUALIZER_ICONS.lyrics, 'title', 'the title\'s font weight'),
       setting('now_halo', 'a', VISUALIZER_ICONS.lyrics, 'halo', 'a soft pill behind each line of the panel\'s text and the times, at this alpha; it works over any wallpaper'),
-      setting('now_halo_size', 'z', VISUALIZER_ICONS.lyrics, 'halo size', 'how far the halo reaches past the text; larger is softer'),
+      // Without a key: a kept rofi binds 15, Escape taking the 16th, and q is one of them
+      setting('now_halo_size', null, VISUALIZER_ICONS.lyrics, 'halo size', 'how far the halo reaches past the text; larger is softer'),
       since(panel({ icon: VISUALIZER_ICONS.veil, label: 'backing ▸', caption: 'backing', detail: backing, key: 'b',
         about: value(backing, 'a backing behind the panel: its color, padding, corners, edge and shape; the auto colors are worked out over it'),
         run: () => this.nowBackingMenu(instance) }, 'the panel\'s backing'), NOW_STYLE_SINCE),
-      // No keys from here: rofi's 16 are taken (the arrows and h j k l reach them). From sleeve 0.100.0
+      // No keys from here: the 15 a kept rofi binds are taken (the arrows and h j k l reach them). From sleeve 0.100.0
       since(panel({ icon: VISUALIZER_ICONS.module, label: 'cover ▸', caption: 'cover', detail: fields.now_cover_corners.current,
         about: value(fields.now_cover_corners.current, 'the panel\'s cover: its corners, shadow, and whether it turns like a record'),
         run: () => this.nowCoverMenu(instance) }, 'the panel\'s cover'), CONTAINERS_SINCE),
@@ -2177,7 +2201,8 @@ export class MenuCommand {
         choice('backing_size', 'v', 'backing', 'backing vocals, the parts of a line in parentheses: their size against the line'),
         choice('backing_opacity', 'o', 'backing opacity', 'how much of their color the backing vocals show'),
         choice('swell_size', 'r', 'swell', 'how much the swell word effect grows a word held long'),
-        choice('pulse_glow', 'p', 'pulse', 'the glow the pulse word effect flashes with')
+        // Without a key: a kept rofi binds 15, Escape taking the 16th, and q is one of them
+        choice('pulse_glow', null, 'pulse', 'the glow the pulse word effect flashes with')
       ]);
       const picked = await this.show({ prompt: 'lyrics text', title: crumbs('customize', 'lyrics', 'text'),
         message: escapeMarkup(`text: ${this.textSummary(look.sleeve.style ?? {})}`), columns: 4, entries, keys: [QUIT_KEY] });

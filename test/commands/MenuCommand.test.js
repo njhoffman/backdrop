@@ -7,7 +7,7 @@ import path from 'path';
 import sinon from 'sinon';
 import { execFileSync, spawnSync } from 'child_process';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
-import { askText, closedHookArgs, colorSwatch, crumbs, FORK_THEME, forkKeys, forkLayout, forkView, keptEvent, LAYOUT_SINCE, MenuCommand, minimalView, NO_SHOT, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
+import { askText, closedHookArgs, colorSwatch, crumbs, FORK_THEME, forkKeys, forkLayout, forkView, keptEvent, LAYOUT_SINCE, MenuCommand, menuKeys, minimalView, NO_SHOT, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
 import { setMode, setModeHold } from '../../src/display/Playlist.js';
 import { readNextFilters } from '../../src/display/nextFilters.js';
 import { stillFor, thumbnailFor, THUMBNAIL_TIMEOUT_MS } from '../../src/library/thumbnail.js';
@@ -41,6 +41,8 @@ describe('MenuCommand', () => {
     // running out of picks quits
     const view = async menu => {
       shown.push(menu);
+      // A kept rofi binds 15 keys at most (Escape takes the 16th): a menu with more fails there, with a real rofi only
+      if (menuKeys(menu).length > 15) throw new Error(`${menu.prompt} binds ${menuKeys(menu).length} keys: ${menuKeys(menu).join(' ')}`);
       if (!picks.length) return { key: 'q' };
       const pick = picks.shift();
       if (pick?.inspect) return { key: 'i', index: menu.entries.findIndex(entry => entry.label === pick.inspect) };
@@ -1702,6 +1704,38 @@ describe('MenuCommand', () => {
       expect(YAML.parse(await fs.readFile(configFile, 'utf8')).visualizer.presets.dusk.instances[0]).to.include({ name: 'ring', opacity: 0.4 });
     });
 
+    it('saves another monitor\'s own preset when the one under the pointer has nothing changed, there and from its monitor menu', async () => {
+      vis.monitorPresets = { 'DP-1': 'ring', 'HDMI-1': 'ring' };
+      vis.live = { 'ring@HDMI-1': { opacity: 0.3 } };
+      const withOwn = [{ ...monitors[0], preset: 'ring' }, { ...monitors[1], preset: 'ring' }];
+      display.control.state = sinon.stub().callsFake(async () => ({ monitors: withOwn, visualizer: vis }));
+      asked.answer = 'dusk';
+      picks = ['save preset ▸', null];
+      await open().open({ page: 'visualizer' });
+      expect(entryOf(shown[0], 'save preset ▸')).to.include({ detail: 'HDMI-1', disabled: false });
+      expect(requests.at(-1)).to.deep.equal({ reload_config: true, visualizer_reset: { monitor: 'HDMI-1' }, monitor_preset: { monitor: 'HDMI-1', preset: 'dusk' } });
+      expect(YAML.parse(await fs.readFile(configFile, 'utf8')).visualizer.presets.dusk.instances[0]).to.include({ name: 'ring', opacity: 0.3 });
+      // The monitor's own menu saves it as well, and says so where nothing changed
+      shown.length = 0;
+      requests.length = 0;
+      vis.live = { 'ring@HDMI-1': { opacity: 0.5 } };
+      asked.answer = { text: 'dusk', picked: true };
+      picks = ['monitors ▸', 'DP-1 ▸', null, 'HDMI-1 ▸', 'save preset ▸', null, null, null];
+      await open().open({ page: 'visualizer' });
+      expect(entryOf(shown.find(menu => menu.prompt === 'DP-1'), 'save preset ▸')).to.include({ disabled: true, about: 'nothing changed to save in ring on DP-1' });
+      expect(requests.at(-1)).to.deep.include({ monitor_preset: { monitor: 'HDMI-1', preset: 'dusk' } });
+    });
+
+    it('opens the lyrics text menu within the keys a kept rofi binds', async () => {
+      vis.instances = ['page'];
+      config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full' } }]);
+      picks = ['customize ▸', 'lyrics ▸', 'text ▸', null, null, null, null];
+      await open({ sleeveVersion: async () => '0.104.0', fork: true }).open({ page: 'visualizer' });
+      const text = shown.find(menu => menu.prompt === 'lyrics text');
+      expect(menuKeys(text).length).to.be.at.most(15);
+      expect(text.entries.find(entry => entry.caption === 'pulse')).to.include({ key: null });
+    });
+
     it('lists presets by name alone, describing one with its screenshot in the info window with i', async () => {
       const thumbs = path.join(runtime, 'thumbs');
       config.set('paths.thumbnails', thumbs);
@@ -2378,7 +2412,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', 'size ▸', '2', { stepOn: 'margin ▸', step: 1 }, { stepOn: 'position ▸', step: 1 }, null, null, null, null];
       await open({ fork: true }).open({ page: 'visualizer' });
       const panel = shown.find(menu => menu.prompt === 'now panel');
-      expect(panel.entries.map(entry => entry.key)).to.deep.equal(['m', 'p', 's', 'g', 'o', 't', 'c', 'r', 'd', 'w', 'e', 'i', 'a', 'z', 'b', undefined, undefined, undefined]);
+      expect(panel.entries.map(entry => entry.key)).to.deep.equal(['m', 'p', 's', 'g', 'o', 't', 'c', 'r', 'd', 'w', 'e', 'i', 'a', null, 'b', undefined, undefined, undefined]);
       // A size the config holds as a number still shows as the choice it is
       expect(buttons(panel).slice(0, 5)).to.deep.equal(['layout full', 'position top-left', 'size 1.2', 'margin normal', 'opacity all 1']);
       expect(shown.find(menu => menu.prompt === 'panel size').entries.find(entry => entry.active).label).to.equal('1.2');

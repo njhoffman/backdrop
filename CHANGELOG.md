@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.114.2] - 2026-12-12
+
+### Fixed
+
+- The visualizer menu's "save preset" saved only the look of the monitor under the pointer: changes made to another
+  monitor's own preset (monitors, or customize's monitor row) could not be saved, the button saying nothing changed on
+  the pointer's monitor. It now saves the first look with changes, and each monitor's menu has a "save preset" of its own.
+- The lyrics "text" menu and the now panel menu failed to open on a kept rofi ("a menu binds at most 15 keys, not 16");
+  their least used button (pulse, halo size) now has no key, and is reached with the arrows.
+
 ## [3.114.1] - 2026-12-12
 
 ### Security
