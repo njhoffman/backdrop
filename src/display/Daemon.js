@@ -1071,9 +1071,10 @@ export class Daemon {
   }
 
   // A new song's cover: instances with palette.source: cover take its colors
+  // Started, not waited for: it runs from the lyrics message in the queue, and a fade lasts palette.transition
   async recolorFromCover() {
     if (!this.visualizers.wantsCoverColors) return;
-    await Promise.all([...this.monitors.keys()].map(name => this.visualizers.recolor?.(name)))
+    Promise.all([...this.monitors.keys()].map(name => this.visualizers.recolor?.(name)))
       .catch(error => this.logger.warn('Visualizer recolor failed', { error: error.message }));
   }
 
@@ -1084,7 +1085,8 @@ export class Daemon {
     this.pulsedSong = key;
     if (!key || before === undefined || before === key || !this.visualizers.wantsSongs) return;
     this.visualizers.nextOnSong?.();
-    await this.visualizers.pulse?.().catch(error => this.logger.warn('Visualizer song pulse failed', { error: error.message }));
+    // Started, not waited for: the pulse fades over PULSE_SECONDS, and this runs in the queue
+    Promise.resolve(this.visualizers.pulse?.()).catch(error => this.logger.warn('Visualizer song pulse failed', { error: error.message }));
   }
 
   // Each wallpaper's dim and the music dim's fade (daemon/Dims.js)
@@ -1593,12 +1595,19 @@ export class Daemon {
       this.logger.warn('Stopping without waiting for the daemon queue: a task in it did not finish', { waitedMs: this.stopGrace * 2, task: this.queueTask?.label ?? null });
     }
 
-    await this.screensaver.leave();
+    // Each part's stop can end in the queue (a swap, a source change): with a task in it hung, each goes on after a while
+    const stopPart = async (name, stopping) => {
+      const stopped = Promise.resolve().then(stopping).catch(error => this.logger.warn(`Failed to stop the ${name}`, { error: error.message }));
+      if (!await settlesWithin(stopped, this.stopGrace * 2)) {
+        this.logger.warn(`Stopping without waiting for the ${name}`, { waitedMs: this.stopGrace * 2, task: this.queueTask?.label ?? null });
+      }
+    };
+    await stopPart('screensaver', () => this.screensaver.leave());
     this.autoPreset.end();
     this.nowPlaying.stop();
-    await this.audioRelay.stop().catch(error => this.logger.warn('Failed to stop the audio relay', { error: error.message }));
-    await this.bounce.stop();
-    await this.smoothing.stop();
+    await stopPart('audio relay', () => this.audioRelay.stop());
+    await stopPart('reversed copies', () => this.bounce.stop());
+    await stopPart('smoothed copies', () => this.smoothing.stop());
     await this.visualizers.stop();
     // What a follower left open (each stops its own; this is the last word)
     this.sleevedHub.stop();

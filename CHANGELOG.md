@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `backdrop stop` and SIGTERM no longer wait for good on the screensaver, the audio relay or the reversed and smoothed copies when a task in the daemon's queue is stuck.
+- A song change, its cover colors and a wallpaper sample start their color fades without making every other request to the daemon wait for them.
+
 ## [3.113.2] - 2026-12-12
 
 ### Fixed

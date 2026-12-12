@@ -140,7 +140,9 @@ export class WallpaperColors {
         // A newer item may have loaded meanwhile; its own sampling recolors
         if (this.shownKey(name) !== key) return;
         this.daemon.samples.set(name, { mediaId: key, sample });
-        await this.daemon.visualizers.recolor?.(name);
+        // The fade started, not waited for: the automatic preset waits for the sample in the queue, not the fade
+        Promise.resolve(this.daemon.visualizers.recolor?.(name))
+          .catch(error => this.daemon.logger.warn('Visualizer recolor failed', { monitor: name, error: error.message }));
         await this.daemon.writeState();
       } catch (error) {
         if (this.shownKey(name) === key) this.failed.set(name, key);

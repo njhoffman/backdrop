@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { settlesWithin } from '../../src/utils/wait.js';
 import { setSpan } from '../../src/display/span.js';
 import { EventEmitter } from 'events';
 import { PassThrough } from 'stream';
@@ -126,6 +127,17 @@ describe('Daemon', () => {
     expect(pulses).to.equal(3);
   });
 
+  it('starts the song pulse and cover colors without waiting for their fades, which would hold the queue', async () => {
+    const daemon = Object.create(Daemon.prototype);
+    const never = () => new Promise(() => {});
+    Object.assign(daemon, {
+      logger: silentLogger, nowPlaying: { track: 'mpd:a' }, pulsedSong: 'mpd:z', monitors: new Map([['DP-1', {}]]),
+      visualizers: { wantsSongs: true, wantsCoverColors: true, pulse: never, recolor: never }
+    });
+    expect(await settlesWithin(daemon.songPulse(), 200)).to.equal(true);
+    expect(await settlesWithin(daemon.recolorFromCover(), 200)).to.equal(true);
+  });
+
   describe('the queue', () => {
     it('names the code that queued a task, past Daemon.enqueue', () => {
       const stack = 'Error\n    at Daemon.enqueue (file:///x/src/display/Daemon.js:1700:5)\n    at enqueue (file:///x/src/display/Daemon.js:316:20)\n'
@@ -156,6 +168,19 @@ describe('Daemon', () => {
       await daemon.enqueue(() => { throw new Error('boom'); }, 'failing');
       expect(errors).to.deep.equal([['Daemon request failed', { error: 'boom', task: 'failing' }]]);
     });
+  });
+
+  it('stops even when a part\'s stop waits on a hung queue task', async () => {
+    const warnings = [];
+    const daemon = makeDaemon({ stopGrace: 5, logger: { ...silentLogger, warn: (message, meta) => warnings.push(message) } });
+    await daemon.start();
+    daemon.enqueue(() => new Promise(() => {}), 'hung task');
+    // As Bounce.stop waits for a swap queued behind the hung task
+    daemon.bounce.stop = () => daemon.enqueue(() => {});
+    daemon.smoothing.stop = () => daemon.enqueue(() => {});
+    daemon.audioRelay.stop = () => daemon.enqueue(() => {});
+    expect(await settlesWithin(daemon.stop(), 1000)).to.equal(true);
+    expect(warnings).to.include.members(['Stopping without waiting for the reversed copies', 'Stopping without waiting for the smoothed copies', 'Stopping without waiting for the audio relay']);
   });
 
   describe('playlist filter', () => {
