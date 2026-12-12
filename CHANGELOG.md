@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A visualizer key under `hosts.<machine>` (such as `monitor_presets`) is no longer reported as an unknown config key.
+
 ## [3.108.0] - 2026-12-12
 
 ### Added

@@ -89,6 +89,11 @@ const REPLACED_KEYS = {
 
 // Keys in user that the defaults do not have, as warnings naming the closest known key. Mappings are
 // followed where both sides have one; lists and values are left to the code that reads them.
+// A key as the sections spell it, without the hosts.<name>. a machine's settings are under
+function sectionKey(key) {
+  return key.startsWith(`${HOSTS_KEY}.`) ? key.split('.').slice(2).join('.') : key;
+}
+
 export function unknownKeys(user, defaults, prefix = '') {
   const warnings = [];
   for (const [name, value] of Object.entries(user || {})) {
@@ -99,7 +104,7 @@ export function unknownKeys(user, defaults, prefix = '') {
     } else if (!Object.hasOwn(defaults, name)) {
       const [closest] = closestMatches(name, Object.keys(defaults), 1);
       warnings.push(`Unknown config key "${key}"${closest ? `; closest: "${prefix}${closest}"` : ''}`);
-    } else if (!SELF_CHECKED.includes(key) && isPlainObject(value) && isPlainObject(defaults[name])) {
+    } else if (!SELF_CHECKED.includes(sectionKey(key)) && isPlainObject(value) && isPlainObject(defaults[name])) {
       warnings.push(...unknownKeys(value, defaults[name], `${key}.`));
     }
   }

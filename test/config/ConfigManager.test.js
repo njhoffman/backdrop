@@ -518,6 +518,11 @@ describe('ConfigManager', () => {
       expect(other.warnings).to.deep.equal([]);
     });
 
+    it('leaves a machine\'s visualizer keys to the visualizer\'s own check, as at the top', async () => {
+      const text = `${file}  vesta:\n    visualizer:\n      monitor_presets: { DP-0: ring }\n`;
+      expect((await on('minerva', text)).warnings).to.deep.equal([]);
+    });
+
     it('matches a machine by its short name too', () => {
       expect(hostKey({ minerva: {} }, 'minerva.lan')).to.equal('minerva');
       expect(hostKey({ 'minerva.lan': {}, minerva: {} }, 'minerva.lan')).to.equal('minerva.lan');
