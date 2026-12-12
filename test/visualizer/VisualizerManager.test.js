@@ -1334,7 +1334,16 @@ describe('VisualizerManager', () => {
       let sleeved, manager, queue;
       const song = state => sleeved.onMessage({ type: 'playback', playback: { state } });
       const shown = () => manager.summary().preset;
-      const settled = async () => { await pause(5); };
+      // Until the queue stays empty: a switch under the song is queued from a sleeved message or a watcher's change,
+      // and one change may queue the next, so a fixed pause lost the race on a loaded machine
+      const settled = async () => {
+        let seen;
+        do {
+          seen = queue;
+          await seen;
+          await pause(1);
+        } while (seen !== queue);
+      };
 
       beforeEach(async () => {
         queue = Promise.resolve();
