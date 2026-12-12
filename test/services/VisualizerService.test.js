@@ -174,6 +174,25 @@ describe('VisualizerService', () => {
     expect(sent).to.deep.equal([{ visualizer_set: { instance: 'ring@HDMI-1', changes: { opacity: 0.4 } } }]);
   });
 
+  it('turns the visualizer on with a preset picked while it is off, unless the preset only sets the wallpaper', async () => {
+    state.monitors.push({ name: 'HDMI-1' });
+    state.visualizer.enabled = false;
+    const service = make(makeConfig({ 'paths.runtime': dir, 'visualizer.presets': { still: { visible: false, wallpaper: 'stills' } } }));
+    await service.setMonitorPreset('HDMI-1', 'ring');
+    await service.setMonitorPreset('HDMI-1', 'still');
+    await service.setPreset('ring');
+    await service.setMonitorPreset('HDMI-1', null);
+    expect(sent).to.deep.equal([
+      { monitor_preset: { monitor: 'HDMI-1', preset: 'ring' }, visualizer: true },
+      { monitor_preset: { monitor: 'HDMI-1', preset: 'still' } },
+      { preset: 'ring', visualizer: true },
+      { monitor_preset: { monitor: 'HDMI-1', preset: null } }
+    ]);
+    state.visualizer.enabled = true;
+    await service.setPreset('ring');
+    expect(sent.at(-1)).to.deep.equal({ preset: 'ring' });
+  });
+
   it('shows each instance\'s settings and changes as YAML, and applies YAML changes checked like the controls', async () => {
     const service = make(makeConfig({ 'paths.runtime': dir, 'visualizer.placement': { anchor: 'top' } }));
     state.visualizer.live = { main: { opacity: 0.5 } };

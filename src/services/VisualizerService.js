@@ -215,7 +215,15 @@ export class VisualizerService {
     const state = await this.state();
     if (name && this.reserved(state).includes(name)) throw new Error(reservedMessage(name));
     visualizerSettings(this.section, { preset: name, live: state.visualizer?.live ?? {} });
-    return this.send(state, { preset: name });
+    return this.send(state, { preset: name, ...this.turnsOn(state, name) });
+  }
+
+  // A preset picked while the visualizer is off would only be noted: one that shows something turns the visualizer on
+  // with it. A wallpaper-only one (visible: false, as still and blank) does its work with the visualizer off.
+  turnsOn(state, name) {
+    if (!name || state.visualizer?.enabled !== false) return {};
+    const preset = presetsOf(this.section)[name];
+    return preset && preset.visible !== false ? { visualizer: true } : {};
   }
 
   // Gives a monitor its own preset (null: the one for every monitor there again), checked before the daemon sees it
@@ -225,7 +233,7 @@ export class VisualizerService {
     if (name && this.reserved(state).includes(name)) throw new Error(reservedMessage(name));
     const assigned = state.visualizer?.monitorPresets ?? {};
     if (name) visualizerSettings(this.section, { monitorPresets: { ...assigned, [monitor]: name } });
-    return this.send(state, { monitor_preset: { monitor, preset: name } });
+    return this.send(state, { monitor_preset: { monitor, preset: name }, ...this.turnsOn(state, name) });
   }
 
   // A request for an instance's projectM presets (VisualizerManager.projectm). A rating is for the preset showing on
