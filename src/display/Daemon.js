@@ -550,6 +550,9 @@ export class Daemon {
         this.screens.delete(monitor.name);
         await this.stopScreen(screen);
       }
+      // Tried again later, like a monitor given up on: the retry of one, a start --wallpaper or the load's restore
+      // that failed here left the monitor black until a hotplug
+      if (!this.stopping) this.scheduleRetry(monitor.name);
       return false;
     }
   }

@@ -900,6 +900,31 @@ describe('Daemon', () => {
       await daemon.stop();
     });
 
+    it('tries a given-up monitor again when the retry itself fails to start', async () => {
+      const daemon = makeDaemon({ giveUpRetry: 30 });
+      await daemon.start();
+      const name = [...daemon.screens.keys()][0];
+      const exits = () => [...daemon.screens.values()].find(screen => screen.monitor.name === name);
+      for (let i = 0; i < 6; i++) {
+        const screen = exits();
+        if (!screen) break;
+        screen.child.exit(1);
+        for (let waited = 0; exits() === screen && waited < 500; waited += 5) await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      expect(daemon.screens.has(name)).to.equal(false);
+      // The first retry cannot reach mpv; the one after it can
+      connectError = new Error('Cannot connect to mpv');
+      const launched = spawned.length;
+      for (let waited = 0; spawned.length === launched && waited < 2000; waited += 10) await new Promise(resolve => setTimeout(resolve, 10));
+      for (let waited = 0; !daemon.retries.has(name) && waited < 2000; waited += 10) await new Promise(resolve => setTimeout(resolve, 10));
+      expect(daemon.screens.has(name)).to.equal(false);
+      connectError = null;
+      for (let waited = 0; !daemon.screens.has(name) && waited < 2000; waited += 10) await new Promise(resolve => setTimeout(resolve, 10));
+      expect(daemon.screens.has(name)).to.equal(true);
+      await daemon.stop();
+      expect(daemon.retries.size).to.equal(0);
+    });
+
     it('pipes the wallpaper process output and puts its last lines in the exit warning', async () => {
       const warnings = [];
       const logger = { ...silentLogger, warn: (message, meta) => warnings.push({ message, meta }) };
