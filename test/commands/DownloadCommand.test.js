@@ -43,6 +43,16 @@ describe('DownloadCommand', () => {
     expect(await fs.readdir(config.get().paths.inbox)).to.deep.equal([`remote-${id}.mp4`]);
   });
 
+  it('downloads items kept on another machine with kept (rating sync), keeping their status', async () => {
+    const kept = add(1);
+    db.setStatus(kept, 'kept');
+    const fresh = add(2);
+    const result = await command.download({ kept: true, ids: [kept, fresh], total: 5 });
+    expect(result.downloaded).to.deep.equal([kept]);
+    expect(db.getMedia(kept)).to.include({ status: 'kept', path: path.join(dir, 'inbox', `remote-${kept}.mp4`) });
+    expect(db.getMedia(fresh).path).to.equal(null);
+  });
+
   it('skips undersized and already downloaded items and fills the requested successful count', async () => {
     add(1, [variant(640, 480)]);
     const done = add(2); db.updateMedia(done, { path: '/existing.mp4' });

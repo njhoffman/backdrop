@@ -47,8 +47,9 @@ JSON lines on stdin and stdout:
 4. server applies them and answers `{ type: 'done', applied }`
 
 Both sides move files and update their own daemon's playlists as they apply. Downloads of kept items wait for each
-machine's own `backdrop sync` (the server side would hold the session open), which downloads every kept item of a
-source that has no file, after the exchange. One sync runs at a time per machine (`sync.lock` in the runtime dir).
+machine's own `backdrop sync` (the server side would hold the session open), which downloads the kept items of a
+source that have no file, after the exchange: at most 10 a sync, the longest kept first, so a first sync's hundreds
+trickle in over the turns. One sync runs at a time per machine (`sync.lock` in the runtime dir).
 
 ## When
 

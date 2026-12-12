@@ -19,7 +19,7 @@ export async function readWebInfo(runtimeDir, { alive = processAlive, self = pro
   return info && Number.isInteger(info.pid) && info.pid !== self && alive(info.pid) ? info : null;
 }
 
-// The address that opens the page: with the token, which the page swaps for a cookie, or without it for showing
+// The address that opens the page: with the token, which the page keeps in localStorage, or without it for showing
 export function webAddress(port, token) {
   return token ? `http://127.0.0.1:${port}/?token=${token}` : `http://127.0.0.1:${port}/`;
 }

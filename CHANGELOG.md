@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.113.1] - 2026-12-12
+
+### Fixed
+
+- Rating sync downloads the items kept on the other machine: a kept item's download was refused as changed, and the download step never ran (3.113.0).
+- A sync keeps every rating the two machines gave before they first synced (3.113.0 left out one whose value the item already had, which could leave them with different statuses), and the next sync restores the ones it left out.
+- A kept item that does not download (no variant big enough here, a dead link) waits a day instead of taking one of a sync's 10 download slots each time, and a downloaded one leaves no dead inbox entry in the playlists.
+- A sync answers "a sync is running there" rather than running beside the other machine's own, confirms what it received before moving files (a long first sync no longer runs past the timeout), takes only the source fields of an item from the other machine, and numbers new changes past those it already sent after a restore from a backup.
+
+### Changed
+
+- A sync downloads at most 10 kept items, the longest kept first, so a first sync's hundreds come over the following syncs instead of filling the disk at once.
+
 ## [3.113.0] - 2026-12-12
 
 ### Changed

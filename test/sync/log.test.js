@@ -107,7 +107,7 @@ describe('sync log', () => {
     expect(charon.getMedia(imported).status).to.equal('skipped');
   });
 
-  it('adds once a rating both machines gave before they first synced', () => {
+  it('keeps every rating both machines gave before they first synced, so the latest decides alike on both', () => {
     for (const database of [minerva, charon]) {
       const id = database.addMedia(pexels(4));
       database.addRating(id, 2);
@@ -115,8 +115,37 @@ describe('sync log', () => {
       database.db.prepare("UPDATE sync_log SET payload = json_set(payload, '$.backfill', json('true'))").run();
     }
     exchange(minerva, charon);
-    expect(minerva.db.prepare('SELECT COUNT(*) AS n FROM ratings').get().n).to.equal(1);
-    expect(charon.db.prepare('SELECT COUNT(*) AS n FROM ratings').get().n).to.equal(1);
+    expect(minerva.db.prepare('SELECT COUNT(*) AS n FROM ratings').get().n).to.equal(2);
+    expect(charon.db.prepare('SELECT COUNT(*) AS n FROM ratings').get().n).to.equal(2);
+  });
+
+  it('gives a row again to a rating 3.113.0 applied without one, unless it was undone', () => {
+    const a = minerva.addMedia(pexels(6));
+    const b = charon.addMedia(pexels(6));
+    minerva.addRating(a, 2);
+    exchange(minerva, charon);
+    // As 3.113.0 left it: the entry applied, no rating row, the status not following
+    charon.db.prepare('DELETE FROM ratings').run();
+    charon.setStatus(b, 'new');
+    const repaired = applyPending(charon);
+    expect(repaired.applied).to.equal(1);
+    expect(charon.getMedia(b).status).to.equal('kept');
+    expect(applyPending(charon).applied).to.equal(0);
+  });
+
+  it('numbers new changes past this host\'s entries already logged, as after a restore from a backup', () => {
+    const a = minerva.addMedia(pexels(7));
+    minerva.addRating(a, 1);
+    minerva.db.prepare("UPDATE sequences SET value = 0 WHERE name = 'sync'").run();
+    minerva.addRating(a, 2);
+    expect(minerva.db.prepare('SELECT seq FROM sync_log ORDER BY seq').all().map(row => row.seq)).to.deep.equal([1, 2]);
+  });
+
+  it('takes only the source fields of an item it lacks, whatever the peer sends', () => {
+    const entry = { host: 'abc', seq: 1, kind: 'rating', item: 'pexels:8', created_at: '2026-12-12 10:00:00',
+      payload: { rating: 1, media: { kind: 'video', source: 'pexels', source_id: '8', path: '/etc/passwd', speed: 4, sha256: 'x' } } };
+    applyEntries(minerva, [entry]);
+    expect(minerva.getMediaBySource('pexels', '8')).to.include({ path: null, speed: 1, sha256: null, status: 'kept' });
   });
 
   it('refuses malformed entries before storing them', () => {

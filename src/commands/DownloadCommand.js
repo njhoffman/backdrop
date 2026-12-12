@@ -258,7 +258,7 @@ export class DownloadCommand {
       moved = true;
       this.database.transaction(() => {
         const latest = this.database.getMedia(media.id);
-        if (!latest || latest.path || latest.status !== 'new') throw new Error('Media changed during download');
+        if (!latest || latest.path || latest.status !== media.status) throw new Error('Media changed during download');
         const duplicate = this.database.getMediaBySha256(sha256);
         if (duplicate) throw new Error(`Duplicate content of #${duplicate.id}`);
         this.database.updateMedia(media.id, { path: file, sha256, kind: info.kind,

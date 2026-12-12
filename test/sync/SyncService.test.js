@@ -98,10 +98,19 @@ describe('SyncService', () => {
       minerva.database.updateMedia(ids[0], { path: file });
       return { downloaded: ids };
     });
-    const result = await service({ download: () => ({ download }) }).run();
+    const result = await service({ download: async () => ({ download }) }).run();
     expect(download.firstCall.args[0]).to.include({ kept: true, total: 1 });
     expect(result.downloaded).to.equal(1);
     expect(minerva.database.getMediaBySource('pexels', '5').path).to.equal(path.join(minerva.dir, 'media', 'remote-5.jpg'));
+  });
+
+  it('leaves a kept item that did not download for a day, so it holds no slot', async () => {
+    const remote = charon.database.addMedia({ kind: 'image', source: 'pexels', source_id: '6' });
+    charon.database.addRating(remote, 1);
+    const download = sinon.stub().resolves({ downloaded: [] });
+    await service({ download: async () => ({ download }) }).run();
+    await service({ download: async () => ({ download }) }).run();
+    expect(download.callCount).to.equal(1);
   });
 
   it('says why a sync failed, records it, and runs one at a time', async () => {
@@ -125,10 +134,15 @@ describe('SyncService', () => {
     expect(none).to.equal('No machine to sync with: set sync.peer (or pass --peer)');
   });
 
-  it('refuses a peer that is this same database', async () => {
-    const self = new SyncService({ ...minerva, logger: silentLogger });
+  it('refuses a peer that is this same database, and one busy with a sync of its own', async () => {
+    const elsewhere = makeConfig({ 'paths.runtime': path.join(root, 'other-run') });
+    const self = new SyncService({ ...minerva, config: elsewhere, logger: silentLogger });
     const error = await service({ spawn: sshTo(self) }).run().catch(caught => caught);
     expect(error.message).to.match(/it is this database/);
+    // The same runtime dir: the client's own lock is held, so the other end answers busy
+    const busy = new SyncService({ ...minerva, logger: silentLogger });
+    const refused = await service({ spawn: sshTo(busy) }).run().catch(caught => caught);
+    expect(refused.message).to.equal('Sync with charon failed: a sync is running there');
   });
 });
 

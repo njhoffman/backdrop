@@ -347,7 +347,14 @@ export class DatabaseManager {
     const item = syncItem(media);
     if (!item) return null;
     const host = this.syncHost();
-    const seq = this.nextSequence('sync');
+    // Past any entry of this host already in the log: a database restored from a backup gets back from the other
+    // machine the entries it made after that backup, and must not number new ones the same
+    let seq = this.nextSequence('sync');
+    const highest = this.db.prepare('SELECT MAX(seq) AS seq FROM sync_log WHERE host = ?').get(host)?.seq ?? 0;
+    if (seq <= highest) {
+      seq = highest + 1;
+      this.db.prepare("UPDATE sequences SET value = ? WHERE name = 'sync'").run(seq);
+    }
     this.db.prepare('INSERT INTO sync_log (host, seq, kind, item, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run(host, seq, kind, item, JSON.stringify(payload), createdAt);
     return `${host}:${seq}`;

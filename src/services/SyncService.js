@@ -15,6 +15,13 @@ export const SYNC_PROTOCOL = 1;
 const SSH_OPTIONS = ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4'];
 // An exchange that takes longer than this has hung: the peer is killed and the sync fails
 const EXCHANGE_TIMEOUT_MS = 120_000;
+// Kept items downloaded per sync, oldest kept first: a first sync can bring hundreds, which trickle in over the turns
+// instead of filling the disk and the link at once
+export const DOWNLOADS_PER_SYNC = 10;
+// A kept item that did not download (no variant big enough here, a dead link) is tried again after this long, so a few
+// of them cannot hold every slot for good
+const DOWNLOAD_RETRY_MS = 24 * 3600_000;
+const FAILED_SETTING = 'sync.download_failed';
 
 export function shellQuote(word) {
   return `'${String(word).replace(/'/g, `'\\''`)}'`;
@@ -73,20 +80,30 @@ export class SyncService {
   // The other end, on stdin and stdout: answers the client's hello with what it lacks, then applies what it sends
   async serve(input = process.stdin, output = process.stdout) {
     const reader = lineReader(input);
+    // One sync at a time here, this machine's own included: the client tries again at its next turn
+    const lock = new FileLock(syncLockPath(this.runtimeDir));
     try {
       const hello = await reader.next();
       if (hello?.type !== 'hello' || hello.protocol !== SYNC_PROTOCOL) {
         writeLine(output, { type: 'error', error: `Sync protocol ${SYNC_PROTOCOL} expected, not ${hello?.protocol ?? 'none'}` });
         return { applied: 0 };
       }
+      if (!lock.tryAcquire()) {
+        writeLine(output, { type: 'error', error: 'a sync is running there' });
+        return { applied: 0 };
+      }
       writeLine(output, { ...this.hello(), entries: entriesAfter(this.database, hello.seen ?? {}) });
       const message = await reader.next();
       const entries = message?.type === 'entries' && Array.isArray(message.entries) ? message.entries : [];
-      const result = await this.take(entries);
-      writeLine(output, { type: 'done', applied: result.applied });
-      this.logger.info('Sync served', { peer: hello.name ?? hello.host, received: result.applied });
-      return result;
+      // Stored first, and confirmed at once: the files and playlists follow after, however many there are, so a long
+      // first sync never runs past the client's timeout
+      const { applied, touched } = applyEntries(this.database, entries);
+      writeLine(output, { type: 'done', applied });
+      const moved = await this.follow(touched);
+      this.logger.info('Sync served', { peer: hello.name ?? hello.host, received: applied, moved });
+      return { applied, moved };
     } finally {
+      lock.release();
       reader.close();
     }
   }
@@ -201,17 +218,24 @@ export class SyncService {
 
   // Items kept on the other machine that have no file here: downloaded, then into the library
   async fetchKept() {
-    const kept = this.database.findMedia({ downloaded: false, status: 'kept' }).filter(media => media.source !== 'local');
+    const now = Date.now();
+    const failed = Object.fromEntries(Object.entries(this.database.getSetting(FAILED_SETTING, {}) ?? {})
+      .filter(([, at]) => now - at < DOWNLOAD_RETRY_MS));
+    const kept = this.database.findMedia({ downloaded: false, status: 'kept' }).filter(media => media.source !== 'local' && !failed[media.id])
+      .sort((a, b) => String(a.status_changed_at).localeCompare(String(b.status_changed_at)) || a.id - b.id).slice(0, DOWNLOADS_PER_SYNC);
     if (!kept.length || !this.download) return 0;
     let summary;
     try {
-      summary = await this.download().download({ kept: true, ids: kept.map(media => media.id), total: kept.length });
+      summary = await (await this.download()).download({ kept: true, ids: kept.map(media => media.id), total: kept.length });
     } catch (error) {
       this.logger.warn('Sync could not download the kept items', { error: error.message });
       return 0;
     }
     const downloaded = (summary.downloaded ?? []).map(item => item.id ?? item);
-    await this.follow(downloaded.map(id => ({ id, path: null, status: 'new' })));
+    for (const media of kept) if (!downloaded.includes(media.id)) failed[media.id] = now;
+    this.database.setSetting(FAILED_SETTING, failed);
+    // Downloaded into the inbox and appended there: moved to the library, the playlists follow from the inbox path
+    await this.follow(downloaded.map(id => ({ id, path: this.database.getMedia(id)?.path ?? null, status: 'new' })));
     return downloaded.length;
   }
 

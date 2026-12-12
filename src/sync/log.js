@@ -1,6 +1,8 @@
 // The sync log's exchange and merge (docs/specs/sync.md): what another machine has not seen, and applying what it sends.
 // Database work only, in one transaction; moving files and updating playlists is SyncService's.
 
+import { SYNCED_MEDIA_FIELDS } from '../database/DatabaseManager.js';
+
 export const SYNC_KINDS = ['rating', 'undo', 'speed', 'bounce'];
 const HOST = /^[\w-]{1,64}$/;
 const TIME = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/;
@@ -13,8 +15,9 @@ export function seenVector(database) {
 
 // Every entry a machine whose seenVector is seen lacks, oldest first
 export function entriesAfter(database, seen = {}) {
-  const rows = database.db.prepare('SELECT host, seq, kind, item, payload, created_at FROM sync_log ORDER BY host, seq').all();
-  return rows.filter(row => row.seq > (Number(seen[row.host]) || 0)).map(row => ({ ...row, payload: JSON.parse(row.payload) }));
+  const hosts = database.db.prepare('SELECT DISTINCT host FROM sync_log ORDER BY host').all().map(row => row.host);
+  const after = database.db.prepare('SELECT host, seq, kind, item, payload, created_at FROM sync_log WHERE host = ? AND seq > ? ORDER BY seq');
+  return hosts.flatMap(host => after.all(host, Number(seen[host]) || 0)).map(row => ({ ...row, payload: JSON.parse(row.payload) }));
 }
 
 // An entry as another machine sent it: checked before anything of it is stored
@@ -60,8 +63,32 @@ export function applyPending(database) {
     const rows = database.db.prepare('SELECT host, seq, kind, item, payload, created_at FROM sync_log WHERE applied = 0').all()
       .map(row => ({ ...row, payload: JSON.parse(row.payload) })).sort(byTime);
     for (const entry of rows) if (applyLogged(database, entry, touched)) applied++;
+    applied += restoreDeduped(database, touched);
   });
   return { applied, touched: [...touched.values()] };
+}
+
+// Ratings from the other machine applied without a row: 3.113.0 left out a backfilled rating whose value the item
+// already had, which could leave the two machines with different statuses. Each gets its row now, unless undone.
+function restoreDeduped(database, touched) {
+  const rows = database.db.prepare(`
+    SELECT l.host, l.seq, l.kind, l.item, l.payload, l.created_at FROM sync_log l
+    WHERE l.kind = 'rating' AND l.applied = 1 AND l.host != ?
+      AND NOT EXISTS (SELECT 1 FROM ratings r WHERE r.origin = l.host || ':' || l.seq)
+      AND NOT EXISTS (SELECT 1 FROM sync_log u WHERE u.item = l.item AND u.kind = 'undo' AND json_extract(u.payload, '$.origin') = l.host || ':' || l.seq)
+  `).all(database.syncHost()).map(row => ({ ...row, payload: JSON.parse(row.payload) }));
+  let restored = 0;
+  for (const entry of rows) {
+    const mediaId = mediaForItem(database, entry.item);
+    if (mediaId === null) continue;
+    const media = database.getMedia(mediaId);
+    if (!touched.has(mediaId)) touched.set(mediaId, { id: mediaId, path: media.path, status: media.status });
+    applyRating(database, media, entry, `${entry.host}:${entry.seq}`);
+    const status = database.statusOf(mediaId);
+    if (status !== media.status) database.setStatus(mediaId, status);
+    restored++;
+  }
+  return restored;
 }
 
 // Applies one stored entry, marking it applied; false while its item is not here
@@ -88,22 +115,24 @@ function applyLogged(database, entry, touched) {
 function createFromRating(database, entry) {
   const fields = entry.payload.media ?? {};
   if (!fields.source || fields.source === 'local' || fields.source_id === undefined) return null;
-  const { sha256, ...rest } = fields;
+  // Only the source fields, whatever a newer or faulty peer sends (never a path, link or local setting); no sha256, which
+  // names the other machine's file
+  const picked = Object.fromEntries(SYNCED_MEDIA_FIELDS.filter(field => field !== 'sha256' && fields[field] !== undefined).map(field => [field, fields[field]]));
   try {
-    return database.addMedia({ ...rest, source_id: String(fields.source_id) });
+    return database.addMedia({ ...picked, source_id: String(fields.source_id) });
   } catch {
     return null;
   }
 }
 
 function applyRating(database, media, entry, origin) {
-  const { rating, orientation = 'landscape', resolution = null, backfill } = entry.payload;
+  const { rating, orientation = 'landscape', resolution = null } = entry.payload;
   if (!Number.isInteger(rating) || rating < 0 || rating > 3) return;
-  // Taken back already (an undo that came first)
-  const undone = database.db.prepare("SELECT 1 FROM sync_log WHERE kind = 'undo' AND applied = 1 AND json_extract(payload, '$.origin') = ?").get(origin);
+  // Taken back already (an undo that came first); the item's own entries, through its index
+  const undone = database.db.prepare("SELECT 1 FROM sync_log WHERE item = ? AND kind = 'undo' AND applied = 1 AND json_extract(payload, '$.origin') = ?").get(entry.item, origin);
   if (undone) return;
-  // Both machines rated it the same before they first synced: once is enough
-  if (backfill && database.db.prepare('SELECT 1 FROM ratings WHERE media_id = ? AND rating = ?').get(media.id, rating)) return;
+  // Every rating is kept, also one both machines gave before they first synced: leaving out one of the same value
+  // whatever its time made the latest differ between the machines
   database.db.prepare(`
     INSERT OR IGNORE INTO ratings (media_id, rating, orientation, resolution, created_at, origin, final)
     VALUES (?, ?, ?, ?, ?, ?, 1)
