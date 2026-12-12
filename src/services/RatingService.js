@@ -174,11 +174,18 @@ export class RatingService {
         ? `#${rating.media_id} was purged from trash; its file cannot be restored`
         : `#${rating.media_id} has no downloaded file to restore`);
     }
-    const preceding = this.database.getLatestRating(previous.id, rating.id);
+    // The file goes where the status after the undo puts it. That status comes from the ratings left, by their time,
+    // the other machine's too (rating sync): not always the one this rating followed.
     const { paths } = this.config.get();
-    const directory = preceding ? (preceding.rating === 0 ? paths.trash : paths.media) : paths.inbox;
-    const target = rating.previous_path ?? path.join(directory, path.basename(previous.path));
-    if (rating.rated_path && previous.path !== rating.rated_path) throw stuck(`#${previous.id} moved since this rating`);
+    const folders = { skipped: paths.trash, kept: paths.media, new: paths.inbox };
+    const status = this.database.statusOf(previous.id, { except: rating.id });
+    const managed = new Set(Object.values(folders).map(folder => path.resolve(folder)));
+    const back = rating.previous_path && (!managed.has(path.resolve(path.dirname(rating.previous_path)))
+      || path.resolve(path.dirname(rating.previous_path)) === path.resolve(folders[status]));
+    const target = back ? rating.previous_path : path.join(folders[status], path.basename(previous.path));
+    // A sync may have moved it since, to where the other machine's later rating put it
+    const movedBySync = path.resolve(path.dirname(previous.path)) === path.resolve(folders[previous.status]);
+    if (rating.rated_path && previous.path !== rating.rated_path && !movedBySync) throw stuck(`#${previous.id} moved since this rating`);
     let result;
     try {
       await this.moveAndCommit(previous.path, target, () => {

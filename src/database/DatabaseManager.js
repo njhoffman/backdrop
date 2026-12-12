@@ -630,13 +630,16 @@ export class DatabaseManager {
     });
   }
 
-  getLatestRating(mediaId, beforeId = Number.MAX_SAFE_INTEGER) {
-    return this.db.prepare('SELECT * FROM ratings WHERE media_id = ? AND id < ? ORDER BY id DESC LIMIT 1').get(mediaId, beforeId) ?? null;
+  // The rating that decides an item's status: its latest by created_at (then id), wherever it was made, as statusOf
+  // takes it; except leaves one rating out (the one undo takes back)
+  getLatestRating(mediaId, { except = null } = {}) {
+    return this.db.prepare('SELECT * FROM ratings WHERE media_id = ? AND id IS NOT ? ORDER BY created_at DESC, id DESC LIMIT 1').get(mediaId, except) ?? null;
   }
 
-  // The status an item's ratings give: its latest by created_at (then id), wherever it was made; new with none
-  statusOf(mediaId) {
-    const latest = this.db.prepare('SELECT rating FROM ratings WHERE media_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(mediaId);
+  // The status an item's ratings give: its latest by created_at (then id), wherever it was made; new with none.
+  // except: as it would be without that rating
+  statusOf(mediaId, { except = null } = {}) {
+    const latest = this.getLatestRating(mediaId, { except });
     return latest ? statusForRating(latest.rating) : 'new';
   }
 
@@ -973,7 +976,7 @@ export class DatabaseManager {
   // as getMedia gives it and its latest rating (0-3, or null). monitor: only that one.
   recentPlays({ monitor = null, limit = 20 } = {}) {
     const rows = this.db.prepare(`
-      SELECT p.*, (SELECT rating FROM ratings WHERE media_id = p.media_id ORDER BY id DESC LIMIT 1) AS rating
+      SELECT p.*, (SELECT rating FROM ratings WHERE media_id = p.media_id ORDER BY created_at DESC, id DESC LIMIT 1) AS rating
       FROM plays p ${monitor ? 'WHERE p.monitor = ?' : ''} ORDER BY p.id DESC LIMIT ?
     `).all(...(monitor ? [monitor, limit] : [limit]));
     return rows.map(row => ({ ...row, media: this.getMedia(row.media_id) })).filter(row => row.media);

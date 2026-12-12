@@ -78,6 +78,34 @@ describe('RatingCommand', () => {
     expect(db.getLatestRating(id)).to.be.null;
   });
 
+  describe('undo with a rating from the other machine (rating sync)', () => {
+    const peerSkip = async at => {
+      const { applyEntries } = await import('../../src/sync/log.js');
+      applyEntries(db, [{ host: 'peer1', seq: 1, kind: 'rating', item: 'pexels:video:1', created_at: at, payload: { rating: 0 } }]);
+    };
+    const sqlTime = offsetMs => new Date(Date.now() + offsetMs).toISOString().replace('T', ' ').slice(0, 19);
+
+    it('moves the file to the trash when an older skip from there decides once the keep is undone', async () => {
+      await command.keep('2');
+      await peerSkip(sqlTime(-3600_000));
+      expect(db.getMedia(id).status).to.equal('kept');
+      await command.undo();
+      expect(db.getMedia(id)).to.include({ status: 'skipped', path: path.join(dir, 'trash', 'ocean.waves.mp4') });
+      expect(await fs.pathExists(path.join(dir, 'trash', 'ocean.waves.mp4'))).to.equal(true);
+    });
+
+    it('leaves the file a sync moved for a newer skip from there, rather than refusing the undo', async () => {
+      await command.keep('2');
+      await peerSkip(sqlTime(3600_000));
+      // What the sync's follow did with it
+      const trashed = path.join(dir, 'trash', 'ocean.waves.mp4');
+      await fs.move(db.getMedia(id).path, trashed);
+      db.updateMedia(id, { path: trashed });
+      await command.undo();
+      expect(db.getMedia(id)).to.include({ status: 'skipped', path: trashed });
+    });
+  });
+
   it('undoes globally in rating order and does nothing with no history', async () => {
     expect(await command.undo()).to.be.null;
     await command.keep();

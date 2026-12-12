@@ -104,6 +104,29 @@ describe('SyncService', () => {
     expect(minerva.database.getMediaBySource('pexels', '5').path).to.equal(path.join(minerva.dir, 'media', 'remote-5.jpg'));
   });
 
+  it('moves the file a sync stopped before moving, at the next sync, and leaves items rated only here', async () => {
+    const file = path.join(minerva.dir, 'inbox', 'remote-3.mp4');
+    await fs.outputFile(file, 'video');
+    const here = minerva.database.addMedia({ kind: 'video', source: 'pexels', source_id: '3', path: file });
+    const there = charon.database.addMedia({ kind: 'video', source: 'pexels', source_id: '3' });
+    charon.database.addRating(there, 0);
+    // Stored by an earlier sync that died before moving the file
+    const { applyEntries, entriesAfter } = await import('../../src/sync/log.js');
+    applyEntries(minerva.database, entriesAfter(charon.database));
+    expect(minerva.database.getMedia(here)).to.include({ status: 'skipped', path: file });
+    // Skipped here, by hand, with its file left in the media folder on purpose: not the sync's to move
+    const own = path.join(minerva.dir, 'media', 'local-1.png');
+    await fs.outputFile(own, 'image');
+    const mine = minerva.database.addMedia({ kind: 'image', source: 'local', source_id: '1', path: own });
+    minerva.database.setStatus(mine, 'skipped');
+
+    const result = await service().run({ download: false });
+    expect(result.moved).to.equal(1);
+    expect(minerva.database.getMedia(here).path).to.equal(path.join(minerva.dir, 'trash', 'remote-3.mp4'));
+    expect(minerva.database.getMedia(mine).path).to.equal(own);
+    expect(minerva.control.removeMedia.calledOnce).to.equal(true);
+  });
+
   it('leaves a kept item that did not download for a day, so it holds no slot', async () => {
     const remote = charon.database.addMedia({ kind: 'image', source: 'pexels', source_id: '6' });
     charon.database.addRating(remote, 1);

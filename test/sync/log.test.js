@@ -141,6 +141,21 @@ describe('sync log', () => {
     expect(minerva.db.prepare('SELECT seq FROM sync_log ORDER BY seq').all().map(row => row.seq)).to.deep.equal([1, 2]);
   });
 
+  it('finds the item by its file\'s hash, or a duplicate\'s original, rather than adding a row without a file', () => {
+    const imported = minerva.addMedia({ kind: 'video', source: 'local', source_id: '1', path: '/m/local-1.mp4', sha256: 'ab'.repeat(32) });
+    const original = minerva.addMedia({ kind: 'video', source: 'pexels', source_id: '10', path: '/m/remote-10.mp4' });
+    minerva.addMedia({ kind: 'video', source: 'pexels', source_id: '11', duplicate_of: original });
+    const rating = (seq, item, media, rated = 2) => ({ host: 'abc', seq, kind: 'rating', item, created_at: '2026-12-12 10:00:00', payload: { rating: rated, media } });
+    applyEntries(minerva, [
+      rating(1, 'pexels:9', { kind: 'video', source: 'pexels', source_id: '9', sha256: 'ab'.repeat(32) }),
+      rating(2, 'pexels:11', { kind: 'video', source: 'pexels', source_id: '11' }),
+      { host: 'abc', seq: 3, kind: 'speed', item: 'pexels:9', created_at: '2026-12-12 10:01:00', payload: { speed: 0.5 } }
+    ]);
+    expect(minerva.getMediaBySource('pexels', '9')).to.equal(null);
+    expect(minerva.getMedia(imported)).to.include({ status: 'kept', speed: 0.5 });
+    expect(minerva.getMedia(original).status).to.equal('kept');
+  });
+
   it('takes only the source fields of an item it lacks, whatever the peer sends', () => {
     const entry = { host: 'abc', seq: 1, kind: 'rating', item: 'pexels:8', created_at: '2026-12-12 10:00:00',
       payload: { rating: 1, media: { kind: 'video', source: 'pexels', source_id: '8', path: '/etc/passwd', speed: 4, sha256: 'x' } } };

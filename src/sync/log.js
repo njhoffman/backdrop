@@ -30,12 +30,20 @@ export function validEntry(entry) {
 // Undo comes after the rating it takes back, wherever each was made
 const byTime = (a, b) => a.created_at.localeCompare(b.created_at) || a.host.localeCompare(b.host) || a.seq - b.seq;
 
-// The media row an item names here, or null
-export function mediaForItem(database, item) {
+// The media row an item names here, or null: by its source and id, else by the content hash its entry carries (a
+// file imported here from a copy of the download), else where a rating of it landed; a duplicate's original, which
+// holds the file, in its place
+export function mediaForItem(database, item, payload = null) {
   const index = item.indexOf(':');
   const [prefix, rest] = [item.slice(0, index), item.slice(index + 1)];
-  if (prefix === 'sha256') return database.db.prepare('SELECT id FROM media WHERE sha256 = ?').get(rest)?.id ?? null;
-  return database.getMediaBySource(prefix, rest)?.id ?? null;
+  const byHash = hash => (hash ? database.db.prepare('SELECT id FROM media WHERE sha256 = ?').get(hash)?.id ?? null : null);
+  // An undo, speed or bounce carries no hash: the item a rating of the same key landed on
+  const byRating = () => database.db.prepare(`SELECT r.media_id AS id FROM ratings r JOIN sync_log l ON r.origin = l.host || ':' || l.seq
+    WHERE l.item = ? LIMIT 1`).get(item)?.id ?? null;
+  const found = (prefix === 'sha256' ? byHash(rest) : database.getMediaBySource(prefix, rest)?.id ?? byHash(payload?.media?.sha256)) ?? byRating();
+  if (found === null) return null;
+  const original = database.getMedia(found)?.duplicate_of;
+  return original && database.getMedia(original) ? original : found;
 }
 
 // Stores and applies entries from another machine; ones already held are skipped. Returns { applied, touched }, touched
@@ -79,7 +87,7 @@ function restoreDeduped(database, touched) {
   `).all(database.syncHost()).map(row => ({ ...row, payload: JSON.parse(row.payload) }));
   let restored = 0;
   for (const entry of rows) {
-    const mediaId = mediaForItem(database, entry.item);
+    const mediaId = mediaForItem(database, entry.item, entry.payload);
     if (mediaId === null) continue;
     const media = database.getMedia(mediaId);
     if (!touched.has(mediaId)) touched.set(mediaId, { id: mediaId, path: media.path, status: media.status });
@@ -93,7 +101,7 @@ function restoreDeduped(database, touched) {
 
 // Applies one stored entry, marking it applied; false while its item is not here
 function applyLogged(database, entry, touched) {
-  let mediaId = mediaForItem(database, entry.item);
+  let mediaId = mediaForItem(database, entry.item, entry.payload);
   if (mediaId === null && entry.kind === 'rating') mediaId = createFromRating(database, entry);
   if (mediaId === null) return false;
   const media = database.getMedia(mediaId);

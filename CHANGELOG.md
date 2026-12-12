@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `current`, `next`, `mode`, `keep`/`skip --next` and the web page give `bounce_state` with the playing item, and `rating.at` is ISO UTC everywhere in the JSON.
 - The web Search page fetches a picture asked for twice at once only once and writes it whole, and the daily purge removes the pictures of results downloaded or removed.
 - An import folder with an unreadable subfolder imports the rest instead of failing, and a linked folder is followed once, never one holding the import folder (a link to `..` or `~`) or inside the library.
+- A sync moves the files of items rated on the other machine that an interrupted sync left in the wrong folder.
+- Undo puts the file where the status after it puts it, counting the other machine's ratings, and no longer refuses a file a sync moved; lists, history and JSON show the rating that decides the status.
+- A rating from the other machine lands on the item here that holds the file (one imported from a copy, or a duplicate's original) instead of adding a row without one.
 
 ### Changed
 

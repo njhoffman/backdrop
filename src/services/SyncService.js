@@ -5,7 +5,7 @@ import { spawn as spawnProcess } from 'child_process';
 import fs from 'fs-extra';
 import { FileLock } from '../utils/fileLock.js';
 import { syncLockPath, syncStatusPath } from '../display/runtimeFiles.js';
-import { applyEntries, applyPending, entriesAfter, seenVector } from '../sync/log.js';
+import { applyEntries, applyPending, entriesAfter, mediaForItem, seenVector } from '../sync/log.js';
 
 // Rating sync with another machine (docs/specs/sync.md): `backdrop sync` runs the client, `backdrop sync --serve` the
 // other end over SSH. Both apply what they are sent, then move files to where their status puts them and update their
@@ -99,7 +99,7 @@ export class SyncService {
       // first sync never runs past the client's timeout
       const { applied, touched } = applyEntries(this.database, entries);
       writeLine(output, { type: 'done', applied });
-      const moved = await this.follow(touched);
+      const moved = await this.follow([...touched, ...this.stranded(touched)]);
       this.logger.info('Sync served', { peer: hello.name ?? hello.host, received: applied, moved });
       return { applied, moved };
     } finally {
@@ -170,8 +170,28 @@ export class SyncService {
   // Applies entries (null: the entries held for items that were missing), then moves the files of the items they changed
   async take(entries) {
     const { applied, touched } = entries === null ? applyPending(this.database) : applyEntries(this.database, entries);
-    const moved = await this.follow(touched);
+    const moved = await this.follow(entries === null ? [...touched, ...this.stranded(touched)] : touched);
     return { applied, moved };
+  }
+
+  // Items rated from the other machine whose file sits in another of the three folders than their status's: a sync
+  // stopped between storing a rating and moving the file (killed, timed out) left them. Each sync moves them. Items
+  // rated only here are left alone.
+  stranded(skip = []) {
+    const { paths } = this.config.get();
+    const statusIn = new Map([[path.resolve(paths.trash), 'skipped'], [path.resolve(paths.media), 'kept'], [path.resolve(paths.inbox), 'new']]);
+    const seen = new Set(skip.map(item => item.id));
+    const items = this.database.db.prepare("SELECT DISTINCT item FROM sync_log WHERE host != ? AND kind IN ('rating', 'undo')").all(this.database.syncHost());
+    const found = [];
+    for (const { item } of items) {
+      const id = mediaForItem(this.database, item);
+      if (id === null || seen.has(id)) continue;
+      seen.add(id);
+      const media = this.database.getMedia(id);
+      const folderStatus = media?.path ? statusIn.get(path.resolve(path.dirname(media.path))) : undefined;
+      if (folderStatus && folderStatus !== media.status) found.push({ id, path: media.path, status: folderStatus });
+    }
+    return found;
   }
 
   // Each changed item's file goes where its status puts it (skipped: the trash, kept: the library, new: the inbox), as a
