@@ -24,21 +24,26 @@ export function stillFor(media, dir, options = {}) {
   return cachedFrame(media, dir, { ...options, name: `${media?.id}.still.jpg`, filter: STILL });
 }
 
+export const THUMBNAIL_TIMEOUT_MS = 60_000;
+
 async function cachedFrame(media, dir, { exec = run, logger, nice = false, name, filter }) {
   if (!media?.path) return null;
   const target = path.join(dir, name);
+  const partial = `${target}.${process.pid}.jpg`;
   try {
     const [source, existing] = await Promise.all([fs.stat(media.path), fs.stat(target).catch(() => null)]);
     if (existing && existing.mtimeMs >= source.mtimeMs) return target;
     await fs.ensureDir(dir);
     const seek = media.kind === 'image' ? [] : ['-ss', String(Math.min(1, (media.duration || 2) / 2))];
-    const partial = `${target}.${process.pid}.jpg`;
     const args = ['-v', 'error', '-y', ...seek, '-i', media.path, '-frames:v', '1', '-vf', filter, partial];
-    await (nice ? exec('nice', ['-n', '19', 'ffmpeg', ...args]) : exec('ffmpeg', args));
+    // Bounded: the web server makes two at a time, and one ffmpeg stuck on a file (a stalled mount) held a slot forever
+    const options = { timeout: THUMBNAIL_TIMEOUT_MS, killSignal: 'SIGKILL' };
+    await (nice ? exec('nice', ['-n', '19', 'ffmpeg', ...args], options) : exec('ffmpeg', args, options));
     await fs.rename(partial, target);
     return target;
   } catch (error) {
     logger?.warn('Thumbnail failed', { mediaId: media.id, error: error.message });
+    await fs.remove(partial).catch(() => {});
     return null;
   }
 }

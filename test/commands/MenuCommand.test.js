@@ -10,7 +10,7 @@ import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { askText, closedHookArgs, colorSwatch, crumbs, FORK_THEME, forkKeys, forkLayout, forkView, keptEvent, LAYOUT_SINCE, MenuCommand, minimalView, NO_SHOT, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
 import { setMode, setModeHold } from '../../src/display/Playlist.js';
 import { readNextFilters } from '../../src/display/nextFilters.js';
-import { stillFor, thumbnailFor } from '../../src/library/thumbnail.js';
+import { stillFor, thumbnailFor, THUMBNAIL_TIMEOUT_MS } from '../../src/library/thumbnail.js';
 import { notifications } from '../helpers/setup.js';
 import { makeConfig, silentLogger, writeDaemonState } from '../helpers/fakes.js';
 
@@ -1012,6 +1012,18 @@ describe('MenuCommand', () => {
       expect(exec.calledOnce).to.be.true;
       expect(await thumbnailFor(media, dir, { exec })).to.equal(path.join(dir, '7.jpg'));
       expect(exec.calledTwice).to.be.true;
+    });
+
+    it('bounds ffmpeg, and leaves no partial file when it is ended', async () => {
+      const file = path.join(dir, 'i.png');
+      await fs.outputFile(file, 'png');
+      const killed = sinon.stub().callsFake(async (cmd, args) => {
+        await fs.outputFile(args.at(-1), 'half');
+        throw Object.assign(new Error('killed'), { killed: true });
+      });
+      expect(await thumbnailFor({ id: 11, kind: 'image', path: file }, dir, { exec: killed })).to.be.null;
+      expect(killed.firstCall.args[2]).to.include({ timeout: THUMBNAIL_TIMEOUT_MS, killSignal: 'SIGKILL' });
+      expect((await fs.readdir(dir)).filter(name => name.startsWith('11.'))).to.deep.equal([]);
     });
 
     it('scales images without seeking and returns null when ffmpeg fails', async () => {

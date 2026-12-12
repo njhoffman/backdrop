@@ -8,7 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+
 - Sampling the song's cover or the wallpaper no longer waits forever on a cover server that stops answering: its ffmpeg is ended after 15 seconds, so the daemon keeps taking commands, screensaver toggles and preset switches.
+- A thumbnail ffmpeg stuck on a file (a stalled mount, an odd GIF) is ended after a minute, so it no longer holds one of the web server's two thumbnail slots for good and stalls the Library page.
 
 ## [3.107.0] - 2026-12-12
 
