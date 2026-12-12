@@ -59,7 +59,8 @@ describe('SyncService', () => {
     await fs.remove(root);
   });
 
-  const service = (options = {}) => new SyncService({ ...minerva, logger: silentLogger, hostname: 'minerva', spawn: sshTo(charon.service, options.calls), ...options });
+  const roomy = async () => ({ bavail: 1e9, bsize: 4096 });
+  const service = (options = {}) => new SyncService({ ...minerva, logger: silentLogger, hostname: 'minerva', spawn: sshTo(charon.service, options.calls), statfs: roomy, ...options });
 
   it('exchanges both ways over the peer\'s backdrop sync --serve, moving files to where their status puts them', async () => {
     // Both have the item, in the inbox; charon skips it, minerva keeps another
@@ -125,6 +126,25 @@ describe('SyncService', () => {
     expect(minerva.database.getMedia(here).path).to.equal(path.join(minerva.dir, 'trash', 'remote-3.mp4'));
     expect(minerva.database.getMedia(mine).path).to.equal(own);
     expect(minerva.control.removeMedia.calledOnce).to.equal(true);
+  });
+
+  it('leaves the kept items for later on a nearly full disk, and keeps to the hourly limit', async () => {
+    for (let n = 20; n < 26; n++) charon.database.addRating(charon.database.addMedia({ kind: 'image', source: 'pexels', source_id: String(n) }), 1);
+    // As a real download: the item gets its file
+    const download = sinon.stub().callsFake(async ({ ids }) => {
+      for (const id of ids) minerva.database.updateMedia(id, { path: path.join(minerva.dir, 'inbox', `remote-${id}.jpg`) });
+      return { downloaded: ids };
+    });
+    const full = async () => ({ bavail: 1000, bsize: 4096 });
+    expect((await service({ download: async () => ({ download }), statfs: full }).run()).downloaded).to.equal(0);
+    expect(download.called).to.equal(false);
+    minerva.config.set('sync.downloads_per_hour', 4);
+    let clock = 1_000_000_000;
+    const now = () => clock;
+    expect((await service({ download: async () => ({ download }), now }).run()).downloaded).to.equal(4);
+    expect((await service({ download: async () => ({ download }), now }).run()).downloaded).to.equal(0);
+    clock += 3600_001;
+    expect((await service({ download: async () => ({ download }), now }).run()).downloaded).to.equal(2);
   });
 
   it('leaves a kept item that did not download for a day, so it holds no slot', async () => {

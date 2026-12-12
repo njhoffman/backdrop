@@ -22,6 +22,9 @@ export const DOWNLOADS_PER_SYNC = 10;
 // of them cannot hold every slot for good
 const DOWNLOAD_RETRY_MS = 24 * 3600_000;
 const FAILED_SETTING = 'sync.download_failed';
+// When each kept item of the last hour came down, for sync.downloads_per_hour
+const RECENT_SETTING = 'sync.downloads_recent';
+const HOUR_MS = 3600_000;
 
 export function shellQuote(word) {
   return `'${String(word).replace(/'/g, `'\\''`)}'`;
@@ -61,8 +64,34 @@ function lineReader(input) {
 const writeLine = (output, message) => output.write(`${JSON.stringify(message)}\n`);
 
 export class SyncService {
-  constructor({ config, database, logger, control = null, download = null, spawn = spawnProcess, ssh = 'ssh', hostname = os.hostname(), timeout = EXCHANGE_TIMEOUT_MS }) {
-    Object.assign(this, { config, database, logger, control, download, spawn, ssh, hostname, timeout });
+  constructor({ config, database, logger, control = null, download = null, spawn = spawnProcess, ssh = 'ssh', hostname = os.hostname(), timeout = EXCHANGE_TIMEOUT_MS,
+    statfs = folder => fs.promises.statfs(folder), now = Date.now }) {
+    Object.assign(this, { config, database, logger, control, download, spawn, ssh, hostname, timeout, statfs, now });
+  }
+
+  // How many kept items this sync may download: at most DOWNLOADS_PER_SYNC, what sync.downloads_per_hour leaves of
+  // the last hour, and none while the inbox's disk has less free than sync.min_free_gb. A rating session starts a sync
+  // after every change, so a sync's own cap alone would bring down hundreds an hour.
+  async downloadAllowance() {
+    const { min_free_gb: minFree = 10, downloads_per_hour: perHour = 30 } = this.settings;
+    const { inbox } = this.config.get().paths;
+    if (minFree > 0) {
+      await fs.ensureDir(inbox);
+      const disk = await this.statfs(inbox);
+      const free = disk.bavail * disk.bsize;
+      if (free < minFree * 1e9) {
+        this.logger.warn('Sync left the kept items for later: the disk is nearly full', { freeGb: Math.round(free / 1e8) / 10, minFreeGb: minFree });
+        return 0;
+      }
+    }
+    if (!(perHour > 0)) return DOWNLOADS_PER_SYNC;
+    const recent = this.recentDownloads();
+    return Math.max(0, Math.min(DOWNLOADS_PER_SYNC, perHour - recent.length));
+  }
+
+  recentDownloads() {
+    const now = this.now();
+    return (this.database.getSetting(RECENT_SETTING, []) ?? []).filter(at => now - at < HOUR_MS);
   }
 
   get settings() {
@@ -238,12 +267,14 @@ export class SyncService {
 
   // Items kept on the other machine that have no file here: downloaded, then into the library
   async fetchKept() {
-    const now = Date.now();
+    const now = this.now();
     const failed = Object.fromEntries(Object.entries(this.database.getSetting(FAILED_SETTING, {}) ?? {})
       .filter(([, at]) => now - at < DOWNLOAD_RETRY_MS));
     const kept = this.database.findMedia({ downloaded: false, status: 'kept' }).filter(media => media.source !== 'local' && !failed[media.id])
-      .sort((a, b) => String(a.status_changed_at).localeCompare(String(b.status_changed_at)) || a.id - b.id).slice(0, DOWNLOADS_PER_SYNC);
+      .sort((a, b) => String(a.status_changed_at).localeCompare(String(b.status_changed_at)) || a.id - b.id);
     if (!kept.length || !this.download) return 0;
+    kept.splice(await this.downloadAllowance());
+    if (!kept.length) return 0;
     let summary;
     try {
       summary = await (await this.download()).download({ kept: true, ids: kept.map(media => media.id), total: kept.length });
@@ -254,6 +285,7 @@ export class SyncService {
     const downloaded = (summary.downloaded ?? []).map(item => item.id ?? item);
     for (const media of kept) if (!downloaded.includes(media.id)) failed[media.id] = now;
     this.database.setSetting(FAILED_SETTING, failed);
+    this.database.setSetting(RECENT_SETTING, [...this.recentDownloads(), ...downloaded.map(() => now)]);
     // Downloaded into the inbox and appended there: moved to the library, the playlists follow from the inbox path
     await this.follow(downloaded.map(id => ({ id, path: this.database.getMedia(id)?.path ?? null, status: 'new' })));
     return downloaded.length;

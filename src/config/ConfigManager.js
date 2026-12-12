@@ -370,6 +370,8 @@ export class ConfigManager {
         peer: null,
         interval_minutes: 5,
         download_kept: true,
+        min_free_gb: 10,
+        downloads_per_hour: 30,
         command: 'backdrop sync --serve'
       },
       // `backdrop web` (docs/specs/web.md); a taken port falls back to a free one

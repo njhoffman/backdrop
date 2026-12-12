@@ -48,8 +48,9 @@ JSON lines on stdin and stdout:
 
 Both sides move files and update their own daemon's playlists as they apply. Downloads of kept items wait for each
 machine's own `backdrop sync` (the server side would hold the session open), which downloads the kept items of a
-source that have no file, after the exchange: at most 10 a sync, the longest kept first, so a first sync's hundreds
-trickle in over the turns. One sync runs at a time per machine (`sync.lock` in the runtime dir).
+source that have no file, after the exchange: at most 10 a sync and `sync.downloads_per_hour` (30) an hour, the longest
+kept first, so a first sync's hundreds trickle in over the turns, and none while the disk holding the inbox has less
+free than `sync.min_free_gb` (10). One that fails (no variant big enough here, a dead link) waits a day. One sync runs at a time per machine (`sync.lock` in the runtime dir).
 
 ## When
 

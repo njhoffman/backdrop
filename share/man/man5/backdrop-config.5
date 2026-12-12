@@ -192,6 +192,12 @@ Minutes between syncs for the other machine's changes; one made here syncs withi
 \fBsync.download_kept\fR (boolean, default \fBtrue\fR)
 Download the items kept on the other machine that have no file here
 .TP
+\fBsync.min_free_gb\fR (number, default \fB10\fR)
+Leave the kept items for later while the disk holding the inbox has less free than this, in GB (0: no limit)
+.TP
+\fBsync.downloads_per_hour\fR (integer, default \fB30\fR)
+The most kept items synced downloads bring down in an hour (0: no limit)
+.TP
 \fBsync.command\fR (text, default \fBbackdrop sync \-\-serve\fR)
 The command the peer runs for a sync, in a login shell there
 .SH WEB

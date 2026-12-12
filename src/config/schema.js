@@ -215,6 +215,10 @@ const SECTIONS = {
     peer: field(sshHost, { kind: 'text', nullable: true, help: 'The machine to sync ratings, speed and bounce with, an SSH destination (passwordless); empty for none' }),
     interval_minutes: field(positive, { kind: 'number', min: 0.5, step: 1, help: 'Minutes between syncs for the other machine\'s changes; one made here syncs within 15 s' }),
     download_kept: field(boolean, { kind: 'boolean', help: 'Download the items kept on the other machine that have no file here' }),
+    min_free_gb: field(value => (typeof value === 'number' && value >= 0 ? value : fail('a number of gigabytes, 0 for no limit')), {
+      kind: 'number', min: 0, step: 1, help: 'Leave the kept items for later while the disk holding the inbox has less free than this, in GB (0: no limit)'
+    }),
+    downloads_per_hour: field(integer(0), { kind: 'integer', min: 0, help: 'The most kept items synced downloads bring down in an hour (0: no limit)' }),
     command: field(nonEmpty, { readOnly: true, kind: 'text', help: 'The command the peer runs for a sync, in a login shell there' })
   },
   web: {

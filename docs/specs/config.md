@@ -115,6 +115,14 @@ offload:                   # reversed and smoothed copies made on another machin
 web:
   port: 7737               # `backdrop web` listens on 127.0.0.1 here; a taken port falls back to a free one (docs/specs/web.md)
 
+sync:                      # rating sync with another machine (docs/specs/sync.md)
+  peer: null               # its SSH destination, passwordless; null for none
+  interval_minutes: 5      # between syncs for its changes; one made here syncs within 15 s
+  download_kept: true      # download the items kept there that have no file here
+  min_free_gb: 10          # none while the inbox's disk has less free than this (0: no limit)
+  downloads_per_hour: 30   # at most this many an hour (0: no limit), and 10 a sync
+  command: backdrop sync --serve  # what the peer runs, in a login shell there
+
 visualizer:                # see docs/specs/visualizer.md; checked at daemon start and on `backdrop visualizer reload`
   enabled: false
   engine: glava            # glava or sleeve (docs/specs/sleeve.md); also per instance

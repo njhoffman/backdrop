@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `backdrop import FILE` imports a single media file.
+- `sync.min_free_gb` (10) and `sync.downloads_per_hour` (30): synced downloads of kept items wait while the inbox's disk is nearly full, and bring down at most 30 an hour.
 
 ## [3.113.2] - 2026-12-12
 
