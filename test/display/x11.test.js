@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { EventEmitter } from 'events';
-import { X11 } from '../../src/display/x11.js';
+import { configureX11Timeout, X11 } from '../../src/display/x11.js';
 
 // An X client over a fake tree: { id: { children, mark, name, geometry } }, where an id missing from it has vanished
 function fakeClient(tree, rootChildren, atom = 99) {
@@ -201,5 +201,21 @@ describe('X11 reparentToRoot', () => {
     let error;
     await new X11(fake, 1).reparentToRoot(10, 0, 0).catch(e => { error = e; });
     expect(error.message).to.equal('X reparent failed: BadWindow');
+  });
+});
+
+describe('X11 requests', () => {
+  afterEach(() => configureX11Timeout(5000));
+
+  it('fails a request or a sync X never answers, ending the connection, rather than waiting for ever', async () => {
+    configureX11Timeout(20);
+    const client = new EventEmitter();
+    client.QueryTree = () => {};
+    client.sync = () => new Promise(() => {});
+    client.terminate = () => { client.terminated = (client.terminated ?? 0) + 1; };
+    const x = new X11(client, 1);
+    expect(await x.topLevel(5).catch(error => error.message)).to.include('QueryTree took over 20 ms');
+    expect(await x.check('restack').catch(error => error.message)).to.equal('X restack took over 20 ms');
+    expect(client.terminated).to.equal(2);
   });
 });

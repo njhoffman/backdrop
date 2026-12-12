@@ -1,5 +1,5 @@
 import x11 from 'x11';
-import { OVERLAY_PROPERTY } from './x11.js';
+import { bounded, OVERLAY_PROPERTY } from './x11.js';
 
 // One long-lived X connection that tells the visualizer manager when its stacking may need doing again, so
 // it need not be asked (`backdrop restack`) or wait and look (the settle recheck):
@@ -18,16 +18,17 @@ const PROPERTY_CHANGE = 0x00400000;
 const ANY_PROPERTY_TYPE = 0;
 const RETRY_MS = [1000, 2000, 5000, 15000, 30000];
 
+// Bounded as x11.js bounds its own: node-x11 never fails a request pending when the connection ends
 function call(client, request, ...args) {
-  return new Promise((resolve, reject) => {
+  return bounded(new Promise((resolve, reject) => {
     client[request](...args, (error, result) => (error ? reject(error) : resolve(result)));
-  });
+  }), request, () => client.terminate?.());
 }
 
 function connectX11() {
-  return new Promise((resolve, reject) => {
+  return bounded(new Promise((resolve, reject) => {
     x11.createClient((error, display) => (error ? reject(error) : resolve(display)));
-  });
+  }), 'connect');
 }
 
 const watchSettings = { connect: connectX11 };
@@ -73,7 +74,12 @@ export class X11Watcher {
     const root = display.screen[0].root;
     // A window gone before a request about it reaches the server answers with an error, as an event; harmless here
     client.on('error', () => {});
-    client.on('end', () => this.lost(client));
+    // An end before the walk is done is seen after it: lost() ignores a client that is not the current one yet
+    let ended = false;
+    client.on('end', () => {
+      ended = true;
+      this.lost(client);
+    });
     client.on('event', event => this.handle(event));
     try {
       this.atom = await call(client, 'InternAtom', false, OVERLAY_PROPERTY);
@@ -88,6 +94,10 @@ export class X11Watcher {
     // Stopped while asking: the connection would otherwise stay open, keeping a stopped daemon's process alive
     if (this.stopped) {
       client.close?.();
+      return false;
+    }
+    if (ended) {
+      this.retryLater(new Error('the X connection closed while it was being set up'));
       return false;
     }
     Object.assign(this, { client, root, failures: 0 });

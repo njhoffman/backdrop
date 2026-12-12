@@ -62,6 +62,36 @@ describe('X11Watcher', () => {
     expect(client.closed).to.equal(true);
   });
 
+  it('retries a connection that closed during its first walk of the tree, rather than keeping it as live', async () => {
+    let answer;
+    client.InternAtom = (onlyIfExists, name, callback) => { answer = () => callback(null, ATOM); };
+    const watcher = make({ retry: [5] });
+    const starting = watcher.start();
+    await tick();
+    client.emit('end');
+    answer();
+    expect(await starting).to.equal(false);
+    expect(watcher.connected).to.equal(false);
+    expect(watcher.timer).to.not.equal(null);
+    watcher.stop();
+  });
+
+  it('gives up on a request X never answers, and looks again later', async () => {
+    const { configureX11Timeout } = await import('../../src/display/x11.js');
+    configureX11Timeout(20);
+    try {
+      client.InternAtom = () => {};
+      client.terminate = () => { client.terminated = true; };
+      const watcher = make({ retry: [1000] });
+      expect(await watcher.start()).to.equal(false);
+      expect(client.terminated).to.equal(true);
+      expect(logs[0][1].error).to.include('InternAtom took over 20 ms');
+      watcher.stop();
+    } finally {
+      configureX11Timeout(5000);
+    }
+  });
+
   it('selects structure changes on the root and property changes on each top-level and its children, then reports once', async () => {
     const watcher = make();
     expect(await watcher.start()).to.be.true;

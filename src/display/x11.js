@@ -25,10 +25,43 @@ export function overlaps(a, b) {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
-function call(client, request, ...args) {
-  return new Promise((resolve, reject) => {
-    client[request](...args, (error, result) => (error ? reject(error) : resolve(result)));
+// How long one X request, the connect or the close may take: node-x11 never fails a pending request when its
+// connection ends, and a server grab holds every reply, so without a limit one lost reply hangs the daemon's queue
+const limits = { ms: 5000 };
+// Tests shorten it (test/display/x11.test.js)
+export function configureX11Timeout(ms) {
+  limits.ms = ms;
+}
+
+// promise, or a rejection naming what after limits.ms; onTimeout runs then (closing the connection, so it is not used again)
+export function bounded(promise, what, onTimeout = () => {}) {
+  let timer;
+  const timeout = new Promise((resolve, reject) => {
+    timer = setTimeout(() => {
+      onTimeout();
+      reject(new Error(`X ${what} took over ${limits.ms} ms`));
+    }, limits.ms);
+    timer.unref?.();
   });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+// A request that times out ends the connection: its reply may still come, out of step with every later one
+function call(client, request, ...args) {
+  return bounded(new Promise((resolve, reject) => {
+    client[request](...args, (error, result) => (error ? reject(error) : resolve(result)));
+  }), request, () => client.terminate?.());
+}
+
+// Closes a connection, giving up (and dropping it) when the server does not answer
+function closeClient(client) {
+  return bounded(new Promise(resolve => client.close(() => resolve())), 'close', () => client.terminate?.()).catch(() => {});
+}
+
+function connect() {
+  return bounded(new Promise((resolve, reject) => {
+    x11.createClient((error, result) => (error ? reject(error) : resolve(result)));
+  }), 'connect');
 }
 
 export class X11 {
@@ -42,7 +75,7 @@ export class X11 {
 
   // Requests without replies report errors only as events; sync() is the barrier after which any have arrived
   async check(action) {
-    await this.client.sync();
+    await bounded(this.client.sync(), action, () => this.client.terminate?.());
     const error = this.errors.shift();
     this.errors = [];
     if (error) throw new Error(`X ${action} failed: ${error.message ?? error}`);
@@ -278,13 +311,11 @@ export async function hidePointer() {
 }
 
 async function hideX11Pointer() {
-  const display = await new Promise((resolve, reject) => {
-    x11.createClient((error, result) => (error ? reject(error) : resolve(result)));
-  });
+  const display = await connect();
   const { client } = display;
-  const close = () => new Promise(resolve => client.close(() => resolve()));
+  const close = () => closeClient(client);
   try {
-    const fixes = await new Promise((resolve, reject) => client.require('fixes', (error, ext) => (error ? reject(error) : resolve(ext))));
+    const fixes = await bounded(new Promise((resolve, reject) => client.require('fixes', (error, ext) => (error ? reject(error) : resolve(ext)))), 'XFixes', () => client.terminate?.());
     const roots = display.screen.map(screen => screen.root);
     const x = new X11(client, roots[0]);
     for (const root of roots) fixes.HideCursor(root);
@@ -302,15 +333,13 @@ async function hideX11Pointer() {
 }
 
 export async function withX11(fn) {
-  const display = await new Promise((resolve, reject) => {
-    x11.createClient((error, result) => (error ? reject(error) : resolve(result)));
-  });
+  const display = await connect();
   const client = display.client;
   try {
     // The screen of $DISPLAY (":0.1" is screen 1); the root window is the first screen's, as before
     const screen = Number(/\.(\d+)$/.exec(process.env.DISPLAY ?? '')?.[1] ?? 0);
     return await fn(new X11(client, display.screen[0].root, screen));
   } finally {
-    await new Promise(resolve => client.close(() => resolve()));
+    await closeClient(client);
   }
 }
