@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.107.1] - 2026-12-12
+
 ### Changed
 
 - The README lists the visualizers, the automatic preset, the audio relay, the menu and the web interface among the
