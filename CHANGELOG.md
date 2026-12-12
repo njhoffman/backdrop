@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `backdrop stop` and SIGTERM no longer wait for good on the screensaver, the audio relay or the reversed and smoothed copies when a task in the daemon's queue is stuck.
 - A song change, its cover colors and a wallpaper sample start their color fades without making every other request to the daemon wait for them.
+- Screensaver hooks (`on_enter`, `on_leave`) run in the background, in order, and each is ended after 60 s: a hook that never exits no longer holds the daemon, its stop or its start.
+- `backdrop restart` during the screensaver keeps the visualizer off when it was off before the screensaver (status JSON: `screensaver.visualizer_before`).
+- Leaving the screensaver gives back the preset it took even when `screensaver.preset` changed meanwhile, turns a visualizer that was off off again without switching it to that preset first, and a stop while it is being entered no longer leaves i3 in its mode.
 
 ## [3.113.2] - 2026-12-12
 

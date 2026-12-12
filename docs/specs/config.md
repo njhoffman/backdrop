@@ -190,7 +190,7 @@ screensaver:
   hide_pointer: true       # hide the mouse pointer while it runs (XFixes; back by itself if the daemon dies)
   hint: true               # notify "Escape to leave" on entering and when a key or the mouse is used (xprintidle)
   workspace: backdrop      # the empty i3 workspace to show; other outputs get backdrop-<output>
-  on_enter: ['polybar-msg cmd hide']  # shell commands run on entering and leaving
+  on_enter: ['polybar-msg cmd hide']  # shell commands run on entering and leaving, in order in the background, each ended after 60 s
   on_leave: ['polybar-msg cmd show']
   # what it plays is its preset's `wallpaper` (a wallpaper preset, display.wallpapers): 3 star videos for the
   # built-in ones, or a list of streams

@@ -24,6 +24,12 @@ export const chosenPreset = state => {
   return (state?.visualizer?.chosen === undefined ? state?.visualizer?.preset : state.visualizer.chosen) ?? null;
 };
 
+// Whether the visualizer is on by choice: in the screensaver, as it was before it (the screensaver turns it on)
+export const chosenVisualizer = state => {
+  if (state?.screensaver?.active && state.screensaver.visualizer_before !== undefined) return state.screensaver.visualizer_before;
+  return Boolean(state?.visualizer?.enabled);
+};
+
 // The running daemon's state ({ pid, started, monitors: [{ name, width, height, x, y, socket }] }), or null. A file
 // left by a daemon that died without removing it (SIGKILL, the OOM killer) names a pid another process may have
 // since: started, its /proc start time, tells them apart, so no CLI command signals that process. A file without it

@@ -28,11 +28,13 @@ export function reservedPresets(settings, active) {
 
 export const reservedMessage = name => `${name} is the screensaver's look and shows only in it (backdrop screensaver on)`;
 
+// A hook that never exits is ended after this long: it would hold whatever waits for it
+export const HOOK_TIMEOUT_MS = 60_000;
+
 const runHooks = async (commands, run, logger) => {
   for (const command of commands ?? []) {
     try {
-      // The user's own command takes as long as it takes
-      await run('sh', ['-c', command], { timeout: 0 });
+      await run('sh', ['-c', command], { timeout: HOOK_TIMEOUT_MS });
     } catch (error) {
       logger?.warn('Screensaver command failed', { command, error: error.message });
     }
@@ -40,13 +42,14 @@ const runHooks = async (commands, run, logger) => {
 };
 
 // Puts the desktop back from what a daemon recorded on entering, for a daemon that is gone: the workspaces, the
-// i3 mode and on_leave. Resolves to whether there was anything to put back.
-export async function restoreDesktop(runtimeDir, { run = defaultRun, logger } = {}) {
+// i3 mode and on_leave. Resolves to whether there was anything to put back. hooks runs on_leave in place of waiting
+// for it here (the daemon's, in the background after on_enter).
+export async function restoreDesktop(runtimeDir, { run = defaultRun, logger, hooks } = {}) {
   const file = screensaverPath(runtimeDir);
   const saved = await fs.readJson(file).catch(() => null);
   if (!saved) return false;
   await run('i3-msg', ['mode', 'default']).catch(error => logger?.debug('No i3 mode to leave', { error: error.message }));
-  await runHooks(saved.onLeave, run, logger);
+  await (hooks ? hooks(saved.onLeave) : runHooks(saved.onLeave, run, logger));
   if (saved.restore) await run('i3-msg', [saved.restore]).catch(error => logger?.warn('Failed to restore i3 workspaces', { error: error.message }));
   await fs.remove(file);
   return true;
@@ -161,11 +164,19 @@ export class Screensaver {
     return this.daemon.config.get().screensaver ?? {};
   }
 
-  // preset_before: the preset it took over, which it gives back on leaving (a restart meanwhile starts on it)
+  // preset_before and visualizer_before: the preset it took over and whether the visualizer was on, which it gives back
+  // on leaving (a restart meanwhile starts on them)
   summary() {
     if (!this.active) return { active: false };
     const before = this.saved?.preset === undefined ? this.daemon.config.get().visualizer?.preset ?? null : this.saved.preset;
-    return { active: true, ...this.active, ...(this.saved ? { preset_before: before } : {}) };
+    return { active: true, ...this.active, ...(this.saved ? { preset_before: before, visualizer_before: Boolean(this.saved.wasOn) } : {}) };
+  }
+
+  // Runs hooks in order, after any still running, without the caller (the daemon's queue) waiting for them
+  runHooksAfter(commands) {
+    const { exec: run, logger } = this.daemon;
+    this.hooks = (this.hooks ?? Promise.resolve()).then(() => runHooks(commands, run, logger));
+    return this.hooks;
   }
 
   async begin() {
@@ -251,16 +262,26 @@ export class Screensaver {
     const { exec: run, logger, visualizers, runtimeDir } = this.daemon;
     const { workspace, preset, on_enter: onEnter, on_leave: onLeave } = this.settings;
     const restore = await enterWorkspaces(workspace ?? DEFAULT_WORKSPACE, { run, logger });
-    this.saved = { preset: visualizers.presetOverride, wasOn: visualizers.active };
+    // A stop that came meanwhile found nothing to leave: entering ends here, and puts back what it did
+    if (this.daemon.stopping) {
+      if (restore) await run('i3-msg', [restore]).catch(error => logger.warn('Failed to restore i3 workspaces', { error: error.message }));
+      return;
+    }
+    // tookPreset: whether entering sets its preset, which leaving gives back, whatever the config says by then
+    this.saved = { preset: visualizers.presetOverride, wasOn: visualizers.active, tookPreset: Boolean(preset && !this.automatic) };
     // Its look shows on every monitor: the monitors' own presets wait until it ends (taken in by the switch below)
     visualizers.monitorPresetsHeld = true;
     await fs.writeJson(screensaverPath(runtimeDir), { restore, onLeave: onLeave ?? [] });
     this.active = { trigger, since: this.daemon.now() };
     logger.info('Screensaver on', { trigger, preset });
+    if (this.daemon.stopping) return this.leave();
     await run('i3-msg', ['mode', I3_MODE]).catch(error => logger.warn('No i3 mode for the screensaver, so Escape will not end it', { error: error.message }));
-    await runHooks(onEnter, run, logger);
+    // The user's commands run in the background, in order: the request that entered is answered meanwhile
+    this.runHooksAfter(onEnter);
+    if (this.daemon.stopping) return this.leave();
     await this.hide();
     await this.startHints();
+    if (this.daemon.stopping) return this.leave();
     this.followSongs();
     // The first look is the one for the song playing, when sleeved says in time; with the automatic preset on, its
     // pick for full screen instead
@@ -286,7 +307,7 @@ export class Screensaver {
   async leave() {
     if (!this.active) return;
     const { exec: run, logger, visualizers, runtimeDir, stopping } = this.daemon;
-    const { preset, wasOn } = this.saved;
+    const { preset, wasOn, tookPreset } = this.saved;
     this.active = null;
     this.saved = null;
     this.stopSongs();
@@ -297,14 +318,20 @@ export class Screensaver {
     logger.info('Screensaver off');
     this.stopHints();
     await this.show();
-    await restoreDesktop(runtimeDir, { run, logger });
+    // on_leave after on_enter, in the background; a daemon on its way out waits for it (each with a time limit)
+    await restoreDesktop(runtimeDir, { run, logger, hooks: commands => (stopping ? this.runHooksAfter(commands) : void this.runHooksAfter(commands)) });
     // A daemon on its way out stops them anyway
     if (stopping) return;
     if (visualizers.monitorPresetsHeld !== undefined) visualizers.monitorPresetsHeld = false;
     try {
-      if (this.settings.preset && !this.automatic) await visualizers.setPreset(preset);
+      // Off before: off again, with the preset taken back without switching the running visualizer to it first
+      if (!wasOn) {
+        await visualizers.setEnabled(false);
+        if (tookPreset) visualizers.presetOverride = preset;
+      } else if (tookPreset) {
+        await visualizers.setPreset(preset);
+      }
       await visualizers.holdMonitorPresets?.(false);
-      if (!wasOn) await visualizers.setEnabled(false);
     } catch (error) {
       logger.error('Screensaver visualizer failed', { error: error.message });
     }

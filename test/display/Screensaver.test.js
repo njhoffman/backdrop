@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
-import { Screensaver, restoreDesktop, I3_MODE, HINT, HINT_GAP_MS } from '../../src/display/daemon/Screensaver.js';
+import { Screensaver, restoreDesktop, I3_MODE, HINT, HINT_GAP_MS, HOOK_TIMEOUT_MS } from '../../src/display/daemon/Screensaver.js';
 import { screensaverPath } from '../../src/display/runtimeFiles.js';
 import { notifications, pointer } from '../helpers/setup.js';
 
@@ -66,7 +66,61 @@ describe('Screensaver', () => {
     expect(i3()).to.include(`mode ${I3_MODE}`);
     expect(hooks()).to.deep.equal(['hide']);
     expect(daemon.visualizers.changes).to.deep.equal([['preset', 'screensaver']]);
-    expect(saver.summary()).to.deep.equal({ active: true, trigger: 'key', since: 1000, preset_before: null });
+    expect(saver.summary()).to.deep.equal({ active: true, trigger: 'key', since: 1000, preset_before: null, visualizer_before: true });
+  });
+
+  it('runs on_enter in the background with a time limit, so entering is answered while a hook still runs', async () => {
+    let release;
+    const options = [];
+    daemon.exec = async (file, args, opts) => {
+      if (file === 'sh') {
+        options.push(opts);
+        if (args[1] === 'hide') await new Promise(resolve => { release = resolve; });
+      }
+      return exec(file, args);
+    };
+    const entering = saver.apply('toggle');
+    const answered = await Promise.race([entering.then(() => true), new Promise(resolve => setTimeout(resolve, 200, false))]);
+    expect(answered).to.equal(true);
+    expect(options[0]).to.deep.equal({ timeout: HOOK_TIMEOUT_MS });
+    // on_leave waits its turn after on_enter
+    await saver.apply('toggle');
+    expect(options).to.have.length(1);
+    release();
+    await saver.hooks;
+    expect(options).to.have.length(2);
+  });
+
+  it('puts back what entering did when the daemon stops during it', async () => {
+    const enterExec = daemon.exec;
+    daemon.exec = async (file, args) => {
+      // The stop arrives while i3 is asked for the workspaces
+      if (args[1] === 'get_workspaces') daemon.stopping = true;
+      return enterExec(file, args);
+    };
+    await saver.apply('toggle');
+    expect(saver.summary()).to.deep.equal({ active: false });
+    expect(i3()).to.not.include(`mode ${I3_MODE}`);
+    expect(i3().at(-1)).to.match(/workspace/);
+    expect(await fs.pathExists(screensaverPath(runtimeDir))).to.equal(false);
+  });
+
+  it('gives back the preset it took even when screensaver.preset was removed meanwhile', async () => {
+    daemon.visualizers.presetOverride = 'bars';
+    await saver.apply('toggle');
+    delete settings.preset;
+    await saver.apply('toggle');
+    expect(daemon.visualizers.changes.at(-1)).to.deep.equal(['preset', 'bars']);
+  });
+
+  it('turns an off visualizer off again without switching it to the preset first', async () => {
+    daemon.visualizers.active = false;
+    daemon.visualizers.presetOverride = 'bars';
+    await saver.apply('toggle');
+    daemon.visualizers.changes.length = 0;
+    await saver.apply('toggle');
+    expect(daemon.visualizers.changes).to.deep.equal([['enabled', false]]);
+    expect(daemon.visualizers.presetOverride).to.equal('bars');
   });
 
   it('puts everything back on leaving, focus on the workspace that had it', async () => {

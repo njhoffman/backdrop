@@ -3,7 +3,7 @@ import { daemonLockPath } from '../display/runtimeFiles.js';
 import { OffloadService } from './OffloadService.js';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
-import { chosenPreset, readState } from '../display/state.js';
+import { chosenPreset, chosenVisualizer, readState } from '../display/state.js';
 import { listMonitors, run } from '../display/Monitors.js';
 import { reapOrphans } from '../display/children.js';
 import { sendControl } from '../display/control.js';
@@ -153,7 +153,7 @@ export class DisplayService {
   async restartDaemon(state) {
     const { visualizer: section = {} } = this.config.get();
     const wallpaper = state.wallpaper !== false;
-    const visualizer = Boolean(state.visualizer?.enabled);
+    const visualizer = chosenVisualizer(state);
     // The chosen preset, not one laid over it (preset_elsewhere)
     const preset = chosenPreset(state);
     // The monitors' own presets, when they differ from visualizer.monitor_presets (which a new daemon starts on)
