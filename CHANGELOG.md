@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A song skipped to after a pause longer than `visualizer.auto.song_grace` gets the whole grace for its lyrics to load, instead of dropping at once to a look without lyrics.
 - A lyrics page change (shown or hidden, the veil, lyric colors) that sleeved did not answer in time is sent again through `sleeve ctl` instead of being lost until sleeved restarts.
 - A wallpaper that cannot be sampled for visualizer colors is tried once per load, not again on every lyrics, music or cover event.
+- Turning the visualizer on picks the automatic preset at once, instead of the preset from before standing until the next song.
 
 ### Changed
 

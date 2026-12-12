@@ -131,6 +131,9 @@ export class ControlRequests {
     if (typeof request.visualizer === 'boolean') {
       await this.daemon.visualizers.setEnabled(request.visualizer);
       this.daemon.logger.info(request.visualizer ? 'Visualizer on' : 'Visualizer off', this.daemon.visualizers.summary());
+      // Turned on: the automatic preset picks for now rather than the preset from before standing until the next song,
+      // unless the same request picked one (a preset chosen while it was off)
+      if (request.visualizer && request.preset === undefined && request.monitor_preset === undefined) await this.daemon.autoPreset?.decide();
     }
     // `backdrop restack`: look for overlay windows on every monitor and stack everything again
     if (request.restack) await this.daemon.visualizers.restackAll({ scan: true });

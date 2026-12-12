@@ -1672,6 +1672,20 @@ describe('Daemon', () => {
       await daemon.applyControl();
     };
 
+    it('picks the automatic preset when the visualizer is turned on, but not over a preset the same request picks', async () => {
+      const daemon = makeDaemon({ visualizers });
+      await daemon.start({ visualizer: true });
+      daemon.visualizers.setEnabled ??= async () => {};
+      const decided = { callCount: 0 };
+      daemon.autoPreset.decide = async () => { decided.callCount++; };
+      await control(daemon, { visualizer: false });
+      await control(daemon, { visualizer: true });
+      expect(decided.callCount).to.equal(1);
+      await control(daemon, { visualizer: true, preset: 'mine' });
+      expect(decided.callCount).to.equal(1);
+      await daemon.stop();
+    });
+
     it('restacks every monitor, looking for overlays, on a restack request', async () => {
       const daemon = makeDaemon({ visualizers });
       await daemon.start({ visualizer: true });
