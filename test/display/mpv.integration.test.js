@@ -335,6 +335,8 @@ describe('mpv integration', function () {
     const config = makeConfig({ 'display.video_duration': 1 });
     const daemon = new Daemon({ config, database: db, logger: silentLogger });
     const screen = { monitor: { name: 'TEST-1', width: 640, height: 360 }, client };
+    // A load for a screen the daemon no longer holds is dropped, so the screen is the daemon's as in a real start
+    daemon.screens.set(screen.monitor.name, screen);
     client.on('property-change', event => {
       if (event.name === 'path' && event.data) daemon.onFileLoaded(screen, event.data);
       else if (event.name === 'container-fps' && event.data) daemon.onFrameRate(screen, event.data);
