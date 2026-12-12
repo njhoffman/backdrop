@@ -7,7 +7,7 @@ import path from 'path';
 import sinon from 'sinon';
 import { execFileSync, spawnSync } from 'child_process';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
-import { askText, closedHookArgs, colorSwatch, crumbs, FORK_THEME, forkKeys, forkLayout, forkView, keptEvent, LAYOUT_SINCE, EDGE_SCROLL_SINCE, MenuCommand, menuKeys, minimalView, NO_SHOT, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
+import { askText, closedHookArgs, colorSwatch, crumbs, FORK_THEME, forkKeys, forkLayout, forkView, keptEvent, LAYOUT_SINCE, EDGE_SCROLL_SINCE, MenuCommand, menuKeys, minimalView, NO_SHOT, openRofis, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
 import { setMode, setModeHold } from '../../src/display/Playlist.js';
 import { readNextFilters } from '../../src/display/nextFilters.js';
 import { stillFor, thumbnailFor, THUMBNAIL_TIMEOUT_MS } from '../../src/library/thumbnail.js';
@@ -466,7 +466,11 @@ describe('MenuCommand', () => {
 
     it('asks for text, and with choices tells a listed line from typed text', async () => {
       const plain = fakeSpawn(0, 'evening\n');
-      expect(await askText([], plain.spawn)('name', 'msg')).to.equal('evening');
+      const asking = askText([], plain.spawn)('name', 'msg');
+      // Open, it is one of the rofis the menu ends when it is killed; closed, it is not
+      expect(openRofis.size).to.equal(1);
+      expect(await asking).to.equal('evening');
+      expect(openRofis.size).to.equal(0);
       expect(plain.calls[0].args).to.not.include('-format');
       expect(plain.calls[0].input()).to.equal('');
 

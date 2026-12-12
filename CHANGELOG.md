@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.115.3] - 2026-12-12
+
+### Fixed
+
+- `next`, `keep`, `skip`, `current` and every other command that talks to the daemon start faster: they no longer load
+  the daemon's code.
+- ffprobe gets 60 seconds per file: a malformed file or a stalled mount no longer holds the import lock for good.
+- The audio relay stops trying when `pacat` or `ssh` is not installed, instead of logging into the peer every 30 s.
+- A visualizer that writes without line breaks no longer grows the daemon's memory, and a sleeved connection that
+  sends something other than its protocol is dropped.
+- `backdrop restart` no longer signals an unrelated process that took a killed `backdrop web`'s pid.
+- The text prompt of the menu (save preset) closes with the menu when it is killed.
+- `download --help` and `pending --help` give `--type`'s values and default in one parenthesis.
+- `backdrop history` lines up the playing row with the others on a terminal.
+- One failed progress poll no longer ends the web Search page's download progress while the download runs.
+
 ## [3.115.2] - 2026-12-12
 
 ### Fixed

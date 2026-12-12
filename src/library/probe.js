@@ -77,8 +77,16 @@ async function readHeader(file, length = 21) {
 
 // FFmpeg before 8 has no animated WebP decoder: ffprobe reports a 0x0 picture and mpv cannot play it,
 // so such a file is rejected with that reason. One FFmpeg can decode plays as an animation, like a GIF.
+// ffprobe ends after PROBE_TIMEOUT_MS (killed: a malformed file or a stalled mount can hold it forever, and with it the
+// import lock), failing that file
+export const PROBE_TIMEOUT_MS = 60_000;
+
 export async function probeMedia(file, exec = run, header = readHeader) {
-  const info = parseProbe(await exec('ffprobe', [...PROBE_ARGS, file]));
+  const output = await exec('ffprobe', [...PROBE_ARGS, file], { timeout: PROBE_TIMEOUT_MS, killSignal: 'SIGKILL' }).catch(error => {
+    if (error.killed) throw new Error(`ffprobe did not finish in ${PROBE_TIMEOUT_MS / 1000} s`);
+    throw error;
+  });
+  const info = parseProbe(output);
   if (!/\.webp$/i.test(file)) return info;
   const animated = isAnimatedWebp(await header(file));
   if (animated && !info) throw new UnsupportedMedia(ANIMATED_WEBP);

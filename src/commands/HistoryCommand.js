@@ -1,4 +1,4 @@
-import { out, fmt } from '../utils/output.js';
+import { out, fmt, padVisible } from '../utils/output.js';
 import { formatMediaLine, mediaJson, wantsJson } from '../utils/mediaView.js';
 import { formatDuration } from '../utils/output.js';
 
@@ -41,7 +41,8 @@ export class HistoryCommand {
     }
     for (const play of plays) {
       const shown = play.seconds === null ? fmt.green('playing') : formatDuration(play.seconds);
-      out.print(`${fmt.dim(playTime(play.started_at).padEnd(16))} ${play.monitor.padEnd(8)} ${shown.padEnd(8)} `
+      // padVisible: the color codes of 'playing' count for nothing
+      out.print(`${fmt.dim(playTime(play.started_at).padEnd(16))} ${play.monitor.padEnd(8)} ${padVisible(shown, 8)} `
         + formatMediaLine(play.media, { rating: this.database.getLatestRating(play.media_id) }));
     }
     return plays;

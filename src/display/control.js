@@ -1,5 +1,6 @@
 import fs from 'fs-extra';
-import { controlPath, controlRequestPath, readState } from './Daemon.js';
+import { controlPath, controlRequestPath } from './runtimeFiles.js';
+import { readState } from './state.js';
 
 const TIMEOUT_MS = 15_000;
 const POLL_MS = 100;

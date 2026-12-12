@@ -4,6 +4,7 @@ import { expect } from 'chai';
 import { EventEmitter } from 'events';
 import { createVisualizer } from '../../src/visualizer/index.js';
 import { VisualizerManager, formatGeometry } from '../../src/visualizer/VisualizerManager.js';
+import { MAX_PARTIAL_LINE } from '../../src/visualizer/VisualizerManager.js';
 import { SLEEVE_COVERS, glavaFramerate } from '../../src/visualizer/settings.js';
 import { FakeChild, FakeMpvClient, makeConfig, silentLogger } from '../helpers/fakes.js';
 import { notifications } from '../helpers/setup.js';
@@ -758,6 +759,18 @@ describe('VisualizerManager', () => {
       expect(entry().window).to.equal(0x4400002);
       expect(xcalls).to.deep.include(['stackAbove', 0x4400002, 0x1200001]);
       expect(entry().output).to.deep.equal(['some line']);
+      await manager.stop();
+    });
+
+    it('keeps at most MAX_PARTIAL_LINE of a line still without its break', async () => {
+      manager = printing({ windowAttempts: 2, windowDelay: 5 });
+      await manager.configure();
+      await manager.sync();
+      await entry().placed;
+      for (let i = 0; i < 5; i++) spawned[0].child.stdout.emit('data', 'x'.repeat(MAX_PARTIAL_LINE));
+      spawned[0].child.stdout.emit('data', 'end\n');
+      expect(entry().output.at(-1)).to.have.length(MAX_PARTIAL_LINE + 'end'.length);
+      expect(entry().output.at(-1).endsWith('xend')).to.equal(true);
       await manager.stop();
     });
 

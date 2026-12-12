@@ -83,8 +83,22 @@ function showProgress(job) {
   progress.textContent = `Downloaded ${summary.downloaded.length} of ${job.total}${summary.duplicates.length ? `, ${summary.duplicates.length} duplicates` : ''}${failed}`;
 }
 
+// Polls in a row that may fail (a busy server, a moment without the network) before the page stops following the
+// download: one failure would hide the progress and offer Download again while the job runs on
+const MAX_MISSED_POLLS = 5;
+let missed = 0;
+
 async function poll() {
-  const status = await act(() => get('/api/downloads'));
+  let status;
+  try {
+    status = await get('/api/downloads');
+    missed = 0;
+  } catch (error) {
+    if (++missed < MAX_MISSED_POLLS) return;
+    missed = 0;
+    toast(error.message, true);
+    status = null;
+  }
   const job = status?.job ?? null;
   showProgress(job);
   if (job?.running) return;

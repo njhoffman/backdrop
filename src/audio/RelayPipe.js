@@ -107,12 +107,18 @@ export class RelayPipe {
     play.stdin?.on('error', () => {});
     record.stdout?.on('error', () => {});
     let ended = false;
-    const finish = (which, code) => {
+    const finish = (which, code, missing = false) => {
       if (ended) return;
       ended = true;
       for (const child of pair) child.kill?.('SIGTERM');
       if (!this.running || this.children !== pair) return;
       this.children = [];
+      // A program not installed fails the same way every time: no SSH login to the peer every 30 s for it, until the
+      // relay starts again (a reconfigure or a new role)
+      if (missing) {
+        this.logger.error('Audio relay cannot run: a program is missing', { host: this.host, program: which === 'ssh' ? this.ssh : 'pacat' });
+        return;
+      }
       if (this.now() - this.startedAt >= STEADY_MS) this.delay = this.firstDelay;
       this.logger.warn('Audio relay ended, starting it again', { host: this.host, which, code, delay: this.delay });
       this.timer = setTimeout(() => {
@@ -121,8 +127,8 @@ export class RelayPipe {
       }, this.delay);
       this.delay = Math.min(this.delay * 2, this.maxDelay);
     };
-    record.on('error', error => finish('ssh', error.message));
-    play.on('error', error => finish('pacat', error.message));
+    record.on('error', error => finish('ssh', error.message, error.code === 'ENOENT'));
+    play.on('error', error => finish('pacat', error.message, error.code === 'ENOENT'));
     record.on('exit', code => finish('ssh', code));
     play.on('exit', code => finish('pacat', code));
     this.logger.info('Audio relay started', { host: this.host, sink });

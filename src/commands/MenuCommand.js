@@ -111,7 +111,7 @@ export function readRofiFork() {
   });
 }
 
-// Wallpaper videos only ever play slowed down, so +0.1 stops at 1 (see stepMenu)
+// Speeds from 0.4 to 2, and steps of 0.1 either way (see stepMenu)
 const SPEEDS = ['0.4', '0.5', '0.65', '0.75', '0.85', '1', '1.25', '1.5', '2', '-0.1', '+0.1'];
 // Two rows of six: the slow speeds and 1, then the fast ones, the steps and bounce
 const SPEED_COLUMNS = 6;
@@ -443,6 +443,9 @@ export function askText(extraArgs = [], spawnProcess = spawn) {
     const listed = Array.isArray(choices);
     const child = spawnProcess('rofi', ['-dmenu', '-p', prompt, ...(message ? ['-mesg', message] : []), ...(listed ? ['-i', '-format', 'i s'] : []), ...extraArgs],
       { stdio: ['pipe', 'pipe', 'ignore'] });
+    // Ended with the menu, like runRofi's: a prompt left open holds the keyboard
+    openRofis.add(child);
+    child.on('close', () => openRofis.delete(child));
     let output = '';
     child.stdout.on('data', chunk => { output += chunk; });
     child.on('error', error => reject(error.code === 'ENOENT' ? new Error('rofi is not installed') : error));
@@ -495,7 +498,7 @@ function keyArgsFor(keys, { fork = false, most = MAX_KEYS, typing = false } = {}
   return keyArgs;
 }
 
-// The rofi processes runRofi has open, ended with the menu when it is killed (MenuCommand.onSignal)
+// The rofi processes runRofi and askText have open, ended with the menu when it is killed (MenuCommand.onSignal)
 export const openRofis = new Set();
 
 // With multi, Enter resolves to { checked } with the indexes of the rows checked (the highlighted one when none is)

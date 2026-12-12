@@ -16,6 +16,9 @@ import { deepMerge, defaultPipe, fileLook, layoutFor, liveTarget, lookInstances,
 import { notifyLoad, notifyMode } from '../utils/notify.js';
 import { settlesWithin } from '../utils/wait.js';
 
+// The most of an unfinished line kept from a visualizer's output, stdout, stderr or status, until its line break
+export const MAX_PARTIAL_LINE = 64 * 1024;
+
 // How long sleeve's shell goes on drawing without the GPU before it is believed: Chromium says so as each page starts,
 // and has the GPU within a second
 const SOFTWARE_DELAY_MS = 3000;
@@ -1480,7 +1483,9 @@ export class VisualizerManager {
       stream.on('data', chunk => {
         const text = rest + String(chunk);
         const end = text.lastIndexOf('\n');
-        rest = text.slice(end + 1);
+        // Bounded: an engine writing without line breaks (a \r progress line, a binary dump) would grow it for as long
+        // as it runs; the head of a line that long is dropped
+        rest = text.slice(end + 1).slice(-MAX_PARTIAL_LINE);
         if (end !== -1) take(text.slice(0, end));
       });
       stream.on('end', () => {
@@ -1523,7 +1528,8 @@ export class VisualizerManager {
     stream.on('error', () => {});
     stream.on('data', chunk => {
       const lines = (rest + String(chunk)).split('\n');
-      rest = lines.pop();
+      // Bounded as the output's: a line cut short this way is not JSON, and is passed over
+      rest = lines.pop().slice(-MAX_PARTIAL_LINE);
       for (const line of lines) {
         let event;
         try { event = JSON.parse(line); } catch { continue; }

@@ -11,6 +11,19 @@ describe('the CLI\'s startup', () => {
     expect(imports.filter(file => /Command\.js$|\/services\/|Daemon\.js$/.test(file))).to.deep.equal([]);
   });
 
+  it('reaches no daemon code from what every control command loads (DisplayControl and its imports)', () => {
+    const seen = new Set();
+    const walk = file => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      for (const [, spec] of fs.readFileSync(file, 'utf8').matchAll(/^import [^;]*? from '(\.[^']+)';$/gms)) {
+        walk(fileURLToPath(new URL(spec, `file://${file}`)));
+      }
+    };
+    walk(fileURLToPath(new URL('../src/display/DisplayControl.js', import.meta.url)));
+    expect([...seen].filter(file => file.endsWith('/display/Daemon.js'))).to.deep.equal([]);
+  });
+
   it('runs commands loaded that way', function () {
     // Three processes, slow to start on a busy machine
     this.timeout(60000);

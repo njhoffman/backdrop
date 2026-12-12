@@ -1,4 +1,5 @@
 import { ensurePrivateDir } from '../utils/privateDir.js';
+import { processStart } from '../display/children.js';
 import { spawn } from 'child_process';
 import fs from 'fs-extra';
 import { webPath } from '../display/runtimeFiles.js';
@@ -85,7 +86,7 @@ export class WebCommand {
     const port = await server.listen(wanted);
     ensurePrivateDir(this.config.get().paths.runtime);
     // version: `backdrop restart --if-stale` restarts a server on an older one
-    await fs.writeJson(this.infoPath, { pid: process.pid, port, token, version: this.version }, { mode: 0o600 });
+    await fs.writeJson(this.infoPath, { pid: process.pid, started: processStart(process.pid), port, token, version: this.version }, { mode: 0o600 });
     if (port !== wanted) out.warn(`Port ${wanted} is taken; serving on ${port} instead`);
     if (this.journal) {
       // The journal keeps what is printed and others may read it: the address without its token, which web.json (0600)

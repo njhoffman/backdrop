@@ -3,6 +3,7 @@ import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { HistoryCommand, playTime } from '../../src/commands/HistoryCommand.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
+import { configureOutput } from '../../src/utils/output.js';
 
 describe('HistoryCommand', () => {
   let db, command, lines;
@@ -30,6 +31,20 @@ describe('HistoryCommand', () => {
     expect((await command.run({ monitor: 'DP-1' })).map(play => play.media_id)).to.deep.equal([a]);
     expect((await command.run({ limit: '1' }))).to.have.length(1);
     expect(() => command.plays({ limit: '0' })).to.throw('--limit');
+  });
+
+  it('lines up the playing row with the others on a terminal, its color codes taking no room', async () => {
+    configureOutput({ interactive: true, env: { FORCE_COLOR: '1' } });
+    try {
+      db.endPlay(db.startPlay(add(1), 'DP-1'), 75);
+      db.startPlay(add(2), 'DP-1');
+      await command.run({});
+      // eslint-disable-next-line no-control-regex
+      const plain = lines.map(line => line.replace(/\x1b\[[0-9;]*m/g, ''));
+      expect(plain[0].indexOf('#')).to.equal(plain[1].indexOf('#'));
+    } finally {
+      configureOutput({ interactive: false });
+    }
   });
 
   it('prints JSON with the item as --json gives it elsewhere', async () => {

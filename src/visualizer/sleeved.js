@@ -1,6 +1,9 @@
 import net from 'net';
 import path from 'path';
 
+// The longest sleeved message taken, a snapshot with its cover included
+export const MAX_MESSAGE = 32 * 1024 * 1024;
+
 const RETRY_MS = 5000;
 // The first reconnect after a connection is lost: a restarted sleeved has forgotten the pages' looks, so they are sent
 // again soon; later tries double up to RETRY_MS
@@ -150,6 +153,13 @@ export class SleevedWatcher {
     this.greeted = false;
     connection.on('data', chunk => {
       buffered += chunk;
+      // A message past MAX_MESSAGE without its line break is no sleeved protocol: the connection is dropped (and made
+      // again, as when sleeved goes away) rather than held in memory as it grows
+      if (buffered.length > MAX_MESSAGE && buffered.indexOf('\n') === -1) {
+        buffered = '';
+        connection.destroy();
+        return;
+      }
       for (let end = buffered.indexOf('\n'); end !== -1; end = buffered.indexOf('\n')) {
         const line = buffered.slice(0, end);
         buffered = buffered.slice(end + 1);

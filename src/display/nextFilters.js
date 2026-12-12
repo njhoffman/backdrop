@@ -1,5 +1,6 @@
 import fs from 'fs-extra';
-import { nextFiltersPath, readState } from './Daemon.js';
+import { nextFiltersPath } from './runtimeFiles.js';
+import { readState } from './state.js';
 import { nextFiltersLockPath } from './runtimeFiles.js';
 import { sendControl } from './control.js';
 import { FileLock } from '../utils/fileLock.js';

@@ -26,6 +26,12 @@ describe('web info', () => {
     expect(await readWebInfo(dir, { alive: () => true })).to.equal(null);
   });
 
+  it('ignores a file whose pid another process took since, by its start time', async () => {
+    await fs.writeJson(webPath(dir), { pid: 42, started: 't1', port: 7737, token: 't' });
+    expect(await readWebInfo(dir, { alive: () => true, self: 1, startOf: () => 't1' })).to.include({ pid: 42 });
+    expect(await readWebInfo(dir, { alive: () => true, self: 1, startOf: () => 't2' })).to.equal(null);
+  });
+
   it('gives the address with or without the token, and knows a live process', () => {
     expect(webAddress(7737, 'abc')).to.equal('http://127.0.0.1:7737/?token=abc');
     expect(webAddress(7737)).to.equal('http://127.0.0.1:7737/');

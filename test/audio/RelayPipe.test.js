@@ -120,6 +120,23 @@ describe('RelayPipe', () => {
     expect(made).to.equal(1);
   });
 
+  it('gives up while pacat or ssh is missing, rather than log into the peer every 30 s', async () => {
+    const errors = [];
+    const relay = new RelayPipe({
+      host: 'charon', exec, spawn, firstDelay: 100, maxDelay: 300, now: () => clock.now,
+      logger: { info() {}, debug() {}, warn() {}, error: message => errors.push(message) }
+    });
+    await relay.start('a');
+    children[1].child.emit('error', Object.assign(new Error('spawn pacat ENOENT'), { code: 'ENOENT' }));
+    expect(children[0].child.killed).to.equal('SIGTERM');
+    await clock.tickAsync(1000);
+    expect(children).to.have.length(2);
+    expect(errors).to.deep.equal(['Audio relay cannot run: a program is missing']);
+    // A new sink (the server's player moved) tries again
+    await relay.start('b');
+    expect(children).to.have.length(4);
+  });
+
   it('stops the pipe and removes the sink, starting nothing after', async () => {
     const relay = pipe();
     await relay.start('a');

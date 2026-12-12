@@ -133,7 +133,14 @@ export function switchText(option) {
   if (option.argChoices?.length && !/\([^()]*\)$/.test(text)) extra.push(option.argChoices.join(', '));
   const value = option.defaultValue;
   if (value !== undefined && typeof value !== 'boolean' && !/default/.test(text)) extra.push(`default: ${Array.isArray(value) ? value.join(' ') : value}`);
-  return extra.length ? `${text} (${extra.join('; ')})` : text;
+  return withExtra(text, extra);
+}
+
+// text with extra (allowed values, the default) in its closing parentheses: one group, merged into a group the text
+// already ends with (`(images, videos, both; default: both)`), as help-format v1 has them
+function withExtra(text, extra) {
+  if (!extra.length) return text;
+  return /\([^()]*\)$/.test(text) ? `${text.slice(0, -1)}; ${extra.join('; ')})` : `${text} (${extra.join('; ')})`;
 }
 
 // The placeholder an operand shows in usage and Arguments: <value> as VALUE, [dirs...] as [DIRS...]
@@ -148,7 +155,7 @@ function argumentText(argument) {
   const extra = [];
   if (argument.argChoices?.length && !/\([^()]*\)$/.test(text)) extra.push(argument.argChoices.join(', '));
   if (argument.defaultValue !== undefined && !/default/.test(text)) extra.push(`default: ${argument.defaultValue}`);
-  return extra.length ? `${text} (${extra.join('; ')})` : text;
+  return withExtra(text, extra);
 }
 
 // The help text a command has in src/utils/helpText.js

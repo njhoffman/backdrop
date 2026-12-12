@@ -77,6 +77,14 @@ describe('probe', () => {
       expect(isAnimatedWebp(Buffer.from('RIFF'))).to.be.false;
     });
 
+    it('runs ffprobe with a limit, and says so when it ran out', async () => {
+      let options;
+      const killed = async (file, args, given) => { options = given; throw Object.assign(new Error('Command failed'), { killed: true }); };
+      const error = await probeMedia('/a.mp4', killed).catch(caught => caught);
+      expect(options).to.deep.equal({ timeout: 60_000, killSignal: 'SIGKILL' });
+      expect(error.message).to.equal('ffprobe did not finish in 60 s');
+    });
+
     it('is rejected with its reason when FFmpeg cannot decode it', async () => {
       let error;
       await probeMedia('/a.webp', exec(null), async () => header('VP8X', 0x02)).catch(caught => { error = caught; });
