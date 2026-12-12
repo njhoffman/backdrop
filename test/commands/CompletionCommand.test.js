@@ -75,7 +75,7 @@ describe('CompletionCommand', () => {
     it('lists saved queries newest first, once per spelling, and tags most used first', () => {
       expect(command.values('queries')).to.deep.equal(['forest', 'night sky', 'Ocean']);
       expect(command.values('tags')).to.deep.equal(['sea', 'blue', 'dark sky']);
-      expect(() => command.values('moods')).to.throw('Unknown completion values: moods (available: queries, tags, monitors)');
+      expect(() => command.values('moods')).to.throw('Unknown completion values: moods (available: queries, tags, query-counts, tag-counts, monitors, monitor-sizes, topics)');
     });
 
     it('lists the running daemon\'s monitors, without its overlays, and none without a daemon', async () => {
@@ -101,17 +101,18 @@ describe('CompletionCommand', () => {
     expect(script).to.match(/^#compdef backdrop\n# zsh completion for backdrop 9\.9\.9/);
     expect(script).to.include("'speed:Set the playing video'\\''s speed'");
     expect(script).to.include("'(-m --monitor)'{-m,--monitor}'[Target monitor (default\\: the one under the pointer)]:name:_backdrop_monitors'");
-    expect(script).to.include("'--rated[Kept items \\[any\\]]::orientation:(landscape portrait any)'");
-    expect(script).to.include("'--source[Source]:name:(pexels unsplash local)'");
+    expect(script).to.include("'--rated[Kept items \\[any\\]]::orientation:((landscape\\:'\\''Kept items wider than tall'\\'' portrait\\:'\\''Kept items taller than wide'\\'' any\\:'\\''Kept items of any shape'\\''))'");
+    // A source with no summary (unsplash, made up here) is offered bare
+    expect(script).to.include("'--source[Source]:name:((pexels\\:'\\''Items from Pexels searches'\\'' unsplash local\\:'\\''Items imported from local folders'\\''))'");
     expect(script).to.include("'*--keywords[Words]:words: '");
     expect(script).to.include("'--no-local[Exclude local]'");
-    expect(script).to.include("'::mode:(video image toggle)'");
-    expect(script).to.include("':value:(reset 0.5 0.8 1 +0.1 -0.1)'");
+    expect(script).to.include("'::mode:((video\\:'\\''Play videos and GIFs'\\'' image\\:'\\''Play images'\\'' toggle))'");
+    expect(script).to.include("':value:((reset\\:'\\''Back to the normal speed'\\'' 0.5\\:'\\''Half speed'\\'' 0.8\\:'\\''Four fifths of the normal speed'\\'' 1\\:'\\''The normal speed'\\'' +0.1\\:'\\''A tenth faster'\\'' -0.1\\:'\\''A tenth slower'\\''))'");
     expect(script).to.include("'*:dirs:_directories'");
-    expect(script).to.include("'::action:(status accept stop)'");
-    expect(script).to.include("'::value:(on off default)'");
+    expect(script).to.include("'::action:((status accept stop))'");
+    expect(script).to.include("'::value:((on\\:'\\''With accept or send: switch it on'\\'' off\\:'\\''With accept or send: switch it off'\\'' default\\:'\\''With accept or send: back to offload.accept or offload.send'\\''))'");
     expect(script).to.include("'--host[Machine]:name:_hosts'");
-    expect(script).to.include("'--order[Order]:order:(random sequential)'");
+    expect(script).to.include("'--order[Order]:order:((random sequential))'");
     expect(script).to.include(`local state='${path.join(dir, 'run', 'state.json')}'`);
   });
 

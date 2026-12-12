@@ -499,7 +499,8 @@ for (written to the config); force starts what waits now, whatever the load, unt
       ['force', 'Start what waits now, or stop forcing with off']
     ],
     arguments: [
-      ['KIND', 'With gate and force: which queue (bounce, smooth, all)'],
+      ['bounce | smooth', 'With gate and force: only that queue (reversed copies, or smoothed ones)'],
+      ['all', 'With gate and force: both queues'],
       ['on | off', 'With force: force (the default), or back to the load gates']
     ],
     examples: [
@@ -526,4 +527,57 @@ for (written to the config); force starts what waits now, whatever the load, unt
     ],
     seeAlso: ['backdrop daemon', 'backdrop web']
   }
+};
+
+// One-line summaries of the fixed values the completions offer, by "<command>:<switch or argument>" first, then by
+// switch alone (the same keys as the completions' value specs): each is the value's description in the completion
+// list and part of its page, `backdrop help VALUE` (src/utils/helpTopics.js). A sub-action word or operand listed in
+// its command's Commands or Arguments table needs no entry here: that row is its summary.
+export const VALUE_HELP = {
+  '--source': { pexels: 'Pexels, the free photo and video source' },
+  'list-images:--source': { pexels: 'Items from Pexels searches', local: 'Items imported from local folders' },
+  'list-videos:--source': { pexels: 'Items from Pexels searches', local: 'Items imported from local folders' },
+  '--type': { images: 'Only images', videos: 'Only videos', both: 'Images and videos' },
+  '--orientation': { landscape: 'Wider than tall', portrait: 'Taller than wide', square: 'About as wide as tall' },
+  '--min-size': { large: 'At least 24 megapixels', medium: 'At least 12 megapixels', small: 'At least 4 megapixels' },
+  '--status': { new: 'Not rated yet', kept: 'Kept with a rating of 1 to 3', skipped: 'Skipped into the trash' },
+  '--rated': { landscape: 'Kept items wider than tall', portrait: 'Kept items taller than wide', any: 'Kept items of any shape' },
+  '--min-rating': { 1: 'Rated 1 or more', 2: 'Rated 2 or more', 3: 'Rated 3, the highest' },
+  'tags:--kind': { video: 'Tags of videos and GIFs', image: 'Tags of images' },
+  'keep:rating': { 1: 'Keep it, rated 1 (the default)', 2: 'Keep it, rated 2', 3: 'Keep it, rated 3, the highest' },
+  'speed:value': {
+    reset: 'Back to the normal speed', 0.5: 'Half speed', 0.8: 'Four fifths of the normal speed', 1: 'The normal speed',
+    '+0.1': 'A tenth faster', '-0.1': 'A tenth slower'
+  },
+  'dim:value': { reset: 'No dimming', 0: 'Not dimmed', 20: 'Dimmed by a fifth', 40: 'Dimmed by two fifths', '+10': 'Ten darker', '-10': 'Ten brighter' },
+  'menu:--style': { panel: 'Buttons and a preview of the item', minimal: 'A plain list' },
+  // Words that share a row of their command's table (on | off), each on its own
+  'mode:mode': { video: 'Play videos and GIFs', image: 'Play images' },
+  'bounce:value': { on: 'Bounce this video', off: 'Loop this video plainly' },
+  'completion:shell': { zsh: 'The script for zsh', bash: 'The script for bash' },
+  'screensaver:action': { on: 'Start the screensaver', off: 'Stop the screensaver' },
+  'offload:action': { pause: 'Hold every encode of this machine\'s daemon', resume: 'Let held encodes go again' },
+  'offload:value': { on: 'With accept or send: switch it on', off: 'With accept or send: switch it off', default: 'With accept or send: back to offload.accept or offload.send' },
+  'encodes:kind': { bounce: 'With gate and force: only the reversed copies', smooth: 'With gate and force: only the smoothed copies' },
+  'encodes:value': { on: 'With force: force the queue (the default)', off: 'With force: back to the load gates' }
+};
+
+// Pages of values that appear in several places with different meanings: the page's line-1 summary, and examples
+// where the ones made from each use would not be whole commands
+export const TOPIC_HELP = {
+  1: { summary: 'Rating 1 for keep and the lists, or the normal speed' },
+  2: { summary: 'Rating 2 for keep and the lists' },
+  3: { summary: 'Rating 3, the highest, for keep and the lists' },
+  reset: { summary: 'Back to the default speed, dim or bounce for the video' },
+  on: { summary: 'Switch something on: bounce, the screensaver, offloading, forcing' },
+  off: { summary: 'Switch something off: bounce, the screensaver, offloading, forcing' },
+  toggle: { summary: 'Switch to the other state: mode, bounce or the screensaver' },
+  video: { summary: 'Videos and GIFs: the mode, or the tags of that kind' },
+  image: { summary: 'Images: the mode, or the tags of that kind' },
+  pexels: { summary: 'Pexels, the free photo and video source' },
+  landscape: { summary: 'Items wider than tall' },
+  portrait: { summary: 'Items taller than wide' },
+  status: { summary: 'Show the state: of the screensaver, audio relay, offloading or encodes' },
+  default: { examples: [['backdrop offload send default', 'Send jobs as offload.send says again']] },
+  all: { examples: [['backdrop encodes force all', 'Start every reversed and smoothed copy waiting, now']] }
 };

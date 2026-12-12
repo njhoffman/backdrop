@@ -48,6 +48,11 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   sub-action words (Commands), operands (Arguments), 1 to 5 examples and see also. A new command needs an entry
   there, and a new switch a `<PLACEHOLDER>` in capitals with its values and default last in parentheses;
   `test/utils/help.test.js` runs every command's help and times it. Help loads no config or database (`asksForHelp`).
+  Completion data: every fixed value the completions offer (switch values, operand words; `valueSpecs` in
+  `src/utils/helpTopics.js`) has a one-line summary, from `VALUE_HELP` in `helpText.js` or the row of its command's
+  Commands or Arguments table naming it, shown in zsh's list, and a page, `backdrop help VALUE`, made from every switch
+  or operand taking it (`TOPIC_HELP` gives the summary of a word with several meanings, and examples where the made
+  ones are not whole commands); `test/utils/helpTopics.test.js` fails on a value without either.
 - The man pages (`share/man`) are generated from the command tree and the config schema by `src/utils/manpage.js`
   (`backdrop man 1|5`, hidden); `test/utils/manpage.test.js` fails until `npm run man` writes them again after a
   change to a command, option, config key or the version; it also writes README's usage block from the examples.

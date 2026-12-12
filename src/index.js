@@ -4,7 +4,7 @@ import { program, Argument, CommanderError, Option } from 'commander';
 import { createRequire } from 'module';
 import { AUDIO_ACTIONS, ENCODES_ACTIONS, OFFLOAD_ACTIONS, SCREENSAVER_ACTIONS, SHELLS, VISUALIZER_ACTIONS } from './commands/actions.js';
 import { configureOutput, ignoreClosedPipes, out, printVersion, setJsonOutput } from './utils/output.js';
-import { asksForHelp, formatHelp, helpColors, helpWidth } from './utils/help.js';
+import { asksForHelp, formatHelp, formatTopic, helpColors, helpWidth } from './utils/help.js';
 import { COMMAND_HELP, PROGRAM_HELP } from './utils/helpText.js';
 
 const { version } = createRequire(import.meta.url)('../package.json');
@@ -428,8 +428,8 @@ class BackdropApp {
     program.command('worker', { hidden: true }).description('Encode one job for a daemon on another machine (offload.hosts), which runs this over SSH')
       .option('--hello', 'Print what this worker can do, as JSON, and exit')
       .action(this.action(options => worker.run(options)));
-    program.command('complete-values', { hidden: true }).argument('<kind>', 'queries, tags or monitors')
-      .action(this.action(kind => completion.printValues(kind)));
+    program.command('complete-values', { hidden: true }).argument('<kind>', 'queries, tags, monitors or topics')
+      .action(this.action(kind => completion.printValues(kind, program)));
     program.command('visualizer').description('Apply the visualizer section to the running daemon (reload), list and switch presets (preset), try every instance and preset briefly (check), pick the preset automatically (auto, and prefer for the image it follows), or step through and rate the projectM presets (projectm)')
       .argument('<action>', VISUALIZER_ACTIONS.join(' or '))
       .argument('[name]', 'Preset to switch to, until the daemon restarts; with auto, on, off or toggle; with prefer, cover, wallpaper or toggle; with projectm, next, previous, lock, unlock, skip, 1, 2, 3, unrate, undo or retry-slow')
@@ -488,6 +488,17 @@ class BackdropApp {
       } else await this.initialize({ tolerant: process.argv[2] === 'doctor' });
     }
     this.setupCommands();
+    // backdrop help VALUE: the page of a switch value or operand word (src/utils/helpTopics.js); a command's name
+    // gives that command's help, as Commander does
+    if (help && process.argv[2] === 'help' && process.argv[3] && !program.commands.some(command => command.name() === process.argv[3])) {
+      const { helpTopic } = await import('./utils/helpTopics.js');
+      const topic = helpTopic(program, process.argv[3]);
+      if (!topic) {
+        out.error(`Unknown help topic: ${process.argv[3]} (a command, or a value a switch or operand takes)`);
+        process.exitCode = 1;
+      } else process.stdout.write(formatTopic(topic, { width: helpWidth(), color: helpColors() }));
+      return;
+    }
     // The daemon logs its version at startup instead; --version prints it already; completion output is a script
     const args = process.argv.slice(2);
     if (!help && !args.some(arg => ['-V', '--version', 'daemon', 'completion', 'complete-values', 'systemd', 'man', 'worker', 'notify-wait'].includes(arg))) printVersion(version);

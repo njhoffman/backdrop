@@ -224,3 +224,21 @@ export function formatHelp(command, { width = 80, color = false } = {}) {
   if (root) sections.push([`Run ${paint('name', 'backdrop COMMAND --help')} for details.`]);
   return `${sections.map(lines => lines.join('\n')).join('\n\n')}\n`;
 }
+
+// help-format v1 for a value's page (src/utils/helpTopics.js): line 1, Usage, Description and Examples
+export function formatTopic(topic, { width = 80, color = false } = {}) {
+  const paint = painter(color);
+  const heading = text => paint('heading', `${text}:`);
+  const sections = [
+    [`${paint('name', topic.name)} - ${topic.summary}`],
+    [heading('Usage'), ...topic.usage.map(line => `  ${styleTerm(line, paint)}`)],
+    [heading('Description'), ...paragraph(topic.description, { indent: 2, width, paint })]
+  ];
+  if (topic.examples.length) {
+    sections.push([heading('Examples'), ...topic.examples.flatMap(([example, explanation]) => [
+      `  ${example}`,
+      ...paragraph(explanation, { indent: 6, width, paint: painter(false) })
+    ])]);
+  }
+  return `${sections.map(lines => lines.join('\n')).join('\n\n')}\n`;
+}

@@ -1628,8 +1628,11 @@ The load the encodes wait for
 \fBforce\fR
 Start what waits now, or stop forcing with off
 .TP
-\fIKIND\fR
-With gate and force: which queue (bounce, smooth, all)
+\fBbounce\fR | \fBsmooth\fR
+With gate and force: only that queue (reversed copies, or smoothed ones)
+.TP
+\fBall\fR
+With gate and force: both queues
 .TP
 \fBon\fR | \fBoff\fR
 With force: force (the default), or back to the load gates

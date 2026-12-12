@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The web interface's Library dialog can remove an item (after asking), and a new Search page searches Pexels, shows the results with their pictures, and downloads the ones you pick in the background, with progress.
+- Completions describe every value they offer: zsh lists each switch value and operand word with its summary, tags with their item counts, saved searches with their result counts and monitors with their sizes. `backdrop help VALUE` prints a page for any such value (`backdrop help portrait`), for fzf-tab's preview.
+
+### Changed
+
+- `backdrop encodes` help lists bounce, smooth and all as rows of their own.
 
 ## [3.111.1] - 2026-12-12
 

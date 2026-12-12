@@ -2,7 +2,7 @@ import { SHELLS } from './actions.js';
 import fs from 'fs';
 import { SourceRegistry } from '../sources/SourceRegistry.js';
 import { statePath } from '../display/runtimeFiles.js';
-import { VISUALIZER_ACTIONS } from './VisualizerCommand.js';
+import { argumentSpec, helpTopic, literalValues, optionSpec, topicWords, valueSpecs, valueSummary } from '../utils/helpTopics.js';
 
 export { SHELLS };
 
@@ -11,47 +11,24 @@ export { SHELLS };
 // `backdrop complete-values <kind>` (slower: a Node start per Tab) without it.
 export const COMPLETION_SQL = {
   queries: 'SELECT query FROM searches GROUP BY query COLLATE NOCASE ORDER BY MAX(id) DESC',
-  tags: 'SELECT tag FROM media_tags GROUP BY tag ORDER BY COUNT(*) DESC, tag'
+  tags: 'SELECT tag FROM media_tags GROUP BY tag ORDER BY COUNT(*) DESC, tag',
+  // zsh's lists, VALUE:DESCRIPTION with the value's colons escaped (_describe's form): how many items, results
+  'query-counts': `SELECT replace(s.query, ':', '\\:') || ':saved search, ' || COUNT(DISTINCT r.media_id) || ' results'
+    FROM searches s LEFT JOIN search_results r ON r.search_id = s.id GROUP BY s.query COLLATE NOCASE ORDER BY MAX(s.id) DESC`,
+  'tag-counts': `SELECT replace(tag, ':', '\\:') || ':' || COUNT(*) || (CASE COUNT(*) WHEN 1 THEN ' item' ELSE ' items' END)
+    FROM media_tags GROUP BY tag ORDER BY COUNT(*) DESC, tag`
 };
 
-// Value completions by "<command>:<option or argument>" first, then by option alone, in a shell-neutral
-// form: a word list, a helper (monitors, resolutions), files matching a pattern, or directories.
-// Anything not listed completes nothing (zsh shows the argument name).
-function valueSpecs(sources) {
-  return {
-    '--monitor': { helper: 'monitors' },
-    '--resolution': { helper: 'resolutions' },
-    // Values may hold spaces, so bash takes them one per line
-    '--query': { helper: 'queries', lines: true },
-    '--tag': { helper: 'tags', lines: true },
-    '--source': { words: sources },
-    'list-images:--source': { words: [...sources, 'local'] },
-    'list-videos:--source': { words: [...sources, 'local'] },
-    '--type': { words: ['images', 'videos', 'both'] },
-    '--orientation': { words: ['landscape', 'portrait', 'square'] },
-    '--min-size': { words: ['large', 'medium', 'small'] },
-    '--status': { words: ['new', 'kept', 'skipped'] },
-    '--rated': { words: ['landscape', 'portrait', 'any'] },
-    '--min-rating': { words: ['1', '2', '3'] },
-    '--playlist': { files: 'm3u' },
-    'mode:mode': { words: ['video', 'image', 'toggle'] },
-    'tags:prefix': { helper: 'tags', lines: true },
-    'tags:--kind': { words: ['video', 'image'] },
-    'keep:rating': { words: ['1', '2', '3'] },
-    'speed:value': { words: ['reset', '0.5', '0.8', '1', '+0.1', '-0.1'] },
-    'dim:value': { words: ['reset', '0', '20', '40', '+10', '-10'] },
-    'bounce:value': { words: ['on', 'off', 'toggle', 'reset'] },
-    'import:dirs': { directories: true },
-    'completion:shell': { words: SHELLS },
-    'visualizer:action': { words: VISUALIZER_ACTIONS },
-    'offload:value': { words: ['on', 'off', 'default'] },
-    '--host': { hosts: true },
-    'menu:--style': { words: ['panel', 'minimal'] }
-  };
-}
-
-function zshAction(spec) {
-  if (spec.words) return `(${spec.words.join(' ')})`;
+// describe(word) gives a fixed word's summary: zsh lists each word with it, ((WORD\:'SUMMARY' ...))
+function zshAction(spec, describe = () => null) {
+  if (spec.words) {
+    const entry = word => {
+      const text = describe(String(word));
+      const value = String(word).replace(/:/g, '\\:');
+      return text ? `${value}\\:${quote(text)}` : value;
+    };
+    return `((${spec.words.map(entry).join(' ')}))`;
+  }
   if (spec.hosts) return '_hosts';
   if (spec.helper) return `_backdrop_${spec.helper}`;
   if (spec.files) return `_files -g '*.${spec.files}(-.)'`;
@@ -68,20 +45,6 @@ function bashAction(spec) {
   return 'compopt -o filenames 2>/dev/null; COMPREPLY=($(compgen -d -- "$cur"))';
 }
 
-function specFor(specs, command, name) {
-  return specs[`${command.name()}:${name}`] ?? specs[name] ?? null;
-}
-
-// An argument's spec, else the choices commander checks it against
-function argumentSpec(specs, command, argument) {
-  return specs[`${command.name()}:${argument.name()}`] ?? (argument.argChoices ? { words: argument.argChoices } : null);
-}
-
-// An option's spec, else its choices
-function optionSpec(specs, command, option) {
-  return specFor(specs, command, option.long) ?? (option.argChoices ? { words: option.argChoices } : null);
-}
-
 // Single-quotes a word for zsh and bash
 
 function quote(text) {
@@ -94,7 +57,7 @@ function specText(text) {
 }
 
 // The --help option Commander adds to every command but does not list in .options
-const HELP = { short: '-h', long: '--help', description: 'display help for command', help: true };
+const HELP = { short: '-h', long: '--help', description: 'Print this help', help: true };
 
 export class CompletionCommand {
   constructor(config, database, logger, { sources } = {}) {
@@ -104,25 +67,34 @@ export class CompletionCommand {
   }
 
   // `backdrop complete-values <kind>`: the scripts' fallback without sqlite3, one value per line
-  values(kind) {
+  values(kind, program) {
     if (kind === 'monitors') return this.monitors();
+    if (kind === 'monitor-sizes') return this.monitors({ sizes: true });
+    // The values with a help page, each with its summary: WORD<TAB>SUMMARY, the summary empty when a switch or
+    // operand offers the word without one (the tests)
+    if (kind === 'topics') {
+      const missing = new Set(literalValues(program).filter(use => !use.summary).map(use => use.word));
+      return topicWords(program).map(word => `${word}\t${missing.has(word) ? '' : helpTopic(program, word).summary ?? ''}`);
+    }
     const sql = COMPLETION_SQL[kind];
-    if (!sql) throw new Error(`Unknown completion values: ${kind} (available: ${[...Object.keys(COMPLETION_SQL), 'monitors'].join(', ')})`);
+    if (!sql) throw new Error(`Unknown completion values: ${kind} (available: ${[...Object.keys(COMPLETION_SQL), 'monitors', 'monitor-sizes', 'topics'].join(', ')})`);
     return this.database.db.prepare(sql).all().map(row => Object.values(row)[0]);
   }
 
   // The monitors the running daemon drives, from state.json's monitors only (overlays there have names too)
-  monitors() {
+  // sizes: NAME:WIDTHxHEIGHT, zsh's described form
+  monitors({ sizes = false } = {}) {
     try {
       const state = JSON.parse(fs.readFileSync(statePath(this.config.get().paths.runtime), 'utf8'));
-      return (state.monitors ?? []).map(monitor => monitor.name).filter(Boolean);
+      return (state.monitors ?? []).filter(monitor => monitor.name)
+        .map(monitor => (sizes ? `${monitor.name}:${monitor.width}x${monitor.height}` : monitor.name));
     } catch {
       return [];
     }
   }
 
-  printValues(kind) {
-    const values = this.values(kind);
+  printValues(kind, program) {
+    const values = this.values(kind, program);
     if (values.length) process.stdout.write(`${values.join('\n')}\n`);
   }
 
@@ -145,7 +117,7 @@ export class CompletionCommand {
       if (option.required || option.optional) {
         const name = /[<[]([^>\]]+?)(\.\.\.)?[>\]]/.exec(option.flags)?.[1] ?? 'value';
         const spec = optionSpec(specs, command, option);
-        const action = spec ? zshAction(spec) : ' ';
+        const action = spec ? zshAction(spec, word => valueSummary(command, option.long, word)) : ' ';
         value = `${option.optional ? '::' : ':'}${specText(name)}:${action}`;
       }
       const rest = `[${specText(option.description)}]${value}`;
@@ -157,7 +129,7 @@ export class CompletionCommand {
   argumentSpecs(command, specs) {
     return command.registeredArguments.map(argument => {
       const spec = argumentSpec(specs, command, argument);
-      const action = spec ? zshAction(spec) : ' ';
+      const action = spec ? zshAction(spec, word => valueSummary(command, argument.name(), word)) : ' ';
       const prefix = argument.variadic ? '*' : '';
       const colons = argument.required || argument.variadic ? ':' : '::';
       return quote(`${prefix}${colons}${specText(argument.name())}:${action}`);
@@ -181,52 +153,54 @@ export class CompletionCommand {
 #   backdrop completion zsh > "\${fpath[1]}/_backdrop"     (then restart zsh)
 #   source <(backdrop completion zsh)                      (in ~/.zshrc, after compinit)
 
-# Monitors the running daemon drives, else the active X monitors
+# Monitors the running daemon drives, else the active X monitors, each NAME:WIDTHxHEIGHT
 _backdrop_monitors() {
   local state=${quote(state)}
   local -a monitors
   if [[ -r $state ]]; then
     # Only the monitors' names: overlays and others in the state have names too
     if (( \${+commands[jq]} )); then
-      monitors=(\${(f)"$(jq -r '.monitors[]?.name // empty' $state 2>/dev/null)"})
+      monitors=(\${(f)"$(jq -r '.monitors[]? | select(.name) | "\\(.name):\\(.width)x\\(.height)"' $state 2>/dev/null)"})
     else
-      monitors=(\${(f)"$(backdrop complete-values monitors 2>/dev/null)"})
+      monitors=(\${(f)"$(backdrop complete-values monitor-sizes 2>/dev/null)"})
     fi
   fi
   if (( ! \${#monitors} )) && (( \${+commands[xrandr]} )); then
-    monitors=(\${(f)"$(xrandr --current 2>/dev/null | awk '/connected (primary )?[0-9]+x[0-9]+[+]/ { print $1 }')"})
+    monitors=(\${(f)"$(xrandr --current 2>/dev/null | awk '/connected/ && match($0, /[0-9]+x[0-9]+[+]/) { print $1 ":" substr($0, RSTART, RLENGTH - 1) }')"})
   fi
-  _wanted monitors expl monitor compadd -a monitors
+  _describe -t monitors monitor monitors
 }
 
-# WIDTHxHEIGHT of the active X monitors
+# WIDTHxHEIGHT of the active X monitors, each described by the monitors that size
 _backdrop_resolutions() {
   local -a sizes
   if (( \${+commands[xrandr]} )); then
-    sizes=(\${(f)"$(xrandr --current 2>/dev/null | awk '/connected/ && match($0, /[0-9]+x[0-9]+[+]/) { print substr($0, RSTART, RLENGTH - 1) }' | sort -u)"})
+    sizes=(\${(f)"$(xrandr --current 2>/dev/null | awk '/connected/ && match($0, /[0-9]+x[0-9]+[+]/) { size = substr($0, RSTART, RLENGTH - 1); names[size] = (size in names ? names[size] ", " : "") $1 } END { for (size in names) print size ":" names[size] }')"})
   fi
-  _wanted resolutions expl 'resolution (WIDTHxHEIGHT)' compadd -a sizes
+  _describe -t resolutions 'resolution (WIDTHxHEIGHT)' sizes
 }
 
 # Saved search queries or library tags (_backdrop_library_values queries|tags), from the database
 _backdrop_library_values() {
   local database=${quote(database)}
-  local -A sql=(queries ${quote(COMPLETION_SQL.queries)} tags ${quote(COMPLETION_SQL.tags)})
+  local -A sql=(queries ${quote(COMPLETION_SQL['query-counts'])} tags ${quote(COMPLETION_SQL['tag-counts'])})
   if (( \${+commands[sqlite3]} )); then
     [[ -r $database ]] && sqlite3 -readonly -batch -noheader -cmd '.timeout 500' $database "$sql[$1]" 2>/dev/null
   elif (( \${+commands[backdrop]} )); then
-    backdrop complete-values $1 2>/dev/null
+    local -A kinds=(queries query-counts tags tag-counts)
+    backdrop complete-values $kinds[$1] 2>/dev/null
   fi
 }
 
+# Each with how many results or items it has
 _backdrop_queries() {
   local -a queries=(\${(f)"$(_backdrop_library_values queries)"})
-  _wanted queries expl 'saved search query' compadd -a queries
+  _describe -t queries 'saved search query' queries
 }
 
 _backdrop_tags() {
   local -a tags=(\${(f)"$(_backdrop_library_values tags)"})
-  _wanted tags expl tag compadd -a tags
+  _describe -t tags tag tags
 }
 
 _backdrop_commands() {
@@ -241,8 +215,8 @@ _backdrop() {
   typeset -A opt_args
 
   _arguments -C \\
-    '(- *)'{-V,--version}'[output the version number]' \\
-    '(- *)'{-h,--help}'[display help for command]' \\
+    '(- *)'{-V,--version}'[Print the version]' \\
+    '(- *)'{-h,--help}'[Print this help, or a command help with backdrop COMMAND --help]' \\
     '1: :_backdrop_commands' \\
     '*:: :->args'
 
