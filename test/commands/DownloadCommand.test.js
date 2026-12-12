@@ -98,6 +98,18 @@ describe('DownloadCommand', () => {
     expect(await fs.readdir(config.get().paths.inbox)).to.deep.equal([`remote-${next}.mp4`]);
   });
 
+  it('stops at the first rate limit, since every later item would fail the same way', async () => {
+    add(); add(2); add(3);
+    let asked = 0;
+    source.downloadVariants = async () => {
+      asked++;
+      throw Object.assign(new Error('Pexels rate limited until 14:05'), { status: 429 });
+    };
+    const result = await command.download({ total: 3 });
+    expect(result).to.include({ failed: 1 });
+    expect(asked).to.equal(1);
+  });
+
   it('records duplicate content, moves its queries to the original and never fetches it again', async () => {
     const first = add();
     const firstSearch = db.addSearch('fake', 'ocean waves');

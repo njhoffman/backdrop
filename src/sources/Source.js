@@ -15,9 +15,27 @@ export class Source {
 }
 
 export class SourceError extends Error {
-  constructor(message, { status, retryAfter = null } = {}) {
+  constructor(message, { status, retryAfter = null, rateLimit = null } = {}) {
     super(message);
     this.status = status;
     this.retryAfter = retryAfter;
+    this.rateLimit = rateLimit;
   }
+}
+
+// When a quota resets, for messages: 14:05 today, else with the date
+export function resetTime(seconds, now = new Date()) {
+  const at = new Date(seconds * 1000);
+  const time = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return at.toDateString() === now.toDateString() ? time : `${at.toISOString().slice(0, 10)} ${time}`;
+}
+
+// The rate limit kept in the database as source_rate_limit:NAME, so every process knows a quota another used up
+export function savedRateLimit(database, name) {
+  if (!database) return null;
+  const key = `source_rate_limit:${name}`;
+  return {
+    get: () => database.getSetting(key),
+    set: limit => database.setSetting(key, limit)
+  };
 }

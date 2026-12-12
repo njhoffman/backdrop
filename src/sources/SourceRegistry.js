@@ -1,7 +1,10 @@
 import { PexelsSource } from './PexelsSource.js';
+import { savedRateLimit } from './Source.js';
 
 export class SourceRegistry {
-  constructor(config, sources = [new PexelsSource(config)]) {
+  // database: where each source keeps its rate limit between processes
+  constructor(config, sources = null, { database = null } = {}) {
+    sources ??= [new PexelsSource(config, { store: savedRateLimit(database, 'pexels') })];
     this.sources = new Map(sources.map(source => [source.name, source]));
   }
 

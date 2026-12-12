@@ -14,9 +14,17 @@ export class SearchCommand {
     this.config = config;
     this.database = database;
     this.logger = logger;
-    this.sources = sources ?? new SourceRegistry(config);
+    this.sources = sources ?? new SourceRegistry(config, null, { database });
     this.monitors = monitors;
     this.input = inputPrompt;
+  }
+
+  // A search that read no page found nothing and is not kept: it would show in facets, completion and --query
+  dropEmptySearch(summary) {
+    if (summary.pages) return false;
+    this.database.deleteSearch(summary.searchId);
+    summary.searchId = null;
+    return true;
   }
 
   async searchImages(query, options = {}) { return this.search('image', query, options); }
@@ -51,9 +59,12 @@ export class SearchCommand {
       try {
         result = await source.search({ ...params, query, page });
       } catch (error) {
-        if (error.status !== 429) throw error;
+        if (error.status !== 429) {
+          this.dropEmptySearch(summary);
+          throw error;
+        }
         summary.rateLimited = true;
-        out.warn(`${source.name}: rate limit reached; saved results are available for download`);
+        out.warn(`${error.message}; ${summary.pages ? 'the pages read are saved and can be downloaded' : 'nothing was read'}`);
         break;
       }
       if (result.rateLimit) this.database.setSetting(`source_rate_limit:${source.name}`, result.rateLimit);
@@ -77,6 +88,7 @@ export class SearchCommand {
       summary.pages++;
       out.detail(`Page ${page}: ${result.items.length} results, ${summary.added} added, ${summary.updated} updated, ${summary.filtered} filtered so far`);
       if (result.nextPage !== null && result.nextPage !== undefined && (!Number.isInteger(result.nextPage) || result.nextPage <= page)) {
+        this.dropEmptySearch(summary);
         throw new Error(`${source.name}: invalid next page`);
       }
       page = result.items.length ? (result.nextPage ?? null) : null;
@@ -85,6 +97,11 @@ export class SearchCommand {
         out.warn(`${source.name}: stopped after ${maxPages} ${maxPages === 1 ? 'page' : 'pages'} (max pages); more results remain`);
         break;
       }
+    }
+    if (this.dropEmptySearch(summary)) {
+      this.logger.info('Search read no page', summary);
+      if (summary.rateLimited) process.exitCode = 1;
+      return summary;
     }
     const duplicates = summary.duplicates ? `, ${summary.duplicates} known duplicates` : '';
     out.success(`Search #${searchId}: ${fmt.bold(summary.added)} added, ${summary.updated} updated${duplicates}, `

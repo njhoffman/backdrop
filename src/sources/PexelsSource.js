@@ -1,4 +1,7 @@
-import { Source, SourceError } from './Source.js';
+import { Source, SourceError, resetTime } from './Source.js';
+
+// When a 429 names no reset (no x-ratelimit-reset, no retry-after), the quota counts as used up for this long
+const UNKNOWN_RESET_S = 3600;
 
 const BASE = 'https://api.pexels.com/v1/';
 const IMAGE_SIZES = ['original', 'large2x', 'large', 'medium', 'small', 'portrait', 'landscape', 'tiny'];
@@ -23,18 +26,55 @@ function imageVariant(url, name, width, height) {
 }
 
 export class PexelsSource extends Source {
-  constructor(config, { fetch: request = globalThis.fetch } = {}) {
+  // store: { get, set } for the rate limit kept between processes (savedRateLimit)
+  constructor(config, { fetch: request = globalThis.fetch, store = null, now = () => Date.now() } = {}) {
     super('pexels');
     this.config = config;
     this.fetch = request;
+    this.store = store;
+    this.now = now;
+  }
+
+  limitedError(retryAfter = null) {
+    const { limit, reset } = this.rateLimit;
+    const of = limit ? ` (${limit} requests a period)` : '';
+    return new SourceError(`Pexels rate limited until ${resetTime(reset, new Date(this.now()))}${of}`, { status: 429, retryAfter, rateLimit: this.rateLimit });
+  }
+
+  // The headers of every response, a 429 included; a 429 leaves nothing remaining until its reset
+  readRateLimit(response) {
+    const number = name => {
+      const value = response.headers.get(name);
+      return value === null || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
+    };
+    const limit = { limit: number('x-ratelimit-limit'), remaining: number('x-ratelimit-remaining'), reset: number('x-ratelimit-reset') };
+    if (response.status === 429) {
+      const retryAfter = number('retry-after');
+      limit.remaining = 0;
+      limit.reset ??= Math.ceil(this.now() / 1000) + (retryAfter ?? UNKNOWN_RESET_S);
+      limit.limit ??= this.rateLimit?.limit ?? null;
+    }
+    if (limit.remaining === null && limit.reset === null) return;
+    this.rateLimit = limit;
+    try {
+      this.store?.set(limit);
+    } catch {
+      // Not kept: the next process finds out from the API
+    }
   }
 
   async request(endpoint, params = {}) {
     const key = this.config.get().sources.pexels?.api_key;
     if (!key) throw new Error('Pexels requires sources.pexels.api_key or PEXELS_API');
-    if (this.rateLimit?.remaining === 0 && this.rateLimit.reset * 1000 > Date.now()) {
-      throw new SourceError('Pexels rate limit reached', { status: 429 });
+    // What another process learned, until this one has its own
+    if (!this.rateLimit) {
+      try {
+        this.rateLimit = this.store?.get() ?? null;
+      } catch {
+        this.rateLimit = null;
+      }
     }
+    if (this.rateLimit?.remaining === 0 && this.rateLimit.reset * 1000 > this.now()) throw this.limitedError();
     const url = new URL(endpoint, BASE);
     for (const [name, value] of Object.entries(params)) {
       if (value !== undefined && value !== null && value !== '') url.searchParams.set(name, value);
@@ -42,15 +82,11 @@ export class PexelsSource extends Source {
     const response = await this.fetch(url, {
       headers: { Authorization: key, Accept: 'application/json' }, signal: AbortSignal.timeout(30000)
     });
+    this.readRateLimit(response);
+    if (response.status === 429) throw this.limitedError(response.headers.get('retry-after'));
     if (!response.ok) {
-      const reason = response.status === 429 ? 'rate limit reached' : `request failed (HTTP ${response.status})`;
-      throw new SourceError(`Pexels ${reason}`, { status: response.status, retryAfter: response.headers.get('retry-after') });
+      throw new SourceError(`Pexels request failed (HTTP ${response.status})`, { status: response.status, retryAfter: response.headers.get('retry-after') });
     }
-    const number = name => {
-      const value = response.headers.get(name);
-      return value === null ? null : Number(value);
-    };
-    this.rateLimit = { limit: number('x-ratelimit-limit'), remaining: number('x-ratelimit-remaining'), reset: number('x-ratelimit-reset') };
     const data = await response.json();
     if (data.error) throw new SourceError(`Pexels: ${data.error}`);
     return data;

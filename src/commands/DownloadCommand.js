@@ -25,7 +25,7 @@ export class DownloadCommand {
     this.config = config;
     this.database = database;
     this.logger = logger;
-    this.sources = sources ?? new SourceRegistry(config);
+    this.sources = sources ?? new SourceRegistry(config, null, { database });
     this.control = control ?? new DisplayControl({ config, database });
     this.monitors = monitors;
     this.probe = probe;
@@ -189,6 +189,11 @@ export class DownloadCommand {
         } catch (error) {
           summary.failed++;
           this.logger.error('Download failed', { mediaId: media.id, error: error.message });
+          // Every later item would fail the same way
+          if (error.status === 429) {
+            out.error(`#${media.id}: ${error.message}; the rest waits for the next download`);
+            break;
+          }
           out.error(`#${media.id}: ${error.message}`);
         }
       }
@@ -289,6 +294,10 @@ export class DownloadCommand {
         } catch (error) {
           summary.failed++;
           this.logger.error('Upgrade failed', { mediaId: media.id, error: error.message });
+          if (error.status === 429) {
+            out.error(`#${media.id}: ${error.message}; the rest waits for the next upgrade`);
+            break;
+          }
           out.error(`#${media.id}: ${error.message}`);
         }
       }

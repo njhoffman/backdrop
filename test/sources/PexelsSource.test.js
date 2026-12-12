@@ -73,11 +73,40 @@ describe('PexelsSource', () => {
     expect(() => new SourceRegistry(config).get('unknown')).to.throw('Unknown source');
   });
 
+  it('keeps a 429 as the rate limit, in its store too, and sends nothing more until it resets', async () => {
+    const saved = [];
+    const store = { get: () => null, set: limit => saved.push(limit) };
+    const now = Date.UTC(2026, 11, 12, 12, 0);
+    const limited = new PexelsSource(config, { fetch: request, store, now: () => now });
+    request.resolves(new Response('', { status: 429, headers: { 'retry-after': '600' } }));
+    const error = await fails(() => limited.search({ kind: 'image', query: 'waves' }), 'rate limited until');
+    expect(error.rateLimit).to.include({ remaining: 0, reset: now / 1000 + 600 });
+    expect(saved).to.have.length(1);
+    await fails(() => limited.search({ kind: 'image', query: 'waves' }), 'rate limited until');
+    expect(request.callCount).to.equal(1);
+  });
+
+  it('checks the limit another process saved before its first request', async () => {
+    const now = Date.UTC(2026, 11, 12, 12, 0);
+    const store = { get: () => ({ limit: 200, remaining: 0, reset: now / 1000 + 60 }), set: () => {} };
+    const limited = new PexelsSource(config, { fetch: request, store, now: () => now });
+    const error = await fails(() => limited.search({ kind: 'image', query: 'waves' }), 'rate limited until');
+    expect(error.message).to.include('200 requests');
+    expect(request.called).to.be.false;
+    // Past its reset, requests go out again
+    const later = new PexelsSource(config, { fetch: request, store, now: () => now + 120_000 });
+    request.resolves(new Response(JSON.stringify({ photos: [] }), { status: 200 }));
+    await later.search({ kind: 'image', query: 'waves' });
+    expect(request.callCount).to.equal(1);
+  });
+
   it('reports HTTP failures and rate limits without retrying', async () => {
     request.resolves(new Response('', { status: 429, headers: { 'retry-after': '60' } }));
     const error = await fails(() => source.search({ kind: 'image', query: 'waves' }), 'rate limit');
     expect(error).to.include({ status: 429, retryAfter: '60' });
     expect(request.callCount).to.equal(1);
+    // The quota is used up until its reset: forgotten here to see the next failure
+    source.rateLimit = null;
     request.resolves(new Response('', { status: 401 }));
     await fails(() => source.metadata('image', 1), 'HTTP 401');
   });

@@ -86,6 +86,19 @@ describe('SearchCommand', () => {
     expect(db.findMedia()).to.have.length(1);
   });
 
+  it('keeps no saved search when no page was read, rate limited or failed', async () => {
+    const searches = () => db.db.prepare('SELECT COUNT(*) AS n FROM searches').get().n;
+    source.search.rejects(Object.assign(new Error('Pexels rate limited until 14:05'), { status: 429 }));
+    expect(await run()).to.include({ rateLimited: true, pages: 0, searchId: null });
+    expect(searches()).to.equal(0);
+    expect(process.exitCode).to.equal(1);
+    process.exitCode = undefined;
+    source.search.rejects(new Error('network failed'));
+    let caught; try { await run(); } catch (error) { caught = error; }
+    expect(caught.message).to.equal('network failed');
+    expect(searches()).to.equal(0);
+  });
+
   it('reads at most max pages, from the option or the source\'s setting, and says more remain', async () => {
     const pages = () => {
       source.search.resetBehavior();

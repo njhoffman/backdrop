@@ -612,6 +612,12 @@ export class DatabaseManager {
     return Number(result.lastInsertRowid);
   }
 
+  // A search and its results
+  deleteSearch(id) {
+    this.db.prepare('DELETE FROM search_results WHERE search_id = ?').run(id);
+    this.db.prepare('DELETE FROM searches WHERE id = ?').run(id);
+  }
+
   addSearchResult(searchId, mediaId, rank) {
     this.db.prepare(`
       INSERT INTO search_results (search_id, media_id, rank) VALUES (?, ?, ?)
