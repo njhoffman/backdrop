@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `backdrop restart` during the screensaver keeps the visualizer off when it was off before the screensaver (status JSON: `screensaver.visualizer_before`).
 - Leaving the screensaver gives back the preset it took even when `screensaver.preset` changed meanwhile, turns a visualizer that was off off again without switching it to that preset first, and a stop while it is being entered no longer leaves i3 in its mode.
 - A rule saved from the visualizer menu, or a `visualizer reload` that changes `visualizer.auto`, picks the automatic preset again at once.
+- `backdrop speed` stops a step at mpv's range (0.01 to 100) instead of failing, and names the range when a value is outside it.
+- `backdrop history` no longer shows items playing for good after the daemon died: a start closes the plays left open, at the next play on that monitor or the item's last playback sample.
 
 ## [3.113.2] - 2026-12-12
 

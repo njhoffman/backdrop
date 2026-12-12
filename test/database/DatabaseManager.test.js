@@ -814,6 +814,29 @@ describe('DatabaseManager', () => {
     });
   });
 
+  describe('plays', () => {
+    it('closes the plays a stopped daemon left open, at the next play or the last sample', () => {
+      const a = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/a.mp4' });
+      const b = db.addMedia({ kind: 'video', source: 'local', source_id: 2, path: '/m/b.mp4' });
+      const first = db.startPlay(a, 'DP-1');
+      const second = db.startPlay(b, 'DP-1');
+      const other = db.startPlay(a, 'HDMI-1');
+      const ended = db.startPlay(b, 'HDMI-1');
+      db.endPlay(ended, 7);
+      const set = (id, at) => db.db.prepare('UPDATE plays SET started_at = ? WHERE id = ?').run(at, id);
+      set(first, '2026-12-12T10:00:00Z');
+      set(second, '2026-12-12T10:01:30Z');
+      set(other, '2026-12-12T10:00:00Z');
+      set(ended, '2026-12-12T10:00:45Z');
+      db.addPlaybackSample(b, 30, 1);
+      db.db.prepare("UPDATE playback_stats SET updated_at = '2026-12-12 10:02:00' WHERE media_id = ?").run(b);
+      expect(db.closeOpenPlays()).to.equal(3);
+      const seconds = id => db.db.prepare('SELECT seconds FROM plays WHERE id = ?').get(id).seconds;
+      expect([seconds(first), seconds(second), seconds(other), seconds(ended)]).to.deep.equal([90, 30, 45, 7]);
+      expect(db.closeOpenPlays()).to.equal(0);
+    });
+  });
+
   describe('orientationOf', () => {
     it('is portrait only when height exceeds width', () => {
       expect(orientationOf('1080x1920')).to.equal('portrait');

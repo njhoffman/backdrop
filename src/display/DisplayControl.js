@@ -1,3 +1,4 @@
+import { MIN_SPEED, MAX_SPEED } from '../database/limits.js';
 import { bounces, entryPath } from './bounce.js';
 import { sendControl } from './control.js';
 import { readNextFilters } from './nextFilters.js';
@@ -9,7 +10,8 @@ import { MODES, MODE_KINDS, appendToPlaylist, contrastFor, displayMode, dropEntr
 
 const SPEED_STEP = /^([+-])(\d*\.?\d+)$/;
 
-// 'reset', an absolute value ('0.8'), or a step relative to the current speed ('+0.1', '-.25')
+// 'reset', an absolute value ('0.8'), or a step relative to the current speed ('+0.1', '-.25'). A step stops at the
+// range's ends; an absolute value outside it is an error.
 export function parseSpeed(spec, current) {
   const text = String(spec).trim();
   let speed;
@@ -18,14 +20,15 @@ export function parseSpeed(spec, current) {
     speed = 1;
   } else if (SPEED_STEP.test(text)) {
     const [, sign, amount] = SPEED_STEP.exec(text);
-    speed = current + (sign === '+' ? 1 : -1) * Number(amount);
+    speed = Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.round((current + (sign === '+' ? 1 : -1) * Number(amount)) * 100) / 100));
   } else if (/^\d*\.?\d+$/.test(text)) {
-    speed = Number(text);
+    speed = Math.round(Number(text) * 100) / 100;
+    if (speed < MIN_SPEED || speed > MAX_SPEED) throw new Error(`Invalid speed: ${spec} (from ${MIN_SPEED} to ${MAX_SPEED})`);
   } else {
     throw new Error(`Invalid speed: ${spec} (use a value like 0.8, a step like +0.1, or reset)`);
   }
 
-  return Math.round(speed * 100) / 100;
+  return speed;
 }
 
 const DIM_STEP = /^([+-])(\d+)$/;

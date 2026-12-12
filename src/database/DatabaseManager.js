@@ -21,8 +21,7 @@ export const MEDIA_ORDERS = {
 };
 
 // mpv accepts playback speeds in this range
-const MIN_SPEED = 0.01;
-const MAX_SPEED = 100;
+import { MIN_SPEED, MAX_SPEED } from './limits.js';
 
 // Columns callers may write through addMedia/updateMedia; id, status and timestamps are managed here
 const MEDIA_FIELDS = [
@@ -953,6 +952,19 @@ export class DatabaseManager {
 
   endPlay(id, seconds) {
     this.db.prepare('UPDATE plays SET seconds = ? WHERE id = ? AND seconds IS NULL').run(Math.max(0, Math.round(seconds * 10) / 10), id);
+  }
+
+  // Plays a daemon that died left open (SIGKILL, power loss), so history no longer shows them playing for good: each
+  // ends where the next play on its monitor began, else at the item's last playback sample (the health check's, at
+  // most 30 s short), else where it began. Run before a daemon records its own; returns how many it closed.
+  closeOpenPlays() {
+    return Number(this.db.prepare(`
+      UPDATE plays SET seconds = MAX(0, ROUND(86400 * (COALESCE(
+        (SELECT MIN(julianday(n.started_at)) FROM plays n WHERE n.monitor = plays.monitor AND n.id > plays.id),
+        (SELECT julianday(s.updated_at) FROM playback_stats s WHERE s.media_id = plays.media_id AND julianday(s.updated_at) >= julianday(plays.started_at)),
+        julianday(plays.started_at)) - julianday(plays.started_at)), 1))
+      WHERE seconds IS NULL
+    `).run().changes);
   }
 
   // What the monitors showed, newest first: [{ id, media_id, monitor, started_at, seconds, media, rating }], the item

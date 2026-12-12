@@ -394,6 +394,13 @@ export class Daemon {
     this.rotateLog();
     // A daemon that died without stopping leaves its wallpapers and visualizers running; end them first
     await this.reap(this.runtimeDir);
+    // and its plays open in history
+    try {
+      const closed = this.database.closeOpenPlays?.() ?? 0;
+      if (closed) this.logger.info('Closed plays a stopped daemon left open', { closed });
+    } catch (error) {
+      this.logger.warn('Failed to close open plays', { error: error.message });
+    }
 
     const { display } = this.config.get();
     const active = await listMonitors(this.exec);

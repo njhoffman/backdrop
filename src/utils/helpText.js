@@ -161,7 +161,7 @@ and go-next until --clear or a daemon restart.`,
     summary: 'Set the playing video\'s speed and remember it',
     description: `${MONITOR_NOTE} The speed is kept for that video wherever it plays.`,
     arguments: [
-      ['VALUE', 'An absolute speed (0.8), a step (+0.1, -0.1), or reset']
+      ['VALUE', 'A speed from 0.01 to 100 (0.8), a step (+0.1, -0.1), or reset']
     ],
     examples: [
       ['backdrop speed 0.8', 'Play the video at 0.8 from now on'],

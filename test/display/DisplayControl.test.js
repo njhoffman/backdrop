@@ -31,6 +31,12 @@ describe('DisplayControl', () => {
       expect(parseSpeed('reset', 0.4)).to.equal(1);
     });
 
+    it('stops a step at mpv\'s range and refuses a value outside it', () => {
+      expect(parseSpeed('-1', 0.5)).to.equal(0.01);
+      expect(parseSpeed('+50', 80)).to.equal(100);
+      for (const bad of ['0', '0.001', '500']) expect(() => parseSpeed(bad, 1), bad).to.throw('Invalid speed: ' + bad + ' (from 0.01 to 100)');
+    });
+
     it('rejects anything else', () => {
       for (const bad of ['fast', '', '1.2.3', '+', '--1']) {
         expect(() => parseSpeed(bad, 1), bad).to.throw('Invalid speed');
@@ -319,7 +325,7 @@ describe('DisplayControl', () => {
         };
 
         expect(await failure('0.5')).to.equal('Speed only applies to videos and GIFs');
-        expect(await failure('200', 'HDMI-1')).to.include('Speed must be');
+        expect(await failure('200', 'HDMI-1')).to.include('Invalid speed: 200 (from 0.01 to 100)');
         expect(clientFor('HDMI-1').properties).to.not.have.property('speed');
         delete clientFor('DP-1').properties.path;
         expect(await failure('0.5')).to.include('Nothing from the library is playing');
