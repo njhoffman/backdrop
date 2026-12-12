@@ -41,7 +41,7 @@ export class AutoPreset {
   } = {}) {
     Object.assign(this, { daemon, now, workspaceWatcher });
     this.nowPlaying = nowPlaying ?? new NowPlaying(daemon, follow);
-    this.nowPlaying.subscribe(kind => (kind === 'cover' ? undefined : this.decide()));
+    this.nowPlaying.subscribe(kind => (kind === 'cover' ? undefined : this.queueDecide()));
     // Outputs whose visible workspace has no windows, while a rule names view: empty; null until i3 has said (every
     // monitor counts as covered), and the watcher that follows them
     this.empty = null;
@@ -238,11 +238,28 @@ export class AutoPreset {
     await this.decide();
   }
 
-  // A wallpaper loaded on a monitor: sampled (once per item) when it is the image followed
+  // A wallpaper loaded on a monitor: sampled (once per item) when it is the image followed, outside the queue, then
+  // picked in it
   async wallpaperLoaded(name) {
     if (!this.running || this.prefer !== 'wallpaper') return;
     await this.daemon.sampleScreen(name);
-    await this.decide();
+    await this.queueDecide();
+  }
+
+  // A pick from an event outside the daemon queue (a song, a wallpaper), run in the queue so a preset switch never
+  // runs beside a reload or another switch. Events that come while one waits share it: a new song's events, one per
+  // monitor, make one pick.
+  queueDecide() {
+    if (this.queuedDecide) return this.queuedDecide;
+    let started = false;
+    const queued = this.daemon.enqueue(() => {
+      started = true;
+      this.queuedDecide = null;
+      return this.decide();
+    });
+    // A queue that ran the task at once has nothing waiting to share
+    if (!started) this.queuedDecide = queued;
+    return queued;
   }
 
   // What the wallpaper is like: the first monitor's sample, or null while none is sampled

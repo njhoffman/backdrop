@@ -44,6 +44,25 @@ function auto(daemon, { cover = GREY } = {}) {
 const song = (key, lines) => ({ type: 'lyrics', key, result: lines === null ? null : { best: { lyrics: { lines } } }, loading: false });
 
 describe('AutoPreset', () => {
+  it('picks for events from outside the daemon queue in it, one pick for the events that come while one waits', async () => {
+    const { daemon } = fakeDaemon();
+    const tasks = [];
+    daemon.enqueue = fn => new Promise(resolve => tasks.push(() => resolve(fn())));
+    const { preset } = auto(daemon);
+    const decide = sinon.stub(preset, 'decide').resolves();
+    const first = preset.queueDecide();
+    const second = preset.queueDecide();
+    expect(second).to.equal(first);
+    expect(decide.called).to.equal(false);
+    expect(tasks).to.have.length(1);
+    await tasks.shift()();
+    await first;
+    expect(decide.callCount).to.equal(1);
+    // Once the queued pick has started, a new event queues another
+    preset.queueDecide();
+    expect(tasks).to.have.length(1);
+  });
+
   it('learns about lyrics from the server\'s sleeved while the audio relay follows it', async () => {
     const { daemon } = fakeDaemon();
     const watchers = [];
