@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A lost or stalled X connection no longer hangs the daemon: every X request, connect and close gives up after 5 s.
 - The window watcher no longer keeps a connection that closed while it was starting; it tries again.
+- `backdrop stop` and SIGTERM take the wallpapers down even when a task in the daemon's queue hangs, after waiting a few seconds for it.
 
 ## [3.110.0] - 2026-12-12
 

@@ -2090,6 +2090,17 @@ describe('Daemon', () => {
       expect(await fs.readdir(tempDir)).to.deep.equal([]);
     });
 
+    it('takes the wallpapers down even when a task in the queue never finishes', async () => {
+      const daemon = makeDaemon();
+      await daemon.start();
+      spawned.forEach(({ child }) => setTimeout(() => child.exit(0, 'SIGTERM'), 5));
+      daemon.enqueue(() => new Promise(() => {}));
+      daemon.checkMonitors();
+      await daemon.stop();
+      expect(kills).to.deep.include([-1000, 'SIGTERM']);
+      expect(await fs.readdir(tempDir)).to.deep.equal([]);
+    });
+
     it('escalates to SIGKILL when a process ignores SIGTERM', async () => {
       const daemon = makeDaemon();
       await daemon.start();

@@ -1383,7 +1383,11 @@ export class Daemon {
     this.importWatcher.stop();
     this.outputWatcher?.stop();
     this.outputWatcher = null;
-    await this.reconciling;
+    // The queue's last check, but not for ever: one hung task (an X request, a visualizer switch) must not keep the
+    // wallpapers up, so a stop or SIGTERM goes on after a while
+    if (this.reconciling && !await settlesWithin(this.reconciling, this.stopGrace * 2)) {
+      this.logger.warn('Stopping without waiting for the daemon queue: a task in it did not finish', { waitedMs: this.stopGrace * 2 });
+    }
 
     await this.screensaver.leave();
     this.autoPreset.end();
@@ -1397,7 +1401,9 @@ export class Daemon {
     await Promise.all([...this.screens.values()].map(screen => this.stopScreen(screen)));
     this.screens.clear();
     this.monitors.clear();
-    await this.importing;
+    if (this.importing && !await settlesWithin(this.importing, this.stopGrace * 2)) {
+      this.logger.warn('Stopping without waiting for the import', { waitedMs: this.stopGrace * 2 });
+    }
     try {
       this.load.clear();
       this.wallpaperPresets.clear();
