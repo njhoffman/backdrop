@@ -104,7 +104,7 @@ export class SleevedWatcher {
     if (!this.ready) return Promise.reject(Object.assign(new Error('sleeved is not connected'), { code: 'ENOTCONN' }));
     const id = `backdrop-${++this.nextId}`;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => this.settle(id, new Error('sleeved did not answer')), timeout);
+      const timer = setTimeout(() => this.settle(id, Object.assign(new Error('sleeved did not answer'), { code: 'ETIMEDOUT' })), timeout);
       timer.unref?.();
       this.pending.set(id, { resolve, reject, timer });
       this.connection.write(`${JSON.stringify({ ...command, id })}\n`);

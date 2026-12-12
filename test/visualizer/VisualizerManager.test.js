@@ -2192,6 +2192,15 @@ describe('VisualizerManager', () => {
       await manager.sleeve.display(page, { visible: false });
       expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--hide']);
       ctl.length = 0;
+      // No answer in time: the change may not have landed, so it goes the old way too
+      watcher.request = async () => { throw Object.assign(new Error('sleeved did not answer'), { code: 'ETIMEDOUT' }); };
+      await manager.sleeve.display(page, { visible: true });
+      expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--show']);
+      ctl.length = 0;
+      // Refused by sleeved: not tried again
+      watcher.request = async () => { throw new Error('unknown instance'); };
+      await manager.sleeve.display(page, { visible: false });
+      expect(ctl).to.deep.equal([]);
       watcher.ready = false;
       await manager.sleeve.display(page, { visible: true });
       expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--show']);

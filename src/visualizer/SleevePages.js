@@ -156,8 +156,10 @@ export class SleevePages {
           await sleeved.request({ type: 'display', ...entry.adapter.displayChange(entry.monitor, change) });
           return;
         } catch (error) {
-          // Gone meanwhile: the old way, which says whether sleeved runs
-          if (error.code !== 'ENOTCONN') throw error;
+          // Gone meanwhile, or no answer in time (the change may never have landed): the old way, which says whether
+          // sleeved runs. A change sleeved refused is not tried again.
+          if (error.code !== 'ENOTCONN' && error.code !== 'ETIMEDOUT') throw error;
+          this.manager.logger.debug('sleeved display request failed, using sleeve ctl', { instance: entry.instance.name, error: error.message });
         }
       }
       const { file, args } = entry.adapter.display(entry.monitor, change);
