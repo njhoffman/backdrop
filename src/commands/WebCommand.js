@@ -4,6 +4,7 @@ import { webPath } from '../display/runtimeFiles.js';
 import { DoctorCommand } from './DoctorCommand.js';
 import { ConfigService } from '../services/ConfigService.js';
 import { DisplayService } from '../services/DisplayService.js';
+import { SearchService } from '../services/SearchService.js';
 import { LibraryService } from '../services/LibraryService.js';
 import { RatingService } from '../services/RatingService.js';
 import { StatsService } from '../services/StatsService.js';
@@ -75,8 +76,9 @@ export class WebCommand {
     const settings = new ConfigService({ config: this.config, logger: this.logger });
     const stats = new StatsService({ config: this.config, database: this.database });
     const doctor = new DoctorCommand(this.config, this.database, this.logger, { version: this.version });
+    const search = new SearchService({ config: this.config, database: this.database, logger: this.logger, control: display.control });
     const server = this.createServer({
-      config: this.config, database: this.database, logger: this.logger, display, rating, library, visualizer, settings, stats, doctor,
+      config: this.config, database: this.database, logger: this.logger, display, rating, library, visualizer, settings, stats, doctor, search,
       token, version: this.version
     });
     const port = await server.listen(wanted);

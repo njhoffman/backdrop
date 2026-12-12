@@ -5,6 +5,7 @@ import { mediaJson } from '../utils/mediaView.js';
 import { notifyCommand } from '../utils/notify.js';
 import { dimFloor } from '../display/state.js';
 import { RatingService } from './RatingService.js';
+import { RemoveCommand } from '../commands/RemoveCommand.js';
 
 // The library as the web interface's Library page sees it (docs/specs/web.md): pages of downloaded items with the
 // list commands' filters, one item's details, and changes to any item, playing or not: a rating, its speed, dim and
@@ -126,6 +127,14 @@ export class LibraryService {
 
   // Plays the item on a monitor now, when that monitor's playlist has it (the mode and size decide), and announces
   // it as next does. Returns what the monitor plays.
+  // Deletes an item's file and takes it out of every playlist, as `backdrop remove` does (a source's item stays
+  // skipped, so a search does not bring it back); returns { removed: id }
+  async remove(id) {
+    const media = this.require(id);
+    await new RemoveCommand(this.config, this.database, this.logger, { control: this.control, quiet: true }).remove(media.id);
+    return { removed: media.id };
+  }
+
   async play(id, monitor) {
     const media = this.require(id);
     const playing = await this.control.next(monitor, { matches: [media] });

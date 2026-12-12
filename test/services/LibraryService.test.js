@@ -135,4 +135,23 @@ describe('LibraryService', () => {
     expect(control.next.firstCall.args[1].matches.map(media => media.id)).to.deep.equal([ids.ocean]);
     expect(playing.media.id).to.equal(ids.ocean);
   });
+
+  it('removes an item as backdrop remove does, printing nothing, and refuses an unknown one', async () => {
+    const file = path.join(dir, 'drop.mp4');
+    await fs.writeFile(file, 'x');
+    const id = db.addMedia({ kind: 'video', source: 'local', source_id: 'drop', path: file, width: 1920, height: 1080, duration: 10 });
+    control.removeMedia = sinon.stub().resolves();
+    const log = sinon.stub(console, 'log');
+    try {
+      expect(await library.remove(String(id))).to.deep.equal({ removed: id });
+      expect(log.called).to.equal(false);
+    } finally {
+      log.restore();
+    }
+    expect(control.removeMedia.calledOnce).to.equal(true);
+    expect(await fs.pathExists(file)).to.equal(false);
+    expect(db.getMedia(id)).to.equal(null);
+    const error = await library.remove('9999').catch(caught => caught);
+    expect(error.status).to.equal(404);
+  });
 });

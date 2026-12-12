@@ -1,7 +1,7 @@
 // The Library page (docs/specs/web.md): a page of library items with the list commands' filters, and a dialog to
 // rate, adjust or play one. Filters, sort and page live in the address (?kind=video&tag=ocean&page=2), so a view
 // can be bookmarked and the back button works.
-import { $, act, formatTime, get, patch, post, stars, toast, watchState } from './common.js';
+import { $, act, formatTime, get, patch, post, request, stars, toast, watchState } from './common.js';
 
 const FIELDS = ['kind', 'status', 'min_rating', 'tag', 'query', 'keywords', 'sort'];
 const DEFAULTS = { kind: 'all', status: 'shown', sort: 'newest' };
@@ -185,6 +185,18 @@ function bindDetails() {
       await changed(item);
     }, dialog));
   }
+  // Deleted for good, so it asks first, as the menu does before anything that cannot be undone
+  dialog.querySelector('#remove').addEventListener('click', event => {
+    event.stopPropagation();
+    const item = open;
+    if (!item || !confirm(`Remove #${item.id} and delete its file? This cannot be undone.`)) return;
+    act(async () => {
+      await request('DELETE', `/api/media/${item.id}`);
+      toast(`#${item.id} removed`);
+      dialog.close();
+      await load({ push: false });
+    }, dialog);
+  });
   dialog.addEventListener('close', () => { open = null; });
 }
 

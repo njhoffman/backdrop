@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A wallpaper preset's stream is sampled too (from mpv's picture of the window), so visualizer colors from the wallpaper and the automatic preset's image rules work over it.
 - `backdrop web` under systemd prints its address without the token, which the journal would keep; `backdrop web --open` and the menu still open it with the token.
 
+### Added
+
+- The web interface's Library dialog can remove an item (after asking), and a new Search page searches Pexels, shows the results with their pictures, and downloads the ones you pick in the background, with progress.
+
 ## [3.111.1] - 2026-12-12
 
 ### Fixed

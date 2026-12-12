@@ -9,7 +9,7 @@ import { DisplayControl } from '../display/DisplayControl.js';
 import { hashFile } from '../library/Importer.js';
 import { probeMedia } from '../library/probe.js';
 import { targetResolution, positiveInteger, selectVariant, fits, tooShort } from '../library/quality.js';
-import { out, fmt, icon, mark, ProgressBar, formatBytes, formatDuration, formatResolution, formatQueries, displayPath } from '../utils/output.js';
+import { out, quietOut, fmt, icon, mark, ProgressBar, formatBytes, formatDuration, formatResolution, formatQueries, displayPath } from '../utils/output.js';
 import { printMedia } from '../utils/mediaView.js';
 import { matchFilters, hasMatchFilters } from '../library/match.js';
 
@@ -20,7 +20,10 @@ const EXTENSIONS = { 'video/mp4': '.mp4', 'video/webm': '.webm', 'image/jpeg': '
 const STALL_MS = 30000;
 
 export class DownloadCommand {
-  constructor(config, database, logger, { sources, control, monitors, probe = probeMedia, transfer, stallTimeout = STALL_MS } = {}) {
+  // quiet: print nothing and leave the exit code (the web interface's downloads)
+  constructor(config, database, logger, { sources, control, monitors, probe = probeMedia, transfer, stallTimeout = STALL_MS, quiet = false } = {}) {
+    this.quiet = quiet;
+    this.out = quiet ? quietOut : out;
     this.stallTimeout = stallTimeout;
     this.config = config;
     this.database = database;
@@ -157,10 +160,15 @@ export class DownloadCommand {
   async download(options = {}) {
     if (options.upgrade) return this.upgrade(options);
     const { total, kind, target, match } = await this.filters(options);
-    const items = this.pendingItems(kind, options.source, match);
-    const summary = { downloaded: [], duplicates: [], skipped: 0, short: 0, failed: 0, bytes: 0 };
+    // ids: only these pending items, in that order (the web Search panel's picks)
+    const pending = this.pendingItems(kind, options.source, match);
+    const items = options.ids ? options.ids.map(id => pending.find(media => media.id === id)).filter(Boolean) : pending;
+    // errors: [{ id, error }], for a caller that shows them (the web Search panel)
+    const summary = { downloaded: [], duplicates: [], skipped: 0, short: 0, failed: 0, bytes: 0, errors: [] };
     const started = Date.now();
-    const bar = new ProgressBar({ label: 'Downloading', total: Math.min(total, items.length) });
+    const bar = this.quiet ? { setDetail() {}, update() {}, stop() {} } : new ProgressBar({ label: 'Downloading', total: Math.min(total, items.length) });
+    // onProgress({ summary, media, received, size }): each item as it starts and its bytes as they arrive
+    const progress = options.onProgress ?? (() => {});
     try {
       for (const media of items) {
         if (summary.downloaded.length >= total) break;
@@ -171,30 +179,33 @@ export class DownloadCommand {
           const variant = selectVariant(await source.downloadVariants(media), target, this.config);
           if (!variant) { summary.skipped++; continue; }
           bar.setDetail(`#${media.id}`);
+          progress({ summary, media, received: 0, size: null });
           const downloaded = await this.downloadItem(media, variant, target, (received, size) => {
             bar.setDetail(`#${media.id} ${formatBytes(received)}${size ? ` / ${formatBytes(size)}` : ''}`);
+            progress({ summary, media, received, size });
           });
           if (downloaded.duplicate_of) {
             summary.duplicates.push(media.id);
             const queries = this.database.getQueries(downloaded.duplicate_of);
-            out.print(`${mark('warn')}${fmt.bold(`#${media.id}`)}  ${fmt.yellow(`${icon('duplicate')}duplicate of #${downloaded.duplicate_of}`)}`
+            this.out.print(`${mark('warn')}${fmt.bold(`#${media.id}`)}  ${fmt.yellow(`${icon('duplicate')}duplicate of #${downloaded.duplicate_of}`)}`
               + fmt.dim(queries.length ? `; its queries are now ${formatQueries(queries)}` : ''));
             continue;
           }
           const bytes = (await fs.stat(downloaded.path)).size;
           summary.bytes += bytes;
           summary.downloaded.push(downloaded.id);
-          printMedia(this.database, downloaded, { tone: 'success', extra: [fmt.dim(formatBytes(bytes))] });
+          if (!this.quiet) printMedia(this.database, downloaded, { tone: 'success', extra: [fmt.dim(formatBytes(bytes))] });
           bar.update(summary.downloaded.length, '');
         } catch (error) {
           summary.failed++;
+          summary.errors.push({ id: media.id, error: error.message });
           this.logger.error('Download failed', { mediaId: media.id, error: error.message });
           // Every later item would fail the same way
           if (error.status === 429) {
-            out.error(`#${media.id}: ${error.message}; the rest waits for the next download`);
+            this.out.error(`#${media.id}: ${error.message}; the rest waits for the next download`);
             break;
           }
-          out.error(`#${media.id}: ${error.message}`);
+          this.out.error(`#${media.id}: ${error.message}`);
         }
       }
     } finally {
@@ -204,7 +215,7 @@ export class DownloadCommand {
       await this.control.appendMedia(summary.downloaded);
     } catch (error) {
       this.logger.warn('Downloads saved but playlist update failed', { error: error.message });
-      out.warn(`Downloads saved; playlist update failed: ${error.message}`);
+      this.out.warn(`Downloads saved; playlist update failed: ${error.message}`);
     }
     const remaining = this.pendingItems(kind, options.source, match).length;
     const overall = hasMatchFilters(match) ? fmt.dim(` (${this.pendingItems(kind, options.source).length} overall)`) : '';
@@ -217,8 +228,8 @@ export class DownloadCommand {
       summary.failed ? fmt.red(`failed ${summary.failed}`) : 'failed 0',
       `pending ${remaining}${overall}`
     ];
-    out.print(`${mark(summary.failed ? 'warn' : 'success')}${parts.join(fmt.dim('  ·  '))}`);
-    if (summary.failed) process.exitCode = 1;
+    this.out.print(`${mark(summary.failed ? 'warn' : 'success')}${parts.join(fmt.dim('  ·  '))}`);
+    if (summary.failed && !this.quiet) process.exitCode = 1;
     return summary;
   }
 

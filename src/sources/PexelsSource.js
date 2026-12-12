@@ -100,6 +100,8 @@ export class PexelsSource extends Source {
       width: item.width, height: item.height, duration: item.duration ?? null,
       author: kind === 'image' ? item.photographer : item.user?.name,
       page_url: item.url, tags: item.alt ? [item.alt] : [],
+      // A small picture for the web Search panel: the photo's medium size (350 px tall), or the video's still
+      preview_url: (kind === 'image' ? item.src?.medium : item.image) ?? null,
       variants: kind === 'image'
         ? IMAGE_SIZES.filter(name => item.src?.[name] && !isCrop(item.src[name]))
           .map(name => imageVariant(item.src[name], name, item.width, item.height)).filter(Boolean)

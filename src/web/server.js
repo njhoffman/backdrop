@@ -35,8 +35,10 @@ export class HttpError extends Error {
 
 export class WebServer {
   constructor({
-    config, database, logger, display, rating, library, visualizer, settings, stats, doctor, token, version = null,
+    config, database, logger, display, rating, library, visualizer, settings, stats, doctor, search = null, token, version = null,
     thumbnail = media => thumbnailFor(media, config.get().paths.thumbnails, { logger, nice: true }),
+    // Fetches a search result's picture from its source (fetchPreview), swapped in tests
+    fetchImage = fetchPreview,
     staticDir = STATIC_DIR, hub
   }) {
     this.config = config;
@@ -51,6 +53,9 @@ export class WebServer {
     // StatsService and DoctorCommand (its check()), for the Status page
     this.stats = stats;
     this.doctor = doctor;
+    // SearchService: the Search panel's searches, downloads and previews
+    this.search = search;
+    this.fetchImage = fetchImage;
     this.token = token;
     this.version = version;
     this.thumbnail = limited(thumbnail, THUMBNAIL_CONCURRENCY);
@@ -117,6 +122,7 @@ export class WebServer {
       ['GET', /^\/visualizer$/, (request, match, response) => this.page(response, 'visualizer.html')],
       ['GET', /^\/config$/, (request, match, response) => this.page(response, 'config.html')],
       ['GET', /^\/status$/, (request, match, response) => this.page(response, 'status.html')],
+      ['GET', /^\/search$/, (request, match, response) => this.page(response, 'search.html')],
       ['GET', /^\/api\/stats$/, async () => {
         const { raw, ...shown } = await this.stats.collect();
         return shown;
@@ -213,6 +219,15 @@ export class WebServer {
       ['GET', /^\/api\/media$/, (request, match, response, url) => this.library.list(listOptions(url.searchParams))],
       ['GET', /^\/api\/media\/facets$/, () => this.library.facets()],
       ['GET', /^\/api\/media\/(\d+)$/, (request, match) => this.library.item(match[1])],
+      // Deletes the item's file, as `backdrop remove`; the page asks first
+      ['DELETE', /^\/api\/media\/(\d+)$/, async (request, match) => ({ ...changed, ...await this.library.remove(match[1]) })],
+      // The Search panel: { kind, query, orientation, max_pages } searches and saves; a saved search's results again;
+      // { ids } downloads those, one download at a time, whose progress GET /api/downloads gives
+      ['POST', /^\/api\/search$/, async request => ({ ...changed, ...await this.searching().search(await this.body(request)) })],
+      ['GET', /^\/api\/search\/(\d+)$/, (request, match) => ({ results: this.searching().results(match[1]) })],
+      ['POST', /^\/api\/downloads$/, async request => this.searching().startDownload((await this.body(request)).ids)],
+      ['GET', /^\/api\/downloads$/, () => this.searching().status()],
+      ['GET', /^\/previews\/(\d+)\.jpg$/, (request, match, response) => this.previewFile(response, Number(match[1]))],
       ['POST', /^\/api\/media\/(\d+)\/rating$/, async (request, match) => ({ ...changed, ...await this.library.rate(match[1], (await this.body(request)).rating) })],
       ['PATCH', /^\/api\/media\/(\d+)$/, async (request, match) => ({ ...changed, item: await this.library.adjust(match[1], await this.body(request)) })],
       ['POST', /^\/api\/media\/(\d+)\/play$/, async (request, match) => {
@@ -379,6 +394,25 @@ export class WebServer {
     return { streamed: true };
   }
 
+  searching() {
+    if (!this.search) throw new HttpError(404, 'Searching is not available here');
+    return this.search;
+  }
+
+  // A search result's picture, fetched from its source once and kept with the thumbnails
+  async previewFile(response, id) {
+    const url = this.searching().previewUrl(id);
+    if (!url) throw new HttpError(404, 'No picture for this result');
+    const file = path.join(this.config.get().paths.thumbnails, 'previews', `${id}.jpg`);
+    if (!await fs.pathExists(file)) {
+      const bytes = await this.fetchImage(url).catch(error => {
+        throw new HttpError(502, `Cannot fetch the picture: ${error.message}`);
+      });
+      await fs.outputFile(file, bytes);
+    }
+    return this.sendFile(response, file, 'private, max-age=3600', 'No picture for this result');
+  }
+
   // A library item's thumbnail, made when it has none (once per item at a time, at the lowest CPU priority)
   async thumbnailFile(response, id) {
     const media = this.database.getMedia(id);
@@ -387,6 +421,22 @@ export class WebServer {
     if (!file) throw new HttpError(404, 'No thumbnail for this item');
     return this.sendFile(response, file, 'private, max-age=300', 'No thumbnail for this item');
   }
+}
+
+// Hosts a search result's picture may come from: the server fetches only these
+const PREVIEW_HOSTS = new Set(['images.pexels.com']);
+const PREVIEW_BYTES = 4 * 1024 * 1024;
+
+// A search result's picture as bytes: https from a known host, an image, at most PREVIEW_BYTES, within 15 s
+export async function fetchPreview(url) {
+  const parsed = new URL(url);
+  if (parsed.protocol !== 'https:' || !PREVIEW_HOSTS.has(parsed.hostname)) throw new Error(`not a picture host backdrop fetches from (${parsed.hostname})`);
+  const response = await fetch(parsed, { signal: AbortSignal.timeout(15_000), redirect: 'error' });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!/^image\//.test(response.headers.get('content-type') ?? '')) throw new Error('not an image');
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length > PREVIEW_BYTES) throw new Error('too large');
+  return bytes;
 }
 
 // GET /api/media's query string as LibraryService.list takes it: query and tag repeat; keywords is space-separated

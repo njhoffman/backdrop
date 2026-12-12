@@ -23,8 +23,6 @@ controlling the daemon: everything it changes goes through `DisplayControl`, con
 
 - Reaching it from another machine. It listens on loopback only; remote use is an SSH tunnel's job.
 - Several users, accounts or roles.
-- Searching and downloading from Pexels (`search`, `download`). They can come later; the first version works on
-  the library as it is.
 - Replacing the rofi menu, which stays the quick way from a key binding.
 
 ## Architecture
@@ -140,6 +138,12 @@ sketch for the later steps. Every built changing route sends a snapshot to the p
 | `GET /api/media` *built* | A page of downloaded items (`LibraryService.list`): `kind` (all, video, image), `status` (shown: new and kept, new, kept, skipped, all), `min_rating`, `query` and `tag` (each repeated), `keywords` (space-separated), `sort` (newest, oldest, largest), `page`, `per_page` (48, at most 100); answers `{ total, page, pages, per_page, items }` with `mediaJson` items |
 | `GET /api/media/facets` *built* | The 60 most common tags with their counts and the saved searches' queries, for the filters |
 | `GET /api/media/:id` *built* | `mediaJson`; 404 for an unknown id |
+| `DELETE /api/media/:id` *built* | Deletes the item's file and takes it out of every playlist, as `backdrop remove` (`LibraryService.remove`); a source's item stays skipped so a search does not bring it back; the Library dialog's Remove asks first |
+| `POST /api/search` *built* | `{ kind: image \| video, query, orientation?, max_pages? (1-5, default 1) }`: searches the source and saves it, as `backdrop search-videos` (`SearchService.search`, the command run quietly); answers `{ summary, results }`, each result `{ id, kind, width, height, duration, author, page_url, status, downloaded, preview }` |
+| `GET /api/search/:id` *built* | A saved search's results again, as `POST /api/search` gives them |
+| `POST /api/downloads` *built* | `{ ids }`: downloads those waiting results in the background, as `backdrop download` does (its checks of size, length and duplicates); one download at a time, 409 while one runs |
+| `GET /api/downloads` *built* | `{ job: { running, total, done, current: { id, received, size }, summary, error } \| null }`: the last download's progress, then its summary (with `errors`, each `{ id, error }`) |
+| `GET /previews/:id.jpg` *built* | A result's picture from the source (Pexels' medium photo, or a video's still; `media.preview_url`, schema v14), fetched once by the server (https, from `images.pexels.com` only, at most 4 MiB) and kept under `paths.thumbnails/previews`, so the page's content security policy stays `img-src 'self'` |
 | `POST /api/media/:id/rating` *built* | `{ rating: 0-3 }` (0 skips) on any item, playing or not: `{ item, warnings }` |
 | `PATCH /api/media/:id` *built* | `{ speed?, dim?, bounce? }` as the commands take them; applied at once on a monitor playing the item, stored either way: `{ item }` |
 | `POST /api/media/:id/play` *built* | `{ monitor }`: plays the item there now when that monitor's playlist has it (its mode and size decide), as `next` with it as the only match |
@@ -167,8 +171,11 @@ sketch for the later steps. Every built changing route sends a snapshot to the p
 3. **Visualizer**: per instance, the look's settings as form controls applied live; presets to load, save and
    delete, and a gallery of them, each card with its screenshot (or a stand-in), name and description (or summary),
    the one in force pressed and a click loading another.
-4. **Config**: a form per section, each field with its default and a "needs a restart" mark.
-5. **Status**: load level, screensaver, playback cost by kind and decoder, the bounce cache, and `doctor`'s
+4. **Search**: words, kind, orientation and pages for a Pexels search; the results as tiles with their pictures,
+   the ones still waiting picked with checkboxes and downloaded in the background, with progress; ones already in
+   the library or skipped before are shown but cannot be picked.
+5. **Config**: a form per section, each field with its default and a "needs a restart" mark.
+6. **Status**: load level, screensaver, playback cost by kind and decoder, the bounce cache, and `doctor`'s
    checks.
 
 ## Testing

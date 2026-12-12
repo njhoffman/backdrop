@@ -173,6 +173,9 @@ export const out = {
   row: (label, value) => write('log', `${fmt.dim(`${label}:`)} ${value}`)
 };
 
+// out with every method doing nothing: commands the web interface runs (quiet) print nothing into its log
+export const quietOut = Object.fromEntries(Object.keys(out).map(name => [name, () => {}]));
+
 // A colored status symbol and a space for composing lines; nothing in plain output
 export function mark(tone, stream = settings.stdout) {
   return isInteractive(stream) ? `${paint(stream, TONES[tone], symbolSet(stream)[tone])} ` : '';

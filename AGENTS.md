@@ -186,7 +186,7 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   (looks, live changes, presets and saving them, shared by the rofi menu and the web page; with `reload` it reads the
   visualizer section again on each call, for the long-running web server) and `ConfigService` (the Config page:
   fields with values, defaults and when they apply, changes checked with the whole config, resets) and
-  `StatsService` (what `stats` prints, as data; `stats --json`) and `EncodesService` (`backdrop encodes`: the idle
+  `StatsService` (what `stats` prints, as data; `stats --json`) and `SearchService` (the web Search page: `SearchCommand` and `DownloadCommand` constructed with `quiet: true`, which print nothing through `quietOut` and leave the exit code; downloads by `ids` as one background job with `onProgress`) and `EncodesService` (`backdrop encodes`: the idle
   gate's criteria written to the config, and a `force` control request that `Bounce`/`Smooth.setForced` keep in memory
   until their queue is empty or `--count` jobs ended (`countJob`), skipping the gate and the load level but not `offload pause`) do the work. `DoctorCommand.check()` returns the
   checks without printing, for the web Status page and return data, never printing: playlist failures
@@ -202,7 +202,7 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   under a strict content security policy (no inline script or style).
 - **Commands** (`src/commands/`) - one class per command, constructed with `(config, database, logger)`.
   All are registered. `RatingCommand` uses `DisplayControl.current()` and records file movements for persistent
-  undo (schema v4; v5 adds per-item `dim`; v6 adds `duplicate_of`; v7 adds `fps` and `media_tags`; v8 adds `playback_stats`; v9 adds `ratings.final`, which undo skips; v10 adds `media.bounce`; v11 adds `imported_files.ffprobe_version`, so an unsupported file is probed again after an FFmpeg upgrade; v12 indexes `search_results` and `imported_files` by `media_id`; v13 adds `plays`, each item a monitor showed and for how long, for `backdrop history`, written by `Daemon.recordPlay`); failed database writes restore the file. The obsolete shell-hook command has been removed.
+  undo (schema v4; v5 adds per-item `dim`; v6 adds `duplicate_of`; v7 adds `fps` and `media_tags`; v8 adds `playback_stats`; v9 adds `ratings.final`, which undo skips; v10 adds `media.bounce`; v11 adds `imported_files.ffprobe_version`, so an unsupported file is probed again after an FFmpeg upgrade; v12 indexes `search_results` and `imported_files` by `media_id`; v13 adds `plays`, each item a monitor showed and for how long, for `backdrop history`, written by `Daemon.recordPlay`; v14 adds `media.preview_url`, a search result's picture for the web Search page); failed database writes restore the file. The obsolete shell-hook command has been removed.
   Lists support plain output, interactive rating and M3U export; stats work offline. Terminal prompts go through
   `ask()` (`src/utils/prompts.js`, `@inquirer/prompts`; Ctrl-C answers null), with `select`/`input` injected for tests. `MenuCommand` drives the
   rating and display commands from `rofi -dmenu`, and the visualizer (`menu visualizer` or `z`: live `visualizer_set`

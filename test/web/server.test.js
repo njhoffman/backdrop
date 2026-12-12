@@ -4,7 +4,7 @@ import os from 'os';
 import path from 'path';
 import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
-import { WebServer } from '../../src/web/server.js';
+import { WebServer, fetchPreview } from '../../src/web/server.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
 
 // A real server on a free port with stand-ins for the services and the event hub, so the run stays offline
@@ -327,6 +327,72 @@ describe('WebServer', () => {
       const deleted = await fetch(`${base}/api/visualizer/presets/calm`, { method: 'DELETE', headers: { cookie, 'x-backdrop-token': token } });
       expect(deleted.status).to.equal(200);
       expect(visualizer.deletePreset.firstCall.args).to.deep.equal(['calm']);
+    });
+  });
+
+  describe('remove, search and download', () => {
+    const send = (method, url, body) => fetch(`${base}${url}`, {
+      method, headers: { cookie, 'x-backdrop-token': token, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    let searchServer;
+    let search;
+    let fetched;
+
+    beforeEach(async () => {
+      await server.close();
+      library.remove = sinon.stub().resolves({ removed: 5 });
+      fetched = [];
+      search = {
+        search: sinon.stub().resolves({ summary: { searchId: 3, added: 1 }, results: [{ id: 7, preview: '/previews/7.jpg' }] }),
+        results: sinon.stub().returns([{ id: 7 }]),
+        startDownload: sinon.stub().callsFake(ids => {
+          if (ids?.length === 2) throw Object.assign(new Error('A download is running; wait for it to end'), { status: 409 });
+          return { job: { running: true, total: ids.length, done: 0 } };
+        }),
+        status: sinon.stub().returns({ job: null }),
+        previewUrl: id => (id === 7 ? 'https://images.pexels.com/x.jpeg' : null)
+      };
+      searchServer = new WebServer({
+        config, database: db, logger: silentLogger, display, rating, library, visualizer, settings, stats, doctor, search, token, hub,
+        staticDir: path.join(dir, 'static'),
+        fetchImage: async url => { fetched.push(url); return Buffer.from('jpeg'); }
+      });
+      server = searchServer;
+      base = `http://127.0.0.1:${await server.listen(0)}`;
+    });
+
+    it('removes an item with DELETE, which needs the page token', async () => {
+      const removed = await send('DELETE', '/api/media/5');
+      expect(await removed.json()).to.include({ removed: 5 });
+      expect(library.remove.calledOnceWith('5')).to.equal(true);
+      const forged = await fetch(`${base}/api/media/5`, { method: 'DELETE', headers: { cookie } });
+      expect(forged.status).to.equal(403);
+    });
+
+    it('searches, gives a saved search\'s results, and starts one download at a time', async () => {
+      const found = await (await send('POST', '/api/search', { kind: 'video', query: 'sea' })).json();
+      expect(found.summary.searchId).to.equal(3);
+      expect(search.search.args[0][0]).to.deep.equal({ kind: 'video', query: 'sea' });
+      expect(await (await get('/api/search/3')).json()).to.deep.equal({ results: [{ id: 7 }] });
+      expect(await (await send('POST', '/api/downloads', { ids: [7] })).json()).to.deep.equal({ job: { running: true, total: 1, done: 0 } });
+      expect((await send('POST', '/api/downloads', { ids: [7, 8] })).status).to.equal(409);
+      expect(await (await get('/api/downloads')).json()).to.deep.equal({ job: null });
+    });
+
+    it('relays a result\'s picture once, keeping it with the thumbnails', async () => {
+      const first = await get('/previews/7.jpg');
+      expect(first.status).to.equal(200);
+      expect(await first.text()).to.equal('jpeg');
+      await get('/previews/7.jpg');
+      expect(fetched).to.deep.equal(['https://images.pexels.com/x.jpeg']);
+      expect((await get('/previews/8.jpg')).status).to.equal(404);
+    });
+
+    it('fetches pictures only over https from the source\'s picture host', async () => {
+      for (const url of ['http://images.pexels.com/a.jpg', 'https://example.com/a.jpg', 'https://127.0.0.1/a.jpg']) {
+        const error = await fetchPreview(url).catch(caught => caught);
+        expect(error.message).to.match(/not a picture host/);
+      }
     });
   });
 

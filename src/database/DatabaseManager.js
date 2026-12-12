@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs-extra';
 import { tagsFor } from '../library/tags.js';
 
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
 export const IMPORT_STATUSES = ['imported', 'duplicate', 'too_small', 'unsupported', 'failed'];
 export const MEDIA_KINDS = ['image', 'video', 'gif'];
 export const MEDIA_STATUSES = ['new', 'kept', 'skipped'];
@@ -26,7 +26,7 @@ const MAX_SPEED = 100;
 // Columns callers may write through addMedia/updateMedia; id, status and timestamps are managed here
 const MEDIA_FIELDS = [
   'kind', 'source', 'source_id', 'path', 'original_name', 'width', 'height', 'duration',
-  'sha256', 'speed', 'dim', 'tags', 'variants', 'author', 'page_url', 'duplicate_of', 'fps', 'bounce'
+  'sha256', 'speed', 'dim', 'tags', 'variants', 'author', 'page_url', 'duplicate_of', 'fps', 'bounce', 'preview_url'
 ];
 // Changing any of these rebuilds an item's derived tags
 const TAG_FIELDS = ['source', 'original_name', 'page_url', 'tags'];
@@ -163,6 +163,9 @@ const MIGRATIONS = [`
   );
   CREATE INDEX IF NOT EXISTS idx_plays_started ON plays (started_at);
   CREATE INDEX IF NOT EXISTS idx_plays_media ON plays (media_id);
+`, `
+  -- A small picture of a source's item from the search, shown by the web Search panel before it is downloaded
+  ALTER TABLE media ADD COLUMN preview_url TEXT;
 `];
 
 // The plays kept for backdrop history: the newest this many
@@ -315,7 +318,7 @@ export class DatabaseManager {
     }
 
     const metadata = {};
-    for (const field of ['width', 'height', 'duration', 'tags', 'variants', 'author', 'page_url']) {
+    for (const field of ['width', 'height', 'duration', 'tags', 'variants', 'author', 'page_url', 'preview_url']) {
       if (existing.path && ['width', 'height', 'duration'].includes(field)) continue;
       if (item[field] !== undefined) {
         metadata[field] = item[field];

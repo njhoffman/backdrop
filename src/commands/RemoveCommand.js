@@ -1,9 +1,11 @@
 import fs from 'fs-extra';
 import { DisplayControl } from '../display/DisplayControl.js';
-import { out, fmt, displayPath } from '../utils/output.js';
+import { out, quietOut, displayPath } from '../utils/output.js';
 
 export class RemoveCommand {
-  constructor(config, database, logger, { control } = {}) {
+  // quiet: print nothing (the web Library page's remove)
+  constructor(config, database, logger, { control, quiet = false } = {}) {
+    this.out = quiet ? quietOut : out;
     this.database = database;
     this.logger = logger;
     this.control = control ?? new DisplayControl({ config, database });
@@ -56,7 +58,7 @@ export class RemoveCommand {
       });
     }
     this.logger.info('Media removed', { mediaId: media.id, path: media.path });
-    out.success(`Removed #${media.id}${media.path ? `: ${displayPath(media.path)}` : ''}`);
+    this.out.success(`Removed #${media.id}${media.path ? `: ${displayPath(media.path)}` : ''}`);
     return media;
   }
 }

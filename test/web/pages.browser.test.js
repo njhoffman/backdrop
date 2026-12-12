@@ -182,7 +182,15 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     const doctor = { check: sinon.stub().resolves({ ok: true, failed: 0, warned: 0, checks: [{ group: 'tools', name: 'mpv', status: 'ok', detail: 'plays the wallpaper' }] }) };
     server = new WebServer({
       config, database: db, logger: silentLogger, display, library, visualizer, settings, stats, doctor, token, version: '9.9.9',
-      thumbnail: async () => null
+      thumbnail: async () => null,
+      search: {
+        search: sinon.stub().resolves({ summary: { searchId: 1, added: 1, updated: 0, filtered: 0, fetched: 1, pages: 1 },
+          results: [{ id: 9, kind: 'video', width: 1920, height: 1080, duration: 12, author: 'A', status: 'new', downloaded: false, preview: null }] }),
+        results: sinon.stub().returns([]),
+        startDownload: sinon.stub().returns({ job: { running: true, total: 1, done: 0 } }),
+        status: sinon.stub().returns({ job: null }),
+        previewUrl: () => null
+      }
     });
     base = `http://127.0.0.1:${await server.listen(0)}`;
   });
@@ -291,6 +299,14 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     page = await open('/config');
     await page.waitForSelector('[data-key="display.order"]');
     expect(await page.getAttribute('[data-key="sources.pexels.api_key"]', 'placeholder')).to.equal('set (type to replace)');
+    await within('closing a page', page.close());
+
+    page = await open('/search');
+    await page.fill('[name="query"]', 'sea');
+    await page.click('#search button[type="submit"]');
+    await page.waitForSelector('#results .pick');
+    await page.check('#results .pick');
+    expect(await page.textContent('#download')).to.equal('Download 1');
     await within('closing a page', page.close());
 
     page = await open('/status');
