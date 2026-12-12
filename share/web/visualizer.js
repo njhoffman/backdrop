@@ -1,7 +1,7 @@
 // The Visualizer page (docs/specs/web.md): the visualizer on or off, its preset, and per instance the settings the rofi
 // menu changes, sent to the daemon as live changes (kept until it restarts) and saved as a preset on request. The view
 // is read again from /api/visualizer whenever the daemon's state changes.
-import { $, act, get, post, request, toast, watchState } from './common.js';
+import { $, act, get, post, request, toast, watchState, withToken } from './common.js';
 
 let view = null;
 const cards = new Map();
@@ -330,7 +330,7 @@ function presetCard({ name, description, details = [], summary, animation = null
     const image = document.createElement('img');
     image.alt = '';
     image.loading = 'lazy';
-    image.src = `/visualizer-shots/${encodeURIComponent(name)}.jpg?v=${screenshot}`;
+    image.src = withToken(`/visualizer-shots/${encodeURIComponent(name)}.jpg?v=${screenshot}`);
     picture.append(image);
   } else {
     picture.textContent = name === null ? 'the section\'s own look' : 'no screenshot yet';

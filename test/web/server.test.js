@@ -13,11 +13,11 @@ describe('WebServer', () => {
   let dir, db, config, server, base, display, rating, library, visualizer, settings, stats, doctor, hub, thumbs, id;
 
   const monitor = { name: 'DP-1', width: 1920, height: 1080 };
-  const cookie = `backdrop_token=${token}`;
-  const get = (url, headers = {}) => fetch(`${base}${url}`, { headers: { cookie, ...headers }, redirect: 'manual' });
+  const signed = { 'x-backdrop-token': token };
+  const get = (url, headers = {}) => fetch(`${base}${url}`, { headers: { ...signed, ...headers }, redirect: 'manual' });
   const post = (url, body, headers = {}) => fetch(`${base}${url}`, {
     method: 'POST', redirect: 'manual',
-    headers: { cookie, 'x-backdrop-token': token, 'content-type': 'application/json', ...headers },
+    headers: { ...signed, 'content-type': 'application/json', ...headers },
     body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body)
   });
 
@@ -102,20 +102,22 @@ describe('WebServer', () => {
     await fs.remove(dir);
   });
 
-  it('swaps the first visit\'s token for a cookie and sends the page with the token in it', async () => {
-    const first = await fetch(`${base}/?token=${token}`, { redirect: 'manual' });
-    expect(first.status).to.equal(303);
-    expect(first.headers.get('location')).to.equal('/');
-    expect(first.headers.get('set-cookie')).to.include('HttpOnly');
-    const page = await get('/');
-    expect(await page.text()).to.equal(`<meta content="${token}">`);
+  it('sends the page to anyone, with no token in it and no cookie', async () => {
+    const page = await fetch(`${base}/?token=${token}`, { redirect: 'manual' });
+    expect(page.status).to.equal(200);
+    expect(page.headers.get('set-cookie')).to.equal(null);
+    expect(await page.text()).to.equal('<meta content="{{token}}">');
+    expect((await fetch(`${base}/`)).status).to.equal(200);
     expect(page.headers.get('content-security-policy')).to.include("script-src 'self'");
     expect(page.headers.get('referrer-policy')).to.equal('no-referrer');
   });
 
-  it('refuses requests without the cookie, or changes without the page token', async () => {
+  it('refuses requests without the token, takes it in the address of a picture, but not of a change', async () => {
     expect((await fetch(`${base}/api/state`)).status).to.equal(401);
-    expect((await post('/api/undo', {}, { 'x-backdrop-token': 'wrong' })).status).to.equal(403);
+    expect((await fetch(`${base}/api/state`, { headers: { cookie: `backdrop_token=${token}` } })).status).to.equal(401);
+    expect((await fetch(`${base}/api/state?token=${token}`)).status).to.equal(200);
+    expect((await post('/api/undo', {}, { 'x-backdrop-token': 'wrong' })).status).to.equal(401);
+    expect((await fetch(`${base}/api/undo?token=${token}`, { method: 'POST', body: '{}' })).status).to.equal(401);
     expect(rating.undo.called).to.equal(false);
   });
 
@@ -217,7 +219,7 @@ describe('WebServer', () => {
 
   describe('library', () => {
     it('serves the library page and lists items, passing the filters as the service takes them', async () => {
-      expect(await (await get('/library')).text()).to.equal(`<p>library ${token}</p>`);
+      expect(await (await get('/library')).text()).to.equal('<p>library {{token}}</p>');
       await get('/api/media?kind=video&tag=ocean&tag=night&keywords=waves%20%20blue&query=storm&page=2&ignored=1');
       expect(library.list.firstCall.args[0]).to.deep.equal({
         kind: 'video', page: '2', tag: ['ocean', 'night'], keywords: ['waves', 'blue'], query: ['storm']
@@ -234,11 +236,11 @@ describe('WebServer', () => {
     it('rates, adjusts and plays an item, and changing one needs the page token', async () => {
       expect(await (await post('/api/media/5/rating', { rating: 0 })).json()).to.deep.equal({ item: { id: 5 }, warnings: [] });
       expect(library.rate.firstCall.args).to.deep.equal(['5', 0]);
-      const patch = body => fetch(`${base}/api/media/5`, { method: 'PATCH', headers: { cookie, 'x-backdrop-token': token }, body: JSON.stringify(body) });
+      const patch = body => fetch(`${base}/api/media/5`, { method: 'PATCH', headers: signed, body: JSON.stringify(body) });
       expect(await (await patch({ dim: '+10' })).json()).to.deep.equal({ item: { id: 5, dim: 10 } });
       expect(library.adjust.firstCall.args).to.deep.equal(['5', { dim: '+10' }]);
-      const unsigned = await fetch(`${base}/api/media/5`, { method: 'PATCH', headers: { cookie }, body: '{}' });
-      expect(unsigned.status).to.equal(403);
+      const unsigned = await fetch(`${base}/api/media/5`, { method: 'PATCH', body: '{}' });
+      expect(unsigned.status).to.equal(401);
       const played = await (await post('/api/media/5/play', { monitor: 'DP-1' })).json();
       expect(library.play.firstCall.args).to.deep.equal(['5', 'DP-1']);
       expect(played.item.id).to.equal(id);
@@ -269,7 +271,7 @@ describe('WebServer', () => {
       });
       const port = await limitedServer.listen(0);
       try {
-        await Promise.all(ids.map(item => fetch(`http://127.0.0.1:${port}/thumbs/${item}.jpg`, { headers: { cookie } }).then(response => response.text())));
+        await Promise.all(ids.map(item => fetch(`http://127.0.0.1:${port}/thumbs/${item}.jpg`, { headers: signed }).then(response => response.text())));
       } finally {
         await limitedServer.close();
       }
@@ -303,7 +305,7 @@ describe('WebServer', () => {
       await post('/api/visualizer/live', { instance: 'main', yaml: 'opacity: 0.4' });
       expect(visualizer.changeYaml.firstCall.args).to.deep.equal(['main', 'opacity: 0.4', { restricted: true }]);
       expect((await post('/api/visualizer/live', { changes: { opacity: 1 } })).status).to.equal(400);
-      const reset = await fetch(`${base}/api/visualizer/live`, { method: 'DELETE', headers: { cookie, 'x-backdrop-token': token } });
+      const reset = await fetch(`${base}/api/visualizer/live`, { method: 'DELETE', headers: signed });
       expect(reset.status).to.equal(200);
       expect(visualizer.reset.calledOnce).to.equal(true);
       expect(hub.changed.callCount).to.equal(4);
@@ -324,7 +326,7 @@ describe('WebServer', () => {
       expect(await taken.json()).to.deep.equal({ error: 'A preset named calm exists' });
       expect((await post('/api/visualizer/presets/calm', { replace: true })).status).to.equal(200);
       expect((await post('/api/visualizer/presets/bad%20name', {})).status).to.equal(404);
-      const deleted = await fetch(`${base}/api/visualizer/presets/calm`, { method: 'DELETE', headers: { cookie, 'x-backdrop-token': token } });
+      const deleted = await fetch(`${base}/api/visualizer/presets/calm`, { method: 'DELETE', headers: signed });
       expect(deleted.status).to.equal(200);
       expect(visualizer.deletePreset.firstCall.args).to.deep.equal(['calm']);
     });
@@ -332,7 +334,7 @@ describe('WebServer', () => {
 
   describe('remove, search and download', () => {
     const send = (method, url, body) => fetch(`${base}${url}`, {
-      method, headers: { cookie, 'x-backdrop-token': token, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body)
+      method, headers: { ...signed, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body)
     });
     let searchServer;
     let search;
@@ -365,8 +367,8 @@ describe('WebServer', () => {
       const removed = await send('DELETE', '/api/media/5');
       expect(await removed.json()).to.include({ removed: 5 });
       expect(library.remove.calledOnceWith('5')).to.equal(true);
-      const forged = await fetch(`${base}/api/media/5`, { method: 'DELETE', headers: { cookie } });
-      expect(forged.status).to.equal(403);
+      const forged = await fetch(`${base}/api/media/5`, { method: 'DELETE' });
+      expect(forged.status).to.equal(401);
     });
 
     it('searches, gives a saved search\'s results, and starts one download at a time', async () => {
@@ -398,7 +400,7 @@ describe('WebServer', () => {
 
   describe('config', () => {
     const send = (method, url, body) => fetch(`${base}${url}`, {
-      method, headers: { cookie, 'x-backdrop-token': token }, body: body === undefined ? undefined : JSON.stringify(body)
+      method, headers: signed, body: body === undefined ? undefined : JSON.stringify(body)
     });
 
     it('serves the page and the settings', async () => {
@@ -419,8 +421,8 @@ describe('WebServer', () => {
       expect(settings.reset.firstCall.args[0]).to.equal('display.order');
       expect((await send('DELETE', '/api/config/nope.key')).status).to.equal(404);
       // Changing the config needs the page token too
-      const unsigned = await fetch(`${base}/api/config`, { method: 'PATCH', headers: { cookie }, body: '{}' });
-      expect(unsigned.status).to.equal(403);
+      const unsigned = await fetch(`${base}/api/config`, { method: 'PATCH', body: '{}' });
+      expect(unsigned.status).to.equal(401);
     });
   });
 

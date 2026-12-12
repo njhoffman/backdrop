@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 import { thumbnailFor } from '../library/thumbnail.js';
 import { presetShot } from '../visualizer/PresetShots.js';
 import { mediaJson, playingJson } from '../utils/mediaView.js';
-import { refusal, sessionCookie } from './auth.js';
+import { refusal } from './auth.js';
 import { EventHub } from './events.js';
 
 // The HTTP side of `backdrop web` (docs/specs/web.md): node:http with a small router, JSON in and out, the pages'
@@ -22,7 +22,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const SECURITY_HEADERS = {
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff',
-  // The first visit's URL carries the token; it must not leave in a Referer
+  // The first visit's URL, and a picture's, carry the token; it must not leave in a Referer
   'referrer-policy': 'no-referrer'
 };
 
@@ -275,11 +275,6 @@ export class WebServer {
     const url = new URL(request.url, 'http://localhost');
     const refused = refusal(request, url, { token: this.token, port: this.port });
     if (refused) return this.json(response, refused.status, { error: refused.error });
-    // The first visit: the token becomes the cookie and leaves the address bar
-    if (url.searchParams.has('token')) {
-      response.writeHead(303, { ...SECURITY_HEADERS, 'set-cookie': sessionCookie(this.token), location: url.pathname });
-      return response.end();
-    }
     const route = this.routes.find(([method, pattern]) => method === request.method && pattern.test(url.pathname));
     if (!route) {
       const known = this.routes.some(([, pattern]) => pattern.test(url.pathname));
@@ -356,11 +351,11 @@ export class WebServer {
     response.end(JSON.stringify(body));
   }
 
-  // A page, with this run's token for the changing requests' header. Only a request with the cookie gets here.
+  // A page: no secret in it, so anyone may load it; its script takes the token from the first URL (common.js)
   async page(response, name) {
     const html = await fs.readFile(path.join(this.staticDir, name), 'utf8');
     response.writeHead(200, { ...SECURITY_HEADERS, 'content-type': TYPES['.html'], 'cache-control': 'no-store' });
-    response.end(html.replace('{{token}}', this.token));
+    response.end(html);
     return { streamed: true };
   }
 

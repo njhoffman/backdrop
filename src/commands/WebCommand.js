@@ -22,7 +22,7 @@ function openInBrowser(url) {
 }
 
 // `backdrop web`: the local web interface (docs/specs/web.md) until Ctrl-C or SIGTERM. It prints the address with
-// this run's token, which the page swaps for a cookie, and records { pid, port, token } in web.json in the runtime dir
+// this run's token, which the page keeps in localStorage, and records { pid, port, token } in web.json in the runtime dir
 // for the rest of the CLI; a second `backdrop web` prints the running one's address instead. --open opens the page in
 // the browser: the running server's when there is one (as a systemd service, `backdrop systemd --web`), else this one's.
 export class WebCommand {

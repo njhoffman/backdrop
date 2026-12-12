@@ -1,7 +1,7 @@
 // The Search page (docs/specs/web.md): searches a source as `backdrop search-videos` and `search-images` do, saving the
 // results; the ones picked are downloaded in the background, one download at a time, its progress shown here. The
 // downloads land in the library as new items, as `backdrop download` leaves them.
-import { $, act, formatTime, get, post, toast, watchState } from './common.js';
+import { $, act, formatTime, get, post, toast, watchState, withToken } from './common.js';
 
 let results = [];
 // While a download runs, its progress is read every second
@@ -24,7 +24,7 @@ function render() {
   $('#results').replaceChildren(...results.map(item => {
     const tile = template.content.firstElementChild.cloneNode(true);
     const image = tile.querySelector('img');
-    if (item.preview) image.src = item.preview;
+    if (item.preview) image.src = withToken(item.preview);
     else image.removeAttribute('src');
     tile.querySelector('.result-name').textContent = `#${item.id}`;
     tile.querySelector('.tile-meta').textContent = meta(item);

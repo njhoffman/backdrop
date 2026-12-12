@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The web interface no longer uses a cookie: the page keeps this run's token in the browser's localStorage and sends it with each request. Browsers send 127.0.0.1 cookies to every port, so any other local server the browser visited received the token. Open the address `backdrop web` prints once per run; an older page asks for it again.
+
 ## [3.112.2] - 2026-12-12
 
 ### Fixed

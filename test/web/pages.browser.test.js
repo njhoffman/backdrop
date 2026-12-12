@@ -208,7 +208,7 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     errors = [];
     // Failed requests by URL; the stand-in has no thumbnails, so those 404s are expected
     page.on('response', response => {
-      if (response.status() >= 400 && !/\/thumbs\/\d+\.jpg$/.test(response.url())) errors.push(`${response.status()} ${response.url()}`);
+      if (response.status() >= 400 && !/\/thumbs\/\d+\.jpg(\?|$)/.test(response.url())) errors.push(`${response.status()} ${response.url()}`);
     });
     page.on('console', message => {
       if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(message.text());

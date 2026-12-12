@@ -1,7 +1,7 @@
 // The Library page (docs/specs/web.md): a page of library items with the list commands' filters, and a dialog to
 // rate, adjust or play one. Filters, sort and page live in the address (?kind=video&tag=ocean&page=2), so a view
 // can be bookmarked and the back button works.
-import { $, act, formatTime, get, patch, post, request, stars, toast, watchState } from './common.js';
+import { $, act, formatTime, get, patch, post, request, stars, toast, watchState, withToken } from './common.js';
 
 const FIELDS = ['kind', 'status', 'min_rating', 'tag', 'query', 'keywords', 'sort'];
 const DEFAULTS = { kind: 'all', status: 'shown', sort: 'newest' };
@@ -82,7 +82,7 @@ function renderGrid(items) {
   const grid = $('#grid');
   grid.replaceChildren(...items.map(item => {
     const tile = $('#tile').content.firstElementChild.cloneNode(true);
-    tile.querySelector('.tile-thumb').src = `/thumbs/${item.id}.jpg`;
+    tile.querySelector('.tile-thumb').src = withToken(`/thumbs/${item.id}.jpg`);
     tile.querySelector('.tile-title').textContent = `#${item.id}  ${item.file ?? ''}`;
     tile.querySelector('.tile-meta').textContent = [describe(item), stars(item.rating), adjustments(item)].filter(Boolean).join(' · ');
     tile.addEventListener('click', () => showDetails(item));
@@ -97,7 +97,7 @@ function renderDetails(item) {
   const thumb = dialog.querySelector('.details-thumb');
   if (thumb.dataset.id !== String(item.id)) {
     thumb.dataset.id = String(item.id);
-    thumb.src = `/thumbs/${item.id}.jpg`;
+    thumb.src = withToken(`/thumbs/${item.id}.jpg`);
   }
   $('#details-title').textContent = `#${item.id}  ${item.file ?? ''}`;
   dialog.querySelector('.details-meta').textContent = [describe(item), item.source, item.playback?.cpu_percent != null

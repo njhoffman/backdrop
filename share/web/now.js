@@ -1,6 +1,6 @@
 // The Now playing page (docs/specs/web.md): one card per monitor, drawn again from every snapshot the server sends
 // over /api/events. Changes go out through common.js with this run's token in a header.
-import { $, act, formatTime, post, stars, toast, watchState } from './common.js';
+import { $, act, formatTime, post, stars, toast, watchState, withToken } from './common.js';
 
 let snapshot = null;
 // Cards keep their elements between snapshots, so a slider being dragged is not replaced under the pointer
@@ -81,7 +81,7 @@ function renderCard(monitor) {
   const thumb = card.querySelector('.thumb');
   if (item && thumb.dataset.id !== String(item.id)) {
     thumb.dataset.id = String(item.id);
-    thumb.src = `/thumbs/${item.id}.jpg`;
+    thumb.src = withToken(`/thumbs/${item.id}.jpg`);
   }
   card.querySelector('.item-title').textContent = item ? `#${item.id}  ${item.file ?? ''}` : '';
   card.querySelector('.item-meta').textContent = item

@@ -84,7 +84,7 @@ site could post to `http://127.0.0.1:<port>/api/...` from the browser (CSRF), or
 
 | Option | For | Against |
 |---|---|---|
-| **A. A random token per run, plus Host and Origin checks** (recommended) | `backdrop web` prints `http://127.0.0.1:<port>/?token=...`; the page swaps it for an `HttpOnly`, `SameSite=Strict` cookie and drops it from the URL. Every request needs the cookie, and changing requests also need an `X-Backdrop-Token` header (CSRF). Requests whose `Host` is not `127.0.0.1:<port>`/`localhost:<port>`, or whose `Origin` is another site, are refused (rebinding). | The URL has to be opened from the terminal (or `backdrop web --open`); a token that leaks gives full control until the process stops. |
+| **A. A random token per run, plus Host and Origin checks** (recommended) | `backdrop web` prints `http://127.0.0.1:<port>/?token=...`; the page keeps it in `localStorage` (only this origin, this port, can read it) and drops it from the URL. The pages and their scripts and styles hold no secret and load without it; every other request needs it in an `X-Backdrop-Token` header, or, for a GET that cannot send headers (the event stream, pictures), as `?token=`. No cookie (3.113.0): browsers send `127.0.0.1` cookies to every port. Requests whose `Host` is not `127.0.0.1:<port>`/`localhost:<port>`, or whose `Origin` is another site, are refused (rebinding). | The URL has to be opened from the terminal (or `backdrop web --open`); a token that leaks gives full control until the process stops. |
 | B. A Unix socket only, with a small proxy | File permissions decide access. | Browsers cannot open a Unix socket; needs a proxy, which brings back the same question. |
 | C. No authentication | Nothing to do. | Any web page you visit could skip, rate or delete your media. |
 
@@ -95,9 +95,11 @@ The token is kept in `$XDG_RUNTIME_DIR/backdrop/web.json` (mode 0600) with the p
 them (`display.mpv_args`, whose `--script=` loads code into mpv, `display.xwinwrap_args`, `menu.rofi_args`,
 `offload.worker_command`, `audio_relay.watch_command`, `screensaver.on_enter` and `on_leave`, `display.smooth_rife`;
 `readOnly` in `src/config/schema.js`) but never changes or resets them (403), and a live change to a visualizer instance
-is refused its `command`, `xwinwrap` and `args` (`COMMAND_SETTINGS` in `src/visualizer/settings.js`), so a leaked token cannot become a shell. Cookies are scoped by host, not port: the session cookie is sent to
-every `127.0.0.1` port, so any other local server sees it. The cookie alone changes nothing, since changes also need the
-token header, but a local process can already read `web.json` anyway.
+is refused its `command`, `xwinwrap` and `args` (`COMMAND_SETTINGS` in `src/visualizer/settings.js`), so a leaked token cannot become a shell. There is no cookie: cookies are scoped by host, not port, so one would reach
+every other local server the browser visits, which could fetch the page with it and read the token out of it (before
+3.113.0 the token went into the page and the cookie held it). A form or script on another site cannot send the
+header without a CORS preflight, which this server never answers. Under systemd the printed address leaves the token
+out, so it stays out of the journal.
 
 ### D6. Moving command logic into services
 

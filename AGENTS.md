@@ -207,7 +207,7 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   call them too (`docs/specs/web.md`).
 - **Web** (`src/web/`, `share/web/`) - `backdrop web` (`WebCommand`, its own process; `docs/specs/web.md`): `WebServer`
   on `node:http` bound to 127.0.0.1 (a taken `web.port` falls back to a free one), routes calling the services,
-  `auth.js` (a per-run token swapped for an HttpOnly cookie, the token header on changes, Host and Origin checked),
+  `auth.js` (a per-run token the page keeps in localStorage and sends in a header, `?token=` on the event stream and pictures, no cookie; the pages themselves public; Host and Origin checked),
   `EventHub` (server-sent snapshots on `state.json` changes and mpv `path`/`speed`/`contrast` changes), and
   `web.json` (`{ pid, port, token }`, 0600) in the runtime dir. The page is plain HTML and ES modules with no build,
   under a strict content security policy (no inline script or style).
