@@ -206,6 +206,18 @@ describe('ConfigManager', () => {
       expect(configManager.userConfig.visualizer).to.deep.equal({ module: 'radial' });
     });
 
+    it('reloads a section whatever another one holds, and fails only on its own invalid values', async () => {
+      await writeConfig({ display: { image_duration: 60 }, visualizer: { enabled: true } });
+      await configManager.initialize();
+      await writeConfig({ display: { fade_ms: -1 }, visualizer: { module: 'radial' } });
+      await configManager.reloadSection('visualizer');
+      expect(configManager.get().visualizer.module).to.equal('radial');
+      expect(configManager.get().display.image_duration).to.equal(60);
+      const error = await configManager.reloadSection('display').then(() => null, caught => caught);
+      expect(error?.message).to.match(/^Failed to load config: invalid values in .*\n {2}display\.fade_ms/);
+      expect(configManager.get().display.image_duration).to.equal(60);
+    });
+
     it('replaces arrays instead of merging them', async () => {
       await writeConfig({ screensaver: { on_enter: ['true'] } });
       await configManager.initialize();

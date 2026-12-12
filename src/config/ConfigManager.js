@@ -464,10 +464,15 @@ export class ConfigManager {
 
   // Re-reads the file and takes only one section from it, so a running daemon can apply that section
   // without its paths or other settings changing underneath it. Warnings follow the whole file.
+  // Only that section's problems fail it: an invalid value elsewhere (which the daemon keeps its running value for)
+  // broke every web Visualizer page and Config save
   async reloadSection(key) {
     const fresh = new ConfigManager(this.configPath);
     fresh.hostname = this.hostname;
-    await fresh.loadConfig();
+    fresh.cpus = this.cpus;
+    await fresh.loadConfig({ tolerant: true });
+    const own = fresh.errors.filter(problem => problem.startsWith(`${key}.`) || problem.startsWith(`${key} `));
+    if (own.length) throw new Error(`Failed to load config: invalid values in ${this.configPath}:\n  ${own.join('\n  ')}`);
     this.config[key] = fresh.config[key];
     this.userConfig[key] = fresh.userConfig[key];
     this.warnings = fresh.warnings;
