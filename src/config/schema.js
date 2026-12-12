@@ -160,6 +160,7 @@ const SECTIONS = {
       return value;
     }, { kind: 'list', nullable: true, help: 'Times each shuffle cycle holds an item, by rating, as YAML: { new: 1, 1: 1, 2: 2, 3: 3 }; repeats are spread apart. Empty for once each' }),
     order: field(oneOf(ORDERS), { kind: 'choice', choices: ORDERS, help: 'How next with filters picks a match: random (any still ahead) or shuffle (the next in order)' }),
+    notify_actions: field(boolean, { kind: 'boolean', help: 'Keep and Skip buttons on the notification for what plays, rating it on that monitor' }),
     notify: field(oneOf(NOTIFY_MODES), { kind: 'choice', choices: NOTIFY_MODES, help: 'Desktop notifications: on commands, on every load, or off' }),
     xwinwrap_args: field(strings, { readOnly: true, kind: 'strings', help: 'xwinwrap arguments, one per line; -g geometry is added per monitor' }),
     mpv_args: field(strings, { readOnly: true, kind: 'strings', help: 'Extra mpv options, one per line; mpv runs with --no-config' })

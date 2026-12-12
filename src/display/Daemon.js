@@ -1195,7 +1195,9 @@ export class Daemon {
       return;
     }
     const rating = this.database.getLatestRating(media.id);
-    await notifyPlaying(this.database, { monitor: screen.monitor, media, rating }, { logger: this.logger, thumbnails: this.config.get().paths.thumbnails });
+    await notifyPlaying(this.database, { monitor: screen.monitor, media, rating }, {
+      logger: this.logger, thumbnails: this.config.get().paths.thumbnails, actions: this.config.get().display.notify_actions !== false
+    });
   }
 
   // milkglass shows another projectM preset (projectm.notify). display.notify: off silences it too, and the screensaver

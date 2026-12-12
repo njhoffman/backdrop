@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `display.rating_weights` (such as `{ new: 1, 1: 1, 2: 2, 3: 3 }`) has each pass of the playlist hold an item that many times by its rating, the repeats spread apart and never two in a row where another order allows; off unless set.
 - `display.schedule` plays a playlist filter by time of day (`- { time: 21:00-06:00, tag: dark }`, with tag, query or keywords as `backdrop playlist` takes them), switching at each start and end; it goes over `backdrop playlist`'s filter while its time holds, and `status` shows it.
 - A `power` section (on by default) goes easy on a laptop's battery: while it runs on battery, images only and the visualizer stopped, back on AC power; `status` and `status --json` (`power`) show it. A wireless mouse's or keyboard's battery does not count.
+- The notification for what a monitor plays has Keep and Skip buttons, which rate the item on that monitor while it still plays there (`display.notify_actions`, on by default).
 
 ## [3.110.0] - 2026-12-12
 

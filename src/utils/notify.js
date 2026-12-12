@@ -3,7 +3,9 @@ import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { checkSetting } from '../config/schema.js';
 import { run } from '../display/Monitors.js';
+import { spawn as spawnProcess } from 'child_process';
 import { stillFor } from '../library/thumbnail.js';
+import { processStart } from '../display/children.js';
 import { out, formatClock, formatResolution } from './output.js';
 
 // commands: navigation commands notify; all: the daemon notifies on every load, commands included; off
@@ -13,11 +15,45 @@ export { NOTIFY_MODES } from '../config/schema.js';
 // can show, by absolute path so nothing has to be installed into an icon theme
 export const APP_ICON = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../share/icons/backdrop-128.png');
 
-// Tests replace exec so notify-send never runs, and still so no ffmpeg runs for the picture
-const settings = { exec: run, still: (media, dir, logger) => stillFor(media, dir, { logger, nice: true }) };
+const BACKDROP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../index.js');
+// How long notifyPlaying waits for the waiter to give the notification's id
+const WAITER_ID_MS = 5000;
 
-export function configureNotify({ exec, still } = {}) {
+// Starts `backdrop notify-wait` detached with notify-send's arguments, and resolves to the first line it prints (the
+// id) with its { pid, start }, leaving it running: it rates from the notification after this process has exited
+async function startWaiter(args, { monitor, media }) {
+  const child = spawnProcess(process.execPath, [BACKDROP, 'notify-wait', '--monitor', monitor, '--media', String(media), '--', ...args], {
+    detached: true, stdio: ['ignore', 'pipe', 'ignore']
+  });
+  const waiter = { pid: child.pid, start: child.pid ? processStart(child.pid) : null };
+  try {
+    const line = await new Promise((resolve, reject) => {
+      let text = '';
+      const timer = setTimeout(() => reject(new Error('notify-wait gave no id')), WAITER_ID_MS);
+      child.stdout.on('data', chunk => {
+        text += chunk;
+        if (text.includes('\n')) {
+          clearTimeout(timer);
+          resolve(text.split('\n')[0]);
+        }
+      });
+      child.on('exit', () => { clearTimeout(timer); reject(new Error('notify-wait ended')); });
+      child.on('error', error => { clearTimeout(timer); reject(error); });
+    });
+    return { id: line, waiter };
+  } finally {
+    child.stdout.destroy();
+    child.unref();
+  }
+}
+
+// Tests replace exec so notify-send never runs, wait so no waiter starts, and still so no ffmpeg runs for the picture
+const settings = { exec: run, wait: startWaiter, kill: process.kill, still: (media, dir, logger) => stillFor(media, dir, { logger, nice: true }) };
+
+export function configureNotify({ exec, wait, kill, still } = {}) {
   if (exec) settings.exec = exec;
+  if (wait) settings.wait = wait;
+  if (kill) settings.kill = kill;
   if (still) settings.still = still;
 }
 
@@ -106,7 +142,8 @@ async function closeNotification(id) {
 // With thumbnails (the thumbnail folder), the notification shows the item: a 16:9 still (stillFor) as the
 // image-path hint, as a file:// URI, which deadd needs (a plain path showed a placeholder); without one it shows an
 // icon as before: the image itself, or for a video the app's icon.
-export async function notifyPlaying(database, { monitor, media, rating }, { logger, thumbnails } = {}) {
+// With actions (display.notify_actions), Keep and Skip buttons that rate the item on that monitor (notify-wait).
+export async function notifyPlaying(database, { monitor, media, rating }, { logger, thumbnails, actions = false } = {}) {
   if (!media) return;
   const { summary, body, titleEnd } = describeNotification({
     monitor, media, rating, tags: database.getTags(media.id)
@@ -115,7 +152,7 @@ export async function notifyPlaying(database, { monitor, media, rating }, { logg
   const picture = still
     ? `--hint=string:image-path:${pathToFileURL(still).href}`
     : `--icon=${media.kind === 'image' ? media.path : APP_ICON}`;
-  await sendReplacing(database, monitor.name, { summary, body, titleEnd, picture }, logger);
+  await sendReplacing(database, monitor.name, { summary, body, titleEnd, picture }, logger, actions && media.id ? { monitor: monitor.name, media: media.id } : null);
 }
 
 // A preset's name, and under it its author, kind of preset and monitor, then what analyzing it found: its colors as
@@ -140,24 +177,50 @@ export async function notifyPreset(database, { image, ...preset }, { logger } = 
 }
 
 // A low-urgency notification in place of the last one sent under this name
-async function sendReplacing(database, name, { summary, body, titleEnd, picture }, logger) {
+// actions: { monitor, media } for Keep and Skip, waited for by notify-wait; the waiter of the last one sent under this
+// name ends first, so a press never rates an item that has gone on
+async function sendReplacing(database, name, { summary, body, titleEnd, picture }, logger, actions = null) {
   const key = `notify_id:${name}`;
   const previous = database.getSetting(key);
+  endWaiter(database, name);
   const args = [
     '--print-id', '--app-name=backdrop', '--urgency=low',
     `--hint=string:x-dunst-stack-tag:backdrop-${name}`,
     `--hint=string:x-notifyd-title-end:${titleEnd}`,
     picture,
     ...(previous ? [`--replace-id=${previous}`] : []),
+    ...(actions ? ['--action=keep=Keep', '--action=skip=Skip'] : []),
     '--', summary, body
   ];
   try {
-    const id = Number.parseInt(await settings.exec('notify-send', args), 10);
+    let printed;
+    if (actions) {
+      const { id, waiter } = await settings.wait(args, actions);
+      printed = id;
+      database.setSetting(`notify_waiter:${name}`, waiter);
+    } else {
+      printed = await settings.exec('notify-send', args);
+    }
+    const id = Number.parseInt(printed, 10);
     if (Number.isInteger(id)) database.setSetting(key, id);
     // A server that answers a replace with a new id (deadd) has kept the old one on screen
     if (previous && Number.isInteger(id) && id !== previous) await closeNotification(previous);
   } catch (error) {
     logger?.warn('Notification failed', { error: error.message });
+  }
+}
+
+// Ends the notify-wait left for the last notification under this name, when it still runs (its start time checked)
+function endWaiter(database, name) {
+  const key = `notify_waiter:${name}`;
+  const waiter = database.getSetting(key);
+  if (!waiter?.pid) return;
+  database.setSetting(key, null);
+  if (waiter.start !== null && processStart(waiter.pid) !== waiter.start) return;
+  try {
+    settings.kill(waiter.pid, 'SIGTERM');
+  } catch {
+    // gone already
   }
 }
 
@@ -189,5 +252,5 @@ export async function notifyCommand(config, database, playing, { logger } = {}) 
     out.warn(error.message);
     return;
   }
-  if (mode === 'commands') await notifyPlaying(database, playing, { logger, thumbnails: config.get().paths.thumbnails });
+  if (mode === 'commands') await notifyPlaying(database, playing, { logger, thumbnails: config.get().paths.thumbnails, actions: config.get().display.notify_actions !== false });
 }

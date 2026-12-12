@@ -50,6 +50,11 @@ configureNotify({
     }
     notifications.push(args);
     return `${notifications.length}\n`;
+  },
+  // A notification with Keep and Skip is recorded the same; no notify-wait starts
+  wait: async args => {
+    notifications.push(args);
+    return { id: String(notifications.length), waiter: { pid: null, start: null } };
   }
 });
 

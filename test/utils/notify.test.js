@@ -51,6 +51,34 @@ describe('notify', () => {
       .to.equal('<span alpha="70%">skip</span>');
   });
 
+  it('adds Keep and Skip for a waiter to rate from, ending the waiter of the notification before', async () => {
+    const waits = [];
+    const killed = [];
+    configureNotify({
+      wait: async (args, actions) => { waits.push({ args, actions }); return { id: '41', waiter: { pid: 4242, start: null } }; },
+      kill: (pid, signal) => killed.push([pid, signal])
+    });
+    try {
+      const media = video();
+      await notifyPlaying(db, { monitor, media, rating: null }, { actions: true });
+      expect(waits[0].args).to.include('--action=keep=Keep').and.include('--action=skip=Skip');
+      expect(waits[0].actions).to.deep.equal({ monitor: 'DP-1', media: media.id });
+      expect(db.getSetting('notify_id:DP-1')).to.equal(41);
+      expect(killed).to.deep.equal([]);
+      await notifyPlaying(db, { monitor, media, rating: null }, { actions: true });
+      expect(killed).to.deep.equal([[4242, 'SIGTERM']]);
+      expect(waits[1].args).to.include('--replace-id=41');
+      // Without actions no waiter starts
+      await notifyPlaying(db, { monitor, media, rating: null });
+      expect(waits).to.have.length(2);
+    } finally {
+      configureNotify({
+        wait: async args => { notifications.push(args); return { id: String(notifications.length), waiter: { pid: null, start: null } }; },
+        kill: () => {}
+      });
+    }
+  });
+
   it('replaces the previous notification of the same monitor', async () => {
     const media = video();
     await notifyPlaying(db, { monitor, media, rating: null });

@@ -333,6 +333,7 @@ export class ConfigManager {
         smooth_cache_gb: 10,
         allow_upscale: false,
         rating_weights: null,
+        notify_actions: true,
         schedule: [],
         order: 'random',
         notify: 'commands',

@@ -114,6 +114,7 @@ class BackdropApp {
     const purger = command('PurgeCommand');
     const copies = command('CopiesCommand');
     const worker = command('WorkerCommand', { version });
+    const notifyWait = command('NotifyWaitCommand');
     const rescanner = command('RescanCommand');
     const rating = command('RatingCommand');
     const menu = lazy(async () => {
@@ -410,6 +411,10 @@ class BackdropApp {
     // man pages, made from this program and the config schema (src/utils/manpage.js); `npm run man` writes share/man
     program.command('man', { hidden: true }).argument('[section]', '1 for backdrop(1), 5 for backdrop-config(5)', '1')
       .action(this.action(section => import('./utils/manpage.js').then(({ printManPage }) => printManPage(section, program, version))));
+    program.command('notify-wait', { hidden: true }).description('Show a playing notification with Keep and Skip and rate from it (started by backdrop itself)')
+      .requiredOption('--monitor <MONITOR>', 'The monitor it was shown for').requiredOption('--media <ID>', 'The item it shows')
+      .argument('<args...>', 'notify-send\'s arguments')
+      .action(this.action((args, options) => notifyWait.run(args, options)));
     program.command('worker', { hidden: true }).description('Encode one job for a daemon on another machine (offload.hosts), which runs this over SSH')
       .option('--hello', 'Print what this worker can do, as JSON, and exit')
       .action(this.action(options => worker.run(options)));
@@ -475,7 +480,7 @@ class BackdropApp {
     this.setupCommands();
     // The daemon logs its version at startup instead; --version prints it already; completion output is a script
     const args = process.argv.slice(2);
-    if (!help && !args.some(arg => ['-V', '--version', 'daemon', 'completion', 'complete-values', 'systemd', 'man', 'worker'].includes(arg))) printVersion(version);
+    if (!help && !args.some(arg => ['-V', '--version', 'daemon', 'completion', 'complete-values', 'systemd', 'man', 'worker', 'notify-wait'].includes(arg))) printVersion(version);
     try {
       // Bare `backdrop` shows the status
       await program.parseAsync(args.length ? process.argv : [...process.argv, 'status']);

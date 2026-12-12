@@ -82,6 +82,12 @@ IPC socket) would break a wallpaper.
   carries its own prescale. The item last shown in the mode on that monitor goes first, so
   startup and toggling back resume it. mpv loops the playlist, and the daemon reshuffles it each time playback
   wraps from the last entry to the first (keeping the playing entry first), so no two passes repeat an order.
+- **Rating from the notification:** with `display.notify_actions` (on by default) the notification for what a
+  monitor plays has Keep and Skip buttons. notify-send waits for them, so it runs in `backdrop notify-wait`
+  (hidden), started detached, which hands back the notification's id and stays until the notification closes; Keep
+  rates the item 1 and Skip skips it, on the monitor it was shown for and only while that item still plays there
+  (`expect`). The waiter's pid and start time are kept per monitor (`notify_waiter:<monitor>`), and the next
+  notification there ends it first, since a replaced notification keeps its id and a press would reach both.
 - **Battery:** the `power` section (on by default; a machine with no system battery is never on it) reads
   `/sys/class/power_supply` every `poll_seconds` (`daemon/Power.js`): while a system battery discharges with no
   mains or USB supply online (a wireless mouse's battery, scope Device, does not count), it holds images
