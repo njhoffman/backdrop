@@ -1018,7 +1018,8 @@ Categories: risk cleanup contract security
 - [ ] **A wallpaper that fails to sample is sampled on every event.** (p3) [perf] (added 2026-12-12) `WallpaperColors` caches no failure, so with one undecodable item every lyrics, music or cover event runs ffmpeg again and logs the failure until the next item. Remember the failure per item.
 - [ ] **Turning the visualizer on does not pick the automatic preset.** (p3) [bug] (added 2026-12-12) `decide()` skips while `visualizers.active` is false, and `start --visualizer` does not call it, so the preset from before stays until the next song. Decide on start.
 - [ ] **Wallpaper presets are never sampled for the automatic rules.** (p3) [bug] (added 2026-12-12) A screen showing a wallpaper preset's stream has no `screen.media`, so with prefer wallpaper the `image` rules never match and nothing says why. Sample the screen as shown, or say in `visualizer auto` why the image is unknown.
-- [~] **Preset screenshot names come from preset names unchecked.** (p3) [security] (added 2026-12-12) `presetShotPath` joins `visualizer-<name>.jpg` as given, so a user preset named with `/` or `..` writes outside the thumbnails folder or fails. Encode the name.
+- [x] **Preset screenshot names come from preset names unchecked.** (p3) [security] (added 2026-12-12) (done 2026-12-12 00:10) `presetShotPath` joins `visualizer-<name>.jpg` as given, so a user preset named with `/` or `..` writes outside the thumbnails folder or fails. Encode the name.
+      Done (3.107.1): `/` and `%` in the name are encoded in the screenshot's file name, so it stays in the thumbnails folder; other names map as before.
 
 Backdrop places GLava above its wallpaper and below every window, on each monitor, and drives its options. GLava stays
 the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.

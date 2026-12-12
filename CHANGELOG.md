@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A monitor the daemon gave up on is tried again every 10 minutes until it starts; a retry that failed to start ended the retries, leaving it black until a hotplug or `backdrop start --wallpaper`. A wallpaper that fails to start for another reason is retried the same way.
 - One invalid value in the config no longer breaks the web Visualizer page or every Config page save: a section is reloaded whatever the rest of the file holds, failing only on its own mistakes.
 - A `screensaver.preset` or `screensaver.preset_without_lyrics` that names no preset is warned about when the config loads; the screensaver used to run without a visualizer and without a word.
+- A preset named with `/` or `..` keeps its screenshot in the thumbnails folder; the name went into the file path as given.
 
 ## [3.107.0] - 2026-12-12
 

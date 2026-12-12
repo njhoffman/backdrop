@@ -13,8 +13,9 @@ const TICK_MS = 5000;
 // 16:9 on the usual monitors, large enough for the menu's banner and the web page's cards
 const WIDTH = 960;
 
+// With / (and %, keeping names apart) encoded, a preset named with / or .. stays one file in dir; other names are as they were
 export function presetShotPath(dir, name) {
-  return path.join(dir, `visualizer-${name}.jpg`);
+  return path.join(dir, `visualizer-${String(name).replace(/%/g, '%25').replace(/\//g, '%2F')}.jpg`);
 }
 
 // The screenshot of a preset: { path, mtime } (mtime in ms), or null when none has been taken

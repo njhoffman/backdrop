@@ -6,6 +6,13 @@ import { PresetShots, presetShot, presetShotPath } from '../../src/visualizer/Pr
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
 
 describe('PresetShots', () => {
+  it('keeps a preset\'s screenshot in the folder whatever the name', () => {
+    expect(presetShotPath('/t', 'lyrics-veil')).to.equal('/t/visualizer-lyrics-veil.jpg');
+    expect(presetShotPath('/t', 'my preset')).to.equal('/t/visualizer-my preset.jpg');
+    expect(presetShotPath('/t', '../../etc/x')).to.equal('/t/visualizer-..%2F..%2Fetc%2Fx.jpg');
+    expect(presetShotPath('/t', 'a%2Fb')).to.not.equal(presetShotPath('/t', 'a/b'));
+  });
+
   let dir, time, manager, execs, areas, shots, failGrab;
   const monitor = (name, x = 0) => ({ name, x, y: 0, width: 1920, height: 1080 });
 
