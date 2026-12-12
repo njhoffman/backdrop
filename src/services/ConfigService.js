@@ -112,7 +112,8 @@ export class ConfigService {
     const problems = validateConfig(candidate).filter(problem => fields.some(field => problem.startsWith(`${field.key} `)
       || (field.keys[0] === 'load' && problem.startsWith('load.off_above must be above'))));
     if (problems.length) throw new Error(problems.join('; '));
-    for (const field of fields) await this.config.setInFile(field.keys, changes[field.key]);
+    // One write: a change that cannot be spliced leaves the file as it was, not half saved
+    await this.config.setAllInFile(fields.map(field => [field.keys, changes[field.key]]));
     await this.refresh(fields);
     this.logger.info(`Config changed from ${this.via}`, { settings: fields.map(field => field.key) });
     return this.describe();

@@ -534,9 +534,16 @@ export class ConfigManager {
   // A value this machine's hosts section sets is written there, so the change applies here and nowhere else; any
   // other goes to the shared settings.
   async setInFile(keys, value) {
+    await this.setAllInFile([[keys, value]]);
+  }
+
+  // Several values ([[keys, value], ...]) spliced into one text and written once: all of them land, or, when one
+  // cannot be spliced, none does
+  async setAllInFile(entries) {
     await this.editFile(async () => {
-      const text = await this.readFile();
-      await this.writeFile(spliceYaml(text, this.writeKeys(text, keys), value));
+      let text = await this.readFile();
+      for (const [keys, value] of entries) text = spliceYaml(text, this.writeKeys(text, keys), value);
+      await this.writeFile(text);
     });
   }
 

@@ -97,6 +97,19 @@ describe('ConfigService', () => {
     expect(config.get().library.trash_days).to.equal(7);
   });
 
+  it('writes several changes in one write, so a failure leaves the file as it was', async () => {
+    let writes = 0;
+    const writeFile = config.writeFile.bind(config);
+    config.writeFile = async text => { writes++; return writeFile(text); };
+    await service.update({ 'display.image_duration': '2m', 'library.trash_days': 9 });
+    expect(writes).to.equal(1);
+    const before = await fs.readFile(file, 'utf8');
+    config.writeFile = async () => { throw new Error('disk full'); };
+    const failed = await service.update({ 'display.image_duration': '3m', 'library.trash_days': 4 }).catch(error => error);
+    expect(failed.message).to.equal('disk full');
+    expect(await fs.readFile(file, 'utf8')).to.equal(before);
+  });
+
   it('refuses to change or reset a key that runs commands, marking it read-only', async () => {
     const before = await fs.readFile(file, 'utf8');
     for (const key of ['display.mpv_args', 'display.xwinwrap_args', 'menu.rofi_args', 'offload.worker_command', 'audio_relay.watch_command',
