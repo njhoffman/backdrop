@@ -1174,17 +1174,24 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       likely the restack is read before the X server applied it. Wait for the expected order with a deadline instead.
       Measured 2026-11-04 at a load around 10: it fails 3 runs of 12 alone on v2.43.0. Not a read too soon after all: `state.json` listed overlays as they happened to map, not bottom to top as
       documented, so the test was right. Fixed in `findOverlays`.
-- [ ] **Tune the auto veil on real wallpapers.** (p2) [test] (added 2026-11-05) `veilBackground`'s limits (0.45 to 0.75, mean luma 0.3) were set from one wallpaper and a contact sheet at the old 0.3 floor, not seen since. Check lyrics contrast on bright and busy ones, and whether it should weigh the lyrics area over the whole window.
+- [x] **Tune the auto veil on real wallpapers.** (p2) [test] (added 2026-11-05) (done 2026-12-11 23:29) `veilBackground`'s limits (0.45 to 0.75, mean luma 0.3) were set from one wallpaper and a contact sheet at the old 0.3 floor, not seen since. Check lyrics contrast on bright and busy ones, and whether it should weigh the lyrics area over the whole window.
       2026-12-11: the numbers above are old: the veil now weighs the lyrics area (`area`, its 90th-percentile luma) with
       alpha 0.35 to 0.85 toward luma 0.35 (`VEIL_*` in `palette.js`). A pass on workspace 3 found no song playing; needs
       lyrics on screen over bright and busy wallpapers.
+      Done (no change, 3.106.2): lyrics-veil with a song's lyrics on screen over the 3 brightest videos in the library
+      (thumbnail mean luma 0.69 to 0.76, near-white skies), the 3 busiest, and 6 dusk ones from the playlist. The lyrics
+      and the now-playing card read clearly on all 12. On the bright ones the veil reaches its 0.85 cap and the sky
+      turns flat slate with the clouds faint; a lower cap would show more wallpaper but fade the past lines.
 - [x] **The visualizer menu offers GLava's controls for projectM.** (p3) [bug] (done 2026-11-07 23:16) `MenuCommand` tests `look.engine === 'sleeve'` and otherwise shows module, amplify and colors, so a `projectm` instance gets controls that do nothing or fail. It needs its own branch, with `fps` and `preset_duration`.
       Done (2.60.0): `instanceLook` gives projectM its `fps` and `preset_duration`, and the menu and the Visualizer page show those instead of module, amplify and colors.
-- [ ] **projectM has not run through backdrop on the real desktop.** (p2) [test] (added 2026-11-05) The window was tried alone under Xvfb. Unseen: placing and stacking in `screensaver-projectm`, what it costs on the GPU, and whether `PULSE_SOURCE=@DEFAULT_MONITOR@` hears the music rather than a microphone.
+- [x] **projectM has not run through backdrop on the real desktop.** (p2) [test] (added 2026-11-05) (done 2026-12-11 23:29) The window was tried alone under Xvfb. Unseen: placing and stacking in `screensaver-projectm`, what it costs on the GPU, and whether `PULSE_SOURCE=@DEFAULT_MONITOR@` hears the music rather than a microphone.
       2026-12-11: screensaver-projectm seen on the desktop for its screenshot (milkglass full screen under the lyrics,
       stacked right). milkglass takes the source as `--source` (`@DEFAULT_MONITOR@` here, `backdrop_relay.monitor` as the
       relay's client) and paused for silence when nothing played, so it hears the monitor. Its cost is still unmeasured:
       the pass found no music (0% CPU, 120 MiB of GPU memory while paused).
+      Done (no change, 3.106.2): with a song relayed from charon, milkglass listened to `backdrop_relay.monitor` and
+      drew to the music, full screen under the lyrics and bars. Over 20 s: 2% CPU, 9% of the GPU's SM, 106 MiB of GPU
+      memory.
 - [x] **`reference_height` covers only bars, radial and circle.** (p3) [feature] (done 2026-11-14 01:57) `SCALED_DEFINES` leaves wave and graph in pixels, so they do not follow the monitor, and a shader default left unset (radial's gradient of 95) stays in pixels too.
       Done (2.82.0): wave's MIN/MAX_THICKNESS and AMPLIFY, graph's VSCALE and GRADIENT and circle's AMPLIFY scale; an unset one takes its value from the installed shader file (`shaderDefines`). Not yet seen on the real desktop.
 - [x] **Presets repeat the veil layout.** (p3) [refactor] (done 2026-11-14 01:57) `lyrics-veil` and `screensaver` are the same instances, written out twice with the ring's numbers, so tuning one leaves the other behind; `lyrics-stage` shares the rects. Build them from one constant.
