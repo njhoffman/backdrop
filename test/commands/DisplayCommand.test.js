@@ -221,6 +221,15 @@ describe('DisplayCommand', () => {
       expect(lines.join('\n')).to.include('wallpaper off (backdrop start --wallpaper)');
     });
 
+    it('confirms stop -m and start -m, naming the other monitors still off', () => {
+      command.printMonitors({ monitors_off: ['DP-1', 'HDMI-1'] }, 'DP-1', true);
+      command.printMonitors({ monitors_off: ['HDMI-1'] }, 'DP-1', false);
+      command.printMonitors({ monitors_off: [] }, 'HDMI-1', false);
+      expect(lines.slice(-3).map(line => line.replace(/\x1b\[[0-9;]*m/g, ''))).to.deep.equal([
+        'Backdrop off on DP-1  (still off on HDMI-1)', 'Backdrop on again on DP-1  (still off on HDMI-1)', 'Backdrop on again on HDMI-1'
+      ]);
+    });
+
     it('says which monitors backdrop is off on, and how to turn it on there', async () => {
       const [first, ...rest] = monitors;
       await writeDaemonState(dir, { pid: process.pid, wallpaper: true, monitors_off: [first.name], monitors: [{ ...first, socket: null, off: true }, ...rest] });

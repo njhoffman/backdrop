@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.109.1] - 2026-12-12
+
+### Fixed
+
+- `stop -m` and `start -m` say "Backdrop off on DP-0" and "Backdrop on again on DP-0", naming only the other monitors still off.
+
 ## [3.109.0] - 2026-12-12
 
 ### Added

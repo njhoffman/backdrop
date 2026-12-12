@@ -126,8 +126,8 @@ export class DisplayCommand {
 
   // After start -m or stop -m: the monitors backdrop is off on
   printMonitors(state, monitor, off) {
-    const left = state?.monitors_off ?? [];
-    out.success(`${off ? 'Off' : 'On'} on ${monitor}${left.length ? fmt.dim(`  (off on ${left.join(', ')})`) : ''}`);
+    const others = (state?.monitors_off ?? []).filter(name => name !== monitor);
+    out.success(`${off ? `Backdrop off on ${monitor}` : `Backdrop on again on ${monitor}`}${others.length ? fmt.dim(`  (still off on ${others.join(', ')})`) : ''}`);
   }
 
   // `backdrop restack`, for programs that draw overlays: run when their window maps or changes between
