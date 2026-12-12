@@ -88,6 +88,9 @@ The GPU RIFE runs on (its Vulkan device number), \-1 for the CPU; a GPU job move
 \fBdisplay.allow_upscale\fR (boolean, default \fBfalse\fR)
 Show media smaller than the monitor
 .TP
+\fBdisplay.rating_weights\fR (list, default \fBnull\fR)
+Times each shuffle cycle holds an item, by rating, as YAML: { new: 1, 1: 1, 2: 2, 3: 3 }; repeats are spread apart. Empty for once each
+.TP
 \fBdisplay.order\fR (choice, default \fBrandom\fR, one of shuffle, random)
 How next with filters picks a match: random (any still ahead) or shuffle (the next in order)
 .TP

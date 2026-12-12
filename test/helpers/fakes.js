@@ -29,7 +29,11 @@ export class FakeMpvClient extends EventEmitter {
     const playlist = this.entries();
     if (!playlist) return;
     if (name === 'playlist-remove' && Number.isInteger(args[0])) playlist.splice(args[0], 1);
-    else if (name === 'playlist-clear') playlist.splice(0, playlist.length, ...playlist.filter(entry => entry.current));
+    else if (name === 'playlist-move' && Number.isInteger(args[0]) && Number.isInteger(args[1])) {
+      // mpv puts the entry before index2, or last when index2 is the count
+      const [entry] = playlist.splice(args[0], 1);
+      playlist.splice(args[1] > args[0] ? args[1] - 1 : args[1], 0, entry);
+    } else if (name === 'playlist-clear') playlist.splice(0, playlist.length, ...playlist.filter(entry => entry.current));
     else if (name === 'loadfile' && args[1] === 'insert-at') playlist.splice(args[2], 0, { filename: args[0], id: this.nextEntryId++ });
     else if (name === 'loadfile' && /^append/.test(args[1] ?? '')) playlist.push({ filename: args[0], id: this.nextEntryId++ });
   }

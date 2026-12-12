@@ -135,6 +135,15 @@ const SECTIONS = {
       kind: 'integer', min: -1, max: 15, help: 'The GPU RIFE runs on (its Vulkan device number), -1 for the CPU; a GPU job moves to the CPU on the kernel\'s first sign of a hang'
     }),
     allow_upscale: field(boolean, { kind: 'boolean', help: 'Show media smaller than the monitor' }),
+    rating_weights: field(value => {
+      if (value === null) return value;
+      if (!isObject(value) || !Object.keys(value).length) fail('null, or a mapping of new, 1, 2 and 3 to times per cycle ({ new: 1, 1: 1, 2: 2, 3: 3 })');
+      for (const [key, times] of Object.entries(value)) {
+        if (!['new', '1', '2', '3'].includes(String(key))) fail(`keys new, 1, 2 and 3, not "${key}"`);
+        if (!Number.isInteger(times) || times < 1 || times > 10) fail(`times per cycle from 1 to 10 (${key}: ${JSON.stringify(times)})`);
+      }
+      return value;
+    }, { kind: 'list', nullable: true, help: 'Times each shuffle cycle holds an item, by rating, as YAML: { new: 1, 1: 1, 2: 2, 3: 3 }; repeats are spread apart. Empty for once each' }),
     order: field(oneOf(ORDERS), { kind: 'choice', choices: ORDERS, help: 'How next with filters picks a match: random (any still ahead) or shuffle (the next in order)' }),
     notify: field(oneOf(NOTIFY_MODES), { kind: 'choice', choices: NOTIFY_MODES, help: 'Desktop notifications: on commands, on every load, or off' }),
     xwinwrap_args: field(strings, { readOnly: true, kind: 'strings', help: 'xwinwrap arguments, one per line; -g geometry is added per monitor' }),

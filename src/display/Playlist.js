@@ -197,8 +197,65 @@ function shuffleItems(items, random = Math.random) {
   return result;
 }
 
-// Shuffled order with the last item shown on this monitor first, so a restart resumes it
-export function orderPlaylist(media, lastMediaId, random = Math.random) {
+// display.rating_weights: how many times a cycle holds an item, by its rating ({ new: 1, 1: 1, 2: 2, 3: 3 }), or
+// null for once each
+export function ratingWeights(display) {
+  return display?.rating_weights ?? null;
+}
+
+// The times one cycle holds an item: weights.new for a new item, weights[N] for one rated N, 1 for anything else
+export function weightOf(media, weights, ratings) {
+  if (!weights || !media) return 1;
+  const key = media.status === 'new' ? 'new' : String(ratings?.get(media.id) ?? '');
+  const weight = weights[key];
+  return Number.isInteger(weight) && weight > 0 ? weight : 1;
+}
+
+// One cycle with each item counts(item) times, its copies spread evenly over it (each copy k of c sits near
+// (k + u) / c of the way through, u random per item), then neighbours that are the same item swapped apart where
+// another place allows it. key(item) tells copies of an item apart from other items.
+export function spreadOrder(items, counts, { random = Math.random, key = item => item.id } = {}) {
+  const placed = [];
+  for (const item of items) {
+    const count = Math.max(1, counts(item));
+    const offset = random();
+    for (let copy = 0; copy < count; copy++) placed.push({ item, at: (copy + offset) / count + random() * 1e-6 });
+  }
+  const order = placed.sort((a, b) => a.at - b.at).map(entry => entry.item);
+  return separateRepeats(order, key);
+}
+
+// Moves an entry that repeats the one before it to the first place further on where it repeats neither neighbour;
+// one item outnumbering all the rest keeps some repeats, as it must
+export function separateRepeats(order, key = item => item.id) {
+  const result = [...order];
+  const fits = (index, item) => key(result[index - 1] ?? {}) !== key(item) && key(result[index] ?? {}) !== key(item);
+  for (let i = 1; i < result.length; i++) {
+    if (key(result[i]) !== key(result[i - 1])) continue;
+    const [item] = result.splice(i, 1);
+    let place = -1;
+    for (let j = i + 1; j <= result.length; j++) {
+      if (fits(j, item)) { place = j; break; }
+    }
+    if (place === -1) {
+      for (let j = 1; j < i; j++) {
+        if (fits(j, item)) { place = j; break; }
+      }
+    }
+    result.splice(place === -1 ? i : place, 0, item);
+  }
+  return result;
+}
+
+// Shuffled order with the last item shown on this monitor first, so a restart resumes it. With counts (an item's
+// times per cycle, rating_weights), each item that many times, spread apart.
+export function orderPlaylist(media, lastMediaId, random = Math.random, counts = null) {
+  if (counts) {
+    const order = spreadOrder(shuffle(media, random), counts, { random });
+    const lastIndex = order.findIndex(item => item.id === lastMediaId);
+    if (lastIndex > 0) order.unshift(...order.splice(lastIndex, 1));
+    return separateRepeats(order);
+  }
   const shuffled = shuffle(media, random);
   const lastIndex = shuffled.findIndex(item => item.id === lastMediaId);
   if (lastIndex > 0) {
@@ -249,19 +306,63 @@ export async function queueMatching(client, paths, { random = false, rng = Math.
 // last entry to the first. Entries are compared by mpv's entry id rather than position, which removals,
 // appends and random moves shift between loads. The playing entry goes back to the front so the new pass
 // covers every entry. Returns the id of the entry now playing, for the next call.
-export async function reshuffleOnWrap(client, previousEntryId) {
+// weighted: { counts(path), mediaOf(path), monitor, random } for display.rating_weights: the next pass holds each
+// file counts(path) times, spread apart (arrangeCycle), in place of mpv's shuffle.
+export async function reshuffleOnWrap(client, previousEntryId, weighted = null) {
   const playlist = await client.getProperty('playlist');
   const position = playlist.findIndex(entry => entry.current);
   const entryId = playlist[position]?.id ?? null;
   // With two entries a reshuffle that keeps the playing one first changes nothing
-  if (position !== 0 || playlist.length < 3 || previousEntryId === undefined || previousEntryId === null
+  const files = new Set(playlist.map(entry => entryPath(entry.filename))).size;
+  if (position !== 0 || (playlist.length < 3 && !(weighted && files > 1)) || previousEntryId === undefined || previousEntryId === null
     || playlist.at(-1).id !== previousEntryId) {
+    return entryId;
+  }
+  if (weighted) {
+    await arrangeCycle(client, playlist, weighted);
     return entryId;
   }
   await client.command('playlist-shuffle');
   const shuffled = (await client.getProperty('playlist')).findIndex(entry => entry.id === entryId);
   if (shuffled > 0) await client.command('playlist-move', shuffled, 0);
   return entryId;
+}
+
+// Rearranges mpv's playlist, the playing entry first, into a new weighted cycle: entries moved into place by id, a copy
+// loaded where a file needs more than it has (with the URL and prescale its entries play with), and surplus copies
+// removed from the end. Each step is mirrored here, so no read is needed between them.
+async function arrangeCycle(client, playlist, { counts, mediaOf = () => null, monitor = null, random = Math.random }) {
+  const current = playlist[0];
+  const byPath = new Map();
+  for (const entry of playlist) {
+    const file = entryPath(entry.filename);
+    if (!byPath.has(file)) byPath.set(file, { path: file, filename: entry.filename, ids: [] });
+    if (entry !== current) byPath.get(file).ids.push(entry.id);
+  }
+  const currentPath = entryPath(current.filename);
+  const files = shuffle([...byPath.values()], random);
+  let order = spreadOrder(files, file => counts(file.path), { random, key: file => file.path });
+  // The playing entry opens the cycle as one of its file's copies
+  order.splice(order.findIndex(file => file.path === currentPath), 1);
+  order = separateRepeats([byPath.get(currentPath), ...order], file => file.path);
+  const ids = playlist.map(entry => entry.id);
+  for (let i = 1; i < order.length; i++) {
+    const file = order[i];
+    const id = file.ids.shift();
+    if (id === undefined) {
+      const media = mediaOf(file.path) ?? { path: file.path };
+      await loadMedia(client, media, 'insert-at', monitor, { url: file.filename, index: i });
+      ids.splice(i, 0, null);
+      continue;
+    }
+    const from = ids.indexOf(id);
+    if (from !== i) {
+      await client.command('playlist-move', from, i);
+      ids.splice(from, 1);
+      ids.splice(i, 0, id);
+    }
+  }
+  for (let left = ids.length - order.length; left > 0; left--) await client.command('playlist-remove', order.length);
 }
 
 // mpv contrast for a stored dim amount (0 rather than -0 when undimmed). mpv's contrast scales every channel by
@@ -326,10 +427,13 @@ export function plannedPlay(media, limits, { imageDuration, position = 0 } = {})
 // imageDuration overrides display.image_duration (one next or the menu set)
 export async function loadPlaylist(client, { database, config, mode, monitor, random, lastMediaId, imageDuration, exclude }) {
   const { display } = config;
+  const weights = ratingWeights(display);
+  const ratings = weights ? database.latestRatings() : null;
   const media = orderPlaylist(
     eligibleMedia(database, mode, monitor, { allowUpscale: display.allow_upscale, exclude }),
     lastMediaId ?? database.getSetting(lastMediaKey(mode, monitor.name)),
-    random
+    random,
+    weights ? item => weightOf(item, weights, ratings) : null
   );
 
   for (const [name, value] of Object.entries(modeProperties(mode, imageDuration ?? display.image_duration))) {

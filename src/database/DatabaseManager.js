@@ -522,6 +522,12 @@ export class DatabaseManager {
     return this.db.prepare('SELECT * FROM ratings WHERE media_id = ? AND id < ? ORDER BY id DESC LIMIT 1').get(mediaId, beforeId) ?? null;
   }
 
+  // Every item's latest rating, as a Map of media id to 0-3 (display.rating_weights)
+  latestRatings() {
+    const rows = this.db.prepare('SELECT r.media_id, r.rating FROM ratings r WHERE r.id = (SELECT MAX(id) FROM ratings WHERE media_id = r.media_id)').all();
+    return new Map(rows.map(row => [row.media_id, row.rating]));
+  }
+
   // The latest rating undo can act on; final ratings are skipped
   getLastRating() {
     return this.db.prepare('SELECT * FROM ratings WHERE final = 0 ORDER BY id DESC LIMIT 1').get() ?? null;

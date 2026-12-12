@@ -332,6 +332,7 @@ export class ConfigManager {
         smooth_stop_load: 0.75,
         smooth_cache_gb: 10,
         allow_upscale: false,
+        rating_weights: null,
         order: 'random',
         notify: 'commands',
         xwinwrap_args: ['-b', '-s', '-st', '-sp', '-nf', '-ov', '-fdt', '-ni'],

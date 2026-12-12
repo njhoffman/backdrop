@@ -116,6 +116,10 @@ describe('config schema', () => {
     expect(checkSetting('display.image_duration', '2m')).to.equal(120);
     expect(() => checkSetting('display.notify', 'loud')).to.throw('display.notify must be commands, all or off, not "loud"');
     expect(checkSetting('display.whatever', 1)).to.equal(1);
+    expect(checkSetting('display.rating_weights', { new: 1, 3: 3 })).to.deep.equal({ new: 1, 3: 3 });
+    expect(checkSetting('display.rating_weights', null)).to.equal(null);
+    expect(() => checkSetting('display.rating_weights', { 4: 2 })).to.throw('keys new, 1, 2 and 3');
+    expect(() => checkSetting('display.rating_weights', { 3: 0 })).to.throw('times per cycle from 1 to 10');
     expect(checkSetting('display.night_dim', { time: '22:00-06:00', dim: 30 })).to.deep.equal({ time: '22:00-06:00', dim: 30 });
     expect(checkSetting('display.night_dim', null)).to.equal(null);
     for (const bad of [{ time: '22:00', dim: 30 }, { time: '22:00-06:00', dim: 130 }, { time: '22:00-06:00', dim: 30, extra: 1 }, 'night']) {

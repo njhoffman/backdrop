@@ -7,7 +7,7 @@ import path from 'path';
 import { MpvClient } from './MpvClient.js';
 import { listMonitors, selectMonitors, missingMonitors, geometry, runBounded } from './Monitors.js';
 import {
-  getMode, displayMode, lastMediaKey, loadPlaylist, syncPlaylist, appendToPlaylist, modeOfKind, removeFailedEntry, contrastFor, reshuffleOnWrap,
+  getMode, displayMode, lastMediaKey, loadPlaylist, syncPlaylist, appendToPlaylist, modeOfKind, removeFailedEntry, contrastFor, reshuffleOnWrap, ratingWeights, weightOf,
   playbackLimits, plannedPlay, dropEntries, playlistMatch, describePlaylistFilter, loadStreams, streamFor, streamLimits
 } from './Playlist.js';
 import { Importer } from '../library/Importer.js';
@@ -1056,7 +1056,7 @@ export class Daemon {
     }
     if (stale()) return;
     try {
-      screen.entryId = await reshuffleOnWrap(screen.client, screen.entryId);
+      screen.entryId = await reshuffleOnWrap(screen.client, screen.entryId, this.weightedCycle(screen));
     } catch (error) {
       this.logger.warn('Failed to reshuffle playlist', { monitor: screen.monitor.name, error: error.message });
     }
@@ -1087,6 +1087,15 @@ export class Daemon {
     await this.bounce.onLoaded(screen, media);
     if (stale()) return;
     await this.smoothing.onLoaded(screen, media, filename);
+  }
+
+  // display.rating_weights for the next pass of a monitor's playlist, or null to shuffle each file once (reshuffleOnWrap)
+  weightedCycle(screen) {
+    const weights = ratingWeights(this.config.get().display);
+    if (!weights) return null;
+    const ratings = this.database.latestRatings();
+    const mediaOf = file => this.database.getMediaByPath(file);
+    return { counts: file => weightOf(mediaOf(file), weights, ratings), mediaOf, monitor: screen.monitor };
   }
 
   // A stream of the wallpaper preset began: its speed, how long it plays, and the colors the visualizer takes from it.

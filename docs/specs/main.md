@@ -82,6 +82,11 @@ IPC socket) would break a wallpaper.
   carries its own prescale. The item last shown in the mode on that monitor goes first, so
   startup and toggling back resume it. mpv loops the playlist, and the daemon reshuffles it each time playback
   wraps from the last entry to the first (keeping the playing entry first), so no two passes repeat an order.
+- **Rating weights:** `display.rating_weights` (`{ new: 1, 1: 1, 2: 2, 3: 3 }`; off, once each, unless set) has
+  each pass hold an item that many times by its latest rating, the copies spread evenly over the pass and never
+  two in a row where another order allows (`spreadOrder`). The first load orders the playlist so; at each wrap the
+  daemon arranges mpv's playlist into a new weighted pass itself (`arrangeCycle`: entries moved by id, copies
+  loaded or removed) in place of mpv's shuffle, so a rating changed meanwhile counts from the next pass.
 - **Order:** `next`, `skip`, `go-next` and `keep --next` advance through the shuffled playlist, which is
   already random, so the daemon's preview of the next entry is ready and nothing repeats within a pass.
   `display.order` (`random`, the default, or `shuffle`) and `--random`/`--no-random` decide only how a

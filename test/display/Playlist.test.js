@@ -6,7 +6,7 @@ import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import {
   MODES, getMode, setMode, otherMode, modeOfKind, lastMediaKey, eligibleMedia, shuffle, orderPlaylist,
   modeProperties, loadPlaylist, syncPlaylist, appendToPlaylist, queueMatching, reshuffleOnWrap, randomOrder,
-  playbackLimits, validVideoDuration, dropEntries, removeEntry, getPlaylistFilter, setPlaylistFilter, describePlaylistFilter, playlistMatch,
+  playbackLimits, validVideoDuration, dropEntries, removeEntry, spreadOrder, separateRepeats, weightOf, reshuffleOnWrap as reshuffle, getPlaylistFilter, setPlaylistFilter, describePlaylistFilter, playlistMatch,
   countPlaylistMatches, PLAYLIST_FILTER, getWallpaperPreset, setWallpaperPreset, activePlaylistFilter, displayMode,
   loadStreams, streamFor, streamLimits
 } from '../../src/display/Playlist.js';
@@ -540,6 +540,56 @@ describe('Playlist', () => {
       const removed = new FakeMpvClient({ playlist: entries([6, 7, 8], 6) });
       expect(await reshuffleOnWrap(removed, 5)).to.equal(6);
       expect(removed.commands.every(cmd => cmd[0] === 'get_property')).to.be.true;
+    });
+  });
+
+  describe('rating weights', () => {
+    // A seeded generator, so the orders are the same on every run
+    const seeded = (seed = 7) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const repeatsNextToEachOther = order => order.some((item, index) => index && item === order[index - 1]);
+
+    it('holds each item its weight\'s times per cycle, never two of one in a row', () => {
+      const items = ['a', 'b', 'c', 'd'].map(id => ({ id }));
+      const counts = { a: 3, b: 2, c: 1, d: 1 };
+      for (let seed = 1; seed < 40; seed++) {
+        const order = spreadOrder(items, item => counts[item.id], { random: seeded(seed) }).map(item => item.id);
+        expect(order).to.have.length(7);
+        expect(order.filter(id => id === 'a')).to.have.length(3);
+        expect(repeatsNextToEachOther(order), order.join('')).to.equal(false);
+      }
+    });
+
+    it('keeps the repeats it cannot separate when one item outnumbers the rest', () => {
+      const order = separateRepeats([{ id: 1 }, { id: 1 }, { id: 2 }, { id: 1 }]).map(item => item.id);
+      expect(order.filter((id, index) => index && id === order[index - 1])).to.have.length(1);
+      expect(separateRepeats([{ id: 1 }, { id: 1 }, { id: 2 }, { id: 3 }]).map(item => item.id)).to.deep.equal([1, 2, 1, 3]);
+    });
+
+    it('weighs new items by new and rated ones by their latest rating, once for anything else', () => {
+      const weights = { new: 1, 2: 2, 3: 3 };
+      const ratings = new Map([[2, 3], [3, 1]]);
+      expect(weightOf({ id: 1, status: 'new' }, weights, ratings)).to.equal(1);
+      expect(weightOf({ id: 2, status: 'kept' }, weights, ratings)).to.equal(3);
+      expect(weightOf({ id: 3, status: 'kept' }, weights, ratings)).to.equal(1);
+      expect(weightOf(null, weights, ratings)).to.equal(1);
+      expect(weightOf({ id: 2, status: 'kept' }, null, ratings)).to.equal(1);
+    });
+
+    it('arranges a wrapped playlist into a weighted cycle in mpv, the playing entry first', async () => {
+      const client = new FakeMpvClient({ playlist: [
+        { filename: '/m/a.mp4', id: 1, current: true }, { filename: '/m/b.mp4', id: 2 }, { filename: '/m/b.mp4', id: 3 },
+        { filename: '/m/c.mp4', id: 4 }, { filename: '/m/c.mp4', id: 5 }, { filename: '/m/d.mp4', id: 6 }
+      ] });
+      const counts = { '/m/a.mp4': 3, '/m/b.mp4': 1, '/m/c.mp4': 2, '/m/d.mp4': 1 };
+      expect(await reshuffle(client, 6, { counts: file => counts[file], random: seeded(3) })).to.equal(1);
+      const files = client.properties.playlist.map(entry => entry.filename);
+      expect(files[0]).to.equal('/m/a.mp4');
+      expect(client.properties.playlist[0].id).to.equal(1);
+      expect(files.filter(file => file === '/m/a.mp4')).to.have.length(3);
+      expect(files.filter(file => file === '/m/b.mp4')).to.have.length(1);
+      expect(files.filter(file => file === '/m/c.mp4')).to.have.length(2);
+      expect(files).to.have.length(7);
+      expect(repeatsNextToEachOther(files), files.join(' ')).to.equal(false);
     });
   });
 
