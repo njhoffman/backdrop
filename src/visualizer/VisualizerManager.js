@@ -1409,7 +1409,7 @@ export class VisualizerManager {
     void this.recolor(entry.monitor.name);
   }
 
-  // Writes pipe commands, one line each, together after any earlier writes; resolves once written
+  // Writes pipe commands, one line each, together after any earlier writes; resolves once written, or once the pipe is full (written)
   sendCommands(entry, lines) {
     // What it deals changes: milkglass says again when it still has none to show
     if (entry.projectm?.problem && lines.some(line => REDEALS.test(line))) {
@@ -1420,7 +1420,7 @@ export class VisualizerManager {
       if (!entry.child.stdin || entry.child.stdin.destroyed) return;
       await this.pipeWrite(entry, lines.map(line => `${line}\n`).join(''));
     });
-    return entry.writing;
+    return this.written(entry);
   }
 
   start(monitor, instance, geometry, restarts = []) {
@@ -1630,7 +1630,8 @@ export class VisualizerManager {
     return this.sleeve.display(entry, change);
   }
 
-  // Writes colors to an instance's stdin, after any earlier writes; resolves once written. An adapter's
+  // Writes colors to an instance's stdin, after any earlier writes; resolves once written, or once the pipe is full
+  // (written). An adapter's
   // colorLines gives its own lines, which need no pacing; otherwise GLava's, one line per value (see PIPE_GAP_MS).
   sendColors(entry, colors) {
     entry.colors = colors;
@@ -1638,7 +1639,7 @@ export class VisualizerManager {
     // GLava is not reading (one before 1.16.5 stops while hidden): the newest colors go out once it drains
     if (entry.blocked) {
       entry.stale = true;
-      return entry.writing;
+      return this.written(entry);
     }
     const own = entry.adapter.colorLines?.(colors, entry.instance);
     if (own?.length) entry.told = true;
@@ -1652,12 +1653,12 @@ export class VisualizerManager {
         if (paced) await sleep(this.pipeGap);
       }
     });
-    return entry.writing;
+    return this.written(entry);
   }
 
   // Sends colors as sendColors does, fading from the ones sent last over the instance's palette.transition: one step
   // of every value per line gap, so about 10 steps a second, 5 for a gradient (fg and fg2). Only GLava's piped colors
-  // fade; a newer send or fade cuts it short. Resolves once written.
+  // fade; a newer send or fade cuts it short. Resolves once written, or once the pipe is full.
   // From the colors showing (a fade cut short leaves them partway), over palette.transition unless seconds says
   fadeColors(entry, colors, { seconds = entry.instance.palette?.transition ?? 0, from = entry.shown ?? entry.colors } = {}) {
     const names = Object.keys(colors);
@@ -1679,7 +1680,7 @@ export class VisualizerManager {
           if (step < steps) await sleep(this.fadeStep);
         }
       });
-      return entry.writing;
+      return this.written(entry);
     }
     const steps = Math.max(1, Math.round((seconds * 1000) / (this.pipeGap * names.length)));
     entry.writing = entry.writing.then(async () => {
@@ -1691,7 +1692,24 @@ export class VisualizerManager {
         }
       }
     });
-    return entry.writing;
+    return this.written(entry);
+  }
+
+  // What a caller of sendColors, fadeColors or sendCommands waits for: the writes queued so far, or only until the
+  // pipe is found full. A GLava that stops reading (one before 1.16.5 while hidden) keeps it full for as long as it
+  // is hidden, and the callers include the daemon's queue (a song's cover colors, the automatic preset's samples): it
+  // must not wait for GLava to show again. The writes still go out in order once it drains, the newest colors last.
+  written(entry) {
+    if (entry.blocked) return Promise.resolve();
+    return new Promise(resolve => {
+      const waiters = (entry.waiters ??= new Set());
+      const done = () => {
+        waiters.delete(resolve);
+        resolve();
+      };
+      waiters.add(resolve);
+      entry.writing.then(done, done);
+    });
   }
 
   // Writes to GLava's pipe. When the pipe is full, Node would queue every later write in memory and GLava would
@@ -1707,6 +1725,9 @@ export class VisualizerManager {
       };
       for (const event of ['drain', 'close', 'error']) stdin.on(event, done);
     });
+    // Whoever waits for these writes goes on (written)
+    for (const resolve of entry.waiters ?? []) resolve();
+    entry.waiters?.clear();
     await entry.blocked;
     entry.blocked = null;
     if (entry.stale) {

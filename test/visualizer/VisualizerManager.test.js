@@ -3084,6 +3084,33 @@ describe('VisualizerManager', () => {
         expect(entry().blocked).to.equal(null);
       });
 
+      it('lets callers go on while the pipe is full, so the daemon\'s queue never waits for a hidden GLava', async () => {
+        manager = batching();
+        await manager.configure();
+        await manager.sync();
+        await settled();
+        const { stdin } = entry().child;
+        const record = stdin.write;
+        let full = true;
+        stdin.write = line => { record(line); return !full; };
+        writes.length = 0;
+        // The write that fills the pipe, then sends and a fade while it stays full: each resolves at once
+        const quick = promise => Promise.race([promise.then(() => true), new Promise(resolve => setTimeout(resolve, 200, false))]);
+        expect(await quick(manager.sendColors(entry(), { fg: '#101010ff', fg2: '#33aaccff' }))).to.equal(true);
+        expect(entry().blocked).to.exist;
+        expect(await quick(manager.sendColors(entry(), { fg: '#202020ff', fg2: '#33aaccff' }))).to.equal(true);
+        expect(await quick(manager.fadeColors(entry(), { fg: '#303030ff', fg2: '#33aaccff' }, { seconds: 1 }))).to.equal(true);
+        expect(await quick(manager.recolor('DP-3'))).to.equal(true);
+        // Drained: the newest colors go out
+        full = false;
+        stdin.emit('drain');
+        await new Promise(resolve => setTimeout(resolve, 20));
+        await entry().writing;
+        expect(own().at(-1)[1]).to.match(/^fg = /);
+        expect(entry().blocked).to.equal(null);
+        expect(entry().waiters.size).to.equal(0);
+      });
+
       it('stops waiting when GLava exits with the pipe full', async () => {
         manager = batching();
         await manager.configure();

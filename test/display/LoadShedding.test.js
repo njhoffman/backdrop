@@ -7,6 +7,7 @@ import { Daemon, readState } from '../../src/display/Daemon.js';
 import { getMode, getChosenMode, getModeHold, setMode, setModeHold, displayMode } from '../../src/display/Playlist.js';
 import { FakeMpvClient, FakeChild, makeConfig, silentLogger, LISTMONITORS_TWO } from '../helpers/fakes.js';
 import { notifications } from '../helpers/setup.js';
+import { settlesWithin } from '../../src/utils/wait.js';
 
 describe('Load shedding', () => {
   let tempDir, db, config, spawned, clients, replaced, calls, lightened, visualizers, load, time, daemon, battery;
@@ -252,6 +253,23 @@ describe('Load shedding', () => {
     expect(state.wallpaper).to.equal(true);
     expect(state.load.level).to.equal('off');
     expect(state.monitors.map(monitor => monitor.socket)).to.deep.equal([null, null]);
+  });
+
+  it('goes off from the queue with a monitor check queued behind it, which then starts no wallpaper', async () => {
+    await daemon.start();
+    load = 25;
+    await daemon.load.check();
+    time += 1_000_000;
+    // A monitor check (a poll, an i3 output event) queued while the load check runs
+    const lighten = visualizers.setLightened;
+    visualizers.setLightened = async on => { daemon.checkMonitors(); return lighten(on); };
+    const started = spawned.length;
+    const check = daemon.enqueue(() => daemon.load.check());
+    expect(await settlesWithin(check, 1000)).to.equal(true);
+    await daemon.reconciling;
+    expect(daemon.load.level).to.equal('off');
+    expect(daemon.screens.size).to.equal(0);
+    expect(spawned.length).to.equal(started);
   });
 
   it('a control request during off does not stop the daemon', async () => {

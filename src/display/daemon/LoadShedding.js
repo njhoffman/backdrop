@@ -84,8 +84,9 @@ export class LoadShedding {
     await daemon.visualizers.setLightened(level !== 'normal');
 
     if (level === 'off') {
-      // A monitor being added could otherwise start its wallpaper after this has stopped the others
-      await daemon.reconciling;
+      // Never waits for a monitor check: this runs in the daemon's queue, and a check queued behind it would wait on
+      // this in turn. None can start a wallpaper after this anyway: each runs in the queue, and sees the level off
+      // (showsWallpaper) already
       await daemon.controls.stopWallpapers();
       await daemon.visualizers.setSuspended(true);
     } else if (previous === 'off') {

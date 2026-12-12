@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.113.2] - 2026-12-12
+
+### Fixed
+
+- The daemon no longer stops answering when the load reaches its off level while a monitor check is waiting: the load check waited on that check, which waited on it in turn.
+- A GLava that stops reading its colors (versions before 1.16.5 while hidden) no longer holds every request to the daemon until it shows again: a song change or a wallpaper sample goes on, and the newest colors go out once GLava reads again.
+
 ## [3.113.1] - 2026-12-12
 
 ### Fixed
