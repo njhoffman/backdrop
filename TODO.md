@@ -5,11 +5,29 @@ manager that displays everything through mpv IPC sockets. Section 1 covers bugs 
 surveying the current code; the remaining sections are the planned redesign, roughly in
 dependency order.
 
-Reviewed: 2026-12-08
+Reviewed: 2026-12-12
 
 Categories: risk cleanup contract security
 
 ## 3. Display engine on mpv sockets
+
+- [~] **A failed retry of a given-up monitor is never retried.** (p2) [bug] (added 2026-12-12) `scheduleRetry` (`src/display/Daemon.js`) runs once, 10 minutes after the daemon gives up on a monitor; when that start fails in `startWallpaper` (its `connect` throws), the screen is dropped and nothing schedules another, so the monitor stays black until a hotplug or `start --wallpaper`. Same for a failed start from `ControlRequests.startWallpapers` and the load-shedding restore. Found in the 2026-12-12 review.
+- [ ] **X requests have no timeout.** (p2) [risk] (added 2026-12-12) `withX11` (`src/display/x11.js`) awaits node-x11 replies and `close()` with no limit, and node-x11 never fails pending callbacks when its stream ends. A connection lost mid-request, or a long server grab, hangs `placeWallpaper` inside the daemon queue: every later control request times out at 15 s and monitor checks stop. Bound each call (and the close) and fail it.
+- [ ] **SIGTERM waits for the whole daemon queue.** (p2) [risk] (added 2026-12-12) `Daemon.stop` awaits `this.reconciling`, an `enqueue()` promise, so one hung queued task (an X request, a visualizer switch) keeps `backdrop stop` and SIGTERM from ever taking the wallpapers down. Only the crash path is bounded (`settlesWithin`); bound this one too.
+- [ ] **Load handlers of quick successive loads interleave.** (p2) [bug] (added 2026-12-12) `onFileLoaded` is not serialized and has no staleness check (`onSpeed` has one). With rapid `next`, a run of unplayable files or `next_on_song` on several screens, A's `applyLimits` (`loop-file`/`end` are global mpv options) can land after B's, so B ends at A's duration and the fade timer is A's; A's bounce, smoothing and notify also run for an item no longer playing. Drop a handler whose item is no longer the screen's current one.
+- [ ] **xwinwrap's exit leaves its mpv running.** (p2) [bug] (added 2026-12-12) `handleExit` restarts a screen when xwinwrap exits without signalling its process group (the stop, health check and first-file kill all use `killGroup`). If xwinwrap dies of an X error while mpv lives on, each restart leaks an mpv that decodes and holds GPU memory, and `findOrphans` misses them after a crash (it filters on the group leader's start time).
+- [ ] **`removeEntry` can drop the wrong playlist entry.** (p3) [bug] (added 2026-12-12) `Playlist.removeEntry` reads mpv's playlist, then removes by index, while CLI processes move entries over their own connections (`queueMatching`'s `playlist-move`, `next`). A filtered `next` landing in between removes another entry, possibly the playing one. Remove by matching the filename at the index first, or retry when it moved.
+- [ ] **The X watcher can keep a dead connection.** (p3) [bug] (added 2026-12-12) `X11Watcher.start` attaches the `end` listener before it assigns `this.client`, and `lost()` ignores a client that is not current: a connection that drops during the first `QueryTree` walk is stored as live, `connected` stays true and no retry is scheduled, so restacking waits for events that never come.
+- [ ] **`findOrphans` trusts the dead daemon's pid alone.** (p3) [bug] (added 2026-12-12) `children.js` checks the recorded daemon by pid without the start time used everywhere else; after a SIGKILL, a reused pid makes `start` take the record as live and reap nothing, leaving a second set of wallpapers.
+- [ ] **A control request that throws is never answered.** (p2) [bug] (added 2026-12-12) Its id stays out of `state.json` `handled`, so the CLI waits the full 15 s and says the daemon "did not answer" instead of giving the error. Record the failure with its message in `handled` and have `DisplayControl` print it.
+- [ ] **Watches that fail are not set up again.** (p3) [bug] (added 2026-12-12) An import folder missing at daemon start, or one whose watch errors, is never watched again until a restart (`ImportWatcher`); the config file's watcher is not re-established after an `error` event, so live config changes stop silently. Retry them on a timer and log once.
+- [ ] **`backdrop retry MONITOR`, and the retry time in status.** (p3) [feature] (added 2026-12-12) After the daemon gives up on a monitor, `status` and `doctor` do not say so or when it tries again. Show "given up, retried at HH:MM" per monitor and add a way to try now (`backdrop start --wallpaper` restarts every screen today).
+- [ ] **Rated items come round more often.** (p3) [feature] (added 2026-12-12) The shuffle treats a 3 like a new item. A `display.rating_weights` (say new 1, 1: 1, 2: 2, 3: 3) would let the shuffle place each item that many times per cycle, or draw by weight, so the favorites show up more without a playlist filter.
+- [ ] **Wallpapers by time of day.** (p3) [feature] (added 2026-12-12) The automatic preset already has time conditions; the wallpaper has none. Rules such as `{ after: '21:00', tag: dark }` or a brightness range (with the stored brightness, section 5) would play dark items at night and bright ones by day, as a playlist filter the daemon sets and clears on the hour.
+- [ ] **Go easy on battery.** (p3) [feature] (added 2026-12-12) On charon unplugged, the wallpaper's video decoding and the visualizer cost battery. A `power` section like `load`: on battery, images only (or a lower frame rate) and the visualizer off, back on AC; read from `/sys/class/power_supply` or upower, shown in status.
+- [ ] **Keep and skip from the notification.** (p3) [feature] (added 2026-12-12) With `display.notify: all` each load shows a notification; notify-send's actions (`-A keep=Keep -A skip=Skip`, waited for in the background) would rate the item from it, the monitor known from where it was shown.
+- [ ] **What played lately.** (p3) [feature] (added 2026-12-12) `backdrop history [-m MONITOR]`: the items each monitor showed, newest first, with how long and the rating given; `prev` goes back only through mpv's playlist. A menu page (and the web Library's sort) to play one of them again.
+- [ ] **One video across every monitor.** (p3) [feature] (added 2026-12-12) A span mode that plays one wide item over the monitors' bounding box (one xwinwrap over the root area, or each mpv cropping its part with `video-crop`), for panoramas and side-by-side setups.
 
 - [x] **mpv hung on a video change.** (p3) [bug] (added 2026-12-10) (done 2026-12-10 11:26) Once in four benchmark runs (3.97.0, mpv 0.41.0, nvdec): it stopped answering at `playlist-next`, the wallpaper's fade waiting too, until the health check started it again some 45 s later. Find out whether mpv or the order of the fade and the load causes it. Done (3.98.0): mpv's drawing thread waits for good in NVIDIA's Vulkan driver (gdb), given nvdec's frames. Reproduced in four runs of four, within 2 to 50 video changes; OpenGL (`--gpu-api=opengl`, now given on NVIDIA) ran 523 without, and Vulkan with nvdec-copy 116.
 - [x] **mpv IPC display backend.** (p1) [feature] (done 2026-10-21 22:20) Replace the external `get-name` / `play-prev` / `play-next` hooks with a backend that owns mpv and talks JSON IPC over `--input-ipc-server`.
@@ -171,7 +189,7 @@ Categories: risk cleanup contract security
   Done in 3.4.5: `writeDaemonState(dir, state)` in `test/helpers/fakes.js` (a temporary file per write, renamed into
   place) replaces every `fs.writeJson(statePath(...))` in the tests: 13 files, among them the concurrent stand-ins in
   `control.test.js` and `VisualizerCommand.test.js` the item did not list.
-- [ ] **The stacking test's mpv restart timed out once.** (p3) [test] (added 2026-11-27) `visualizer stacking on a virtual X server keeps
+- [x] **The stacking test's mpv restart timed out once.** (p3) [test] (added 2026-11-27) (done 2026-12-12 00:05) `visualizer stacking on a virtual X server keeps
       it above the wallpaper the daemon starts after mpv dies` failed in a full run on 2026-11-27 (3.5.0, which changes
       only the encoders): no new `window-id` within 30 s of killing mpv. That run took 2:02 against the usual 1:32, and
       the file passed 3 runs alone and 3 more beside 24 busy CPU loops. A suspect to rule out: since 3.4.7
@@ -180,6 +198,8 @@ Categories: risk cleanup contract security
       `silentLogger`) to see which restart path ran.
       3.5.2: the test keeps the daemon's warnings and errors, and a timeout prints the last ten with their times, so
       the next failure says which restart path ran. Open until it fails again.
+      2026-12-12: closed; it passed all 19 full runs recorded since 2026-12-10 (test-progress) and failed in none
+      since 2026-11-27. The timeout prints the restart path if it ever comes back; reopen then.
 - [x] **The mpv no-file kill test is flaky under load.** (p3) [test] (done 2026-11-27 20:57) `Daemon restarts when mpv opens no file kills it once
       the wait is over, so the restart path tries again` failed once in a full run on 2026-11-22 (expected no kill, got
       `[-1001, 'SIGKILL']`) and passed three runs of `test/display/Daemon.test.js` alone. Likely a fixed wait racing the
@@ -328,6 +348,9 @@ Categories: risk cleanup contract security
       `vo-configured` false (its video output failed: under Xvfb a failing `--gpu-context` gives exactly that) is killed
       for one more start, and a second blank start notifies instead of looping (`Daemon.checkFirstFrame`). Still open:
       the cause, which needs a hotplug to reproduce.
+      2026-12-12 review: a failed start in the retry 10 minutes after giving up scheduled no further retry, so a
+      monitor whose cause outlasted one retry stayed black until a hotplug (fixed in 3.107.1, see section 3's
+      review items).
 - [x] **The monitor poll makes X re-read every monitor's EDID every 5 s.** (p2) [perf] (done 2026-11-10 15:51) `reconcileMonitors` runs
       `xrandr --listactivemonitors` every `MONITOR_POLL_MS` (5000); without `--current` xrandr asks the server to re-probe
       every connector, a DDC read of each EDID that blocks the X server (about 140 ms a call here, 2 reads with a laptop
@@ -487,6 +510,10 @@ Categories: risk cleanup contract security
       each transaction and skip the steps done. Done (3.101.1).
 
 ## 4. Media sources
+
+- [ ] **Pexels rate limits are not remembered.** (p2) [bug] (added 2026-12-12) On a 429 `PexelsSource` does not read the rate-limit headers, so `this.rateLimit` keeps its last good values and the pre-check never trips; `source_rate_limit:pexels` is saved but only `stats` reads it, so each new process sends requests into a known-exhausted quota. `download` counts a 429 as one failed item and goes on, failing every later item the same way. Stop the run at the first 429 with "rate limited until HH:MM, N remain", and check the saved limit before the first request.
+- [ ] **A removed Pexels item can come back.** (p2) [bug] (added 2026-12-12) `backdrop remove` deletes the media row (`deleteMedia`), unlike `purge`, which keeps it so a later search does not offer the item again: the next search for the same query inserts the source id as new and `download` fetches it again. Keep a row (status removed, no file) or a tombstone of removed source ids.
+- [ ] **A search failing on its first page leaves an empty saved search.** (p3) [bug] (added 2026-12-12) It shows in the facets, completion and `--query` matching though it found nothing. Drop the search row when no page was read.
       Since 2.24.0 `Daemon.applyLimits(screen, media, { elapsed })` recomputes limits mid-play for duration changes;
       observing mpv's `speed` property in `startScreen` and calling it on a change would close this.
 - [x] **Source plugin interface.** (p1) [refactor] (done 2026-10-27 14:46) `Source`/`SourceRegistry` provide search, metadata, normalized download
@@ -599,7 +626,9 @@ Categories: risk cleanup contract security
 - [ ] **Idle trigger: try it for real.** (p2) [feature] (added 2026-11-05) Built and off by default (`screensaver.idle`, `idle_minutes`, `max_load`), tested only with fakes. It should also not start over a fullscreen window
       or a video call, and it ends only with Escape like the key does; decide whether input should end an idle start.
 - [ ] **Polybar once came back in the screensaver.** (p2) [bug] (added 2026-11-05) A capture on 2026-11-05, about 27 s into a real entry at load 20, showed polybar on screen and no ring or bars, with the veil up.
-      A later entry logging the stacking and polybar's map state every 0.5 s for 22 s stayed correct throughout, as did a run without the workspace switch, so polybar's return is unexplained. The missing ring and bars are probably silence: the music was playing on a phone, so nothing reached the desktop's sink, and the ring's thin circle is easy to miss under the veil.
+      A later entry logging the stacking and polybar's map state every 0.5 s for 22 s stayed correct throughout, as did a run without the workspace switch, so polybar's return is unexplained.
+      2026-12-12: not seen again in a month of screensaver use, nor in the 71 preset screenshots of 2026-12-11 (all
+      cropped below polybar's top bar with it hidden). Keep open one more month, then drop. The missing ring and bars are probably silence: the music was playing on a phone, so nothing reached the desktop's sink, and the ring's thin circle is easy to miss under the veil.
 - [ ] **Screensaver on two monitors.** (p2) [test] (added 2026-11-05) Only tried on one output. `enterWorkspaces` names the others `backdrop-<output>` and restores each, tested on i3 under Xvfb with one output and with fakes for two; real multi-monitor focus and restore are unseen.
 - [x] **Show the screensaver in `status`.** (p3) [feature] (done 2026-11-10 17:01) `state.json` has `screensaver`, but `backdrop status`, `--json` (`docs/specs/json.md`) and the docs do not mention it, so the only way to ask is `backdrop screensaver status`.
       Done (2.76.0): a `Screensaver` row in plain `status`; `--json` already had `screensaver`.
@@ -653,6 +682,15 @@ Categories: risk cleanup contract security
 
 ## 8. CLI experience and packaging
 
+- [~] **The web pages break on any invalid value in the config.** (p2) [bug] (added 2026-12-12) `ConfigManager.reloadSection` loads the file strictly; the web server's `VisualizerService` (with `reload`) calls it on every request and `ConfigService.refresh` after every write, so one bad value anywhere (say `display.fade_ms: -1`) kills the Visualizer page and makes every Config page save report "Failed to load config". Load tolerantly and fail only for problems in the section being reloaded.
+- [ ] **A Config page save of several keys is not all or nothing.** (p3) [bug] (added 2026-12-12) `ConfigService` checks the merged config once, then writes each key with its own `setInFile`; when `spliceYaml` refuses the second (a flow mapping, an anchor) the first is already written and the request fails, and the daemon's config watch can see the file in between. Splice every key into one text, then write it once.
+- [ ] **A failed rating rollback loses the first error.** (p3) [bug] (added 2026-12-12) In `RatingService`, when the database write fails and moving the file back throws too, the rollback's error replaces the original, and the file sits in `media/` or `trash/` while the database keeps the old path. Report both and record where the file is.
+- [~] **Thumbnails can hang the web server.** (p2) [bug] (added 2026-12-12) `src/library/thumbnail.js` runs ffmpeg with no timeout; the web server makes two at a time (`THUMBNAIL_CONCURRENCY`), so two files ffmpeg hangs on (a stalled mount, an odd GIF) stop every Library thumbnail until `backdrop web` restarts.
+- [ ] **The web token reaches other local servers and the journal.** (p3) [security] (added 2026-12-12) Browsers send 127.0.0.1 cookies to every port, and the cookie holds the token the change header carries, so any other local server the browser visits gets the full credential (only matters with other users on the machine). `backdrop web` also prints the token URL, which `backdrop systemd --web` puts in the journal. Use a cookie-only session id apart from the header token, and print the URL without the token under systemd.
+- [ ] **Loading the config can write it.** (p3) [bug] (added 2026-12-12) `loadConfig` always runs `convertAbsoluteLoads`, which rewrites old absolute load values, even in the tolerant loads meant to read only (`ConfigService.describe`, `doctor`), and divides a shared value by this machine's CPU count, which the other host may not share. Convert only on the daemon's own load, and per host.
+- [ ] **Remove, search and download from the web pages.** (p3) [feature] (added 2026-12-12) The Library page can rate and play an item but not delete it (no `DELETE /api/media/:id`), and new media can come only from the CLI. Add remove (with the same confirm as the menu), and a Search panel that saves and downloads through the services the CLI uses.
+
+- [~] **Help in help-format v1.** (p2) [cleanup] (added 2026-12-11) `--help` is Commander's default layout: long one-line descriptions, `--monitor <name>`, no Examples or See also, no colors, and every help loads the config and database first and prints the version line. Bring every command's help into help-format v1 (line-1 summaries of at most 70 characters, Usage, Description, Commands, Arguments, Switches, Examples, See also; width and color rules; no config needed; timed in tests), and make the man page, README usage and completions from the same spec.
 - [x] **Flash the menu button that was picked.** (p3) [feature] (added 2026-12-10) (done 2026-12-10 02:54) The rofi fork from nh.55 fades a color over the row picked in a `-persist` menu (not nh.54, which can flash a button of the submenu drawn over it). Wanted: a `flash-color` in the themes, since the default is the selected row's dark text color; `flash N` over the control socket for entries picked by their own key; an `info` id for each row, different between menus, so a submenu ends the flash. Needs nh.55 installed to test (minerva has nh.53). Done: white, for keys too (`flash N`), each row known by its menu and key or label.
 - [x] **The man page tests time out under load.** (p3) [test] (done 2026-12-04 19:59) Each spawns `node src/index.js man N` (about 1.7 s alone),
       close to mocha's 2 s default, and both timed out in two full runs in a row on 2026-11-27 while passing on their own.
@@ -963,6 +1001,17 @@ Categories: risk cleanup contract security
       on|off` and its event for the end of an accept, it can stay. Done (3.102.0).
 
 ## 9. Music visualizer
+
+- [~] **Sampling a cover can hang the daemon.** (p1) [bug] (added 2026-12-12) `decode` in `src/visualizer/palette.js` runs ffmpeg with no timeout, and `sampleCover` reads the player's art URL (sleeved's HTTP server, or the peer's through the SSH tunnel) inside the daemon queue (`lyricsMessage`, `sampleTheCover`). A stalled response or a half-dead tunnel blocks every later queued task: control requests, screensaver on and off, preset switches.
+- [~] **A typo in `screensaver.preset` turns the visualizer off.** (p2) [bug] (added 2026-12-12) `screensaver.preset` and `preset_without_lyrics` take any name and nothing checks it against the presets (`doctor` neither); entering the screensaver then fails `switchLook`, falls to `reload`, and the whole screensaver runs without a visualizer and without a word. Warn on load, as for unknown keys.
+- [ ] **The automatic preset switches outside the daemon queue.** (p2) [bug] (added 2026-12-12) `wallpaperLoaded` (from `onFileLoaded` and the screen start) calls `AutoPreset.decide` without awaiting and outside the queue, against `VisualizerManager`'s rule that preset switches never run beside a reload or another switch. In the screensaver with `next_on_song` and prefer wallpaper, a new song starts one decide per monitor plus the lyrics one; with `fade_ms` the override is set only after the fade, so they all run `switchLook` together. Enqueue it.
+- [ ] **Renaming the preset in force turns the visualizer off.** (p2) [bug] (added 2026-12-12) A saved config is checked without the running `presetOverride`, then `refresh()` builds settings with it: rename or delete in the file the user preset the auto pick or the menu made current, and the check passes, `refresh` throws and the visualizer stays off until a preset is set by hand. Drop an override that no longer names a preset, falling back to `visualizer.preset`.
+- [ ] **The song grace can run out early.** (p3) [bug] (added 2026-12-12) `AutoPreset` keeps `unsettledSince ??= now` across unsettled spans that touch: paused longer than `song_grace`, then skipped to another song while paused, the new song's lyrics loading counts from the old timestamp and the pick drops at once to a no-lyrics look, the flicker the grace is for. Restart the clock when the track changes.
+- [ ] **A sleeve display change lost on a timeout is not sent again.** (p3) [bug] (added 2026-12-12) `SleevePages` rethrows a `display` request that timed out (3 s, no `ENOTCONN`), dropping a visibility, veil or lyric-color change until sleeved's next hello. Fall back to `sleeve ctl` or retry once.
+- [ ] **A wallpaper that fails to sample is sampled on every event.** (p3) [perf] (added 2026-12-12) `WallpaperColors` caches no failure, so with one undecodable item every lyrics, music or cover event runs ffmpeg again and logs the failure until the next item. Remember the failure per item.
+- [ ] **Turning the visualizer on does not pick the automatic preset.** (p3) [bug] (added 2026-12-12) `decide()` skips while `visualizers.active` is false, and `start --visualizer` does not call it, so the preset from before stays until the next song. Decide on start.
+- [ ] **Wallpaper presets are never sampled for the automatic rules.** (p3) [bug] (added 2026-12-12) A screen showing a wallpaper preset's stream has no `screen.media`, so with prefer wallpaper the `image` rules never match and nothing says why. Sample the screen as shown, or say in `visualizer auto` why the image is unknown.
+- [~] **Preset screenshot names come from preset names unchecked.** (p3) [security] (added 2026-12-12) `presetShotPath` joins `visualizer-<name>.jpg` as given, so a user preset named with `/` or `..` writes outside the thumbnails folder or fails. Encode the name.
 
 Backdrop places GLava above its wallpaper and below every window, on each monitor, and drives its options. GLava stays
 the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
@@ -1424,6 +1473,9 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       Done: dropped outright, with 0.39.2 noted in `docs/specs/sleeve.md`.
 - [ ] **Try it on the real desktop.** (p2) [test] (added 2026-11-04) Veil, lyrics, ring and bars have now been seen together on the laptop panel (2026-11-05): stacking order, polybar hidden, ring scale and the veil's color.
       Still unseen there: colors following the wallpaper over several wallpapers, a wallpaper restart under sleeve, `lyrics-stage` and `lyrics-now` (the opaque layouts, whose seam 0.39.2 should have removed), and all of it with audio on the desktop's sink, since the music was on a phone.
+      2026-12-12: on minerva with music relayed from charon (2026-12-11), the veil and lyrics were seen over 12
+      wallpapers (bright, busy and dusk), and screensaver-projectm with lyrics and bars stacked right. Still unseen: GLava's
+      colors following the wallpaper, a wallpaper restart under sleeve, `lyrics-stage` and `lyrics-now`.
 - [x] **One-speaker sources stay on the old output.** (p2) [bug] (done 2026-11-10 16:09) `ChannelSources.sync` (`src/visualizer/channels.js`)
       resolves `auto` to the default sink's monitor only when the visualizers start or sync, and nothing syncs again
       when the default output changes (headphones, Bluetooth, HDMI). The `channel: left`/`right` rings then read the
@@ -1776,6 +1828,11 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 
 ## 11. Two machines
 
+- [~] **`offload --host` fails unless the command is exactly `backdrop worker`.** (p2) [bug] (added 2026-12-12) `OffloadService.remote` quotes the backdrop command taken from `offload.worker_command` as one word, so `~/.local/bin/backdrop worker` runs `'~/.local/bin/backdrop'` (no tilde expansion) and `node /opt/backdrop/src/index.js worker` looks for a program of that whole name; every `offload ACTION --host` then fails with "not found". The workers themselves are fine (`remoteCommand` leaves it unquoted).
+- [ ] **A worker host serving two clients deletes the other's input.** (p3) [bug] (added 2026-12-12) `removeStale` in `src/offload/worker.js` deletes anything in `in/` older than 24 h by mtime, but uploads keep the source's (often old) mtime (`rsync --times`): job A deletes job B's input while B waits for the lock, and B fails as an item failure instead of going back. Judge staleness by the upload time (touch on arrival) or per-job directories.
+- [ ] **An offloaded job has no overall deadline.** (p3) [risk] (added 2026-12-12) `RemoteEncoder.work` waits on the heartbeat only; a worker that hangs after sending `done` keeps the SSH session and the encode slot forever. End the session a while after `done`.
+- [ ] **The forwarded sleeved port is open to every local user.** (p3) [security] (added 2026-12-12) `SleevedTunnel` forwards the peer's sleeved TCP port to 127.0.0.1 with no access control; the socket follows the runtime dir's permissions, the port does not. Forward only the socket where sleeve can use it.
+
 minerva (the always-on desktop, NVIDIA) is the source of truth; charon (the laptop) offloads encodes to it and syncs
 ratings with it. Media is not synced: either machine can fetch and encode again. Agreed 2026-11-15.
 
@@ -1817,6 +1874,7 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       2026-12-10: the root install is gone; charon runs 1.48.0 from `~/.local/bin`.
 - [ ] **Reach minerva off the LAN.** (p3) [chore] (added 2026-11-15) Tailscale is installed on charon but tailscaled was not running
       (2026-11-15). Bring up both machines on the tailnet so `ssh minerva` works anywhere; nothing in backdrop changes.
+      2026-12-12: tailscale is no longer installed on charon, and tailscaled is not running on minerva.
 - [x] **Share the music between the two machines.** (p2) [feature] (done 2026-11-28 03:04) `audio_relay` (3.13.0, `docs/specs/audio-relay.md`):
       the machine playing spotify, mpd or musicman alone is the server; the other relays its music over SSH into a null
       sink for its visualizer, shows the role in polybar (`audio-role` module) and sends its audio keys there
@@ -1824,6 +1882,9 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [ ] **Try the audio relay both ways on the real desktop.** (p2) [test] (added 2026-11-28) Unit tests fake pactl and ssh. Check on charon
       and minerva: roles switching on play and pause, the grace between tracks, the relay lag against the speakers,
       a dropped link (charon off the LAN) falling back to local, and the keys from the client.
+      2026-12-11: one direction seen working: Spotify on charon, minerva the client (`audio status`: client of
+      charon), the relay sink running, sleeve's lyrics through the tunnel, and milkglass hearing
+      `backdrop_relay.monitor`. Still unseen: minerva serving charon, role switches, lag, a dropped link, the keys.
 - [x] **A paused Spotify can keep the server role.** (p3) [bug] (added 2026-11-28) (done 2026-12-10 14:15) `src/audio/streams.js` counts an uncorked stream as
       playing; Spotify can leave its stream uncorked while paused, so the roles may stay for a while after a pause.
       If it shows on the desktop, sample the level of the player's stream (`parec --monitor-stream`) before
