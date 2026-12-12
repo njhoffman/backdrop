@@ -7,15 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README lists the visualizers, the automatic preset, the audio relay, the menu and the web interface among the
+  features, with their requirements; the install step runs `backdrop doctor`, since help no longer creates the config.
+
 ### Fixed
 
-- Sampling the song's cover or the wallpaper no longer waits forever on a cover server that stops answering: its ffmpeg is ended after 15 seconds, so the daemon keeps taking commands, screensaver toggles and preset switches.
-- A thumbnail ffmpeg stuck on a file (a stalled mount, an odd GIF) is ended after a minute, so it no longer holds one of the web server's two thumbnail slots for good and stalls the Library page.
-- `backdrop offload ACTION --host NAME` works when `offload.worker_command` is a path (`~/.local/bin/backdrop worker`) or several words (`node .../src/index.js worker`); it quoted the command as one word, so the remote shell found no such program.
-- A monitor the daemon gave up on is tried again every 10 minutes until it starts; a retry that failed to start ended the retries, leaving it black until a hotplug or `backdrop start --wallpaper`. A wallpaper that fails to start for another reason is retried the same way.
-- One invalid value in the config no longer breaks the web Visualizer page or every Config page save: a section is reloaded whatever the rest of the file holds, failing only on its own mistakes.
-- A `screensaver.preset` or `screensaver.preset_without_lyrics` that names no preset is warned about when the config loads; the screensaver used to run without a visualizer and without a word.
-- A preset named with `/` or `..` keeps its screenshot in the thumbnails folder; the name went into the file path as given.
+- Sampling the song's cover or the wallpaper no longer waits forever on a cover server that stops answering: its
+  ffmpeg is ended after 15 seconds, so the daemon keeps taking commands, screensaver toggles and preset switches.
+- A thumbnail ffmpeg stuck on a file (a stalled mount, an odd GIF) is ended after a minute, so it no longer holds one
+  of the web server's two thumbnail slots for good and stalls the Library page.
+- `backdrop offload ACTION --host NAME` works when `offload.worker_command` is a path (`~/.local/bin/backdrop worker`)
+  or several words (`node .../src/index.js worker`); it quoted the command as one word, so the remote shell found no
+  such program.
+- A monitor the daemon gave up on is tried again every 10 minutes until it starts; a retry that failed to start ended
+  the retries, leaving it black until a hotplug or `backdrop start --wallpaper`. A wallpaper that fails to start for
+  another reason is retried the same way.
+- One invalid value in the config no longer breaks the web Visualizer page or every Config page save: a section is
+  reloaded whatever the rest of the file holds, failing only on its own mistakes.
+- A `screensaver.preset` or `screensaver.preset_without_lyrics` that names no preset is warned about when the config
+  loads; the screensaver used to run without a visualizer and without a word.
+- A preset named with `/` or `..` keeps its screenshot in the thumbnails folder; the name went into the file path as
+  given.
 
 ## [3.107.0] - 2026-12-12
 

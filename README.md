@@ -24,8 +24,11 @@ them through mpv with one IPC socket per monitor.
   `backdrop offload` on either machine
 - A screensaver mode (`backdrop screensaver`) with its own visualizer preset, by key or after a period of inactivity
 - Planned: screensaver playlists, from rated videos or stream links such as YouTube
-- A music visualizer (GLava) above the wallpaper on each monitor, placed and styled from the config, with
-  several at once, presets, and an option to run only while music plays
+- Music visualizers above the wallpaper on each monitor: GLava's bars and rings, synced lyrics and the song's cover
+  through sleeve, and projectM (milkglass), placed and styled from the config, several at once, with built-in presets
+- An automatic preset that follows the music, its lyrics and the cover or wallpaper (`backdrop visualizer auto`)
+- Music relayed from the other machine over SSH, so its visualizers and lyrics follow what plays there (`audio_relay`)
+- A rofi menu (`backdrop menu`) and a web interface (`backdrop web`) for rating, playing, the visualizer and the config
 - Overlays from other programs (such as sleeve's lyrics) stacked above or below the visualizer, with the
   wallpaper's colors behind them reported for readable text
 
@@ -34,7 +37,9 @@ them through mpv with one IPC socket per monitor.
 - Node.js 22.13 or later (uses the built-in `node:sqlite`)
 - X11 with `xwinwrap`, `mpv`, `xrandr` and `xdotool`; `ffprobe` for media dimensions; `yt-dlp` for stream links
 - A Pexels API key for Pexels search
-- For the visualizer: `glava` and a compositor such as picom; `pactl` for `only_while_playing`, and `playerctl` for `audio_relay`
+- For the visualizer: `glava` and a compositor such as picom; `sleeve` for lyrics and covers, `milkglass` (or
+  projectMSDL) for projectM; `pactl` for `only_while_playing`, and `playerctl` for `audio_relay`
+- For the menu: `rofi`
 
 `backdrop doctor` checks all of these and names the feature each optional tool is for.
 
@@ -45,7 +50,7 @@ git clone git@github.com:njhoffman/backdrop.git
 cd backdrop
 npm install
 npm link
-backdrop --help   # creates ~/.config/backdrop/config.yaml on first run
+backdrop doctor   # creates ~/.config/backdrop/config.yaml on first run, then checks the setup
 man backdrop      # every command; man backdrop-config for every config key
 ```
 
