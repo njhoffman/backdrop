@@ -78,7 +78,8 @@ both snapshots have arrived.
 As a client, GLava and projectM instances restart on `backdrop_relay.monitor` (projectM through `PULSE_SOURCE`). A
 source the section names explicitly is kept. sleeve reads no audio, but its sleeved here sees no player while the music
 plays on the server, so its pages would be empty. Once the tunnel is up the sleeve pages restart loading from the
-server's sleeved (`sleeve shell --url`), `sleeve ctl display` goes to its socket (`--socket`), and backdrop's sleeved
+server's sleeved (`sleeve shell --url`, and from sleeve 0.105.0 `--socket` with the forwarded socket, where the shell
+asks the server's sleeved for the token its WebSocket wants), `sleeve ctl display` goes to its socket (`--socket`), and backdrop's sleeved
 watchers (the pages' and the automatic preset's) follow it. The page names carry this machine's name
 (`minerva-HDMI-0-lyrics`), so they cannot meet the server's own pages there. When the relay ends the pages come back to
 the sleeved here. Lyrics timing relies on the two clocks agreeing (sleeved stamps playback in epoch milliseconds), as

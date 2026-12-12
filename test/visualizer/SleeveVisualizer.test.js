@@ -46,6 +46,19 @@ describe('SleeveVisualizer', () => {
     expect(adapter.display(monitor, { reset: true }).args).to.deep.equal(['ctl', 'display', '--instance', 'DP-3-lyrics', '--reset']);
   });
 
+  it('gives a shell from sleeve 0.105.0 the forwarded socket, which says the server\'s token', () => {
+    const settings = visualizerSettings({ engine: 'sleeve', sleeve: {} });
+    let route = { url: 'http://127.0.0.1:41000/', socket: '/run/peer.sock', page: 'minerva' };
+    const adapter = createVisualizer(settings, { ...settings.instances[0], name: 'lyrics' }, { runtimeDir: '/nonexistent', route: () => route });
+    adapter.version = '0.105.0';
+    expect(adapter.command(monitor, geometry).args.slice(3, 9)).to.deep.equal(['2560x800+0+320', '--url', 'http://127.0.0.1:41000/', '--socket', '/run/peer.sock', '--title']);
+    adapter.version = '0.104.0';
+    expect(adapter.command(monitor, geometry).args).to.not.include('--socket');
+    adapter.version = '0.105.0';
+    route = null;
+    expect(adapter.command(monitor, geometry).args).to.not.include('--socket');
+  });
+
   it('has a window title the manager can find', () => {
     expect(adapterFor({}).title(monitor)).to.equal('backdrop-visualizer-DP-3-lyrics');
   });

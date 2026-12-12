@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.114.1] - 2026-12-12
+
+### Security
+
+- With sleeve 0.105.0, the lyrics pages of the audio relay's client load the server's sleeved with its token: backdrop
+  gives `sleeve shell` the forwarded socket (`--socket`), where the shell asks for it. Before, the forwarded port let any
+  user of the client machine send the server's sleeved commands; sleeve 0.105.0 now refuses them without the token.
+
 ## [3.114.0] - 2026-12-12
 
 ### Fixed

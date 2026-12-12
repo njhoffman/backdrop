@@ -1891,12 +1891,15 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       Done (3.107.1): the backdrop command goes unquoted, as the workers run it; the test runs the quoted command through bash.
 - [x] **A worker host serving two clients deletes the other's input.** (p3) [bug] (added 2026-12-12) (done 2026-12-12 06:34) `removeStale` in `src/offload/worker.js` deletes anything in `in/` older than 24 h by mtime, but uploads keep the source's (often old) mtime (`rsync --times`): job A deletes job B's input while B waits for the lock, and B fails as an item failure instead of going back. Judge staleness by the upload time (touch on arrival) or per-job directories.
 - [ ] **An offloaded job has no overall deadline.** (p3) [risk] (added 2026-12-12) `RemoteEncoder.work` waits on the heartbeat only; a worker that hangs after sending `done` keeps the SSH session and the encode slot forever. End the session a while after `done`.
-- [ ] **The forwarded sleeved port is open to every local user.** (p3) [security] (added 2026-12-12) `SleevedTunnel` forwards the peer's sleeved TCP port to 127.0.0.1 with no access control; the socket follows the runtime dir's permissions, the port does not. Forward only the socket where sleeve can use it.
+- [x] **The forwarded sleeved port is open to every local user.** (p3) [security] (added 2026-12-12) (done 2026-12-12 12:30) `SleevedTunnel` forwards the peer's sleeved TCP port to 127.0.0.1 with no access control; the socket follows the runtime dir's permissions, the port does not. Forward only the socket where sleeve can use it.
   2026-12-12 look: not fixable in backdrop alone. The pages load a WebSocket URL (`sleeve --url`), which a page cannot
   open over a Unix socket, and sleeved's own port 6620 on 127.0.0.1 has no access control on any machine either: it
   takes commands (seek, display, offsets, demo), not only reads. The tunnel gives the client the exposure sleeved
   already has where it runs. A fix belongs in sleeve: a token the pages send, read from a 0600 file in the runtime dir
   (backdrop would pass it with `--url`), or the shell proxying the page's WebSocket to the socket.
+  Done (sleeve 0.105.0, backdrop 3.114.1): sleeved's WebSocket wants a token, kept 0600 beside its socket and said in
+  hello over the socket only; backdrop gives the shell the forwarded socket (`--socket`), so it asks the server's sleeved.
+  The forwarded port still answers HTTP (the page's files, the cover) to anyone, but takes no commands without the token.
 
 minerva (the always-on desktop, NVIDIA) is the source of truth; charon (the laptop) offloads encodes to it and syncs
 ratings with it. Media is not synced: either machine can fetch and encode again. Agreed 2026-11-15.

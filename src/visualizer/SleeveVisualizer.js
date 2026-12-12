@@ -35,6 +35,9 @@ const WORD_EASE_VERSION = [0, 69];
 const WORD_LOOKS_VERSION = [0, 77];
 // The first with SLEEVE_LATER_EFFECTS among its word effects
 export const LATER_EFFECTS_SINCE = [0, 101];
+// The first shell with --socket: it asks the sleeved there for the token that sleeved's WebSocket wants, so a page
+// loaded through the relay's forward gets the server's token. A newer sleeved refuses a page without its token.
+export const SOCKET_SINCE = [0, 105];
 // The first whose display change can stand in for a page's start options (--replace) rather than only add to them
 const REPLACE_VERSION = [0, 94];
 
@@ -207,11 +210,15 @@ export class SleeveVisualizer {
     const strength = veilStrength(this.instance.sleeve.background);
     const background = strength === null ? this.instance.sleeve.background : scaleVeil(veil ?? DEFAULT_VEIL, strength);
     const url = this.route()?.url;
+    const socket = this.route()?.socket;
+    // The shell here takes the switch, whatever version the server's sleeved is
+    const asksSocket = Boolean(url && socket && this.version && atLeast(this.version, SOCKET_SINCE));
     return {
       file: this.file,
       args: [
         'shell', '--managed', '--geometry', `${width}x${height}+${x}+${y}`,
         ...(url ? ['--url', url] : []),
+        ...(asksSocket ? ['--socket', socket] : []),
         '--title', this.title(monitor), '--instance', this.pageName(monitor),
         ...(now ? ['--now', now] : []),
         ...(nowPosition ? ['--now-position', nowPosition] : []),
