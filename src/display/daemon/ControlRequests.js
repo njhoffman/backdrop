@@ -89,7 +89,12 @@ export class ControlRequests {
     }
     // From the visualizer menu: re-read the section (a preset it just saved), drop its changes, or apply one
     if (request.reload_config) await this.daemon.reloadConfig().catch(error => this.daemon.logger.error('Config reload failed', { error: error.message }));
-    if (request.visualizer_reset) {
+    // { monitor }: only that monitor's changes (NAME@MONITOR), as a monitor's own look is saved; a monitor preset
+    // given with it applies them, so no reload here
+    if (request.visualizer_reset?.monitor) {
+      await this.daemon.visualizers.dropMonitorLive(request.visualizer_reset.monitor, { reload: !request.monitor_preset })
+        .catch(error => this.daemon.logger.error('Visualizer reset failed', { error: error.message }));
+    } else if (request.visualizer_reset) {
       await this.daemon.visualizers.setLive(null, { reload: request.preset === undefined })
         .catch(error => this.daemon.logger.error('Visualizer reset failed', { error: error.message }));
     }

@@ -1703,6 +1703,8 @@ describe('Daemon', () => {
         setEnabled: async on => { calls.push(['visualizer', on]); visualizers.override = on; },
         restackAll: async options => { calls.push(options?.scan ? 'restackAll scan' : 'restackAll'); },
         setPreset: async name => { calls.push(['preset', name]); },
+        setMonitorPreset: async (monitor, name) => { calls.push(['monitor preset', monitor, name]); },
+        dropMonitorLive: async (monitor, options) => { calls.push(['drop live', monitor, options]); },
         setLive: async (change, options) => {
           if (change?.changes?.opacity === 9) throw new Error('visualizer.opacity must be a number from 0 to 1, not 9');
           calls.push(['live', change, options]);
@@ -1770,6 +1772,10 @@ describe('Daemon', () => {
       ]);
       await control(daemon, { visualizer_reset: true });
       expect(calls.at(-1)).to.deep.equal(['live', null, { reload: true }]);
+      // A monitor's own look saved: only its changes dropped, then its new preset applies them
+      calls.length = 0;
+      await control(daemon, { reload_config: true, visualizer_reset: { monitor: 'HDMI-1' }, monitor_preset: { monitor: 'HDMI-1', preset: 'mine' } });
+      expect(calls.filter(call => Array.isArray(call))).to.deep.equal([['drop live', 'HDMI-1', { reload: false }], ['monitor preset', 'HDMI-1', 'mine']]);
       await daemon.stop();
     });
 

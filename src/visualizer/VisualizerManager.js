@@ -12,7 +12,7 @@ import { presetAnalysis, presetInfo } from './presetInfo.js';
 import { projectmPresetPath, REDEALS } from './ProjectmVisualizer.js';
 import { SleevedWatcher } from './sleeved.js';
 import { SleevePages, changedLook, droppedLook, lostStartOption, styleChange } from './SleevePages.js';
-import { deepMerge, defaultPipe, fileLook, layoutFor, lookInstances, lookOf, lookOfInstance, lookOn, presetsOf, resolveGeometry, visualizerSettings } from './settings.js';
+import { deepMerge, defaultPipe, fileLook, layoutFor, liveTarget, lookInstances, lookOf, lookOfInstance, lookOn, presetsOf, resolveGeometry, visualizerSettings } from './settings.js';
 import { notifyLoad, notifyMode } from '../utils/notify.js';
 import { settlesWithin } from '../utils/wait.js';
 
@@ -686,6 +686,16 @@ export class VisualizerManager {
   // Opacity and the wallpaper color pick apply to the running instances; any other change restarts them.
   async setLive(change, { reload = true } = {}) {
     const live = change ? { ...this.live, [change.instance]: deepMerge(this.live[change.instance] ?? {}, change.changes) } : {};
+    const next = this.relayed(visualizerSettings(this.config.get().visualizer, this.settingsOptions(live)));
+    this.live = live;
+    if (!reload) return;
+    if (this.runsWith(next)) await this.takeLive(next);
+    else await this.reload();
+  }
+
+  // Drops the changes made to a monitor's own preset (NAME@MONITOR), keeping every other change
+  async dropMonitorLive(monitor, { reload = true } = {}) {
+    const live = Object.fromEntries(Object.entries(this.live).filter(([key]) => liveTarget(key).monitor !== monitor));
     const next = this.relayed(visualizerSettings(this.config.get().visualizer, this.settingsOptions(live)));
     this.live = live;
     if (!reload) return;

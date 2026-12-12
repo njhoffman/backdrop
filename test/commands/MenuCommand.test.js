@@ -1682,6 +1682,26 @@ describe('MenuCommand', () => {
       expect(shown.at(-1).prompt).to.equal('visualizer');
     });
 
+    it('starts customize on the own preset of the monitor under the pointer, and saves that look for it', async () => {
+      vis.monitorPresets = { 'DP-1': 'ring' };
+      vis.live = { 'ring@DP-1': { opacity: 0.3 } };
+      const withOwn = [{ ...monitors[0], preset: 'ring' }, monitors[1]];
+      display.control.state = sinon.stub().callsFake(async () => ({ monitors: withOwn, visualizer: vis }));
+      picks = ['customize ▸', 'visualizer 1 ▸', 'opacity ▸', '0.4', null, null, null, null];
+      await open().open({ page: 'visualizer' });
+      const customize = shown.find(menu => menu.prompt === 'customize');
+      expect(customize.title).to.equal('visualizer  ›  customize  ›  ring on DP-1');
+      expect(requests.at(-1)).to.deep.equal({ visualizer_set: { instance: 'ring@DP-1', changes: { opacity: 0.4 } } });
+      // Save keeps DP-1's look, its own preset with its changes, and gives DP-1 the saved preset
+      shown.length = 0;
+      asked.answer = 'dusk';
+      picks = ['save preset ▸', null];
+      await open().open({ page: 'visualizer' });
+      expect(entryOf(shown[0], 'save preset ▸')).to.include({ detail: 'DP-1', disabled: false });
+      expect(requests.at(-1)).to.deep.equal({ reload_config: true, visualizer_reset: { monitor: 'DP-1' }, monitor_preset: { monitor: 'DP-1', preset: 'dusk' } });
+      expect(YAML.parse(await fs.readFile(configFile, 'utf8')).visualizer.presets.dusk.instances[0]).to.include({ name: 'ring', opacity: 0.4 });
+    });
+
     it('lists presets by name alone, describing one with its screenshot in the info window with i', async () => {
       const thumbs = path.join(runtime, 'thumbs');
       config.set('paths.thumbnails', thumbs);
@@ -1911,6 +1931,17 @@ describe('MenuCommand', () => {
       const saved = YAML.parse(await fs.readFile(configFile, 'utf8')).visualizer.presets;
       expect(saved.calm.instances[0]).to.include({ name: 'ring', module: 'radial', opacity: 0.6 });
       expect(saved.evening).to.deep.equal({ opacity: 0.5 });
+    });
+
+    it('asks before replacing a preset picked in the open menu while other text was typed', async () => {
+      const typing = Object.assign(menu => command.view(menu), { typing: true });
+      vis.preset = 'ring';
+      vis.live = { ring: { opacity: 0.6 } };
+      // Enter before the entries for the typed text were drawn: the first row, the preset in force, is picked
+      picks = ['save preset ▸', menu => { menu.input('tes'); return menu.entries.findIndex(entry => entry.name === 'ring'); }, 'keep it', null];
+      await open({ view: typing }).open({ page: 'visualizer' });
+      expect(shown.find(item => item.prompt === 'replace?').title).to.equal('visualizer  ›  save preset  ›  ring');
+      expect(requests).to.deep.equal([]);
     });
 
     it('asks before replacing a preset whose name was typed, and rejects a bad name', async () => {

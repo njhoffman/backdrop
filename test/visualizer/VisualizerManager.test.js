@@ -510,6 +510,14 @@ describe('VisualizerManager', () => {
     });
   });
 
+  it('drops one monitor\'s changes, keeping the rest', async () => {
+    config.set('visualizer.instances', [{ name: 'low' }]);
+    await manager.configure();
+    manager.live = { low: { opacity: 0.5 }, 'low@DP-3': { opacity: 0.2 }, 'low@HDMI-9': { opacity: 0.7 } };
+    await manager.dropMonitorLive('DP-3', { reload: false });
+    expect(manager.live).to.deep.equal({ low: { opacity: 0.5 }, 'low@HDMI-9': { opacity: 0.7 } });
+  });
+
   it('stops and starts one instance the menu hides and shows, restarting no other', async () => {
     config.set('visualizer.instances', [{ name: 'low' }, { name: 'ring', module: 'radial' }]);
     await manager.configure();

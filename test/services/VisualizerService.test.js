@@ -271,6 +271,18 @@ describe('VisualizerService', () => {
       expect(sent.at(-1)).to.deep.equal({ visualizer_set: { instance: 'main', changes: { opacity: 0.6 } } });
     });
 
+    it('saves a monitor\'s own look with its changes alone, and gives the monitor the saved preset', async () => {
+      state.monitors = [{ name: 'DP-1', preset: null }, { name: 'HDMI-0', preset: 'wave' }];
+      // A change to the look for every monitor, and one to HDMI-0's own preset
+      state.visualizer.live = { main: { opacity: 0.4 }, 'wave@HDMI-0': { opacity: 0.7 } };
+      const saved = await make(config).savePreset('mine', { replace: true, monitor: 'HDMI-0' });
+      expect(saved.look.instances.map(item => [item.name, item.opacity])).to.deep.equal([['wave', 0.7]]);
+      expect(config.get().visualizer.presets.mine.instances[0].opacity).to.equal(0.7);
+      expect(sent.at(-1)).to.deep.equal({ reload_config: true, visualizer_reset: { monitor: 'HDMI-0' }, monitor_preset: { monitor: 'HDMI-0', preset: 'mine' } });
+      const error = await make(config).savePreset('other', { monitor: 'DP-1' }).catch(caught => caught);
+      expect(error.message).to.equal('DP-1 has no preset of its own');
+    });
+
     it('refuses bad names, and replaces an existing preset only when asked', async () => {
       const service = make(config, { reload: true });
       let caught;

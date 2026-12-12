@@ -14,7 +14,7 @@ import { presetFields, readPresets } from '../visualizer/galleryPresets.js';
 import { pageSleeveVersion, readStyleDefaults, sleeveCommand } from '../visualizer/sleeveVersion.js';
 import { STYLE_GROUPS, styleFields } from '../visualizer/styleFields.js';
 import {
-  ANCHORS, MODULES, PALETTE_PICKS, PROJECTM_TRAITS, commandSetting, deepMerge, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, instanceLook, instanceRaw, lookAsPreset, presetInfo, presetsOf, presetSummary, visualizerSettings
+  ANCHORS, MODULES, PALETTE_PICKS, PROJECTM_TRAITS, commandSetting, deepMerge, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, instanceLook, instanceRaw, lookAsPreset, presetInfo, presetsOf, monitorLive, presetSummary, visualizerSettings
 } from '../visualizer/settings.js';
 
 // The running visualizer's look, its presets and live changes, for the rofi menu and the web interface's Visualizer page
@@ -281,7 +281,16 @@ export class VisualizerService {
   // Writes the active preset with the live changes into the config as visualizer.presets.<name>, keeping the file's
   // other lines and comments, then switches the daemon to it with the changes dropped, so nothing moves. An existing
   // preset is replaced only with replace; otherwise the error has status 409.
-  async savePreset(name, { replace = false } = {}) {
+  // A monitor's own look as options for lookAsPreset: its own preset with the changes made to it (NAME@MONITOR)
+  static monitorOptions(state, monitor) {
+    const own = (state?.monitors ?? []).find(item => item.name === monitor)?.preset ?? null;
+    if (!own) throw Object.assign(new Error(`${monitor} has no preset of its own`), { status: 409 });
+    return { preset: own, live: monitorLive(state.visualizer?.live ?? {}, monitor) ?? {} };
+  }
+
+  // monitor: save that monitor's own look (its preset and its changes), and give the monitor the saved preset,
+  // dropping only its changes; without, the look for every monitor, which the daemon then switches to
+  async savePreset(name, { replace = false, monitor = null } = {}) {
     if (typeof name !== 'string' || !PRESET_NAME.test(name)) throw new Error(`A preset name is letters, digits, - and _, not "${name}"`);
     await this.refresh();
     const state = await this.state();
@@ -289,19 +298,22 @@ export class VisualizerService {
       throw Object.assign(new Error(`A preset named ${name} exists`), { status: 409 });
     }
     const section = this.section;
-    const look = lookAsPreset(section, VisualizerService.options(state, section));
+    const options = monitor ? VisualizerService.monitorOptions(state, monitor) : VisualizerService.options(state, section);
+    const look = lookAsPreset(section, options);
     // Checked as the daemon will read it
     visualizerSettings({ ...section, presets: { ...(section.presets ?? {}), [name]: look } }, { preset: name });
     // Saving over the preset in force keeps its description; any other name gets the summary until one is written
     const own = presetInfo(section)[name];
-    const description = name === VisualizerService.options(state, section).preset ? own?.description : null;
+    const description = name === options.preset ? own?.description : null;
     await this.config.setInFile(['visualizer', 'presets', name], description ? { description, ...look } : look);
     await this.written();
     // A screenshot of what the name looked like before no longer shows it
     await fs.remove(presetShotPath(this.config.get().paths.thumbnails, name)).catch(() => {});
     await this.refresh();
-    await this.send(state, { reload_config: true, visualizer_reset: true, preset: name });
-    this.logger.info('Visualizer preset saved', { preset: name });
+    await this.send(state, monitor
+      ? { reload_config: true, visualizer_reset: { monitor }, monitor_preset: { monitor, preset: name } }
+      : { reload_config: true, visualizer_reset: true, preset: name });
+    this.logger.info('Visualizer preset saved', { preset: name, ...(monitor ? { monitor } : {}) });
     return { name, look };
   }
 

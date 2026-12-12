@@ -1493,6 +1493,10 @@ export class MenuCommand {
       const options = { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
       const on = Boolean(visualizer.enabled);
       const changed = Object.keys(options.live).length > 0;
+      // What save keeps: the look the monitor under the pointer shows, its own preset with its changes when it has one
+      const own = (state.monitors ?? []).find(item => item.name === monitor)?.preset ?? null;
+      const saving = own ? { preset: own, live: monitorLive(visualizer.live ?? {}, monitor) ?? {}, monitor } : options;
+      const unsaved = Object.keys(saving.live).length > 0;
       // The automatic preset (backdrop visualizer auto), off by default
       const auto = state.auto ?? { enabled: false, prefer: 'wallpaper' };
       const entries = [
@@ -1511,9 +1515,11 @@ export class MenuCommand {
         { icon: VISUALIZER_ICONS.reset, label: 'reset preset', key: 'r', disabled: !changed,
           about: escapeMarkup(changed ? `drops the changes made here, back to ${options.preset ?? 'the config'} as saved` : 'nothing changed from the preset'),
           run: () => this.sendVisualizer(state, { visualizer_reset: true }) },
-        { icon: VISUALIZER_ICONS.save, label: 'save preset ▸', caption: 'save preset', key: 's', disabled: !changed,
-          about: escapeMarkup(changed ? 'writes the look with its changes into the config as a preset, under its name or a new one' : 'nothing changed to save'),
-          run: () => this.savePreset(state, section, options) },
+        { icon: VISUALIZER_ICONS.save, label: 'save preset ▸', caption: 'save preset', key: 's', disabled: !unsaved, ...(own ? { detail: monitor } : {}),
+          about: escapeMarkup(!unsaved ? `nothing changed to save${own ? ` in ${own} on ${monitor}` : ''}`
+            : own ? `writes ${own} on ${monitor} with its changes into the config as a preset, and gives ${monitor} that preset`
+              : 'writes the look with its changes into the config as a preset, under its name or a new one'),
+          run: () => this.savePreset(state, section, saving) },
         // A rule for the automatic preset: only a preset that is saved as it shows
         { icon: VISUALIZER_ICONS.rule, label: 'save auto ▸', caption: 'save auto', detail: options.preset ?? undefined, key: 'a',
           disabled: !options.preset || changed,
@@ -1606,9 +1612,10 @@ export class MenuCommand {
 
   // The preset in force, changed live: the wallpaper and the image the automatic preset follows, then the instances'
   // settings (one instance's in place, several as a button each); Escape goes back to the visualizer menu
-  // target: a monitor with its own preset to start on (the monitors menu), else the look for every monitor
+  // target: a monitor with its own preset to start on (the monitors menu); without one, the monitor under the pointer
+  // when it has its own preset (its look is the one in sight), else the look for every monitor
   async customizeMenu(monitor, { target = null } = {}) {
-    this.customTarget = target;
+    this.customTarget = target ?? await this.ownPresetMonitor(monitor);
     try {
       return await this.customizeLoop(monitor);
     } finally {
@@ -2713,6 +2720,13 @@ export class MenuCommand {
     return {};
   }
 
+  // The monitor's name when it shows a preset of its own, else null
+  async ownPresetMonitor(monitor) {
+    if (!monitor) return null;
+    const state = await this.control.state().catch(() => null);
+    return (state?.monitors ?? []).some(item => item.name === monitor && item.preset) ? monitor : null;
+  }
+
   // The look customize changes: the one for every monitor, or the target monitor's own preset with its changes
   lookOptions(state) {
     const visualizer = state.visualizer ?? {};
@@ -3049,7 +3063,11 @@ export class MenuCommand {
         about: escapeMarkup(valid ? `saves this look as ${typed}` : 'a preset name is letters, digits, - and _') }, ...shown];
     };
     const entries = entriesFor('');
+    // What was typed last: a pick that is not it replaces a preset, which is confirmed (Enter can come before the
+    // entries for the typed text are drawn, picking the first preset)
+    let typed = '';
     const input = text => {
+      typed = text.trim();
       entries.splice(0, entries.length, ...entriesFor(text));
       const exact = entries.findIndex(entry => entry.name === text.trim());
       return exact === -1 ? 0 : exact;
@@ -3060,7 +3078,7 @@ export class MenuCommand {
       if (picked === null) return null;
       if (picked.again) continue;
       const entry = entries[Number.isInteger(picked) ? picked : picked.index];
-      if (entry && !entry.disabled) return { text: entry.name, picked: entry.picked };
+      if (entry && !entry.disabled) return { text: entry.name, picked: entry.picked && typed === entry.name };
     }
   }
 
@@ -3080,7 +3098,7 @@ export class MenuCommand {
           { icon: VISUALIZER_ICONS.reset, label: 'keep it', about: escapeMarkup(`leaves ${name} as it is`) }], keys: [QUIT_KEY] });
       if (choice !== 0) return choice?.key === QUIT_KEY ? { quit: true } : {};
     }
-    await this.visualizer.savePreset(name, { replace: true });
+    await this.visualizer.savePreset(name, { replace: true, monitor: options.monitor ?? null });
     return {};
   }
 }

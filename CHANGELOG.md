@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.112.1] - 2026-12-12
+
+### Fixed
+
+- The visualizer menu's customize starts on the look the monitor under the pointer shows: its own preset when it has one (it changed the preset for every monitor before, which a monitor with its own preset does not show, so the changes seemed to do nothing). The monitor button still steps to every monitor.
+- Save preset in the visualizer menu saves the look of the monitor under the pointer: a monitor's own preset with its changes, which that monitor then shows under the new name (only its changes dropped). It could not be saved before.
+- Saving a preset under a typed name no longer replaces another preset when Enter comes before the list follows the typing: replacing a preset not typed in full asks first.
+
 ## [3.112.0] - 2026-12-12
 
 ### Fixed
