@@ -73,8 +73,19 @@ export class VisualizerService {
     return this.config.get().visualizer ?? {};
   }
 
+  // After writing the file: the section in memory follows it, so this process's next call sees its own change (the
+  // menu saving a preset and then changing it), whatever reload says
+  async written() {
+    if (await this.hasFile()) await this.config.reloadSection('visualizer');
+  }
+
+  // Without a config file there is nothing newer to read than what is in memory
+  hasFile() {
+    return this.config.configPath ? fs.pathExists(this.config.configPath) : false;
+  }
+
   async refresh() {
-    if (this.reload && this.config.configPath) await this.config.reloadSection('visualizer');
+    if (this.reload && await this.hasFile()) await this.config.reloadSection('visualizer');
   }
 
   // The running daemon's state; changes need one
@@ -285,6 +296,7 @@ export class VisualizerService {
     const own = presetInfo(section)[name];
     const description = name === VisualizerService.options(state, section).preset ? own?.description : null;
     await this.config.setInFile(['visualizer', 'presets', name], description ? { description, ...look } : look);
+    await this.written();
     // A screenshot of what the name looked like before no longer shows it
     await fs.remove(presetShotPath(this.config.get().paths.thumbnails, name)).catch(() => {});
     await this.refresh();
@@ -309,6 +321,7 @@ export class VisualizerService {
       throw Object.assign(new Error(`${name} is in use; switch to another preset first`), { status: 409 });
     }
     await this.config.removeInFile(['visualizer', 'presets', name]);
+    await this.written();
     await fs.remove(presetShotPath(this.config.get().paths.thumbnails, name)).catch(() => {});
     await this.refresh();
     if (state) await this.send(state, { reload_config: true });
@@ -331,6 +344,7 @@ export class VisualizerService {
     const replaced = rules.find(same)?.preset ?? null;
     const next = [rule, ...rules.filter(item => !same(item))];
     await this.config.setInFile(['visualizer', 'auto', 'rules'], next);
+    await this.written();
     // In memory too, for a caller that does not read the file again (the menu, which shows what a save replaces)
     this.config.set('visualizer.auto', { ...(section.auto ?? {}), rules: next });
     await this.refresh();

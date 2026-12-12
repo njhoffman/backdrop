@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reading the config (`doctor`, the web Config page, any command) no longer rewrites it: only the daemon writes an old absolute load value back as a load per CPU, and only into this machine's own `hosts` section when other machines share the file.
 - A wallpaper preset's stream is sampled too (from mpv's picture of the window), so visualizer colors from the wallpaper and the automatic preset's image rules work over it.
 - `backdrop web` under systemd prints its address without the token, which the journal would keep; `backdrop web --open` and the menu still open it with the token.
+- Customizing a visualizer preset just saved from the menu (on any monitor) failed with "visualizer.preset must be one of the presets": the open menu kept the presets it read before the save. It now reads the visualizer section again after saving, and before each change, so presets saved on the web page are known too.
 
 ### Added
 

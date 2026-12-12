@@ -261,6 +261,16 @@ describe('VisualizerService', () => {
       expect(sent.at(-1)).to.deep.equal({ reload_config: true, visualizer_reset: true, preset: 'calm' });
     });
 
+    it('changes a preset it just saved, without reload (the menu saving one, then customizing it)', async () => {
+      const service = make(config);
+      await service.savePreset('testing');
+      expect(config.get().visualizer.presets.testing).to.deep.equal({ opacity: 0.4 });
+      // The daemon now has the saved preset in force
+      state.visualizer.preset = 'testing';
+      await service.change('main', { opacity: 0.6 });
+      expect(sent.at(-1)).to.deep.equal({ visualizer_set: { instance: 'main', changes: { opacity: 0.6 } } });
+    });
+
     it('refuses bad names, and replaces an existing preset only when asked', async () => {
       const service = make(config, { reload: true });
       let caught;

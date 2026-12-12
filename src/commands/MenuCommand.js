@@ -978,8 +978,12 @@ export class MenuCommand {
     glavaVersion = () => readGlavaVersion((file, args) => new Promise((resolve, reject) => execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout))))),
     // The color styles it draws (paletteStyles.js), and its gallery's presets (galleryPresets.js)
     glavaStyles = readStyles,
-    glavaPresets = readPresets
+    glavaPresets = readPresets,
+    // Read the config file's visualizer section again before each visualizer change: the menu stays open (the kept
+    // rofi), and a preset saved meanwhile, here or on the web page, must be known (tests that set it in memory: false)
+    reloadVisualizer = true
   } = {}) {
+    this.reloadVisualizer = reloadVisualizer;
     this.resignal = resignal;
     this.readGlavaVersion = glavaVersion;
     this.readStyles = glavaStyles;
@@ -1031,7 +1035,7 @@ export class MenuCommand {
 
   // Made on first use, from the display's control and the injected sendControl
   get visualizer() {
-    this.visualizerService ??= new VisualizerService({ config: this.config, logger: this.logger, control: this.control, send: this.sendControl });
+    this.visualizerService ??= new VisualizerService({ config: this.config, logger: this.logger, control: this.control, send: this.sendControl, reload: this.reloadVisualizer });
     return this.visualizerService;
   }
 

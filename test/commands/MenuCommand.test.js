@@ -1171,7 +1171,9 @@ describe('MenuCommand', () => {
     // The text prompt: records the prompt and the names offered, answers with asked.answer (typed text, or
     // { text, picked } for a listed name)
     const ask = async (prompt, message, choices) => { asked.push(prompt); asked.choices = choices; return asked.answer ?? null; };
+    // The look is set in memory here, which a reload of the file would replace
     const open = (overrides = {}) => new MenuCommand(config, db, silentLogger, {
+      reloadVisualizer: false,
       display, rating, thumbnail, workspace, view: command.view, control: sendControl, ask, sleeveVersion: async () => '0.69.0', glavaVersion: async () => '1.33.0', ...overrides
     });
     const captions = menu => menu.entries.map(entry => entry.caption ?? entry.label);
@@ -2193,6 +2195,7 @@ describe('MenuCommand', () => {
           return menu.entries.findIndex(entry => entry.label === next);
         };
         const command = new MenuCommand(config, db, silentLogger, {
+          reloadVisualizer: false,
           display, rating, thumbnail, workspace, view, control: sendControl, ask, sleeveVersion: async () => look.sleeve, fork: true,
           // Every GLava button there is, whatever glava this machine has
           glavaVersion: async () => '1.43.0'
