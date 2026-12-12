@@ -60,67 +60,103 @@ ln -s "$PWD/share/man/man5/backdrop-config.5" ~/.local/share/man/man5/
 
 ## Usage
 
+<!-- usage: written by npm run man from src/utils/helpText.js -->
 ```bash
-backdrop start              # one mpv wallpaper per monitor, in the background
-backdrop                    # same as backdrop status
-backdrop status             # mode, what each monitor is playing, and mpv's recent CPU use and decoder
-backdrop restart            # the daemon and a running backdrop web on this version, keeping what was on
-backdrop doctor             # checks tools, X, the config, the daemon and the library; names the fix for each problem
-backdrop mode               # toggle between video and image wallpapers
-backdrop next | prev        # on the monitor under the pointer (or --monitor DP-1); shows the new item
-backdrop next --tag ocean   # jump to a matching item; the filter sticks for later nexts (also --query, --keywords)
-backdrop next --video-duration 2m  # play videos about 2 minutes (also --image-duration), until --clear
-backdrop next --clear       # drop the filters, order and durations earlier nexts left in effect
-backdrop playlist --tag ocean  # play only items with every tag, until --clear (also --query, --keywords)
-backdrop tags               # the tags with how many items carry each, most used first (tags oce for a prefix)
-backdrop speed 0.8          # also +0.1, -0.1, reset; remembered for that video
-backdrop bounce on          # play the video backwards at its end and forwards again (off, toggle, reset)
-backdrop web --open         # the web interface on 127.0.0.1:7737 until Ctrl-C, opened in the browser
-backdrop systemd --web      # a user unit running it as a service; `backdrop status` shows its address
-backdrop screensaver        # toggle: only the wallpaper and visualizers on an empty workspace
-backdrop dim 30             # darken the current image or video (0-100, +10, -10, reset); remembered
-backdrop current
-backdrop restack            # stack marked overlay windows again (overlay programs run this; see docs/specs/visualizer.md)
-backdrop current --line     # one aligned line; tab-separated when piped
-backdrop current --json     # JSON for scripts (also status, the lists and navigation commands)
-backdrop import             # copy library.import_dirs into the library (also runs on every daemon start)
-backdrop import ~/walls     # or specific folders
-backdrop import --retry     # check files once unsupported, too small or failed again (an FFmpeg upgrade does it by itself)
-backdrop keep 3             # rate the current item on the monitor under the pointer
-backdrop keep 3 --next      # rate it, then play the next item
-backdrop skip               # move it to trash and advance all monitors playing it
-backdrop undo               # undo the last rating and file move, across CLI invocations
-backdrop undo --discard     # drop a rating that can no longer be restored, so undo reaches the one before
-backdrop go-next            # advance after checking the current item has a rating
-backdrop search-videos 'ocean waves'  # also search-images; requires the source API key
-backdrop pending             # media saved by searches, with its queries and the size it would download
-backdrop download --total 10 --type videos
-backdrop download --query 'ocean waves' --tag sunset  # only media one of your searches found, with every tag
-backdrop download --upgrade # refetch downloads smaller than your monitors at a larger size
-backdrop copies --sync      # have the daemon remake reversed/smoothed copies that are unwanted or too small
-backdrop offload            # encodes other machines run here and the hosts this one sends to (also in status)
-backdrop offload accept off # take no more jobs from other machines (on, default); stop ends the running ones
-backdrop offload send off   # encode here instead of on offload.hosts (on, default)
-backdrop offload pause      # hold every reverse and smoothing encode, here and on the hosts, until resume
-backdrop offload stop --host minerva  # any offload action on another machine, over SSH
-backdrop list-videos --rated landscape
-backdrop list-videos --tag ocean waves  # items tagged with every word
-backdrop list-images --interactive  # browse and rate downloaded images
-backdrop list-videos --playlist ~/walls.m3u
-backdrop list-images --line | fzf --delimiter '\t' --with-nth 1..9  # one line per item
-backdrop list-videos --header | fzf --header-lines=1 --delimiter '\t'  # with column names
-backdrop menu               # rofi panel for the item under the pointer, with keys: n 1 2 3 v / p s u m d, q quits
-backdrop menu --tag ocean   # sets the filter like next does (also --query, --no-random)
-                            #   t in the menu makes one of the most used tags the playlist, or everything again
-backdrop menu visualizer    # the visualizer menu (also z in the menu): load and save presets, each instance's look, show/hide
-backdrop stats              # library, ratings, resolutions, sources, searches, storage and quota; works offline (--json)
-backdrop remove --current   # permanently delete the playing library item (original import is preserved)
-backdrop remove 42          # or remove an item by its database id
-backdrop purge --dry-run    # trash files older than library.trash_days (the daemon purges daily)
-backdrop rescan             # probe videos without a frame rate; --all re-checks every file's kind, size and length
-backdrop stop --wallpaper   # turn one part off (or on with start): --wallpaper, --visualizer
-backdrop stop
+backdrop daemon                               # Run the wallpaper and the visualizer until Ctrl-C
+backdrop daemon --no-visualizer               # Run only the wallpaper, whatever visualizer.enabled says
+backdrop start                                # One mpv wallpaper per monitor, and the visualizer, in the background
+backdrop start --visualizer                   # Turn the visualizer on again after stop --visualizer
+backdrop stop                                 # Stop the daemon and every process it started
+backdrop stop --wallpaper                     # Keep the visualizer over the bare desktop
+backdrop restart                              # Restart after an upgrade or a config change that needs it
+backdrop restart --if-stale                   # Only when they run another version (just install runs this)
+backdrop                                      # The same as backdrop status
+backdrop status --json                        # The same as JSON for scripts
+backdrop restack                              # Put the overlays and the visualizer back above the wallpaper
+backdrop current                              # The item under the pointer, with its tags, queries and path
+backdrop current --line                       # One aligned line; tab-separated when piped
+backdrop current -m HDMI-0 --json             # The item on HDMI-0 as JSON
+backdrop next                                 # The next item on the monitor under the pointer
+backdrop next --tag clouds                    # Jump to an item tagged clouds; later nexts keep the filter
+backdrop next --video-duration 2m             # Play videos about 2 minutes each, until --clear
+backdrop next --clear                         # Drop the filters, order and durations earlier nexts left
+backdrop prev                                 # Back to the item before, on the monitor under the pointer
+backdrop speed 0.8                            # Play the video at 0.8 from now on
+backdrop speed reset                          # Back to normal speed
+backdrop dim 30                               # Darken the item under the pointer by 30
+backdrop dim -10                              # A little lighter
+backdrop web --open                           # Serve it and open it in the browser
+backdrop web -p 8080                          # Serve it on port 8080
+backdrop bounce on                            # Bounce the video under the pointer
+backdrop bounce reset                         # Back to display.video_loop
+backdrop copies                               # List the copies and what is wrong with any
+backdrop copies --sync                        # Have the daemon make them right
+backdrop import                               # Import library.import_dirs
+backdrop import ~/Pictures/walls              # Import one folder
+backdrop import --retry                       # Check files once unsupported, too small or failed again
+backdrop remove --current                     # Delete the item playing under the pointer
+backdrop remove 42                            # Delete item 42 (backdrop current shows the id)
+backdrop purge --dry-run                      # List what would go
+backdrop purge                                # Delete them
+backdrop menu                                 # The menu for the item under the pointer
+backdrop menu --tag clouds                    # Set the filter as next does, then open it
+backdrop menu visualizer                      # The visualizer menu
+backdrop rescan                               # Probe the videos with no frame rate
+backdrop rescan --all                         # Check every file again
+backdrop mode                                 # Toggle between videos and images
+backdrop mode image -m HDMI-0                 # Images on HDMI-0
+backdrop tags                                 # The 50 most used tags
+backdrop tags cl                              # Tags starting with cl
+backdrop tags --kind video --limit 0          # Every tag of the videos
+backdrop playlist --tag clouds                # Play only items tagged clouds
+backdrop playlist                             # Show the filter
+backdrop playlist --clear                     # Play everything eligible again
+backdrop keep 3                               # Rate the item under the pointer 3
+backdrop keep 2 --next                        # Rate it 2, then play the next item
+backdrop skip                                 # Trash the item under the pointer
+backdrop skip --line                          # Show the new item as one line
+backdrop undo                                 # Undo the last keep or skip
+backdrop undo --discard                       # Drop a rating that can no longer be restored
+backdrop go-next                              # Move on after rating the item under the pointer
+backdrop search-images 'stormy sky'           # Save images Pexels finds for stormy sky
+backdrop search-images clouds --color blue    # Only blue ones
+backdrop search-videos 'ocean waves'          # Save videos Pexels finds for ocean waves
+backdrop search-videos stormy --max-pages 2   # Read two pages at most
+backdrop download --total 10 --type videos    # Download ten videos
+backdrop download --query stormy --tag clouds # Only media the stormy search found, tagged clouds
+backdrop download --upgrade                   # Fetch downloads smaller than the monitors again, larger
+backdrop pending                              # Everything waiting
+backdrop pending --type videos --number 20    # The first 20 videos
+backdrop list-images --rated landscape        # Kept landscape images
+backdrop list-images --interactive            # Browse and rate them
+backdrop list-images --line | fzf --delimiter '\t'  # One line per item, for fzf
+backdrop list-videos --tag clouds             # Videos tagged clouds
+backdrop list-videos --playlist ~/walls.m3u   # Write the matching files as an M3U playlist
+backdrop list-videos --header | fzf --header-lines=1  # With column names, for fzf
+backdrop stats                                # The totals
+backdrop stats --json                         # As JSON
+backdrop completion zsh > "${fpath[1]}/_backdrop"  # Install it for zsh, then restart zsh
+source <(backdrop completion bash)            # Load it in bash
+backdrop visualizer preset                    # List the presets, the active one starred
+backdrop visualizer preset lyrics-veil        # Switch to lyrics-veil
+backdrop visualizer auto on                   # Let the daemon pick the preset
+backdrop visualizer reload --check            # Check everything, then apply the edited config
+backdrop screensaver                          # Toggle it
+backdrop screensaver status                   # Whether it is on
+backdrop audio                                # Which machine plays, and the relay
+backdrop audio --follow                       # Print it again on each change
+backdrop offload                              # The workers here and the hosts this machine sends to
+backdrop offload accept off                   # Take no more jobs from other machines
+backdrop offload stop --host minerva          # End the workers on minerva
+backdrop encodes                              # What waits and when it starts
+backdrop encodes force smooth                 # Smooth everything waiting now
+backdrop encodes gate bounce --idle-load 0.3  # Reverse when the load per CPU stays under 0.3
+backdrop doctor                               # Run the checks
+backdrop doctor --visualizer                  # Also start every visualizer and preset briefly
+backdrop systemd > ~/.config/systemd/user/backdrop.service  # Install the daemon's unit
+backdrop systemd --web > ~/.config/systemd/user/backdrop-web.service  # The web interface's unit
 ```
+<!-- usage end -->
 
 Shell completion for zsh and bash (commands, options, monitor names from the running daemon, and fixed values
 such as modes and types):

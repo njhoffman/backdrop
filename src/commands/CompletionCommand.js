@@ -167,7 +167,7 @@ export class CompletionCommand {
   zsh(program, version) {
     const specs = valueSpecs(this.sources.names());
     const commands = program.commands.filter(command => !command._hidden);
-    const describe = commands.map(command => `    ${quote(`${command.name().replace(/:/g, '\\:')}:${command.description()}`)}`);
+    const describe = commands.map(command => `    ${quote(`${command.name().replace(/:/g, '\\:')}:${(command.summary() || command.description())}`)}`);
     const cases = commands.map(command => {
       const lines = [...this.optionSpecs(command, specs), ...this.argumentSpecs(command, specs)];
       return `        ${command.name()})\n          _arguments -s \\\n            ${lines.join(' \\\n            ')}\n          ;;`;

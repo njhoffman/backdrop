@@ -42,9 +42,16 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
 ## Workflow
 
 - Run the tests before every commit; routine tests stay offline and never touch the user's XDG data.
+- `--help` follows help-format v1 (the user's layout for all their tools): `src/utils/help.js` lays it out from the
+  command tree, and `src/utils/helpText.js` holds what the tree cannot give, per command: the line-1 summary (at most 70
+  characters, no final period; also the completion description and the man page line), description, usage forms,
+  sub-action words (Commands), operands (Arguments), 1 to 5 examples and see also. A new command needs an entry
+  there, and a new switch a `<PLACEHOLDER>` in capitals with its values and default last in parentheses;
+  `test/utils/help.test.js` runs every command's help and times it. Help loads no config or database (`asksForHelp`).
 - The man pages (`share/man`) are generated from the command tree and the config schema by `src/utils/manpage.js`
   (`backdrop man 1|5`, hidden); `test/utils/manpage.test.js` fails until `npm run man` writes them again after a
-  change to a command, option, config key or the version. Prose that the code cannot give lives in that file.
+  change to a command, option, config key or the version; it also writes README's usage block from the examples.
+  Prose that the code cannot give lives in that file.
 - Keep tool output small, it all lands in the context: run `npm run test:brief` (failures still print in
   full) or one file with `npx mocha <file>`, never the spec run; pipe long commands through `tail`/`grep`;
   read `TODO.md` (60 KB), `CHANGELOG.md` (30 KB) and large sources such as `test/display/Daemon.test.js` with

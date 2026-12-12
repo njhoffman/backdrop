@@ -1,0 +1,498 @@
+// The words of backdrop's help that the command tree in src/index.js cannot give: each command's line-1 summary (also
+// its entry in the top-level Commands list, its completion description and its man page line), a longer description,
+// usage forms and sub-action words where the operands alone do not show them, examples and see also. --help
+// (src/utils/help.js), the man page (src/utils/manpage.js), README's usage and the completions all read this.
+// help-format v1: a summary is one sentence of at most 70 characters with no final period.
+
+export const PROGRAM_HELP = {
+  summary: 'Wallpapers and a screensaver on mpv, fed from free sources',
+  description: `Collects images and videos from API-based sources (Pexels first) and local folders into a library, and
+shows them as the X11 wallpaper through one mpv per monitor. A daemon owns those processes, follows monitor hotplug
+and the load, and runs GLava, sleeve or projectM visualizers above the wallpaper. Items are rated as they play: keep
+moves one into the library, skip moves it to the trash, undo puts it back.
+
+Run without a command, backdrop shows the status.`,
+  usage: ['backdrop [COMMAND] [switches]'],
+  examples: [
+    ['backdrop start', 'Start the daemon: one mpv wallpaper per monitor, in the background'],
+    ['backdrop next --tag clouds', 'Play an item tagged clouds; later nexts keep the filter'],
+    ['backdrop keep 3 --next', 'Rate the item under the pointer 3, then play the next one'],
+    ['backdrop menu', 'The rofi menu for the item under the pointer'],
+    ['backdrop doctor', 'Check tools, X, the config, the daemon and the library']
+  ]
+};
+
+const MONITOR_NOTE = 'The target is the monitor under the pointer unless --monitor names one.';
+
+export const COMMAND_HELP = {
+  daemon: {
+    summary: 'Run the display daemon in the foreground',
+    description: `What backdrop start runs in the background, and what a systemd unit runs (backdrop systemd). It
+keeps one xwinwrap and mpv per monitor and the visualizer, and logs its version at startup.`,
+    examples: [
+      ['backdrop daemon', 'Run the wallpaper and the visualizer until Ctrl-C'],
+      ['backdrop daemon --no-visualizer', 'Run only the wallpaper, whatever visualizer.enabled says']
+    ],
+    seeAlso: ['backdrop start', 'backdrop systemd']
+  },
+  start: {
+    summary: 'Start the daemon in the background, or turn one part of it on',
+    description: `Without switches, starts the daemon when none runs. With --wallpaper or --visualizer, turns that
+part on in the running daemon, or starts the daemon with only that part.`,
+    examples: [
+      ['backdrop start', 'One mpv wallpaper per monitor, and the visualizer, in the background'],
+      ['backdrop start --visualizer', 'Turn the visualizer on again after stop --visualizer']
+    ],
+    seeAlso: ['backdrop stop', 'backdrop restart', 'backdrop status']
+  },
+  stop: {
+    summary: 'Stop the daemon, or turn one part of it off',
+    description: 'With --wallpaper or --visualizer, the daemon keeps running with the other part.',
+    examples: [
+      ['backdrop stop', 'Stop the daemon and every process it started'],
+      ['backdrop stop --wallpaper', 'Keep the visualizer over the bare desktop']
+    ],
+    seeAlso: ['backdrop start', 'backdrop restart']
+  },
+  restart: {
+    summary: 'Restart the daemon and backdrop web on this version',
+    description: `Keeps what was on: the parts running, the preset in force and a running web interface.`,
+    examples: [
+      ['backdrop restart', 'Restart after an upgrade or a config change that needs it'],
+      ['backdrop restart --if-stale', 'Only when they run another version (just install runs this)']
+    ],
+    seeAlso: ['backdrop start', 'backdrop stop']
+  },
+  status: {
+    summary: 'Show the mode and what each monitor is playing',
+    description: `Also the daemon's parts, the screensaver, the visualizer preset and its instances, mpv's recent CPU
+use and decoder per monitor, encodes, offload and the web address.`,
+    examples: [
+      ['backdrop', 'The same as backdrop status'],
+      ['backdrop status --json', 'The same as JSON for scripts']
+    ],
+    seeAlso: ['backdrop current', 'backdrop doctor']
+  },
+  restack: {
+    summary: 'Stack overlay windows and the visualizer above the wallpaper',
+    description: `Finds windows marked _BACKDROP_OVERLAY and stacks them and the visualizer above the wallpaper again.
+Overlay programs run this; the daemon does it by itself as windows map.`,
+    examples: [['backdrop restack', 'Put the overlays and the visualizer back above the wallpaper']],
+    seeAlso: ['backdrop visualizer']
+  },
+  current: {
+    summary: 'Show the item playing on a monitor',
+    description: MONITOR_NOTE,
+    examples: [
+      ['backdrop current', 'The item under the pointer, with its tags, queries and path'],
+      ['backdrop current --line', 'One aligned line; tab-separated when piped'],
+      ['backdrop current -m HDMI-0 --json', 'The item on HDMI-0 as JSON']
+    ],
+    seeAlso: ['backdrop status', 'backdrop next']
+  },
+  next: {
+    summary: 'Play the next item and show it',
+    description: `${MONITOR_NOTE} Filters, order and durations given stay in effect for later next, keep --next, skip
+and go-next until --clear or a daemon restart.`,
+    examples: [
+      ['backdrop next', 'The next item on the monitor under the pointer'],
+      ['backdrop next --tag clouds', 'Jump to an item tagged clouds; later nexts keep the filter'],
+      ['backdrop next --video-duration 2m', 'Play videos about 2 minutes each, until --clear'],
+      ['backdrop next --clear', 'Drop the filters, order and durations earlier nexts left']
+    ],
+    seeAlso: ['backdrop prev', 'backdrop playlist', 'backdrop go-next']
+  },
+  prev: {
+    summary: 'Play the previous item and show it',
+    description: MONITOR_NOTE,
+    examples: [['backdrop prev', 'Back to the item before, on the monitor under the pointer']],
+    seeAlso: ['backdrop next']
+  },
+  speed: {
+    summary: 'Set the playing video\'s speed and remember it',
+    description: `${MONITOR_NOTE} The speed is kept for that video wherever it plays.`,
+    arguments: [
+      ['VALUE', 'An absolute speed (0.8), a step (+0.1, -0.1), or reset']
+    ],
+    examples: [
+      ['backdrop speed 0.8', 'Play the video at 0.8 from now on'],
+      ['backdrop speed reset', 'Back to normal speed']
+    ],
+    seeAlso: ['backdrop dim', 'backdrop bounce']
+  },
+  dim: {
+    summary: 'Darken the playing item and remember it',
+    description: `${MONITOR_NOTE} The amount is kept for that item on this machine.`,
+    arguments: [
+      ['VALUE', 'An amount from 0 to 100 (30), a step (+10, -10), or reset']
+    ],
+    examples: [
+      ['backdrop dim 30', 'Darken the item under the pointer by 30'],
+      ['backdrop dim -10', 'A little lighter']
+    ],
+    seeAlso: ['backdrop speed']
+  },
+  web: {
+    summary: 'Serve the web interface on 127.0.0.1 until Ctrl-C',
+    description: `Prints its address. The pages show the library, the visualizer, the config and the status, and call
+the same services as the CLI and the menu (docs/specs/web.md).`,
+    examples: [
+      ['backdrop web --open', 'Serve it and open it in the browser'],
+      ['backdrop web -p 8080', 'Serve it on port 8080']
+    ],
+    seeAlso: ['backdrop systemd']
+  },
+  bounce: {
+    summary: 'Play the video backwards at its end and forwards again',
+    description: `${MONITOR_NOTE} Remembered for that video. The daemon makes the reversed copy the first time it plays.`,
+    usage: ['backdrop bounce on | off | toggle | reset [switches]'],
+    arguments: [
+      ['on | off', 'Bounce this video, or loop it plainly'],
+      ['toggle', 'The other of the two'],
+      ['reset', 'Follow display.video_loop again']
+    ],
+    examples: [
+      ['backdrop bounce on', 'Bounce the video under the pointer'],
+      ['backdrop bounce reset', 'Back to display.video_loop']
+    ],
+    seeAlso: ['backdrop copies', 'backdrop encodes', 'backdrop speed']
+  },
+  copies: {
+    summary: 'Check the reversed and smoothed copies of videos',
+    description: `Compares the copies made for bounce and smoothing with their videos and the monitors. --sync has the
+daemon delete stale, unwanted and too-small copies and make the wanted ones again.`,
+    examples: [
+      ['backdrop copies', 'List the copies and what is wrong with any'],
+      ['backdrop copies --sync', 'Have the daemon make them right']
+    ],
+    seeAlso: ['backdrop encodes', 'backdrop bounce']
+  },
+  import: {
+    summary: 'Copy local media into the library',
+    description: `Imports from the folders given, or from library.import_dirs. The daemon also imports on every start
+and, with library.watch_imports, when a folder changes. Files already imported and unchanged are skipped.`,
+    examples: [
+      ['backdrop import', 'Import library.import_dirs'],
+      ['backdrop import ~/Pictures/walls', 'Import one folder'],
+      ['backdrop import --retry', 'Check files once unsupported, too small or failed again']
+    ],
+    seeAlso: ['backdrop rescan', 'backdrop remove']
+  },
+  remove: {
+    summary: 'Delete a library item and its file for good',
+    description: 'The original of an imported file is kept; only the library\'s copy goes.',
+    examples: [
+      ['backdrop remove --current', 'Delete the item playing under the pointer'],
+      ['backdrop remove 42', 'Delete item 42 (backdrop current shows the id)']
+    ],
+    seeAlso: ['backdrop skip', 'backdrop purge']
+  },
+  purge: {
+    summary: 'Delete trash files skipped more than library.trash_days ago',
+    description: 'The daemon also purges once a day.',
+    examples: [
+      ['backdrop purge --dry-run', 'List what would go'],
+      ['backdrop purge', 'Delete them']
+    ],
+    seeAlso: ['backdrop skip', 'backdrop remove']
+  },
+  menu: {
+    summary: 'Open a rofi menu for the item under the pointer',
+    description: `Rate, navigate, adjust and switch the item, with keys: n 1 2 3 v / p s u m d, and q to close. t makes
+one of the most used tags the playlist. The filter switches set the filter as next does. menu visualizer, or z in
+the menu, opens the visualizer menu: load and save presets, each instance's look, show and hide.`,
+    usage: ['backdrop menu [main | visualizer] [switches]'],
+    arguments: [
+      ['main', 'The item menu (the default)'],
+      ['visualizer', 'Only the visualizer menu']
+    ],
+    examples: [
+      ['backdrop menu', 'The menu for the item under the pointer'],
+      ['backdrop menu --tag clouds', 'Set the filter as next does, then open it'],
+      ['backdrop menu visualizer', 'The visualizer menu']
+    ],
+    seeAlso: ['backdrop next', 'backdrop keep', 'backdrop visualizer']
+  },
+  rescan: {
+    summary: 'Probe library files again',
+    description: 'Fills in missing video frame rates, or with --all checks every file\'s kind, size, duration and frame rate again.',
+    examples: [
+      ['backdrop rescan', 'Probe the videos with no frame rate'],
+      ['backdrop rescan --all', 'Check every file again']
+    ],
+    seeAlso: ['backdrop import']
+  },
+  mode: {
+    summary: 'Switch between video and image wallpapers',
+    description: MONITOR_NOTE,
+    usage: ['backdrop mode [video | image | toggle] [switches]'],
+    arguments: [
+      ['video | image', 'Play that kind'],
+      ['toggle', 'The other kind (the default)']
+    ],
+    examples: [
+      ['backdrop mode', 'Toggle between videos and images'],
+      ['backdrop mode image -m HDMI-0', 'Images on HDMI-0']
+    ],
+    seeAlso: ['backdrop status']
+  },
+  tags: {
+    summary: 'List the tags of downloaded items, most used first',
+    description: 'With how many items carry each: by default the new and kept ones that can play.',
+    examples: [
+      ['backdrop tags', 'The 50 most used tags'],
+      ['backdrop tags cl', 'Tags starting with cl'],
+      ['backdrop tags --kind video --limit 0', 'Every tag of the videos']
+    ],
+    seeAlso: ['backdrop playlist', 'backdrop next']
+  },
+  playlist: {
+    summary: 'Play only the items matching tags or searches',
+    description: `Until --clear; a monitor the filter leaves empty plays everything. Without switches, shows the filter.`,
+    examples: [
+      ['backdrop playlist --tag clouds', 'Play only items tagged clouds'],
+      ['backdrop playlist', 'Show the filter'],
+      ['backdrop playlist --clear', 'Play everything eligible again']
+    ],
+    seeAlso: ['backdrop tags', 'backdrop next']
+  },
+  keep: {
+    summary: 'Keep the current item with a rating from 1 to 3',
+    description: `${MONITOR_NOTE} A new item moves from the inbox into the library.`,
+    arguments: [['RATING', '1, 2 or 3 (default: 1)']],
+    examples: [
+      ['backdrop keep 3', 'Rate the item under the pointer 3'],
+      ['backdrop keep 2 --next', 'Rate it 2, then play the next item']
+    ],
+    seeAlso: ['backdrop skip', 'backdrop undo', 'backdrop go-next']
+  },
+  skip: {
+    summary: 'Move the current item to the trash and play the next',
+    description: `${MONITOR_NOTE} Every monitor playing the item moves on. backdrop undo brings it back.`,
+    examples: [
+      ['backdrop skip', 'Trash the item under the pointer'],
+      ['backdrop skip --line', 'Show the new item as one line']
+    ],
+    seeAlso: ['backdrop keep', 'backdrop undo', 'backdrop purge']
+  },
+  undo: {
+    summary: 'Undo the latest rating and put its file back',
+    description: 'Works across invocations: the ratings and file moves are kept in the database.',
+    examples: [
+      ['backdrop undo', 'Undo the last keep or skip'],
+      ['backdrop undo --discard', 'Drop a rating that can no longer be restored']
+    ],
+    seeAlso: ['backdrop keep', 'backdrop skip']
+  },
+  'go-next': {
+    summary: 'Play the next item once the current one has a rating',
+    description: `${MONITOR_NOTE} Refuses while the item is unrated, so nothing new goes by unjudged.`,
+    examples: [['backdrop go-next', 'Move on after rating the item under the pointer']],
+    seeAlso: ['backdrop next', 'backdrop keep']
+  },
+  'search-images': {
+    summary: 'Search a source for images and save them for download',
+    description: 'Needs the source\'s API key (PEXELS_API for Pexels). backdrop download fetches what was saved.',
+    arguments: [['QUERY', 'Search keywords; quote several words']],
+    examples: [
+      ['backdrop search-images \'stormy sky\'', 'Save images Pexels finds for stormy sky'],
+      ['backdrop search-images clouds --color blue', 'Only blue ones']
+    ],
+    seeAlso: ['backdrop search-videos', 'backdrop pending', 'backdrop download']
+  },
+  'search-videos': {
+    summary: 'Search a source for videos and save them for download',
+    description: 'Needs the source\'s API key (PEXELS_API for Pexels). backdrop download fetches what was saved.',
+    arguments: [['QUERY', 'Search keywords; quote several words']],
+    examples: [
+      ['backdrop search-videos \'ocean waves\'', 'Save videos Pexels finds for ocean waves'],
+      ['backdrop search-videos stormy --max-pages 2', 'Read two pages at most']
+    ],
+    seeAlso: ['backdrop search-images', 'backdrop pending', 'backdrop download']
+  },
+  download: {
+    summary: 'Download saved media into the review inbox',
+    description: 'Picks the variant that fits the monitors; never smaller unless display.allow_upscale is set.',
+    examples: [
+      ['backdrop download --total 10 --type videos', 'Download ten videos'],
+      ['backdrop download --query stormy --tag clouds', 'Only media the stormy search found, tagged clouds'],
+      ['backdrop download --upgrade', 'Fetch downloads smaller than the monitors again, larger']
+    ],
+    seeAlso: ['backdrop pending', 'backdrop search-videos']
+  },
+  pending: {
+    summary: 'List media saved by searches and not yet downloaded',
+    description: 'With their queries and the size each would download at.',
+    examples: [
+      ['backdrop pending', 'Everything waiting'],
+      ['backdrop pending --type videos --number 20', 'The first 20 videos']
+    ],
+    seeAlso: ['backdrop download']
+  },
+  'list-images': {
+    summary: 'List downloaded images and their ratings',
+    examples: [
+      ['backdrop list-images --rated landscape', 'Kept landscape images'],
+      ['backdrop list-images --interactive', 'Browse and rate them'],
+      ['backdrop list-images --line | fzf --delimiter \'\\t\'', 'One line per item, for fzf']
+    ],
+    seeAlso: ['backdrop list-videos', 'backdrop tags']
+  },
+  'list-videos': {
+    summary: 'List downloaded videos and their ratings',
+    examples: [
+      ['backdrop list-videos --tag clouds', 'Videos tagged clouds'],
+      ['backdrop list-videos --playlist ~/walls.m3u', 'Write the matching files as an M3U playlist'],
+      ['backdrop list-videos --header | fzf --header-lines=1', 'With column names, for fzf']
+    ],
+    seeAlso: ['backdrop list-images', 'backdrop tags']
+  },
+  stats: {
+    summary: 'Show library totals and the last API quota seen',
+    description: 'Library, ratings, resolutions, sources, searches, storage and quota. Works offline.',
+    examples: [
+      ['backdrop stats', 'The totals'],
+      ['backdrop stats --json', 'As JSON']
+    ],
+    seeAlso: ['backdrop status']
+  },
+  completion: {
+    summary: 'Print a shell completion script',
+    description: 'Completes commands, switches, monitors, presets, tags and saved queries. Print it again after an upgrade.',
+    usage: ['backdrop completion zsh | bash'],
+    arguments: [['zsh | bash', 'The shell to complete for']],
+    examples: [
+      ['backdrop completion zsh > "${fpath[1]}/_backdrop"', 'Install it for zsh, then restart zsh'],
+      ['source <(backdrop completion bash)', 'Load it in bash']
+    ],
+    seeAlso: ['backdrop systemd']
+  },
+  visualizer: {
+    summary: 'Switch, reload and check the visualizer presets',
+    description: `Live changes to the running daemon's visualizer. A preset switched to stays until the daemon restarts or
+--clear; auto lets the daemon pick one from the music and the wallpaper (docs/specs/visualizer.md).`,
+    usage: [
+      'backdrop visualizer reload [--check]',
+      'backdrop visualizer preset [NAME | --next | --clear]',
+      'backdrop visualizer check',
+      'backdrop visualizer auto [on | off | toggle]',
+      'backdrop visualizer prefer [cover | wallpaper | toggle]',
+      'backdrop visualizer projectm [ACTION]'
+    ],
+    commands: [
+      ['reload', 'Apply the config\'s visualizer section to the running daemon'],
+      ['preset', 'List the presets, or switch to one'],
+      ['check', 'Start every instance and preset briefly and report which fail'],
+      ['auto', 'Whether the daemon picks the preset itself, or show it'],
+      ['prefer', 'Whether the automatic preset follows the cover or the wallpaper'],
+      ['projectm', 'Step through and rate the projectM presets']
+    ],
+    arguments: [
+      ['NAME', 'A preset (backdrop visualizer preset lists them)'],
+      ['ACTION', 'With projectm: next, previous, lock, unlock, skip, 1, 2, 3, unrate, undo or retry-slow']
+    ],
+    examples: [
+      ['backdrop visualizer preset', 'List the presets, the active one starred'],
+      ['backdrop visualizer preset lyrics-veil', 'Switch to lyrics-veil'],
+      ['backdrop visualizer auto on', 'Let the daemon pick the preset'],
+      ['backdrop visualizer reload --check', 'Check everything, then apply the edited config']
+    ],
+    seeAlso: ['backdrop menu visualizer', 'backdrop screensaver']
+  },
+  screensaver: {
+    summary: 'Only the wallpaper and visualizers, on an empty workspace',
+    description: 'Stays until asked to stop, or Escape. Without an action, toggles.',
+    commands: [
+      ['toggle', 'On when off, off when on (the default)'],
+      ['on | off', 'Start or stop it'],
+      ['status', 'Whether it is on']
+    ],
+    usage: ['backdrop screensaver [toggle | on | off | status]'],
+    examples: [
+      ['backdrop screensaver', 'Toggle it'],
+      ['backdrop screensaver status', 'Whether it is on']
+    ],
+    seeAlso: ['backdrop visualizer']
+  },
+  audio: {
+    summary: 'Show which machine plays the music (audio_relay)',
+    description: `With audio_relay.peer, the machine playing alone serves the music and its lyrics to the other. watch is
+what the other machine runs here over SSH.`,
+    usage: ['backdrop audio [status] [--follow] [--json]', 'backdrop audio watch'],
+    commands: [
+      ['status', 'The roles and the relay (the default)'],
+      ['watch', 'Report this machine\'s players as JSON lines, for the peer']
+    ],
+    examples: [
+      ['backdrop audio', 'Which machine plays, and the relay'],
+      ['backdrop audio --follow', 'Print it again on each change']
+    ],
+    seeAlso: ['backdrop status']
+  },
+  offload: {
+    summary: 'Show and switch encodes run on other machines',
+    description: `With offload.hosts, reversed and smoothed copies are made by backdrop worker on another machine over
+SSH. --host does any of these on that machine instead.`,
+    usage: [
+      'backdrop offload [status] [--host NAME] [--json]',
+      'backdrop offload accept | send [on | off | default] [--host NAME]',
+      'backdrop offload pause | resume | stop [--host NAME]'
+    ],
+    commands: [
+      ['status', 'The workers running here and the switches (the default)'],
+      ['accept', 'Whether this machine takes jobs from others'],
+      ['send', 'Whether this machine sends its jobs to offload.hosts'],
+      ['pause | resume', 'Hold every encode of this machine\'s daemon, or let them go'],
+      ['stop', 'End the workers running here']
+    ],
+    arguments: [['on | off | default', 'With accept and send; default goes back to offload.accept or offload.send']],
+    examples: [
+      ['backdrop offload', 'The workers here and the hosts this machine sends to'],
+      ['backdrop offload accept off', 'Take no more jobs from other machines'],
+      ['backdrop offload stop --host minerva', 'End the workers on minerva']
+    ],
+    seeAlso: ['backdrop encodes', 'backdrop copies']
+  },
+  encodes: {
+    summary: 'Show, gate or force the background encodes',
+    description: `The reversing for bounce and the smoothing wait for the load to stay low. gate sets the load they wait
+for (written to the config); force starts what waits now, whatever the load, until the queue is empty.`,
+    usage: [
+      'backdrop encodes [status] [--json]',
+      'backdrop encodes gate [KIND] [switches]',
+      'backdrop encodes force [KIND] [on | off] [--count=JOBS]'
+    ],
+    commands: [
+      ['status', 'What waits and when each starts (the default)'],
+      ['gate', 'The load the encodes wait for'],
+      ['force', 'Start what waits now, or stop forcing with off']
+    ],
+    arguments: [
+      ['KIND', 'With gate and force: which queue (bounce, smooth, all)'],
+      ['on | off', 'With force: force (the default), or back to the load gates']
+    ],
+    examples: [
+      ['backdrop encodes', 'What waits and when it starts'],
+      ['backdrop encodes force smooth', 'Smooth everything waiting now'],
+      ['backdrop encodes gate bounce --idle-load 0.3', 'Reverse when the load per CPU stays under 0.3']
+    ],
+    seeAlso: ['backdrop copies', 'backdrop offload']
+  },
+  doctor: {
+    summary: 'Check tools, X, the config, the daemon and the library',
+    description: 'Names the fix for each problem. Runs with a broken config, to report it.',
+    examples: [
+      ['backdrop doctor', 'Run the checks'],
+      ['backdrop doctor --visualizer', 'Also start every visualizer and preset briefly']
+    ],
+    seeAlso: ['backdrop status']
+  },
+  systemd: {
+    summary: 'Print a systemd user unit for the daemon',
+    examples: [
+      ['backdrop systemd > ~/.config/systemd/user/backdrop.service', 'Install the daemon\'s unit'],
+      ['backdrop systemd --web > ~/.config/systemd/user/backdrop-web.service', 'The web interface\'s unit']
+    ],
+    seeAlso: ['backdrop daemon', 'backdrop web']
+  }
+};

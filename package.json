@@ -1,6 +1,6 @@
 {
   "name": "backdrop",
-  "version": "3.106.2",
+  "version": "3.107.0",
   "description": "Wallpaper and screensaver manager: curate images and videos from free sources and display them with mpv",
   "type": "module",
   "main": "src/index.js",
@@ -12,7 +12,7 @@
     "test:brief": "mocha --reporter dot 'test/**/*.test.js'",
     "start": "node src/index.js",
     "icons": "for n in 48 128 256; do rsvg-convert -w $n -h $n share/icons/backdrop.svg -o share/icons/backdrop-$n.png; done && cp share/icons/backdrop.svg share/web/icon.svg",
-    "man": "node src/index.js man 1 > share/man/man1/backdrop.1 && node src/index.js man 5 > share/man/man5/backdrop-config.5"
+    "man": "node src/index.js man 1 > share/man/man1/backdrop.1 && node src/index.js man 5 > share/man/man5/backdrop-config.5 && node src/index.js man readme > README.md.new && mv README.md.new README.md"
   },
   "keywords": [
     "wallpaper",

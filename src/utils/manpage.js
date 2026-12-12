@@ -2,6 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import { configFields } from '../config/schema.js';
 import { ConfigManager } from '../config/ConfigManager.js';
+import { argumentRows, specOf, switchTerm, switchText, usageLines, visibleCommands, visibleOptions } from './help.js';
 
 // backdrop(1) and backdrop-config(5) in roff, made from the program's own command tree and the config schema so
 // they cannot drift from the CLI. `backdrop man` prints them; `npm run man` writes share/man (checked by
@@ -35,38 +36,34 @@ function header(name, section, { version, date }) {
 
 const paragraphs = text => text.trim().split(/\n\s*\n/).flatMap(block => ['.PP', roff(block.replace(/\s*\n\s*/g, ' '))]);
 
-// "-m, --monitor <name>" with the flags bold and the value italic
-function formatFlags(flags) {
-  return flags.split(/(\s*,\s*|\s+)/).map(part => {
-    if (/^\s*,\s*$/.test(part)) return ', ';
-    if (/^\s+$/.test(part)) return ' ';
-    if (/^[<[]/.test(part)) return italic(part);
-    return bold(part);
+// A term from the help ("-m, --monitor=NAME", "backdrop keep [RATING] [switches]"): names bold, UPPERCASE
+// placeholders italic, the rest plain
+function formatTerm(term) {
+  return term.split(/(\b[A-Z][A-Z0-9_]*(?:x[A-Z]+)?\b(?:\.\.\.)?|--?[a-z][\w-]*|\b[a-z][\w.:-]*\b)/).map(part => {
+    if (!part) return '';
+    if (/^[A-Z]/.test(part)) return italic(part);
+    if (/^-|^[a-z]/.test(part) && part !== 'switches') return bold(part);
+    return roff(part);
   }).join('');
 }
 
-function argumentText(argument) {
-  const name = `${argument.name()}${argument.variadic ? '...' : ''}`;
-  return argument.required ? `<${name}>` : `[${name}]`;
-}
+const sentence = text => (/[.!?]$/.test(text) ? text : `${text}.`);
 
-function describeOption(option) {
-  const extra = [];
-  if (option.argChoices?.length) extra.push(`one of ${option.argChoices.join(', ')}`);
-  if (option.defaultValue !== undefined && option.defaultValue !== false) extra.push(`default ${portable(JSON.stringify(option.defaultValue))}`);
-  return `${option.description ?? ''}${extra.length ? ` (${extra.join('; ')})` : ''}`;
-}
-
+// One command: its usage forms, the help's summary and description, its sub-actions, operands, switches and examples
 function commandSection(command) {
-  const args = command.registeredArguments.map(argumentText);
-  const options = command.options.filter(option => !option.hidden);
-  const lines = ['.TP', [bold(command.name()), options.length ? `[${italic('options')}]` : null, ...args.map(italic)].filter(Boolean).join(' '),
-    roff(portable(command.description()))];
-  const described = command.registeredArguments.filter(argument => argument.description);
-  if (described.length || options.length) lines.push('.RS');
-  for (const argument of described) lines.push('.TP', italic(argumentText(argument)), roff(portable(argument.description)));
-  for (const option of options) lines.push('.TP', formatFlags(option.flags), roff(portable(describeOption(option))));
-  if (described.length || options.length) lines.push('.RE');
+  const spec = specOf(command);
+  const usage = usageLines(command);
+  const lines = ['.TP', usage.map(formatTerm).join('\n.br\n'), roff(portable(sentence(command.summary() || command.description())))];
+  const description = command.summary() ? command.description() : '';
+  if (description) lines.push(...paragraphs(portable(description)).map(line => (line === '.PP' ? '.IP' : line)));
+  const rows = [...(spec.commands ?? []), ...argumentRows(command), ...visibleOptions(command).map(option => [switchTerm(option), switchText(option)])];
+  if (rows.length || spec.examples?.length) lines.push('.RS');
+  for (const [term, text] of rows) lines.push('.TP', formatTerm(term), roff(portable(text)));
+  if (spec.examples?.length) {
+    lines.push('.PP', 'Examples:');
+    for (const [example, explanation] of spec.examples) lines.push('.PP', '.RS', '.nf', roff(example), '.fi', roff(explanation), '.RE');
+  }
+  if (rows.length || spec.examples?.length) lines.push('.RE');
   return lines;
 }
 
@@ -121,9 +118,9 @@ export function commandPage(program, { version, date } = {}) {
   return [
     ...header('backdrop', 1, { version, date }),
     '.SH NAME',
-    `backdrop \\- ${roff(program.description().replace(/\s*\n\s*/g, ' '))}`,
+    `backdrop \\- ${roff(program.summary() || program.description())}`,
     '.SH SYNOPSIS',
-    `${bold('backdrop')} [${italic('command')}] [${italic('options')}]`,
+    `${bold('backdrop')} [${italic('COMMAND')}] [switches]`,
     '.br',
     `${bold('backdrop')} ${bold('--help')} | ${bold('--version')}`,
     '.SH DESCRIPTION',
@@ -261,8 +258,27 @@ export function releaseDate(version, changelog = new URL('../../CHANGELOG.md', i
   }
 }
 
+// README's usage block: every command's examples from the help, in the help's order, each with its explanation
+export function readmeUsage(program) {
+  const rows = visibleCommands(program).flatMap(command => specOf(command).examples ?? []);
+  const column = Math.min(Math.max(...rows.map(([example]) => example.length)) + 2, 46);
+  return rows.map(([example, explanation]) => (example.length >= column ? `${example}  # ${explanation}` : `${example.padEnd(column)}# ${explanation}`)).join('\n');
+}
+
+export const USAGE_START = '<!-- usage: written by npm run man from src/utils/helpText.js -->';
+export const USAGE_END = '<!-- usage end -->';
+
+// The README with its usage block between the markers made again
+export function readmeWithUsage(readme, program) {
+  const start = readme.indexOf(USAGE_START);
+  const end = readme.indexOf(USAGE_END);
+  if (start === -1 || end < start) throw new Error(`README.md has no ${USAGE_START} ... ${USAGE_END} block`);
+  return `${readme.slice(0, start)}${USAGE_START}\n\`\`\`bash\n${readmeUsage(program)}\n\`\`\`\n${readme.slice(end)}`;
+}
+
 export function manPage(section, program, version) {
   const date = releaseDate(version);
+  if (String(section) === 'readme') return readmeWithUsage(fs.readFileSync(new URL('../../README.md', import.meta.url), 'utf8'), program);
   if (String(section) === '5') return configPage(configFields(), new ConfigManager('/nonexistent/config.yaml').getUserDefaults(), { version, date });
   if (String(section) === '1') return commandPage(program, { version, date });
   throw new Error(`No man page in section ${section}; 1 is backdrop(1), 5 is backdrop-config(5)`);

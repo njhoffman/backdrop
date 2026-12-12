@@ -2,17 +2,12 @@
 
 import { program, Argument, CommanderError, Option } from 'commander';
 import { createRequire } from 'module';
-import fs from 'fs-extra';
-import { ConfigManager, legacyInboxPath } from './config/ConfigManager.js';
-import { DatabaseManager } from './database/DatabaseManager.js';
-import { Logger } from './utils/Logger.js';
-import { readState } from './display/state.js';
 import { AUDIO_ACTIONS, ENCODES_ACTIONS, OFFLOAD_ACTIONS, SCREENSAVER_ACTIONS, SHELLS, VISUALIZER_ACTIONS } from './commands/actions.js';
-import { moveLegacyInbox } from './library/inbox.js';
 import { configureOutput, ignoreClosedPipes, out, printVersion, setJsonOutput } from './utils/output.js';
-import { wantsJson } from './utils/mediaView.js';
+import { asksForHelp, formatHelp, helpColors, helpWidth } from './utils/help.js';
+import { COMMAND_HELP, PROGRAM_HELP } from './utils/helpText.js';
 
-const { version, description } = createRequire(import.meta.url)('../package.json');
+const { version } = createRequire(import.meta.url)('../package.json');
 
 // An object whose methods wait for load() to give the real one, the first time one is called
 function lazy(load) {
@@ -22,9 +17,18 @@ function lazy(load) {
 
 class BackdropApp {
   constructor() {
+    this.config = null;
+    this.database = null;
+    this.logger = null;
+  }
+
+  // The config and database classes load here, not at the top: --help needs neither, and they were most of its time
+  async load() {
+    const [{ ConfigManager }, { DatabaseManager }] = await Promise.all([
+      import('./config/ConfigManager.js'), import('./database/DatabaseManager.js')
+    ]);
     this.config = new ConfigManager();
     this.database = new DatabaseManager();
-    this.logger = null;
   }
 
   // tolerant (backdrop doctor) keeps going on invalid config values, which the command then reports; output
@@ -45,6 +49,7 @@ class BackdropApp {
 
       const config = this.config.get();
       await this.ensureDirectories();
+      const { Logger } = await import('./utils/Logger.js');
       this.logger = new Logger(config.paths.logfile);
       this.database.initialize(config.paths.database);
       await this.moveInbox(config.paths);
@@ -59,6 +64,9 @@ class BackdropApp {
   // Unrated downloads left in the inbox's old place in the cache move to the new one, while no daemon runs (its
   // playlist holds their old paths; it moves them itself on its next start). A failure only warns.
   async moveInbox(paths) {
+    const [{ readState }, { moveLegacyInbox }, { legacyInboxPath }] = await Promise.all([
+      import('./display/state.js'), import('./library/inbox.js'), import('./config/ConfigManager.js')
+    ]);
     try {
       if (await readState(paths.runtime)) return;
       const result = await moveLegacyInbox({ legacy: legacyInboxPath(), inbox: paths.inbox, database: this.database, logger: this.logger });
@@ -72,6 +80,7 @@ class BackdropApp {
 
   async ensureDirectories() {
     const { paths } = this.config.get();
+    const { default: fs } = await import('fs-extra');
 
     for (const dir of [paths.media, paths.trash, paths.inbox]) {
       await fs.ensureDir(dir);
@@ -128,26 +137,31 @@ class BackdropApp {
     const audio = command('AudioCommand');
     const offload = command('OffloadCommand');
     const encodes = command('EncodesCommand');
-    const monitorOption = ['-m, --monitor <name>', 'Target monitor (default: the one under the pointer)'];
+    const monitorOption = ['-m, --monitor <NAME>', 'Target monitor (default: the one under the pointer)'];
     const randomOption = ['-r, --random', 'With filters, pick any matching item still ahead instead of the next one (default: display.order)'];
     const noRandomOption = ['--no-random', 'With filters, play the next matching item in the shuffled order'];
-    const lineOption = ['-l, --line', 'Print the item as one aligned line (tab-separated when piped, for fzf)'];
-    const headerOption = ['--header', 'Print column names above --line output (implies --line; fzf --header-lines=1)'];
-    const jsonOption = ['--json', 'Print JSON on stdout (docs/specs/json.md); other messages go to stderr'];
-    const queryOption = ['--query <queries...>', 'Only items a search with any of these exact queries found (quote each query)'];
-    const tagOption = ['--tag <tags...>', 'Only items with all of these tags (shown under each item)'];
-    const keywordsOption = ['--keywords <words...>', 'Match all words against searches, tags or filenames'];
-    const imageDurationOption = ['--image-duration <time>', 'Show each image this long (90, 90s, 5m) until next --clear or a daemon restart'];
-    const videoDurationOption = ['--video-duration <time>', 'Play each video about this long (0 loops forever) until next --clear or a daemon restart'];
+    const lineOption = ['-l, --line', 'Print the item as one aligned line, tab-separated when piped, for fzf'];
+    const headerOption = ['--header', 'Print column names above --line output, for fzf --header-lines=1; implies --line'];
+    const jsonOption = ['--json', 'Print JSON on stdout and other messages on stderr; see docs/specs/json.md'];
+    const queryOption = ['--query <QUERY...>', 'Only items a search with any of these exact queries found; quote each query'];
+    const tagOption = ['--tag <TAG...>', 'Only items with all of these tags, as shown under each item'];
+    const keywordsOption = ['--keywords <WORD...>', 'Match all words against searches, tags or filenames'];
+    const imageDurationOption = ['--image-duration <TIME>', 'Show each image this long, as 90, 90s or 5m, until --clear or a daemon restart'];
+    const videoDurationOption = ['--video-duration <TIME>', 'Play each video about this long, until --clear or a daemon restart; 0 loops forever'];
 
     program
       .name('backdrop')
-      .description(description)
-      .version(version)
+      .version(version, '-V, --version', 'Print the version')
       .exitOverride()
+      // help-format v1 (src/utils/help.js); set before the commands are added, which copy it
+      .configureHelp({ formatHelp: command => formatHelp(command, { width: helpWidth(), color: helpColors() }) })
+      .configureOutput({ getOutHasColors: () => helpColors(), getOutHelpWidth: () => helpWidth() })
       // With --json, stdout carries only the JSON document. --json with --line or --header is refused here, before
       // the command acts: refused in its printing, skip would have trashed an item and exited 1, so a retry skips another
-      .hook('preAction', (root, command) => setJsonOutput(wantsJson(command.opts())));
+      .hook('preAction', async (root, command) => {
+        const { wantsJson } = await import('./utils/mediaView.js');
+        setJsonOutput(wantsJson(command.opts()));
+      });
 
     program
       .command('daemon')
@@ -236,7 +250,7 @@ class BackdropApp {
     program
       .command('web')
       .description('Serve the web interface on 127.0.0.1 until Ctrl-C, printing its address (docs/specs/web.md)')
-      .option('-p, --port <port>', 'Port to listen on (default: web.port, 7737; a taken one falls back to a free port)')
+      .option('-p, --port <PORT>', 'Port to listen on; a taken one falls back to a free port (default: web.port, 7737)')
       .option('-o, --open', 'Open the page in the browser (the running server\'s when there is one)')
       .action(this.action(options => web.run(options)));
 
@@ -278,9 +292,9 @@ class BackdropApp {
     program
       .command('menu')
       .description('Open a rofi menu to rate, navigate, adjust and switch the item under the pointer; menu visualizer for the visualizer')
-      .addArgument(new Argument('[page]', 'visualizer: only the visualizer menu').choices(['main', 'visualizer']))
+      .addArgument(new Argument('[page]', 'Which menu').choices(['main', 'visualizer']))
       .option(...monitorOption)
-      .option('--style <style>', 'panel (buttons and a preview) or minimal (a list); default: menu.style')
+      .option('--style <STYLE>', 'panel: buttons and a preview; minimal: a list (panel, minimal; default: menu.style)')
       .option(...randomOption).option(...noRandomOption)
       .option(...queryOption).option(...tagOption).option(...keywordsOption)
       .option(...imageDurationOption).option(...videoDurationOption)
@@ -306,8 +320,8 @@ class BackdropApp {
       .description('List the tags of downloaded items with how many items carry each, most used first')
       .argument('[prefix]', 'Only tags starting with this')
       .option('--all', 'Count skipped items too (default: the new and kept ones that can play)')
-      .option('--kind <kind>', 'Only video (with GIFs) or image items')
-      .option('--limit <n>', `How many tags to list; 0 for all (default ${50})`)
+      .option('--kind <KIND>', 'Only videos (with GIFs) or images (video, image)')
+      .option('--limit <N>', 'How many tags to list; 0 for all (default: 50)')
       .option(...jsonOption)
       .action(this.action((prefix, options) => tags.run(prefix, options)));
 
@@ -337,41 +351,41 @@ class BackdropApp {
     for (const [name, method] of [['search-images', 'searchImages'], ['search-videos', 'searchVideos']]) {
       program.command(name).description('Search a source and save matching media for download')
         .argument('[query]', 'Search keywords (quote multiple words)')
-        .option('--source <name>', 'Source adapter', 'pexels')
-        .option('--per-page <number>', 'Results per page (1-80)')
-        .option('--max-pages <number>', 'Pages to read at most, a request each (default: sources.<name>.max_pages, 0 for no limit)')
-        .option('--orientation <type>', 'landscape, portrait or square')
+        .option('--source <NAME>', 'Source adapter', 'pexels')
+        .option('--per-page <N>', 'Results per page, 1 to 80')
+        .option('--max-pages <N>', 'Pages to read at most, a request each; 0 for no limit (default: sources.NAME.max_pages)')
+        .option('--orientation <ORIENTATION>', 'Only this orientation (landscape, portrait, square)')
         .option('--portrait', 'Only portrait media')
-        .option('--min-size <size>', 'Minimum image size: large, medium or small')
-        .option('--color <color>', 'Image color')
-        .option('--resolution <WIDTHxHEIGHT>', 'Override detected monitor dimensions')
+        .option('--min-size <SIZE>', 'Minimum image size (large, medium, small)')
+        .option('--color <COLOR>', 'Only images of this color, as the source names them')
+        .option('--resolution <WIDTHxHEIGHT>', 'Size to choose for, instead of the monitors\'')
         .action(this.action((query, options) => search[method](query, options)));
     }
     program.command('download').description('Download pending media into the review inbox')
-      .option('--total <number>', 'Maximum successful downloads', '50')
-      .option('--type <type>', 'images, videos or both', 'both')
-      .option('--source <name>', 'Restrict to one source')
-      .option('--resolution <WIDTHxHEIGHT>', 'Override detected monitor dimensions')
+      .option('--total <N>', 'Most downloads that succeed', '50')
+      .option('--type <TYPE>', 'Which kinds (images, videos, both)', 'both')
+      .option('--source <NAME>', 'Only this source')
+      .option('--resolution <WIDTHxHEIGHT>', 'Size to choose for, instead of the monitors\'')
       .option(...queryOption).option(...tagOption).option(...keywordsOption)
       .option('--upgrade', 'Replace downloaded media smaller than the monitors with a larger variant')
       .action(this.action(options => download.download(options)));
     program.command('pending').description('List media saved by searches and not yet downloaded, with their queries')
-      .option('--number <number>', 'Limit results')
-      .option('--type <type>', 'images, videos or both', 'both')
-      .option('--source <name>', 'Restrict to one source')
-      .option('--resolution <WIDTHxHEIGHT>', 'Override detected monitor dimensions')
+      .option('--number <N>', 'Most items to list')
+      .option('--type <TYPE>', 'Which kinds (images, videos, both)', 'both')
+      .option('--source <NAME>', 'Only this source')
+      .option('--resolution <WIDTHxHEIGHT>', 'Size to choose for, instead of the monitors\'')
       .option(...queryOption).option(...tagOption).option(...keywordsOption)
       .action(this.action(options => download.pending(options)));
     for (const [name, method] of [['list-images', 'listImages'], ['list-videos', 'listVideos']]) {
       program.command(name).description('List downloaded media and their current ratings')
-        .option('--number <number>', 'Limit results')
-        .option('--rated [orientation]', 'Kept items, optionally landscape, portrait or any')
-        .option('--min-rating <rating>', 'Minimum current rating (1-3)')
+        .option('--number <N>', 'Most items to list')
+        .option('--rated [ORIENTATION]', 'Only kept items, of this orientation if given (landscape, portrait, any)')
+        .option('--min-rating <RATING>', 'Only items rated at least this, 1 to 3')
         .option('--no-local', 'Exclude local imports')
-        .option('--source <name>', 'Restrict to one source')
-        .option('--status <status>', 'new, kept or skipped')
+        .option('--source <NAME>', 'Only this source')
+        .option('--status <STATUS>', 'Only items with this status (new, kept, skipped)')
         .option(...queryOption).option(...tagOption).option(...keywordsOption)
-        .option('--playlist <file>', 'Export matching existing files as M3U')
+        .option('--playlist <FILE>', 'Write the matching files that exist as an M3U playlist')
         .option('--interactive', 'Browse and rate the listed media')
         .option(...lineOption).option(...jsonOption)
         .option(...headerOption)
@@ -410,17 +424,17 @@ class BackdropApp {
     program.command('offload').description('Encodes on other machines (offload.hosts): the workers running here and the switches (status, the default), whether this machine takes jobs (accept on|off|default) and sends them (send on|off|default), pause or resume every encode of this machine\'s daemon, or stop the workers running here')
       .addArgument(new Argument('[action]', 'What to do').choices(OFFLOAD_ACTIONS).default('status'))
       .argument('[value]', 'With accept and send: on, off or default (back to offload.accept or offload.send)')
-      .option('--host <name>', 'Do it on that machine, over SSH')
+      .option('--host <NAME>', 'Do it on that machine, over SSH')
       .option(...jsonOption)
       .action(this.action((action, value, options) => offload.run(action, value, options)));
     program.command('encodes').description('The background encodes (reversing for bounce, smoothing): what waits and when each starts (status, the default), the load it waits for (gate, written to the config), or start what waits now whatever the load until the queue is empty (force)')
       .addArgument(new Argument('[action]', 'What to do').choices(ENCODES_ACTIONS).default('status'))
       .addArgument(new Argument('[kind]', 'With gate and force: which queue').choices(['bounce', 'smooth', 'all']))
       .addArgument(new Argument('[value]', 'With force: on (the default) or off, back to the load gates').choices(['on', 'off']))
-      .option('--idle-load <load>', 'With gate: the 5-minute load average per CPU to stay under before a job starts (display.<kind>_idle_load); none to start whatever the load, default for the default')
-      .option('--idle-minutes <minutes>', 'With gate: how long the load stays under --idle-load first (display.<kind>_idle_minutes), or default')
-      .option('--count <jobs>', 'With force: end the force after this many jobs, if the queue is not empty first')
-      .option('--stop-load <load>', 'With gate: the 1-minute load average per CPU over which a running job stops, keeping its work (display.<kind>_stop_load), or default')
+      .option('--idle-load <LOAD>', 'With gate: the 5-minute load average per CPU to stay under before a job starts; none for any load, default for the default (display.KIND_idle_load)')
+      .option('--idle-minutes <MINUTES>', 'With gate: how long the load stays under --idle-load first, or default (display.KIND_idle_minutes)')
+      .option('--count <JOBS>', 'With force: end the force after this many jobs, if the queue is not empty first')
+      .option('--stop-load <LOAD>', 'With gate: the 1-minute load average per CPU over which a running job stops, keeping its work, or default (display.KIND_stop_load)')
       .option(...jsonOption)
       .action(this.action((action, kind, value, options) => encodes.run(action, kind, value, options)));
     program.command('doctor').description('Check tools, the X display, the config, the daemon and the library, naming the fix for each problem')
@@ -430,20 +444,28 @@ class BackdropApp {
     program.command('systemd').description('Print a systemd user unit for the daemon, e.g. backdrop systemd > ~/.config/systemd/user/backdrop.service')
       .option('--web', 'The unit for `backdrop web` instead (backdrop-web.service)')
       .action(this.action(options => systemd.print(version, options)));
+    applyHelpText(program);
   }
 
   async run() {
-    // The man pages come from the command tree alone: built on the defaults in memory, so no config file, database
-    // or startup notice reaches them, and the page is the same on every machine
-    if (process.argv[2] === 'man') {
-      this.config.config = this.config.getDefaultConfig();
-      this.config.userConfig = {};
-      this.logger = { error() {}, warn() {}, info() {}, debug() {} };
-    } else await this.initialize({ tolerant: process.argv[2] === 'doctor' });
+    const silent = { error() {}, warn() {}, info() {}, debug() {} };
+    // Help needs no config, database or daemon, so a broken config cannot break it, and it writes nothing
+    const help = asksForHelp(process.argv.slice(2));
+    if (help) this.logger = silent;
+    else {
+      await this.load();
+      // The man pages come from the command tree alone: built on the defaults in memory, so no config file, database
+      // or startup notice reaches them, and the page is the same on every machine
+      if (process.argv[2] === 'man') {
+        this.config.config = this.config.getDefaultConfig();
+        this.config.userConfig = {};
+        this.logger = silent;
+      } else await this.initialize({ tolerant: process.argv[2] === 'doctor' });
+    }
     this.setupCommands();
     // The daemon logs its version at startup instead; --version prints it already; completion output is a script
     const args = process.argv.slice(2);
-    if (!args.some(arg => ['-V', '--version', 'daemon', 'completion', 'complete-values', 'systemd', 'man', 'worker'].includes(arg))) printVersion(version);
+    if (!help && !args.some(arg => ['-V', '--version', 'daemon', 'completion', 'complete-values', 'systemd', 'man', 'worker'].includes(arg))) printVersion(version);
     try {
       // Bare `backdrop` shows the status
       await program.parseAsync(args.length ? process.argv : [...process.argv, 'status']);
@@ -459,6 +481,18 @@ class BackdropApp {
   }
 }
 
+// Each command's line-1 summary, description and help sections from src/utils/helpText.js
+export function applyHelpText(root) {
+  root.summary(PROGRAM_HELP.summary).description(PROGRAM_HELP.description);
+  root._backdropHelp = PROGRAM_HELP;
+  for (const command of root.commands) {
+    const spec = COMMAND_HELP[command.name()];
+    if (!spec) continue;
+    command.summary(spec.summary).description(spec.description ?? '');
+    command._backdropHelp = spec;
+  }
+}
+
 ignoreClosedPipes();
 const app = new BackdropApp();
 app.run()
@@ -466,4 +500,4 @@ app.run()
     out.error(`Application error: ${error.stack ?? error}`);
     process.exitCode = 1;
   })
-  .finally(() => app.database.close());
+  .finally(() => app.database?.close());

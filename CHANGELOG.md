@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.107.0] - 2026-12-12
+
+### Changed
+
+- Every command's help is laid out like the help of the other tools here: `backdrop COMMAND - summary` on the first
+  line, then Usage, Description, Commands, Arguments, Switches, Examples and See also. Switches read
+  `-m, --monitor=NAME`, with their allowed values and default last in parentheses. Help is colored on a terminal or
+  with `CLICOLOR_FORCE=1` (never with `NO_COLOR`) and wraps to an fzf preview's width (`FZF_PREVIEW_COLUMNS`), else
+  `COLUMNS` or the terminal's, at most 100 columns. `backdrop help COMMAND` and `COMMAND -h` print the same.
+- Help no longer reads the config or opens the database: a broken config cannot break it, it prints no version line,
+  and it takes about a tenth of a second instead of a quarter.
+- The man page, the zsh and bash completions and the README's usage come from the same text as the help: short
+  summaries for the commands, and each command's examples in the man page.
+
 ## [3.106.2] - 2026-12-11
 
 ### Fixed
