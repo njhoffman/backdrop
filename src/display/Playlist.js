@@ -1,6 +1,7 @@
 import { checkSetting } from '../config/schema.js';
 import { loadMedia } from './prescale.js';
 import { entryPath, playUrl } from './bounce.js';
+import { parseFilterText } from '../library/filterText.js';
 
 // GIFs are animated, so they play in video mode
 export const MODE_KINDS = {
@@ -86,7 +87,14 @@ export function setScheduleFilter(database, scheduled, pid = process.pid) {
 export function scheduleFilter(rule) {
   if (!rule) return null;
   const list = value => (value === undefined || value === null ? [] : [value].flat().map(String));
-  const filter = Object.fromEntries(FILTER_KEYS.map(key => [key, list(rule[key])]).filter(([, value]) => value.length));
+  // filter: 'tag:dark query:"ocean waves"' adds to the tag, query and keywords keys; the config check refused a bad one
+  let text = {};
+  try {
+    text = rule.filter ? parseFilterText(rule.filter) : {};
+  } catch {
+    text = {};
+  }
+  const filter = Object.fromEntries(FILTER_KEYS.map(key => [key, [...list(rule[key]), ...(text[key] ?? [])]]).filter(([, value]) => value.length));
   return Object.keys(filter).length ? filter : null;
 }
 

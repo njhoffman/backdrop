@@ -122,8 +122,11 @@ describe('config schema', () => {
     expect(() => checkSetting('display.rating_weights', { 3: 0 })).to.throw('times per cycle from 1 to 10');
     expect(checkSetting('display.schedule', [{ time: '21:00-06:00', tag: 'dark' }])).to.have.length(1);
     expect(() => checkSetting('display.schedule', [{ time: '25:00-06:00', tag: 'dark' }])).to.throw('a time such as 21:00-06:00');
-    expect(() => checkSetting('display.schedule', [{ time: '21:00-06:00' }])).to.throw('a tag, query or keywords');
-    expect(() => checkSetting('display.schedule', [{ time: '21:00-06:00', tags: 'dark' }])).to.throw('only time, tag, query and keywords');
+    expect(() => checkSetting('display.schedule', [{ time: '21:00-06:00' }])).to.throw('a filter, tag, query or keywords');
+    expect(() => checkSetting('display.schedule', [{ time: '21:00-06:00', tags: 'dark' }])).to.throw('only time, filter, tag, query and keywords');
+    expect(checkSetting('display.schedule', [{ time: '21:00-06:00', filter: 'tag:dark' }])).to.have.length(1);
+    expect(() => checkSetting('display.schedule', [{ time: '21:00-06:00', filter: 'color:dark' }])).to.throw('not color:');
+    expect(() => checkSetting('display.schedule', [{ time: '21:00-06:00', filter: 'dark' }])).to.throw('field:value terms');
     expect(checkSetting('display.night_dim', { time: '22:00-06:00', dim: 30 })).to.deep.equal({ time: '22:00-06:00', dim: 30 });
     expect(checkSetting('display.night_dim', null)).to.equal(null);
     for (const bad of [{ time: '22:00', dim: 30 }, { time: '22:00-06:00', dim: 130 }, { time: '22:00-06:00', dim: 30, extra: 1 }, 'night']) {

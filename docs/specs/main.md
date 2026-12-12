@@ -85,7 +85,7 @@ IPC socket) would break a wallpaper.
 - **History:** the daemon records each item a monitor shows in `plays` (schema v13: media, monitor, start, and
   how long it stayed once the next load, a stop or an exit ends it; `Daemon.recordPlay`), keeping the newest 5000.
   `backdrop history [-m MONITOR] [-n N] [--json]` lists them newest first with the rating; the menu's history page
-  (r) shows the monitor's, each item once, and plays one again there; the web Library's `played` sort orders by them.
+  (r in the playlist menu, t) shows the monitor's, each item once, and plays one again there; the web Library's `played` sort orders by them.
 - **Rating from the notification:** with `display.notify_actions` (on by default) the notification for what a
   monitor plays has Keep and Skip buttons. notify-send waits for them, so it runs in `backdrop notify-wait`
   (hidden), started detached, which hands back the notification's id and stays until the notification closes; Keep
@@ -97,8 +97,10 @@ IPC socket) would break a wallpaper.
   mains or USB supply online (a wireless mouse's battery, scope Device, does not count), it holds images
   (`power.images`) and stops the visualizer (`power.visualizer_off`), as the load's levels do and alongside them
   (`Daemon.syncHolds`: images while either asks, the visualizer suspended while either does), until back on AC.
-- **Schedule:** `display.schedule` lists playlist filters by time of day (`- { time: 21:00-06:00, tag: dark }`,
-  with `tag`, `query` and `keywords` as `backdrop playlist` takes them). The daemon (`daemon/Schedule.js`) keeps the
+- **Schedule:** `display.schedule` lists playlist filters by time of day (`- { time: 21:00-06:00, filter: 'tag:dark' }`,
+  the filter as `tag:`, `query:` and `keywords:` terms, a value with spaces in double quotes, read by
+  `src/library/filterText.js`; or as `tag`, `query` and `keywords` keys, as `backdrop playlist` takes them, which add to
+  the filter's terms). The daemon (`daemon/Schedule.js`) keeps the
   first rule whose time holds now in the database (`schedule_filter`, tagged with its pid), and at each start or end
   of a rule's time loads the playlists again. It goes over `backdrop playlist`'s filter, which returns once the rule's
   time ends; a wallpaper preset goes over both. `status` shows it.

@@ -1,6 +1,7 @@
 import { timeRange } from '../visualizer/autoRules.js';
 import { wallpaperProblem } from '../display/wallpapers.js';
 import { SYMBOL_SETS } from '../utils/output.js';
+import { parseFilterText } from '../library/filterText.js';
 
 // The checks for every setting outside the visualizer section (which src/visualizer/settings.js checks), run
 // on the merged config when it loads, so a mistake stops every command at once with the key named, rather than
@@ -136,20 +137,27 @@ const SECTIONS = {
     }),
     allow_upscale: field(boolean, { kind: 'boolean', help: 'Show media smaller than the monitor' }),
     schedule: field(value => {
-      if (!Array.isArray(value)) fail('a list of { time: HH:MM-HH:MM, tag, query, keywords }');
+      if (!Array.isArray(value)) fail('a list of { time: HH:MM-HH:MM, filter, tag, query, keywords }');
       for (const [index, rule] of value.entries()) {
         if (!isObject(rule)) fail(`rules that are mappings (rule ${index + 1})`);
         if (!timeRange(rule.time)) fail(`a time such as 21:00-06:00 in each rule (rule ${index + 1}: ${JSON.stringify(rule.time)})`);
-        const unknown = Object.keys(rule).filter(key => !['time', 'tag', 'query', 'keywords'].includes(key));
-        if (unknown.length) fail(`only time, tag, query and keywords in a rule (rule ${index + 1}: ${unknown.join(', ')})`);
+        const unknown = Object.keys(rule).filter(key => !['time', 'filter', 'tag', 'query', 'keywords'].includes(key));
+        if (unknown.length) fail(`only time, filter, tag, query and keywords in a rule (rule ${index + 1}: ${unknown.join(', ')})`);
+        if (rule.filter !== undefined && rule.filter !== null) {
+          try {
+            parseFilterText(rule.filter);
+          } catch (error) {
+            fail(`a filter of ${error.message} (rule ${index + 1}: ${JSON.stringify(rule.filter)})`);
+          }
+        }
         const filters = ['tag', 'query', 'keywords'].map(key => rule[key]).filter(item => item !== undefined && item !== null);
-        if (!filters.length) fail(`a tag, query or keywords in each rule (rule ${index + 1})`);
+        if (!filters.length && (rule.filter === undefined || rule.filter === null)) fail(`a filter, tag, query or keywords in each rule (rule ${index + 1})`);
         if (filters.some(item => ![item].flat().length || [item].flat().some(word => typeof word !== 'string' || !word.trim()))) {
           fail(`tag, query and keywords as text or lists of text (rule ${index + 1})`);
         }
       }
       return value;
-    }, { kind: 'list', help: 'Playlist filters by time of day, as YAML: - { time: 21:00-06:00, tag: dark }, with tag, query or keywords as backdrop playlist takes them; the first rule whose time holds now applies, over backdrop playlist\'s filter' }),
+    }, { kind: 'list', help: 'Playlist filters by time of day, as YAML: - { time: 21:00-06:00, filter: \'tag:dark\' }, the filter as tag:, query: and keywords: terms (or tag, query and keywords keys, as backdrop playlist takes them); the first rule whose time holds now applies, over backdrop playlist\'s filter' }),
     rating_weights: field(value => {
       if (value === null) return value;
       if (!isObject(value) || !Object.keys(value).length) fail('null, or a mapping of new, 1, 2 and 3 to times per cycle ({ new: 1, 1: 1, 2: 2, 3: 3 })');
