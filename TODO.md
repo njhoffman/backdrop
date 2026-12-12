@@ -336,7 +336,7 @@ Categories: risk cleanup contract security
       load section: starts after the 5-minute average per CPU stays under `smooth_idle_load` (0.25) for
       `smooth_idle_minutes` (10), stops a job (chunks kept) when the 1-minute average goes over `smooth_stop_load` (0.75).
       `status` shows the wait.
-- [~] **mpv died on a hotplug and the wallpaper stayed black.** (p2) [bug] (added 2026-11-10) On 2026-11-10 at 14:45:34 (local) a 1920x1080 monitor
+- [ ] **mpv died on a hotplug and the wallpaper stayed black.** (p2) [bug] (added 2026-11-10) On 2026-11-10 at 14:45:34 (local) a 1920x1080 monitor
       replaced the 2560x1440 one on DP-3; mpv exited with code 1, `handleExit` restarted it, and the next `Visualizer colors` read
       `{}`: no frame, so the screen behind the visualizers stayed black until a reboot. The log has no reason for the exit, since
       mpv's own output is not kept. Fix: give each screen an mpv log (`--log-file` under the runtime dir, last lines copied into the
@@ -352,6 +352,10 @@ Categories: risk cleanup contract security
       2026-12-12 review: a failed start in the retry 10 minutes after giving up scheduled no further retry, so a
       monitor whose cause outlasted one retry stayed black until a hotplug (fixed in 3.107.1, see section 3's
       review items).
+      Update 2026-12-12: the log has no exit at a hotplug since; three resolution changes on two monitors this morning
+      (06:16-06:18) restarted cleanly. They showed the health check counting a screen still being restarted (its mpv not
+      connected yet) as a failure, fixed in 3.111.0; enough of those in a row would have killed a good restart. The
+      2026-11-10 exit itself is still unexplained; its exit output would now say why if it happens again.
 - [x] **The monitor poll makes X re-read every monitor's EDID every 5 s.** (p2) [perf] (done 2026-11-10 15:51) `reconcileMonitors` runs
       `xrandr --listactivemonitors` every `MONITOR_POLL_MS` (5000); without `--current` xrandr asks the server to re-probe
       every connector, a DDC read of each EDID that blocks the X server (about 140 ms a call here, 2 reads with a laptop

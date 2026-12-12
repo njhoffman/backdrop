@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An item from Pexels taken out with `backdrop remove` stays known as skipped without a file, so the next search for the same query does not offer it again and `download` does not fetch it.
 - Saving several settings on the web Config page writes the file once: they all land or none does.
 - When a rating cannot be saved and its file cannot be moved back either, both errors are reported with where the file is now.
+- The health check no longer counts a monitor whose mpv is still starting (after a resolution change or hotplug) as failing.
 
 ### Changed
 

@@ -17,7 +17,8 @@ export class Health {
   // and handleExit restarts it within the usual restart budget. A healthy mpv is also sampled for CPU use.
   async checkHealth() {
     await Promise.all([...this.daemon.screens.values()].map(async screen => {
-      if (this.daemon.stopping || screen.checking || screen.child.exitCode !== null || screen.child.signalCode !== null) {
+      // A screen still starting (its mpv not connected yet, during a hotplug's restart) is not a failure
+      if (this.daemon.stopping || screen.checking || !screen.client || screen.child.exitCode !== null || screen.child.signalCode !== null) {
         return;
       }
       screen.checking = true;

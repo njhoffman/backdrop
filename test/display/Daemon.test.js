@@ -1383,6 +1383,20 @@ describe('Daemon', () => {
       await daemon.stop();
     });
 
+    it('skips a monitor whose mpv is not connected yet, as during a restart for a hotplug', async () => {
+      const warns = [];
+      const daemon = makeDaemon({ logger: { ...silentLogger, warn: message => warns.push(message) } });
+      await daemon.start();
+      const screen = [...daemon.screens.values()][0];
+      const { client } = screen;
+      screen.client = null;
+      await daemon.checkHealth();
+      expect(warns).to.not.include('mpv health check failed');
+      expect(screen.healthFailures ?? 0).to.equal(0);
+      screen.client = client;
+      await daemon.stop();
+    });
+
     it('skips monitors whose process already exited', async () => {
       const daemon = makeDaemon({ restartDelay: 1000 });
       await daemon.start();
