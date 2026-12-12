@@ -213,6 +213,13 @@ class BackdropApp {
       .action(this.action(monitor => display.retry(monitor)));
 
     program
+      .command('span')
+      .description('One wallpaper over every monitor, for panoramas')
+      .addArgument(new Argument('[value]', 'on, off, toggle or reset; none shows the span').choices(['on', 'off', 'toggle', 'reset']))
+      .option(...jsonOption)
+      .action(this.action((value, options) => display.span(value, options)));
+
+    program
       .command('restack')
       .description('Find overlay windows (marked _BACKDROP_OVERLAY) and stack them and the visualizer above the wallpaper again')
       .option(...jsonOption)

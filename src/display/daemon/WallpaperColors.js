@@ -88,7 +88,7 @@ export class WallpaperColors {
   // The dim mpv shows now (the item's, `backdrop dim` since, or the music dim); the sample's own is the item's
   // dim when it loaded
   shownDim(monitor, cached) {
-    const contrast = this.daemon.screens.get(monitor.name)?.contrast;
+    const contrast = this.screenOn(monitor.name)?.contrast;
     return typeof contrast === 'number' ? Math.max(0, -contrast) : cached.sample.dim;
   }
 
@@ -108,10 +108,15 @@ export class WallpaperColors {
     return veilBackground(pixels, this.shownDim(monitor, cached), area, VEIL_KINDS[kind] ?? {});
   }
 
+  // The screen showing a monitor, the span's while one spans them
+  screenOn(name) {
+    return this.daemon.screenOn?.(name) ?? this.daemon.screens.get(name);
+  }
+
   // What a monitor shows, as the samples are keyed: its library item's id, a wallpaper preset's stream (stream:URL),
   // or null for nothing known
   shownKey(name) {
-    const screen = this.daemon.screens.get(name);
+    const screen = this.screenOn(name);
     if (screen?.media) return screen.media.id;
     return screen?.stream?.url ? `stream:${screen.stream.url}` : null;
   }
@@ -121,7 +126,7 @@ export class WallpaperColors {
   // not sampled again while it shows (one undecodable file would run ffmpeg on every lyrics or music event); the next
   // item, or the same one loaded again later, tries afresh.
   sampleScreen(name) {
-    const screen = this.daemon.screens.get(name);
+    const screen = this.screenOn(name);
     const key = this.shownKey(name);
     this.failed ??= new Map();
     if (this.failed.has(name) && this.failed.get(name) !== key) this.failed.delete(name);

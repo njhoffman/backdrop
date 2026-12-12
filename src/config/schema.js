@@ -136,6 +136,7 @@ const SECTIONS = {
       kind: 'integer', min: -1, max: 15, help: 'The GPU RIFE runs on (its Vulkan device number), -1 for the CPU; a GPU job moves to the CPU on the kernel\'s first sign of a hang'
     }),
     allow_upscale: field(boolean, { kind: 'boolean', help: 'Show media smaller than the monitor' }),
+    span: field(boolean, { kind: 'boolean', help: 'One wallpaper over every monitor, playing only items about as wide as the monitors together (backdrop span)' }),
     schedule: field(value => {
       if (!Array.isArray(value)) fail('a list of { time: HH:MM-HH:MM, filter, tag, query, keywords }');
       for (const [index, rule] of value.entries()) {

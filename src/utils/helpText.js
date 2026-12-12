@@ -89,6 +89,26 @@ use and decoder per monitor, encodes, offload and the web address.`,
     ],
     seeAlso: ['backdrop current', 'backdrop stats']
   },
+  span: {
+    summary: 'One wallpaper over every monitor, for panoramas',
+    description: `Plays one wallpaper over the monitors' bounding box instead of one on each: only items about as wide for
+their height as the monitors together (at least 85% of it) and at least as wide as the widest monitor, so a panorama or a
+side-by-side video fills them. It waits, a wallpaper on each monitor meanwhile, until there are two monitors and
+something wide enough in the mode shown. While it spans, per-monitor wallpaper presets and backdrop stop -m wait; the
+visualizers stay on their monitors. Remembered until reset, which follows display.span again.`,
+    usage: ['backdrop span [on | off | toggle | reset] [switches]'],
+    arguments: [
+      ['on | off', 'Span the monitors, or a wallpaper on each'],
+      ['toggle', 'The other of the two'],
+      ['reset', 'Follow display.span again']
+    ],
+    examples: [
+      ['backdrop span', 'Whether it spans, and how many items are wide enough'],
+      ['backdrop span on', 'One wallpaper over every monitor'],
+      ['backdrop span reset', 'Back to display.span']
+    ],
+    seeAlso: ['backdrop mode', 'backdrop status']
+  },
   retry: {
     summary: 'Try a wallpaper given up after failing again and again now',
     description: `A monitor whose mpv keeps exiting is given up and tried again by itself after a while; status shows when.
@@ -534,6 +554,7 @@ for (written to the config); force starts what waits now, whatever the load, unt
 // list and part of its page, `backdrop help VALUE` (src/utils/helpTopics.js). A sub-action word or operand listed in
 // its command's Commands or Arguments table needs no entry here: that row is its summary.
 export const VALUE_HELP = {
+  'span:value': { on: 'Span the monitors', off: 'A wallpaper on each monitor', toggle: 'The other of the two', reset: 'Follow display.span again' },
   '--source': { pexels: 'Pexels, the free photo and video source' },
   'list-images:--source': { pexels: 'Items from Pexels searches', local: 'Items imported from local folders' },
   'list-videos:--source': { pexels: 'Items from Pexels searches', local: 'Items imported from local folders' },
@@ -568,10 +589,10 @@ export const TOPIC_HELP = {
   1: { summary: 'Rating 1 for keep and the lists, or the normal speed' },
   2: { summary: 'Rating 2 for keep and the lists' },
   3: { summary: 'Rating 3, the highest, for keep and the lists' },
-  reset: { summary: 'Back to the default speed, dim or bounce for the video' },
-  on: { summary: 'Switch something on: bounce, the screensaver, offloading, forcing' },
-  off: { summary: 'Switch something off: bounce, the screensaver, offloading, forcing' },
-  toggle: { summary: 'Switch to the other state: mode, bounce or the screensaver' },
+  reset: { summary: 'Back to the default: the speed, dim or bounce of a video, or span' },
+  on: { summary: 'Switch on: bounce, span, the screensaver, offloading or forcing' },
+  off: { summary: 'Switch off: bounce, span, the screensaver, offloading or forcing' },
+  toggle: { summary: 'Switch to the other state: mode, bounce, span or the screensaver' },
   video: { summary: 'Videos and GIFs: the mode, or the tags of that kind' },
   image: { summary: 'Images: the mode, or the tags of that kind' },
   pexels: { summary: 'Pexels, the free photo and video source' },

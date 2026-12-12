@@ -338,4 +338,25 @@ describe('DisplayService', () => {
     expect(status.monitors).to.deep.equal([]);
     expect(status.mode).to.equal('video');
   });
+
+  it('chooses span, reports the wide items for the monitors, and asks a running daemon to follow', async () => {
+    const two = 'Screen 0: minimum 8 x 8\nDP-1 connected primary 2560x1440+0+0\nHDMI-1 connected 2560x1440+2560+0\n';
+    db.addMedia({ kind: 'video', source: 'local', source_id: 'w', path: '/m/w.mp4', width: 7680, height: 2160 });
+    db.addMedia({ kind: 'video', source: 'local', source_id: 'n', path: '/m/n.mp4', width: 3840, height: 2160 });
+    const off = await make({ exec: async () => two }).span();
+    expect(off).to.include({ chosen: false, spanning: null, wide: 1, running: false });
+    expect(off.monitors).to.deep.equal(['DP-1', 'HDMI-1']);
+    expect((await make({ exec: async () => two }).span('toggle')).chosen).to.equal(true);
+    expect(db.getSetting('span')).to.equal(true);
+    expect((await make({ exec: async () => two }).span('reset')).chosen).to.equal(false);
+    expect(db.getSetting('span')).to.equal(null);
+    const error = await make().span('sideways').catch(caught => caught);
+    expect(error.message).to.include('span takes on, off, toggle, reset');
+
+    await writeDaemonState(dir, { pid: process.pid, monitors: [{ name: 'DP-1', x: 0, y: 0, width: 2560, height: 1440 }, { name: 'HDMI-1', x: 2560, y: 0, width: 2560, height: 1440 }] });
+    const sendRequest = sinon.stub().resolves({ span: { x: 0, y: 0, width: 5120, height: 1440, monitors: ['DP-1', 'HDMI-1'] }, monitors: [] });
+    const on = await make({ sendRequest }).span('on');
+    expect(sendRequest.args[0][2]).to.deep.equal({ span: true });
+    expect(on.spanning.width).to.equal(5120);
+  });
 });

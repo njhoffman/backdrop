@@ -34,6 +34,7 @@ import { ChildRegistry, processStart, reapOrphans } from './children.js';
 import { cpuPercent } from './cpu.js';
 import { readGpuMemory } from './gpu.js';
 import { readState } from './state.js';
+import { SPAN, spanArea, spanSetting } from './span.js';
 import { settlesWithin } from '../utils/wait.js';
 import { daemonLockPath, statePath, nextFiltersPath } from './runtimeFiles.js';
 import { FileLock } from '../utils/fileLock.js';
@@ -306,7 +307,8 @@ export class Daemon {
     this.loadInterval = loadInterval;
     this.queue = Promise.resolve();
     this.visualizers = visualizers ?? new VisualizerManager({
-      config, logger, monitors: this.monitors, screens: this.screens, spawn: this.spawn, kill, exec, restartDelay, stopGrace, now,
+      // The screen showing each monitor: its own, or the one spanning them all (screenOn)
+      config, logger, monitors: this.monitors, screens: { get: name => this.screenOn(name), has: name => Boolean(this.screenOn(name)) }, spawn: this.spawn, kill, exec, restartDelay, stopGrace, now,
       colorsFor: (monitor, instance, geometry) => this.colorsFor(monitor, instance, geometry),
       veilFor: (monitor, geometry, lyricsArea, kind) => this.wallpaperColors.veilFor(monitor, geometry, lyricsArea, kind),
       lyricColorsFor: (monitor, geometry, lyricsArea, veil) => this.wallpaperColors.lyricColorsFor(monitor, geometry, lyricsArea, veil),
@@ -424,8 +426,9 @@ export class Daemon {
     try {
       // Before the wallpapers, since the look in use can do without them
       await this.visualizers.configure();
-      for (const monitor of monitors) {
-        this.monitors.set(monitor.name, monitor);
+      for (const monitor of monitors) this.monitors.set(monitor.name, monitor);
+      // The span's one area, or each monitor
+      for (const monitor of this.wallpaperMonitors()) {
         if (this.showsWallpaperOn(monitor.name)) await this.startScreen(monitor);
       }
     } catch (error) {
@@ -489,6 +492,60 @@ export class Daemon {
     this.logger.info(off ? 'Monitor off' : 'Monitor on again', { monitor: name });
     await this.visualizers.setMonitorsOff?.([...this.monitorsOff]);
     await this.syncWallpaper();
+  }
+
+  // Span (backdrop span): one wallpaper over the monitors' bounding box. Chosen with more than one monitor and something
+  // wide enough to play in the mode shown; per-monitor wallpaper presets and `stop -m` wait meanwhile.
+  spanChosen() {
+    return spanSetting(this.database, this.config.get().display);
+  }
+
+  spanning() {
+    if (!this.spanChosen() || this.monitors.size < 2) return false;
+    const monitor = this.spanMonitor();
+    return playlistMatch(this.database, this.screenMode(monitor), monitor, { exclude: this.dropped }).media.length > 0;
+  }
+
+  spanMonitor() {
+    return spanArea([...this.monitors.values()]);
+  }
+
+  // The monitors a wallpaper starts on: the span, or each monitor
+  wallpaperMonitors() {
+    return this.spanning() ? [this.spanMonitor()] : [...this.monitors.values()];
+  }
+
+  // The monitors a screen shows: its own, or the span's
+  shownOn(screen) {
+    return screen.monitor.monitors ?? [screen.monitor.name];
+  }
+
+  // The screen showing a monitor: its own, or the span's
+  screenOn(name) {
+    const own = this.screens.get(name);
+    if (own) return own;
+    const span = this.screens.get(SPAN);
+    return span && span.monitor.monitors.includes(name) ? span : undefined;
+  }
+
+  // Starts or stops the span to match the setting and the monitors: the span's screen in place of every monitor's,
+  // or theirs back; a span whose area changed starts again
+  async syncSpan() {
+    if (this.stopping) return;
+    const span = this.screens.get(SPAN);
+    const want = this.spanning();
+    const stale = [...this.screens.values()].filter(screen => (want
+      ? screen.monitor.name !== SPAN || geometry(screen.monitor) !== geometry(this.spanMonitor()) || screen.monitor.monitors.join() !== this.spanMonitor().monitors.join()
+      : screen.monitor.name === SPAN));
+    if (!stale.length && (!want || span)) return;
+    // A span given up after failing again and again waits for its retry time, as a monitor's wallpaper does
+    if (want && !span && !stale.length && (this.givenUp.get(SPAN)?.retryAt ?? 0) > Date.now()) return;
+    this.logger.info(want ? 'Spanning the monitors' : 'Span off', want ? { geometry: geometry(this.spanMonitor()) } : {});
+    for (const screen of stale) this.screens.delete(screen.monitor.name);
+    await Promise.all(stale.map(screen => this.stopScreen(screen)));
+    if (this.showsWallpaper) await this.controls.startWallpapers();
+    await this.visualizers.restackAll();
+    await this.writeState();
   }
 
   // The wallpaper preset in force on a monitor: its own visualizer preset's, else the one for every monitor
@@ -576,12 +633,14 @@ export class Daemon {
       if (this.monitors.has(monitor.name) || this.stopping) continue;
       this.logger.info('Monitor added', { monitor: monitor.name, geometry: geometry(monitor) });
       this.monitors.set(monitor.name, monitor);
-      if (this.showsWallpaperOn(monitor.name) && !await this.startWallpaper(monitor)) {
+      // Spanning, the span starts again over the new area below
+      if (!this.spanChosen() && this.showsWallpaperOn(monitor.name) && !await this.startWallpaper(monitor)) {
         // Left out so the next poll tries again
         this.monitors.delete(monitor.name);
       }
       changed = true;
     }
+    if (!this.stopping && (this.spanChosen() || this.screens.has(SPAN))) await this.syncSpan();
     if (changed && !this.stopping) {
       await this.visualizers.sync();
       await this.writeState();
@@ -729,6 +788,10 @@ export class Daemon {
   // and handleExit restarts it within the usual restart budget. A healthy mpv is also sampled for CPU use.
   checkHealth() {
     this.visualizers.checkFrozen?.();
+    // A mode switch can leave nothing wide enough to span, or bring something
+    if (this.spanChosen() || this.screens.has(SPAN)) {
+      this.enqueue(() => this.syncSpan()).catch(error => this.logger.warn('Failed to follow the span', { error: error.message }));
+    }
     return this.health.checkHealth();
   }
 
@@ -1023,10 +1086,12 @@ export class Daemon {
   onContrast(screen, contrast) {
     if (screen.contrast === contrast) return;
     screen.contrast = contrast;
-    if (!this.visualizers.wantsWallpaperColors?.(screen.monitor.name)) return;
-    Promise.resolve(this.visualizers.recolor?.(screen.monitor.name)).catch(error => {
-      this.logger.warn('Visualizer recolor failed', { monitor: screen.monitor.name, error: error.message });
-    });
+    for (const name of this.shownOn(screen)) {
+      if (!this.visualizers.wantsWallpaperColors?.(name)) continue;
+      Promise.resolve(this.visualizers.recolor?.(name)).catch(error => {
+        this.logger.warn('Visualizer recolor failed', { monitor: name, error: error.message });
+      });
+    }
     // Overlay colors are read from the state, so it is written again with the new background
     if (this.visualizers.overlaysOn?.(screen.monitor.name).length) {
       this.writeState().catch(error => this.logger.warn('Failed to write state', { error: error.message }));
@@ -1089,7 +1154,7 @@ export class Daemon {
     }
     await this.notify(screen, media);
     if (stale()) return;
-    if (this.visualizers.wantsWallpaperColors?.(screen.monitor.name)) this.sampleScreen(screen.monitor.name);
+    for (const name of this.shownOn(screen)) if (this.visualizers.wantsWallpaperColors?.(name)) this.sampleScreen(name);
     // Sampled and picked again in the background, so a load never waits on it
     this.autoPreset.wallpaperLoaded(screen.monitor.name).catch(error => this.logger.warn('Automatic preset failed', { error: error.message }));
     this.prefetchThumbnails(screen, media);
@@ -1165,7 +1230,7 @@ export class Daemon {
       this.logger.warn('Failed to set up a stream', { monitor: screen.monitor.name, url: stream.url, error: error.message });
     }
     this.logger.info('Playing stream', { monitor: screen.monitor.name, url: stream.url, title: stream.title });
-    if (this.visualizers.wantsWallpaperColors?.(screen.monitor.name)) this.sampleScreen(screen.monitor.name);
+    for (const name of this.shownOn(screen)) if (this.visualizers.wantsWallpaperColors?.(name)) this.sampleScreen(name);
     this.autoPreset.wallpaperLoaded(screen.monitor.name).catch(error => this.logger.warn('Automatic preset failed', { error: error.message }));
   }
 
@@ -1345,8 +1410,9 @@ export class Daemon {
     try {
       await this.startScreen(screen.monitor);
       this.logger.info('mpv restarted', { monitor: screen.monitor.name });
-      // Keeps the visualizer above the new wallpaper window
-      this.visualizers.restack(screen.monitor.name);
+      // Keeps the visualizer above the new wallpaper window (every monitor's, under the span)
+      if (screen.monitor.name === SPAN) this.visualizers.restackAll();
+      else this.visualizers.restack(screen.monitor.name);
       await this.writeState();
     } catch (error) {
       this.logger.error('Failed to restart monitor', { monitor: screen.monitor.name, error: error.message });
@@ -1368,6 +1434,12 @@ export class Daemon {
 
   // Starts a given-up monitor's wallpaper again: at its retry time, or now (`backdrop retry`). Returns whether it runs.
   async retryMonitor(name) {
+    // The span, given up: tried again over the monitors there are now
+    if (name === SPAN) {
+      this.givenUp.delete(SPAN);
+      await this.syncSpan();
+      return this.screens.has(SPAN);
+    }
     const monitor = this.monitors.get(name);
     if (this.stopping || !monitor || this.screens.has(name) || !this.showsWallpaperOn(name)) {
       if (this.screens.has(name)) this.givenUp.delete(name);
@@ -1435,7 +1507,7 @@ export class Daemon {
     // A sample finishing during shutdown must not recreate the state file stop() removes
     if (this.stopping) return;
     const monitors = [...this.monitors.values()].map(monitor => {
-      const { socketPath = null, recent = [], hwdec = null, gpuMemory = null, stream = null } = this.screens.get(monitor.name) ?? {};
+      const { socketPath = null, recent = [], hwdec = null, gpuMemory = null, stream = null } = this.screenOn(monitor.name) ?? {};
       return {
         ...monitor,
         // null while the wallpaper is off: CLI commands that need mpv say so
@@ -1448,7 +1520,7 @@ export class Daemon {
         // Whether backdrop is off here (`backdrop stop -m`)
         off: this.monitorsOff.has(monitor.name),
         // The wallpaper given up after failing again and again, and when it is tried again (ISO times), or null
-        given_up: this.givenUp.has(monitor.name) && !this.screens.has(monitor.name)
+        given_up: this.givenUp.has(monitor.name) && !this.screenOn(monitor.name)
           ? { at: new Date(this.givenUp.get(monitor.name).at).toISOString(), retry_at: new Date(this.givenUp.get(monitor.name).retryAt).toISOString() }
           : null,
         // The visualizer preset given to this monitor alone, and the wallpaper preset in force here
@@ -1471,6 +1543,10 @@ export class Daemon {
       dim_floor: this.dims.shownDim(null),
       visualizer: this.visualizers.summary(), auto: this.autoPreset.summary(), screensaver: this.screensaver.summary(), smoothing: this.smoothing.summary(), bounce: this.bounce.summary(),
       offload: this.offload.summary(), offload_status: { ...this.offload.hostsSummary?.(), paused: this.encodesPaused },
+      // The span's area and monitors while one wallpaper covers them all (backdrop span), else null; span_chosen
+      // whether it is asked for (it waits for a second monitor or something wide enough)
+      span: this.screens.has(SPAN) ? (({ x, y, width, height, monitors: names }) => ({ x, y, width, height, monitors: names }))(this.screens.get(SPAN).monitor) : null,
+      span_chosen: this.spanChosen(),
       audio: this.audioRelay.summary(), dropped: [...this.dropped]
     });
     await fs.rename(temporary, file);

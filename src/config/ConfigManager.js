@@ -332,6 +332,7 @@ export class ConfigManager {
         smooth_stop_load: 0.75,
         smooth_cache_gb: 10,
         allow_upscale: false,
+        span: false,
         rating_weights: null,
         notify_actions: true,
         schedule: [],

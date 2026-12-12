@@ -1,4 +1,5 @@
 import { checkSetting } from '../config/schema.js';
+import { spanFits } from './span.js';
 import { loadMedia } from './prescale.js';
 import { entryPath, playUrl } from './bounce.js';
 import { parseFilterText } from '../library/filterText.js';
@@ -190,13 +191,15 @@ function findFilters(filter) {
 // Daemon.onHung), listed in state.json `dropped`; filter: one to use instead of the stored one (null for none).
 export function playlistMatch(database, mode, monitor, { allowUpscale = false, exclude, filter = activePlaylistFilter(database, monitor) } = {}) {
   const filters = { kind: MODE_KINDS[mode], status: DISPLAY_STATUSES, downloaded: true };
-  if (!allowUpscale) {
+  // The span (src/display/span.js): items as wide as the monitors together, however tall
+  if (monitor?.span) filters.minWidth = monitor.minWidth;
+  else if (!allowUpscale) {
     filters.minWidth = monitor.width;
     filters.minHeight = monitor.height;
   }
   const excluded = new Set(exclude ?? []);
   const find = extra => {
-    const media = database.findMedia({ ...filters, ...extra });
+    const media = database.findMedia({ ...filters, ...extra }).filter(item => !monitor?.span || spanFits(item, monitor));
     return excluded.size ? media.filter(item => !excluded.has(item.id)) : media;
   };
   if (!filter) return { media: find({}), filter: null, fallback: false };

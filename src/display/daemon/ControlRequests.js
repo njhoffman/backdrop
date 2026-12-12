@@ -69,6 +69,8 @@ export class ControlRequests {
   async applyRequest(request) {
     if (typeof request.wallpaper === 'boolean') await this.setWallpaper(request.wallpaper);
     if (request.durations) await this.applyDurations();
+    // backdrop span: the setting changed in the database; the wallpapers follow it
+    if (request.span) await this.daemon.syncSpan?.();
     // `backdrop offload pause|resume|send`: the switches are read again
     if (request.offload) await this.daemon.applyOffload();
     // `backdrop encodes force`: { bounce, smooth } on or off, each optional, and count: how many jobs a force lasts
@@ -184,7 +186,8 @@ export class ControlRequests {
 
   // On each monitor whose look shows it (Daemon.showsWallpaperOn)
   async startWallpapers() {
-    for (const monitor of [...this.daemon.monitors.values()]) {
+    // The span's one area while spanning, else every monitor
+    for (const monitor of this.daemon.wallpaperMonitors?.() ?? [...this.daemon.monitors.values()]) {
       if (this.daemon.stopping) return;
       if (!this.daemon.screens.has(monitor.name) && (this.daemon.showsWallpaperOn?.(monitor.name) ?? true)) await this.daemon.startWallpaper(monitor);
     }

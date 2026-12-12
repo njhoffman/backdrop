@@ -4,7 +4,7 @@ import { OffloadService } from './OffloadService.js';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { chosenPreset, readState } from '../display/state.js';
-import { run } from '../display/Monitors.js';
+import { listMonitors, run } from '../display/Monitors.js';
 import { reapOrphans } from '../display/children.js';
 import { sendControl } from '../display/control.js';
 import { DisplayControl } from '../display/DisplayControl.js';
@@ -13,6 +13,7 @@ import {
   getMode, getChosenMode, displayMode, randomOrder, countPlaylistMatches, describePlaylistFilter, getPlaylistFilter, playlistMatch, getScheduled
 } from '../display/Playlist.js';
 import { matchFilters, matchingMedia } from '../library/match.js';
+import { SPAN, setSpan, spanArea, spanSetting } from '../display/span.js';
 import { displayPath, formatDecoder } from '../utils/output.js';
 import { readWebInfo } from '../web/info.js';
 import { mediaJson } from '../utils/mediaView.js';
@@ -257,6 +258,27 @@ export class DisplayService {
     return this.send(state, { retry: monitor ?? true });
   }
 
+  // `backdrop span [on | off | toggle | reset]`: one wallpaper over every monitor, playing only items about as wide as
+  // the monitors together. Without a value it only reports. Returns { chosen, spanning: { x, y, width, height, monitors }
+  // or null, wide: how many items could span them in the mode shown, monitors: their names }.
+  async span(value) {
+    const actions = { on: () => true, off: () => false, toggle: chosen => !chosen, reset: () => null };
+    if (value !== undefined && !Object.hasOwn(actions, value)) throw new Error(`span takes ${Object.keys(actions).join(', ')}, not ${value}`);
+    const display = this.config.get().display;
+    if (value !== undefined) {
+      const next = actions[value](spanSetting(this.database, display));
+      if (next === null) this.database.deleteSetting('span');
+      else setSpan(this.database, next);
+    }
+    let state = await readState(this.runtimeDir);
+    if (state && value !== undefined) state = await this.send(state, { span: true }) ?? state;
+    const monitors = state?.monitors?.length ? state.monitors : await listMonitors(this.exec).catch(() => []);
+    const area = monitors.length ? spanArea(monitors) : null;
+    const mode = area ? displayMode(this.database, area, { allowUpscale: display.allow_upscale }) : getMode(this.database);
+    const wide = area ? playlistMatch(this.database, mode, area).media.length : 0;
+    return { chosen: spanSetting(this.database, display), spanning: state?.span ?? null, wide, mode, monitors: monitors.map(monitor => monitor.name).filter(name => name !== SPAN), running: Boolean(state) };
+  }
+
   send(state, change) {
     return this.sendRequest(this.runtimeDir, state, change, { kill: this.kill, timeout: this.timeout, logfile: this.config.get().paths.logfile });
   }
@@ -305,6 +327,8 @@ export class DisplayService {
       load: state?.load ?? null,
       // The power section: { on_battery, since, images, visualizer_off }, or null with it off
       power: state?.power ?? null,
+      // { x, y, width, height, monitors } while one wallpaper spans the monitors (backdrop span), else null
+      span: state?.span ?? null,
       // The active preset has visualizer.wallpaper: false, so mpv is stopped whatever wallpaper says
       wallpaper_hidden: Boolean(state?.visualizer?.hidesWallpaper),
       // The monitors whose own look hides it (a preset given to one monitor may)

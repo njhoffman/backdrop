@@ -207,6 +207,48 @@ Only DP\-1
 .RE
 .RE
 .TP
+\fBbackdrop\fR \fBspan\fR [\fBon\fR | \fBoff\fR | \fBtoggle\fR | \fBreset\fR] [switches]
+One wallpaper over every monitor, for panoramas.
+.IP
+Plays one wallpaper over the monitors' bounding box instead of one on each: only items about as wide for their height as the monitors together (at least 85% of it) and at least as wide as the widest monitor, so a panorama or a side\-by\-side video fills them. It waits, a wallpaper on each monitor meanwhile, until there are two monitors and something wide enough in the mode shown. While it spans, per\-monitor wallpaper presets and backdrop stop \-m wait; the visualizers stay on their monitors. Remembered until reset, which follows display.span again.
+.RS
+.TP
+\fBon\fR | \fBoff\fR
+Span the monitors, or a wallpaper on each
+.TP
+\fBtoggle\fR
+The other of the two
+.TP
+\fBreset\fR
+Follow display.span again
+.TP
+\fB\-\-json\fR
+Print JSON on stdout and other messages on stderr; see docs/specs/json.md
+.PP
+Examples:
+.PP
+.RS
+.nf
+backdrop span
+.fi
+Whether it spans, and how many items are wide enough
+.RE
+.PP
+.RS
+.nf
+backdrop span on
+.fi
+One wallpaper over every monitor
+.RE
+.PP
+.RS
+.nf
+backdrop span reset
+.fi
+Back to display.span
+.RE
+.RE
+.TP
 \fBbackdrop\fR \fBrestack\fR [switches]
 Stack overlay windows and the visualizer above the wallpaper.
 .IP

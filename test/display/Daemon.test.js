@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { setSpan } from '../../src/display/span.js';
 import { EventEmitter } from 'events';
 import { PassThrough } from 'stream';
 import fs from 'fs-extra';
@@ -311,6 +312,60 @@ describe('Daemon', () => {
         expect(moved).to.deep.equal([]);
         await daemon.stop();
       }
+    });
+  });
+
+  describe('span', () => {
+    // LISTMONITORS_TWO: 2560x1440 and 1080x1920 side by side, 3640x1920 together
+    const addWide = () => db.addMedia({ kind: 'video', source: 'local', source_id: 'wide', path: '/m/wide.mp4', width: 7680, height: 2160 });
+
+    it('plays one wallpaper over every monitor while chosen, with every monitor reporting its socket', async () => {
+      addWide();
+      db.addMedia({ kind: 'video', source: 'local', source_id: 'flat', path: '/m/flat.mp4', width: 2560, height: 1920 });
+      setSpan(db, true);
+      const daemon = makeDaemon();
+      await daemon.start();
+      expect(spawned).to.have.length(1);
+      expect(spawned[0].args).to.include('3640x1920+0+0');
+      const state = await readState(tempDir);
+      expect(state.span).to.deep.equal({ x: 0, y: 0, width: 3640, height: 1920, monitors: ['DP-1', 'HDMI-1'] });
+      expect(state.monitors.map(monitor => monitor.socket)).to.deep.equal([path.join(tempDir, 'span.sock'), path.join(tempDir, 'span.sock')]);
+      // Only the wide item: the 4:3 one is far narrower than the monitors together
+      const loaded = clients[0].client.commands.filter(call => call[0] === 'loadfile').map(call => call[1]);
+      expect(loaded).to.deep.equal(['/m/wide.mp4']);
+      await daemon.stop();
+    });
+
+    it('waits with a wallpaper on each monitor while nothing is wide enough, and follows the setting both ways', async () => {
+      db.addMedia({ kind: 'video', source: 'local', source_id: 'flat', path: '/m/flat.mp4', width: 2560, height: 1920 });
+      setSpan(db, true);
+      const daemon = makeDaemon();
+      await daemon.start();
+      expect(spawned).to.have.length(2);
+      expect((await readState(tempDir)).span).to.equal(null);
+      addWide();
+      await daemon.syncSpan();
+      expect(daemon.screens.has('span')).to.equal(true);
+      expect([...daemon.screens.keys()]).to.deep.equal(['span']);
+      setSpan(db, false);
+      await daemon.syncSpan();
+      expect([...daemon.screens.keys()].sort()).to.deep.equal(['DP-1', 'HDMI-1']);
+      await daemon.stop();
+    });
+
+    it('starts the span again over the new area when a monitor goes', async () => {
+      addWide();
+      setSpan(db, true);
+      const daemon = makeDaemon();
+      await daemon.start();
+      layout = LISTMONITORS_TWO.replace('HDMI-1 connected 1080x1920+2560+0\n', 'HDMI-1 connected 2560x1440+2560+0\n');
+      await daemon.checkMonitors();
+      expect(daemon.screens.get('span').monitor).to.include({ width: 5120, height: 1440 });
+      expect([...daemon.screens.keys()]).to.deep.equal(['span']);
+      layout = LISTMONITORS_TWO.replace('HDMI-1 connected 1080x1920+2560+0\n', '');
+      await daemon.checkMonitors();
+      expect([...daemon.screens.keys()]).to.deep.equal(['DP-1']);
+      await daemon.stop();
     });
   });
 

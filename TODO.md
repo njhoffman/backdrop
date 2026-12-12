@@ -28,7 +28,10 @@ Categories: risk cleanup contract security
 - [x] **Go easy on battery.** (p3) [feature] (added 2026-12-12) (done 2026-12-12 05:56) On charon unplugged, the wallpaper's video decoding and the visualizer cost battery. A `power` section like `load`: on battery, images only (or a lower frame rate) and the visualizer off, back on AC; read from `/sys/class/power_supply` or upower, shown in status.
 - [x] **Keep and skip from the notification.** (p3) [feature] (added 2026-12-12) (done 2026-12-12 06:00) With `display.notify: all` each load shows a notification; notify-send's actions (`-A keep=Keep -A skip=Skip`, waited for in the background) would rate the item from it, the monitor known from where it was shown.
 - [x] **What played lately.** (p3) [feature] (added 2026-12-12) (done 2026-12-12 06:03) `backdrop history [-m MONITOR]`: the items each monitor showed, newest first, with how long and the rating given; `prev` goes back only through mpv's playlist. A menu page (and the web Library's sort) to play one of them again.
-- [~] **One video across every monitor.** (p3) [feature] (added 2026-12-12) A span mode that plays one wide item over the monitors' bounding box (one xwinwrap over the root area, or each mpv cropping its part with `video-crop`), for panoramas and side-by-side setups.
+- [x] **One video across every monitor.** (p3) [feature] (added 2026-12-12) (done 2026-12-12 07:13) A span mode that plays one wide item over the monitors' bounding box (one xwinwrap over the root area, or each mpv cropping its part with `video-crop`), for panoramas and side-by-side setups.
+      Done (3.112.0): `backdrop span`, `display.span`, one xwinwrap over the bounding box (`src/display/span.js`); items
+      at least 85% as wide for their height as the area. Per-monitor wallpaper presets and `stop -m` wait while it spans;
+      the visualizers stay per monitor. Veil and lyrics colors sample the whole wide item, not each monitor's part.
 
 - [x] **mpv hung on a video change.** (p3) [bug] (added 2026-12-10) (done 2026-12-10 11:26) Once in four benchmark runs (3.97.0, mpv 0.41.0, nvdec): it stopped answering at `playlist-next`, the wallpaper's fade waiting too, until the health check started it again some 45 s later. Find out whether mpv or the order of the fade and the load causes it. Done (3.98.0): mpv's drawing thread waits for good in NVIDIA's Vulkan driver (gdb), given nvdec's frames. Reproduced in four runs of four, within 2 to 50 video changes; OpenGL (`--gpu-api=opengl`, now given on NVIDIA) ran 523 without, and Vulkan with nvdec-copy 116.
 - [x] **mpv IPC display backend.** (p1) [feature] (done 2026-10-21 22:20) Replace the external `get-name` / `play-prev` / `play-next` hooks with a backend that owns mpv and talks JSON IPC over `--input-ipc-server`.
@@ -336,7 +339,7 @@ Categories: risk cleanup contract security
       load section: starts after the 5-minute average per CPU stays under `smooth_idle_load` (0.25) for
       `smooth_idle_minutes` (10), stops a job (chunks kept) when the 1-minute average goes over `smooth_stop_load` (0.75).
       `status` shows the wait.
-- [~] **mpv died on a hotplug and the wallpaper stayed black.** (p2) [bug] (added 2026-11-10) On 2026-11-10 at 14:45:34 (local) a 1920x1080 monitor
+- [ ] **mpv died on a hotplug and the wallpaper stayed black.** (p2) [bug] (added 2026-11-10) On 2026-11-10 at 14:45:34 (local) a 1920x1080 monitor
       replaced the 2560x1440 one on DP-3; mpv exited with code 1, `handleExit` restarted it, and the next `Visualizer colors` read
       `{}`: no frame, so the screen behind the visualizers stayed black until a reboot. The log has no reason for the exit, since
       mpv's own output is not kept. Fix: give each screen an mpv log (`--log-file` under the runtime dir, last lines copied into the

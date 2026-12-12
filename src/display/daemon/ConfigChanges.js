@@ -19,6 +19,8 @@ export const LIVE_SETTINGS = {
   'display.smooth': 'smooth', 'display.smooth_fps': 'smooth', 'display.smooth_below': 'smooth', 'display.smooth_blend': 'smooth', 'display.smooth_rife': 'smooth', 'display.smooth_cache_gb': 'smooth', 'display.smooth_gpu': 'smooth', 'display.smooth_idle_load': 'smooth', 'display.smooth_idle_minutes': 'smooth', 'display.smooth_stop_load': 'smooth',
   'display.allow_upscale': 'eligibility', 'library.min_width': 'eligibility', 'library.min_height': 'eligibility',
   'display.monitors': 'monitors',
+  // One wallpaper over every monitor, unless backdrop span chose otherwise
+  'display.span': 'span',
   // The wallpaper presets: the one in force is resolved again
   'display.wallpapers': 'wallpapers',
   // The rule in force is found again, and its timer set for the new times
@@ -195,6 +197,7 @@ export class ConfigChanges {
     if (kinds.has('bounce')) await this.daemon.bounce.reconfigure();
     if (kinds.has('smooth')) await this.daemon.smoothing.reconfigure();
     if (kinds.has('monitors')) await this.daemon.reconcileMonitors();
+    if (kinds.has('span')) await this.daemon.syncSpan?.();
     if (kinds.has('imports')) {
       this.daemon.importWatcher.start();
       this.daemon.importing = this.daemon.importing.then(() => this.daemon.importDirs(this.daemon.firstMonitor()));

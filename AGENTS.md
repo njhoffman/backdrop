@@ -124,6 +124,12 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   With the `load` section, `src/display/LoadGovernor.js` (only levels, from `os.loadavg()`) and `daemon/LoadShedding.js` drop to images and then
   stop the wallpaper and visualizer under load. The hold is apart from the user's choices: `getMode` returns the `mode_hold` setting over the
   chosen mode (`getChosenMode`), `displayMode` gives a monitor's mode, and `daemon.wallpaper` stays the user's (`showsWallpaper` adds the load).
+- **Span** (`src/display/span.js`, `backdrop span`, `display.span`) - one wallpaper over the monitors' bounding box:
+  `daemon.screens` then holds one screen named `span` (its monitor `{ name: 'span', ..., monitors, minWidth }`) while
+  `daemon.monitors` keeps the real ones; `screenOn(name)` gives the screen showing a monitor (the visualizers and
+  colors look screens up through it), `shownOn(screen)` the monitors a screen shows, and `syncSpan()` (control request
+  `span`, config change, monitor change, each health check) starts or ends it. Only items `spanFits` play there; with
+  none in the mode shown, or one monitor, it waits with a wallpaper per monitor.
 - **Bounce** (`src/display/bounce.js`, `daemon/Bounce.js`, `src/library/reverse.js`) - `display.video_loop: bounce` or
   `media.bounce` (schema v10, `backdrop bounce`) plays a video and its reversed copy as one `edl://` entry; mpv
   reports that URL as the path, so compare mpv filenames with library paths through `entryPath`, and load items

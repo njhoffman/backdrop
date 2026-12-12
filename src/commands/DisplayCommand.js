@@ -136,6 +136,27 @@ export class DisplayCommand {
     out.success(`${off ? `Backdrop off on ${monitor}` : `Backdrop on again on ${monitor}`}${others.length ? fmt.dim(`  (still off on ${others.join(', ')})`) : ''}`);
   }
 
+  // `backdrop span [on | off | toggle | reset]`
+  async span(value, options = {}) {
+    const result = await this.service.span(value);
+    if (wantsJson(options)) {
+      out.json(result);
+      return;
+    }
+    const { chosen, spanning, wide, mode, monitors, running } = result;
+    if (spanning) {
+      out.success(`Span on: one wallpaper over ${spanning.monitors.join(', ')} (${spanning.width}x${spanning.height}), ${wide} ${mode === 'image' ? 'images' : 'videos'} wide enough`);
+    } else if (!chosen) {
+      out.info(`Span off: a wallpaper on each monitor${wide ? fmt.dim(`  (${wide} ${mode === 'image' ? 'images' : 'videos'} are wide enough to span ${monitors.join(', ')})`) : ''}`);
+    } else if (!running) {
+      out.info('Span chosen; it starts with the daemon (backdrop start)');
+    } else if (monitors.length < 2) {
+      out.warn('Span chosen, waiting for a second monitor');
+    } else {
+      out.warn(`Span chosen, waiting: no ${mode === 'image' ? 'image' : 'video'} is about as wide as ${monitors.join(', ')} together`);
+    }
+  }
+
   // `backdrop retry [MONITOR]`
   async retry(monitor) {
     const state = await this.service.retry(monitor ?? null);
@@ -207,6 +228,8 @@ export class DisplayCommand {
     out.row('Mode', `${fmt.cyan(shown)}${shown === chosen ? '' : fmt.dim(` (${chosen} ${why})`)}`);
     // A visualizer preset's wallpaper plays in place of the user's own filter while that preset is in force
     if (preset) out.row('Wallpaper', `${preset.name} ${fmt.dim(`(${describePlaylistFilter(preset.filter) ?? 'everything'}; from the visualizer preset)`)}`);
+    if (state?.span) out.row('Span', `${state.span.monitors.join(', ')} ${fmt.dim(`(${state.span.width}x${state.span.height}, one wallpaper; backdrop span)`)}`);
+    else if (state?.span_chosen) out.row('Span', fmt.dim('chosen, waiting for something wide enough (backdrop span)'));
     const scheduled = getScheduled(this.database);
     if (scheduled) {
       out.row('Schedule', `${describePlaylistFilter(scheduled.filter)} ${fmt.dim(`(display.schedule, ${scheduled.time}${preset ? '; set aside for the wallpaper preset' : ''})`)}`);
