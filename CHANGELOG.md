@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A lyrics page change (shown or hidden, the veil, lyric colors) that sleeved did not answer in time is sent again through `sleeve ctl` instead of being lost until sleeved restarts.
 - A wallpaper that cannot be sampled for visualizer colors is tried once per load, not again on every lyrics, music or cover event.
 - Turning the visualizer on picks the automatic preset at once, instead of the preset from before standing until the next song.
+- A machine encoding for two others no longer deletes one's uploaded video while the other's job runs: leftovers are judged by when they arrived, not the source's age.
 
 ### Changed
 

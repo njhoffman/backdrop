@@ -44,14 +44,16 @@ export async function hello(config, { version, accepting = true, exists = fs.exi
   };
 }
 
-// Files and work folders in the worker's folders untouched for STALE_MS, but for keep (the job's own input)
+// Files and work folders in the worker's folders untouched for STALE_MS, but for keep (the job's own input). Judged by
+// the later of mtime and ctime: uploads keep their source's (often old) mtime (rsync --times), but their ctime is when
+// they arrived, so another client's input waiting for the lock is never taken for stale.
 export async function removeStale(dirs, { now = Date.now(), keep = null } = {}) {
   for (const folder of [dirs.input, dirs.output]) {
     for (const name of await fs.readdir(folder).catch(() => [])) {
       const file = path.join(folder, name);
       if (file === keep) continue;
       const stat = await fs.stat(file).catch(() => null);
-      if (stat && now - stat.mtimeMs > STALE_MS) await fs.remove(file).catch(() => {});
+      if (stat && now - Math.max(stat.mtimeMs, stat.ctimeMs) > STALE_MS) await fs.remove(file).catch(() => {});
     }
   }
 }

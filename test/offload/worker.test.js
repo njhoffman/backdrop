@@ -292,17 +292,26 @@ describe('backdrop worker', () => {
 
   it('clears leftovers a day old, but the job\'s own source', async () => {
     const dirs = workerDirs(config.get());
-    const old = new Date(Date.now() - 2 * 86_400_000);
+    // Two days on: everything written now is stale then, but for a file touched in that future
+    const later = Date.now() + 2 * 86_400_000;
     for (const file of [path.join(dirs.input, 'a.mp4'), path.join(dirs.output, 'b.reverse.work', 'c00000.mp4'), source()]) {
       await fs.outputFile(file, 'x');
     }
-    await fs.utimes(path.join(dirs.input, 'a.mp4'), old, old);
-    await fs.utimes(path.join(dirs.output, 'b.reverse.work'), old, old);
-    await fs.utimes(source(), old, old);
     await fs.outputFile(path.join(dirs.output, 'fresh.mp4'), 'x');
-    await removeStale(dirs, { keep: source() });
+    await fs.utimes(path.join(dirs.output, 'fresh.mp4'), new Date(later), new Date(later));
+    await removeStale(dirs, { keep: source(), now: later });
     expect(await fs.readdir(dirs.input)).to.deep.equal([`${KEY}.mp4`]);
     expect(await fs.readdir(dirs.output)).to.deep.equal(['fresh.mp4']);
+  });
+
+  it('keeps another client\'s input uploaded just now, though rsync kept its source\'s old mtime', async () => {
+    const dirs = workerDirs(config.get());
+    const old = new Date(Date.now() - 30 * 86_400_000);
+    const other = path.join(dirs.input, 'other-client.mp4');
+    await fs.outputFile(other, 'x');
+    await fs.utimes(other, old, old);
+    await removeStale(dirs, { keep: source() });
+    expect(await fs.readdir(dirs.input)).to.include('other-client.mp4');
   });
 
   it('checks jobs strictly', () => {
