@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.111.1] - 2026-12-12
+
 ### Fixed
 
 - The automatic preset no longer switches presets beside a reload or another switch: picks for songs and wallpapers run in the daemon's queue, one pick for the events of a new song.
