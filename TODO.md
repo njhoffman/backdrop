@@ -999,9 +999,6 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       For each module, `glava --list=defines -m MODULE` (1.18) against `MODULE_OPTIONS`, with a list of those left out on purpose (radial's `BAR_OUTLINE`);
       skipped without glava, as the other integration tests are. Also start each built-in GLava preset and fail on a `pipe` event of state `unused`
       (1.38: a binding no shader reads), which the manager passes over. Done (3.103.1): `test/visualizer/glavaDefines.integration.test.js`.
-- [ ] **Modules of the user's own.** (p3) [feature] (added 2026-12-11) `module` refuses any but the seven installed (`MODULES`), and the empty `--config-dir` hides `~/.config/glava`, where GLava looks for a user's.
-      `glava --list=modules` names them (`user` beside `system`). Options would be `defines` alone, from `--list=defines`; colors piped only where its palette reads `@fg`.
-      Ask whether it is wanted before building: no module of the user's exists on this machine.
 - [x] **GLava 1.48.0's flow and pulse color modes.** (p3) [feature] (added 2026-12-10) (done 2026-12-10 14:15) `flow` and `pulse` in `palette.mode` (`PALETTE_MODES`), gated on glava 1.48, in the menu and on the web page as `drift` is from 1.31; `palette.period` applies to flow. Done (3.100.0).
 - [x] **GLava's color styles as a picker.** (p3) [feature] (added 2026-12-10) (done 2026-12-10 14:15) The 25 `*.style` files glava 1.48.0 installs in `~/.local/share/glava/styles`: a colors menu entry and web field that sets an instance's `palette.mode`, its colors and `palette.period` from one (`docs/specs/visualizer.md`, the fork's later features). Also reads, never writes, the gallery's own in `~/.config/glava/gallery/styles` when there; its ratings are personal and stay out of this repo. Done (3.100.0): `src/visualizer/paletteStyles.js`, with `palette.colors`.
 - [x] **Horizontal lyrics.** (p2) [feature] (added 2026-12-10) (done 2026-12-10 11:45) sleeve 0.97.0's `--lyrics-direction horizontal` (the song in one row, the word sung held in place) as `sleeve.lyrics_direction` next to `lyrics_align`, sent live as `direction` by `SleeveVisualizer.displayChange` and gated on the version; also `--lyrics-row-gap` and `--lyrics-fade-side` in the styles taken. Done (3.99.0).
@@ -1740,6 +1737,11 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [ ] **See the sleeve 0.100 and 0.101 presets on the real desktop.** (p2) [test] (added 2026-12-11) The nine new lyrics presets have been seen only headless, over sleeve's demo song.
   Judge `lyrics-fade` over a real wallpaper (headless shows no see-through page), and the cost of the blur in
   `lyrics-frosted` and `lyrics-record`. Then decide whether the automatic preset may pick any (it does not now).
+  Blur cost measured 2026-12-11 on minerva (2560x1440, music playing, 40 s each after 15 s, one run): sleeve's page
+  process tree at 87% CPU under lyrics-oval (the cover, no blur; first, so warming up), 69% under lyrics-frosted and
+  69% under lyrics-record; the whole GPU at 24%, 25% and 21%. Neither blur costs anything measurable over the cover
+  page without one. Both drew as meant (the frosted pane over the sharp cover; the round cover turning on its glass
+  panel). Left: lyrics-fade over a real wallpaper, and the automatic preset's picks.
 - [x] **Take up sleeve 0.102.0's answers to the contract notes.** (p2) [contract] (added 2026-12-11) (done 2026-12-11 16:32) Once sleeve 0.102.0 is on minerva, gate each on it.
   It is tagged on charon and not pushed (2026-12-11). `sleeve styles --json` gives every variable's default:
   read them there rather than copy the non-1 opacities into `PART_OPACITIES` (`src/visualizer/slots.js`). The mask
