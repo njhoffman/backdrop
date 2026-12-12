@@ -250,6 +250,13 @@ export class DisplayService {
     return this.send(state, { monitor_off: { monitor, off } });
   }
 
+  // `backdrop retry [MONITOR]`: a wallpaper given up after failing again and again, tried now. Returns the new state.
+  async retry(monitor = null) {
+    const state = await readState(this.runtimeDir);
+    if (!state) throw new Error('The daemon is not running (backdrop start)');
+    return this.send(state, { retry: monitor ?? true });
+  }
+
   send(state, change) {
     return this.sendRequest(this.runtimeDir, state, change, { kill: this.kill, timeout: this.timeout, logfile: this.config.get().paths.logfile });
   }
@@ -275,7 +282,7 @@ export class DisplayService {
       monitors.push({
         name: monitor.name, width: monitor.width, height: monitor.height,
         // backdrop stop -m: nothing of backdrop's there; preset: the visualizer preset it was given alone
-        off: Boolean(monitor.off), preset: monitor.preset ?? null,
+        off: Boolean(monitor.off), given_up: monitor.given_up ?? null, preset: monitor.preset ?? null,
         eligible: playlist.media.length,
         // The playlist filter matched nothing this monitor can show, so it plays every eligible item
         playlist_fallback: playlist.fallback,

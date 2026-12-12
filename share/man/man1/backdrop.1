@@ -181,6 +181,32 @@ The same as JSON for scripts
 .RE
 .RE
 .TP
+\fBbackdrop\fR \fBretry\fR [\fIMONITOR\fR]
+Try a wallpaper given up after failing again and again now.
+.IP
+A monitor whose mpv keeps exiting is given up and tried again by itself after a while; status shows when. This tries it now.
+.RS
+.TP
+\fIMONITOR\fR
+The monitor to try (default: every one given up)
+.PP
+Examples:
+.PP
+.RS
+.nf
+backdrop retry
+.fi
+Start every given\-up wallpaper again now
+.RE
+.PP
+.RS
+.nf
+backdrop retry DP\-1
+.fi
+Only DP\-1
+.RE
+.RE
+.TP
 \fBbackdrop\fR \fBrestack\fR [switches]
 Stack overlay windows and the visualizer above the wallpaper.
 .IP

@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A monitor's own visualizer preset keeps its wallpaper preset with the visualizer off (DP-0's stills stay stills); the preset for every monitor still names one only while the visualizer runs.
 
+### Added
+
+- `backdrop retry [MONITOR]` starts a wallpaper given up after mpv kept exiting at once; `status`, `status --json` (`given_up`) and `doctor` show when it was given up and when it is tried again.
+
 ## [3.110.0] - 2026-12-12
 
 ### Added

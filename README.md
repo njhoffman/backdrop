@@ -79,6 +79,8 @@ backdrop restart                              # Restart after an upgrade or a co
 backdrop restart --if-stale                   # Only when they run another version (just install runs this)
 backdrop                                      # The same as backdrop status
 backdrop status --json                        # The same as JSON for scripts
+backdrop retry                                # Start every given-up wallpaper again now
+backdrop retry DP-1                           # Only DP-1
 backdrop restack                              # Put the overlays and the visualizer back above the wallpaper
 backdrop current                              # The item under the pointer, with its tags, queries and path
 backdrop current --line                       # One aligned line; tab-separated when piped

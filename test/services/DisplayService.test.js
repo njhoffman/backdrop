@@ -205,6 +205,16 @@ describe('DisplayService', () => {
       expect(spawned).to.deep.equal([['daemon', '--monitor-presets', '{"HDMI-0":"lyrics-stage"}']]);
     });
 
+    it('asks the daemon to try given-up wallpapers now, all or one', async () => {
+      const sent = [];
+      const service = make({ sendRequest: async (runtime, current, change) => { sent.push(change); return current; } });
+      expect(await service.retry().catch(error => error.message)).to.include('not running');
+      await writeDaemonState(dir, { pid: process.pid, version: '3.111.0', monitors: [{ name: 'DP-0' }] });
+      await service.retry();
+      await service.retry('DP-0');
+      expect(sent).to.deep.equal([{ retry: true }, { retry: 'DP-0' }]);
+    });
+
     it('turns backdrop off and on for one monitor the daemon shows, and carries the monitors off across a restart', async () => {
       const sent = [];
       const service = make({ exec: sinon.stub().rejects(new Error('inactive')), kill: sinon.stub(), timeout: 50,

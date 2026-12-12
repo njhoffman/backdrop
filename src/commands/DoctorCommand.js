@@ -206,6 +206,11 @@ export class DoctorCommand {
         add('daemon', 'visualizer GPU', 'warn', `${software.join(', ')} ${software.length === 1 ? 'draws' : 'draw'} without the GPU, so sleeve's covers stay still`,
           'the GL driver is broken: see the GPU driver check, a reboot usually fixes it');
       }
+      for (const monitor of (state.monitors ?? []).filter(item => item.given_up)) {
+        const time = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        add('daemon', `wallpaper ${monitor.name}`, 'warn', `given up at ${time(monitor.given_up.at)} after mpv kept exiting, retried at ${time(monitor.given_up.retry_at)}`,
+          `the log says why; backdrop retry ${monitor.name} tries now`);
+      }
       const host = state.offload;
       if (host?.stale) {
         add('daemon', 'offload host', 'warn', `${host.host} runs backdrop ${host.version ?? 'of unknown version'}, this daemon ${state.version}`,

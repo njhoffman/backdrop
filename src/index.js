@@ -204,6 +204,12 @@ class BackdropApp {
       .action(this.action(options => display.status(options)));
 
     program
+      .command('retry')
+      .description('Try a wallpaper given up after failing again and again now')
+      .argument('[MONITOR]', 'The monitor (default: every one given up)')
+      .action(this.action(monitor => display.retry(monitor)));
+
+    program
       .command('restack')
       .description('Find overlay windows (marked _BACKDROP_OVERLAY) and stack them and the visualizer above the wallpaper again')
       .option(...jsonOption)

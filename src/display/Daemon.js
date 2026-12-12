@@ -222,6 +222,8 @@ export class Daemon {
     this.giveUpRetry = giveUpRetry;
     // The timers trying given-up monitors again, by monitor name
     this.retries = new Map();
+    // Monitors whose wallpaper was given up: { at, retryAt } (ms), shown in status until it runs again
+    this.givenUp = new Map();
     this.firstFileTimeout = firstFileTimeout;
     this.dimFade = dimFade;
     this.stopGrace = stopGrace;
@@ -1294,20 +1296,44 @@ export class Daemon {
   // Tries a given-up monitor again later, through the daemon's queue, unless it came back meanwhile
   scheduleRetry(name) {
     clearTimeout(this.retries.get(name));
+    const at = Date.now();
+    this.givenUp.set(name, { at, retryAt: at + this.giveUpRetry });
     const timer = setTimeout(() => {
       this.retries.delete(name);
-      this.enqueue(async () => {
-        const monitor = this.monitors.get(name);
-        if (this.stopping || !monitor || this.screens.has(name) || !this.showsWallpaperOn(name)) return;
-        this.logger.info('Trying a given-up monitor again', { monitor: name });
-        if (await this.startWallpaper(monitor)) {
-          this.visualizers.restack(name);
-          await this.writeState();
-        }
-      });
+      this.enqueue(() => this.retryMonitor(name));
     }, this.giveUpRetry);
     timer.unref?.();
     this.retries.set(name, timer);
+  }
+
+  // Starts a given-up monitor's wallpaper again: at its retry time, or now (`backdrop retry`). Returns whether it runs.
+  async retryMonitor(name) {
+    const monitor = this.monitors.get(name);
+    if (this.stopping || !monitor || this.screens.has(name) || !this.showsWallpaperOn(name)) {
+      if (this.screens.has(name)) this.givenUp.delete(name);
+      return this.screens.has(name);
+    }
+    this.logger.info('Trying a given-up monitor again', { monitor: name });
+    // A restart's own give-up schedules the next try, with the time shown
+    this.givenUp.delete(name);
+    const started = await this.startWallpaper(monitor);
+    if (started) this.visualizers.restack(name);
+    await this.writeState();
+    return Boolean(started);
+  }
+
+  // `backdrop retry [MONITOR]`: the given-up monitors (or that one) tried now, their restart counts cleared
+  async retryNow(name = null) {
+    const names = name ? [name] : [...this.givenUp.keys()];
+    if (name && !this.givenUp.has(name)) {
+      throw new Error(this.monitors.has(name) ? `${name} was not given up` : `No monitor ${name}; the daemon shows ${[...this.monitors.keys()].join(', ') || 'none'}`);
+    }
+    if (!names.length) throw new Error('No monitor was given up');
+    for (const each of names) {
+      clearTimeout(this.retries.get(each));
+      this.retries.delete(each);
+      if (!await this.retryMonitor(each) && !this.givenUp.has(each)) throw new Error(`${each} did not start; see the log`);
+    }
   }
 
   // A visualizer instance's colors from the item its monitor shows, or null (its configured colors) while
@@ -1361,6 +1387,10 @@ export class Daemon {
         stream,
         // Whether backdrop is off here (`backdrop stop -m`)
         off: this.monitorsOff.has(monitor.name),
+        // The wallpaper given up after failing again and again, and when it is tried again (ISO times), or null
+        given_up: this.givenUp.has(monitor.name) && !this.screens.has(monitor.name)
+          ? { at: new Date(this.givenUp.get(monitor.name).at).toISOString(), retry_at: new Date(this.givenUp.get(monitor.name).retryAt).toISOString() }
+          : null,
         // The visualizer preset given to this monitor alone, and the wallpaper preset in force here
         preset: this.visualizers.settings?.monitorPresets?.[monitor.name] ?? null,
         wallpaper_preset: this.wallpaperPresetOn(monitor.name)?.name ?? null,

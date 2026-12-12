@@ -955,6 +955,30 @@ describe('Daemon', () => {
       await daemon.stop();
     });
 
+    it('shows a given-up monitor with its retry time in state.json, and tries it at once on request', async () => {
+      const daemon = makeDaemon({ giveUpRetry: 60_000 });
+      await daemon.start();
+      const name = [...daemon.screens.keys()][0];
+      const exits = () => [...daemon.screens.values()].find(screen => screen.monitor.name === name);
+      for (let i = 0; i < 6; i++) {
+        const screen = exits();
+        if (!screen) break;
+        screen.child.exit(1);
+        for (let waited = 0; exits() === screen && waited < 500; waited += 5) await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      expect(daemon.screens.has(name)).to.equal(false);
+      await daemon.writeState();
+      const given = (await readState(tempDir)).monitors.find(monitor => monitor.name === name).given_up;
+      expect(Date.parse(given.retry_at) - Date.parse(given.at)).to.equal(60_000);
+      expect(await daemon.retryNow('HDMI-9').catch(error => error.message)).to.include('No monitor HDMI-9');
+      await daemon.retryNow();
+      expect(daemon.screens.has(name)).to.equal(true);
+      expect(daemon.retries.has(name)).to.equal(false);
+      expect((await readState(tempDir)).monitors.find(monitor => monitor.name === name).given_up).to.equal(null);
+      expect(await daemon.retryNow().catch(error => error.message)).to.equal('No monitor was given up');
+      await daemon.stop();
+    });
+
     it('tries a given-up monitor again when the retry itself fails to start', async () => {
       const daemon = makeDaemon({ giveUpRetry: 30 });
       await daemon.start();

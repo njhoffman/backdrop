@@ -8,8 +8,14 @@ import { readWebInfo, webAddress } from '../web/info.js';
 import { bounceState } from '../display/bounce.js';
 import { out, fmt, icon, displayPath, describeMedia, formatResolution, formatCpu, formatDecoder, formatSetting, formatBytes } from '../utils/output.js';
 import {
+
   printMedia, printPlaying, formatMediaLine, formatMediaHeader, formatAdjustments, formatPlaybackCost, wantsJson, playingJson
 } from '../utils/mediaView.js';
+
+// HH:MM of an ISO time, in local time
+function clockTime(iso) {
+  return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+}
 
 // A visualizer's colors for status: GLava's { fg, fg2 }, or the background sleeve was sent ('' before any)
 function colorText(colors) {
@@ -130,6 +136,17 @@ export class DisplayCommand {
     out.success(`${off ? `Backdrop off on ${monitor}` : `Backdrop on again on ${monitor}`}${others.length ? fmt.dim(`  (still off on ${others.join(', ')})`) : ''}`);
   }
 
+  // `backdrop retry [MONITOR]`
+  async retry(monitor) {
+    const state = await this.service.retry(monitor ?? null);
+    const tried = (state?.monitors ?? []).filter(item => !monitor || item.name === monitor);
+    const still = tried.filter(item => item.given_up);
+    const running = tried.filter(item => item.socket && !item.given_up).map(item => item.name);
+    if (running.length) out.success(`Wallpaper running again on ${running.join(', ')}`);
+    for (const item of still) out.warn(`${item.name} failed again; tried next at ${clockTime(item.given_up.retry_at)}`);
+    if (still.length) process.exitCode = 1;
+  }
+
   // `backdrop restack`, for programs that draw overlays: run when their window maps or changes between
   // above and below. The daemon's X watcher finds those itself since 3.33.0, so it is for overlay programs written
   // for an older backdrop, and by hand. Reports the overlays found on each monitor.
@@ -233,6 +250,10 @@ export class DisplayCommand {
     const { allow_upscale: allowUpscale } = this.config.get().display;
     for (const monitor of state.monitors) {
       if (!monitor.socket) {
+        if (monitor.given_up) {
+          out.field('info', fmt.yellow(`${monitor.name}: wallpaper given up at ${clockTime(monitor.given_up.at)}, retried at ${clockTime(monitor.given_up.retry_at)} (backdrop retry ${monitor.name} tries now)`));
+          continue;
+        }
         const why = monitor.off ? `on this monitor (backdrop start -m ${monitor.name})` : state.wallpaper === false ? '(backdrop start --wallpaper)'
           : state.load?.level === 'off' ? 'until the system load falls' : 'while the preset hides it';
         out.field('info', fmt.yellow(`wallpaper off ${why}`));

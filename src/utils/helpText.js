@@ -79,6 +79,19 @@ use and decoder per monitor, encodes, offload and the web address.`,
     ],
     seeAlso: ['backdrop current', 'backdrop doctor']
   },
+  retry: {
+    summary: 'Try a wallpaper given up after failing again and again now',
+    description: `A monitor whose mpv keeps exiting is given up and tried again by itself after a while; status shows when.
+This tries it now.`,
+    arguments: [
+      ['MONITOR', 'The monitor to try (default: every one given up)']
+    ],
+    examples: [
+      ['backdrop retry', 'Start every given-up wallpaper again now'],
+      ['backdrop retry DP-1', 'Only DP-1']
+    ],
+    seeAlso: ['backdrop status', 'backdrop doctor']
+  },
   restack: {
     summary: 'Stack overlay windows and the visualizer above the wallpaper',
     description: `Finds windows marked _BACKDROP_OVERLAY and stacks them and the visualizer above the wallpaper again.
