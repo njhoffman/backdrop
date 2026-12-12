@@ -43,8 +43,18 @@ export class RemoveCommand {
         if (error.code !== 'ENOENT') throw error;
       }
     }
-    // Foreign keys retain imported_files with a null media_id and cascade ratings.
-    this.database.deleteMedia(media.id);
+    if (media.source === 'local') {
+      // Foreign keys retain imported_files with a null media_id (so the file is not imported again) and cascade ratings.
+      this.database.deleteMedia(media.id);
+    } else {
+      // A source's item keeps its row, skipped with no file, as a purged one does: deleted, the next search for the
+      // same query would offer it as new and download fetch it again
+      this.database.transaction(() => {
+        if (media.status !== 'skipped') this.database.addRating(media.id, 0);
+        this.database.updateMedia(media.id, { path: null });
+        this.database.finalizeRatings(media.id);
+      });
+    }
     this.logger.info('Media removed', { mediaId: media.id, path: media.path });
     out.success(`Removed #${media.id}${media.path ? `: ${displayPath(media.path)}` : ''}`);
     return media;

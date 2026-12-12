@@ -74,12 +74,25 @@ describe('RemoveCommand', () => {
     expect(await fs.readFile(original, 'utf8')).to.equal('wallpaper');
   });
 
-  it('removes rows for undownloaded or already missing files', async () => {
+  it('removes the row of a local item whose file is already missing', async () => {
     await fs.unlink(media.path);
     await command.remove(String(media.id));
-    const id = db.addMedia({ kind: 'video', source: 'pexels', source_id: 1 });
-    await command.remove(String(id));
     expect(db.findMedia()).to.deep.equal([]);
+  });
+
+  it('keeps a source item\'s row, skipped and without a file, so a later search does not bring it back', async () => {
+    const file = path.join(path.dirname(media.path), 'remote-9.mp4');
+    await fs.writeFile(file, 'x');
+    const id = db.addMedia({ kind: 'video', source: 'pexels', source_id: 'video:9', path: file });
+    await command.remove(String(id));
+    expect(await fs.pathExists(file)).to.equal(false);
+    expect(db.getMedia(id)).to.include({ status: 'skipped', path: null });
+    expect(db.findMedia({ downloaded: false, status: 'new' })).to.deep.equal([]);
+    // A search finding it again keeps it as it is
+    db.upsertMedia({ kind: 'video', source: 'pexels', source_id: 'video:9', width: 1920, height: 1080, variants: [] });
+    expect(db.getMedia(id)).to.include({ status: 'skipped', path: null });
+    // Nothing for undo to bring back
+    expect(db.getLastRating()?.media_id).to.not.equal(id);
   });
 
   it('rejects invalid or ambiguous targets before touching playback', async () => {

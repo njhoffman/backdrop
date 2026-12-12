@@ -186,7 +186,7 @@ and, with library.watch_imports, when a folder changes. Files already imported a
   },
   remove: {
     summary: 'Delete a library item and its file for good',
-    description: 'The original of an imported file is kept; only the library\'s copy goes.',
+    description: 'The original of an imported file is kept; only the library\'s copy goes. An item from a source stays known as skipped, with no file, so a later search does not offer it again.',
     examples: [
       ['backdrop remove --current', 'Delete the item playing under the pointer'],
       ['backdrop remove 42', 'Delete item 42 (backdrop current shows the id)']

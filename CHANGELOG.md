@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An import folder missing at start, or whose watch failed, is watched again once it is back (tried every minute, logged once), and so is the config file after its watch fails; what changed meanwhile is taken in.
 - A Pexels rate limit is remembered across runs: `search` and `download` say "Pexels rate limited until HH:MM" before sending anything into a used-up quota, and `download` stops at the first rate limit rather than failing every item after it.
 - A search that read no page (rate limited or failed) is not kept, so it no longer shows in the facets, completion or `--query` matching.
+- An item from Pexels taken out with `backdrop remove` stays known as skipped without a file, so the next search for the same query does not offer it again and `download` does not fetch it.
 
 ## [3.110.0] - 2026-12-12
 
