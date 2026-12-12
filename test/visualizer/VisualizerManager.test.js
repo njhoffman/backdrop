@@ -3264,6 +3264,20 @@ describe('VisualizerManager', () => {
       expect(manager.summary().error).to.include('visualizer.module must be');
     });
 
+    it('drops a preset in force that a saved config renamed, falling back to visualizer.preset rather than going off', async () => {
+      config.set('visualizer.presets', { mine: { module: 'radial' } });
+      await manager.configure();
+      await manager.sync();
+      await manager.setPreset('mine');
+      await manager.setMonitorPreset('DP-1', 'mine');
+      expect(manager.summary().preset).to.equal('mine');
+      config.set('visualizer.presets', { renamed: { module: 'radial' } });
+      await manager.refresh();
+      expect(manager.summary()).to.include({ error: null, enabled: true });
+      expect(manager.summary().preset).to.equal(null);
+      expect(manager.summary().monitorPresets).to.deep.equal({});
+    });
+
     it('refuses a change that does not check out, leaving the visualizer as it was', async () => {
       await manager.configure();
       await manager.sync();

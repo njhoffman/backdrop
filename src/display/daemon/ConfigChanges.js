@@ -225,6 +225,7 @@ export class ConfigChanges {
       this.daemon.logger.error('Visualizer reload failed, keeping the running one', { error: error.message });
       return;
     }
+    this.daemon.visualizers.dropMissingPresets?.();
     await this.daemon.visualizers.reload();
     await this.daemon.writeState();
     this.daemon.logger.info('Visualizer reloaded', this.daemon.visualizers.summary());

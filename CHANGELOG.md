@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The automatic preset no longer switches presets beside a reload or another switch: picks for songs and wallpapers run in the daemon's queue, one pick for the events of a new song.
+- Renaming or deleting in the config the preset in force (picked in the menu or automatically, or a monitor's own) no longer turns the visualizer off: the daemon drops it and uses `visualizer.preset`.
 
 ## [3.111.0] - 2026-12-12
 

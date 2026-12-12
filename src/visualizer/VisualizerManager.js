@@ -12,7 +12,7 @@ import { presetAnalysis, presetInfo } from './presetInfo.js';
 import { projectmPresetPath, REDEALS } from './ProjectmVisualizer.js';
 import { SleevedWatcher } from './sleeved.js';
 import { SleevePages, changedLook, droppedLook, lostStartOption, styleChange } from './SleevePages.js';
-import { deepMerge, defaultPipe, fileLook, layoutFor, lookInstances, lookOf, lookOfInstance, lookOn, resolveGeometry, visualizerSettings } from './settings.js';
+import { deepMerge, defaultPipe, fileLook, layoutFor, lookInstances, lookOf, lookOfInstance, lookOn, presetsOf, resolveGeometry, visualizerSettings } from './settings.js';
 import { notifyLoad, notifyMode } from '../utils/notify.js';
 import { settlesWithin } from '../utils/wait.js';
 
@@ -931,6 +931,7 @@ export class VisualizerManager {
   // After a saved change to the config file: takes it like a menu change when the running instances can,
   // else reloads
   async refresh() {
+    this.dropMissingPresets();
     // A saved change to the look in use is the latest word on it, so the menu's changes on top of it go, which
     // would otherwise hide the edit. Other saves leave them, such as a preset saved from the menu under a new name.
     const look = fileLook(this.config.get().visualizer, this.settingsOptions());
@@ -951,6 +952,26 @@ export class VisualizerManager {
       return;
     }
     await this.reload();
+  }
+
+  // Presets the daemon put in force (the menu's or the automatic pick, a monitor's own) that the file no longer has,
+  // renamed or deleted there: dropped, so the section's own preset applies rather than the check failing and the
+  // visualizer going off
+  dropMissingPresets() {
+    const known = presetsOf(this.config.get().visualizer ?? {});
+    const missing = name => typeof name === 'string' && !Object.hasOwn(known, name);
+    if (missing(this.presetOverride)) {
+      this.logger.warn('The preset in force is gone from the config, using visualizer.preset', { preset: this.presetOverride });
+      this.presetOverride = undefined;
+    }
+    const kept = (presets, what) => {
+      const gone = Object.entries(presets ?? {}).filter(([, name]) => missing(name));
+      if (!gone.length) return presets;
+      this.logger.warn(`${what} gone from the config, dropped`, { presets: Object.fromEntries(gone) });
+      return Object.fromEntries(Object.entries(presets).filter(([, name]) => !missing(name)));
+    };
+    if (this.monitorPresets) this.monitorPresets = kept(this.monitorPresets, 'Monitor presets');
+    if (this.autoMonitorPresets) this.autoMonitorPresets = kept(this.autoMonitorPresets, 'Automatic monitor presets');
   }
 
   // The section's settings with the relay's source in place of source: auto while this machine is an audio client
