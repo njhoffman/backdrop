@@ -577,10 +577,14 @@ const PRESETS = {
     })
   },
   'lyrics-fade': {
-    description: 'The wallpaper, darkened from the left under the lyrics and thinning out toward the right, a now-playing card in the corner (sleeve 0.100)',
+    description: 'The wallpaper, darkened from the left under the lyrics and thinning out toward the right, a now-playing card on a dark backing in the corner (sleeve 0.100)',
+    details: [
+      'Seen over four wallpapers on 1440p (2026-12-11): the lyrics read over all of them; the card, with nothing behind it, washed out over a bright sky, so it has a backing of its own.'
+    ],
     instances: page({
       lyrics_area: '62%x100%+0+0', background: 'transparent', lyrics_background: '#05070ce0', ...styled(nowPanel('full', 'bottom-right', 2, '38%x100%+62%+0'), {
-        '--lyrics-background-mask': 'linear-gradient(to right, #000 60%, #00000080 80%, transparent)'
+        '--lyrics-background-mask': 'linear-gradient(to right, #000 60%, #00000080 80%, transparent)',
+        '--now-background': '#05070cb0', '--now-background-radius': '16px'
       })
     }, WALLPAPER_COLORS)
   },

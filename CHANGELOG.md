@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.106.1] - 2026-12-11
+
+### Fixed
+
+- The `lyrics-fade` preset's now-playing card has a dark rounded backing, so its title and times stay readable over a
+  bright wallpaper.
+
 ## [3.106.0] - 2026-12-11
 
 ### Added

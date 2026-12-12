@@ -1734,14 +1734,16 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
   Done (3.104.2): x11grab catches milkglass fine. The black one was taken at 22:01:01 while milkglass idled in
   silence (`--idle=10`, 22:00:51 to 22:01:03): the relayed stream was quiet between songs while the sound here still
   counted as playing. A screenshot now waits while an instance idles in silence; the one taken again shows the preset.
-- [ ] **See the sleeve 0.100 and 0.101 presets on the real desktop.** (p2) [test] (added 2026-12-11) The nine new lyrics presets have been seen only headless, over sleeve's demo song.
+- [x] **See the sleeve 0.100 and 0.101 presets on the real desktop.** (p2) [test] (added 2026-12-11) (done 2026-12-11 21:32) The nine new lyrics presets have been seen only headless, over sleeve's demo song.
   Judge `lyrics-fade` over a real wallpaper (headless shows no see-through page), and the cost of the blur in
   `lyrics-frosted` and `lyrics-record`. Then decide whether the automatic preset may pick any (it does not now).
   Blur cost measured 2026-12-11 on minerva (2560x1440, music playing, 40 s each after 15 s, one run): sleeve's page
   process tree at 87% CPU under lyrics-oval (the cover, no blur; first, so warming up), 69% under lyrics-frosted and
   69% under lyrics-record; the whole GPU at 24%, 25% and 21%. Neither blur costs anything measurable over the cover
   page without one. Both drew as meant (the frosted pane over the sharp cover; the round cover turning on its glass
-  panel). Left: lyrics-fade over a real wallpaper.
+  panel).
+  lyrics-fade over four wallpapers (stormy sea, dark clouds, grey beach, bright overcast sky): the lyrics read over all;
+  the now-playing card had no backing and washed out over the bright sky, so it got a dark rounded one (3.106.1).
   The automatic preset picks frosted and record (3.106.0, the user's call): the cover-with-lyrics rule takes
   soft-tinted, frosted and record in turn, one a song.
 - [x] **Take up sleeve 0.102.0's answers to the contract notes.** (p2) [contract] (added 2026-12-11) (done 2026-12-11 16:32) Once sleeve 0.102.0 is on minerva, gate each on it.
