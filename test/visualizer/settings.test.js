@@ -636,6 +636,10 @@ describe('visualizer settings', () => {
         }
       });
 
+      it('show no lyrics in the looks for a song without them, whose rings they would cross', () => {
+        for (const name of ['radials', 'screensaver-instrumental', 'cover-radials']) expect(lyrics(name).sleeve.sleeve.lyricsArea, name).to.equal('none');
+      });
+
       it('take wallpaper colors only where the wallpaper shows through', () => {
         for (const name of ['lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-ticker', 'lyrics-veil', 'lyrics-blend', 'lyrics-fade', 'lyrics-depth', 'lyrics-typed']) expect(lyrics(name).sleeve.palette.source, name).to.equal('wallpaper');
         for (const name of ['lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'lyrics-oval', 'lyrics-frosted', 'lyrics-record', 'lyrics-crawl', 'lyrics-neon', 'lyrics-focus']) expect(lyrics(name).sleeve.palette.source, name).to.equal('config');
@@ -645,9 +649,11 @@ describe('visualizer settings', () => {
         const sides = ['lyrics-veil', 'screensaver', 'lyrics-stage'];
         expect(lyrics('lyrics-stage').sleeve.sleeve.lyricsArea).to.equal('33%x100%+0+0');
         // The veil looks hold a now-playing card above their lyrics, in the same third
-        for (const name of ['lyrics-veil', 'screensaver', 'screensaver-instrumental']) {
+        for (const name of ['lyrics-veil', 'screensaver']) {
           expect(lyrics(name).sleeve.sleeve, name).to.include({ now: 'full', nowArea: '33%x18%+0+0', lyricsArea: '33%x82%+0+18%' });
         }
+        // the instrumental look keeps the card and shows no lyrics
+        expect(lyrics('screensaver-instrumental').sleeve.sleeve).to.include({ now: 'full', nowArea: '33%x18%+0+0', lyricsArea: 'none' });
         // With no text to read over it, the instrumental look's veil is half as strong
         expect(lyrics('screensaver').sleeve.sleeve.background).to.equal('auto');
         expect(lyrics('screensaver-instrumental').sleeve.sleeve.background).to.equal('auto@0.5');

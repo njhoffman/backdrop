@@ -1175,9 +1175,16 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
       Measured 2026-11-04 at a load around 10: it fails 3 runs of 12 alone on v2.43.0. Not a read too soon after all: `state.json` listed overlays as they happened to map, not bottom to top as
       documented, so the test was right. Fixed in `findOverlays`.
 - [ ] **Tune the auto veil on real wallpapers.** (p2) [test] (added 2026-11-05) `veilBackground`'s limits (0.45 to 0.75, mean luma 0.3) were set from one wallpaper and a contact sheet at the old 0.3 floor, not seen since. Check lyrics contrast on bright and busy ones, and whether it should weigh the lyrics area over the whole window.
+      2026-12-11: the numbers above are old: the veil now weighs the lyrics area (`area`, its 90th-percentile luma) with
+      alpha 0.35 to 0.85 toward luma 0.35 (`VEIL_*` in `palette.js`). A pass on workspace 3 found no song playing; needs
+      lyrics on screen over bright and busy wallpapers.
 - [x] **The visualizer menu offers GLava's controls for projectM.** (p3) [bug] (done 2026-11-07 23:16) `MenuCommand` tests `look.engine === 'sleeve'` and otherwise shows module, amplify and colors, so a `projectm` instance gets controls that do nothing or fail. It needs its own branch, with `fps` and `preset_duration`.
       Done (2.60.0): `instanceLook` gives projectM its `fps` and `preset_duration`, and the menu and the Visualizer page show those instead of module, amplify and colors.
 - [ ] **projectM has not run through backdrop on the real desktop.** (p2) [test] (added 2026-11-05) The window was tried alone under Xvfb. Unseen: placing and stacking in `screensaver-projectm`, what it costs on the GPU, and whether `PULSE_SOURCE=@DEFAULT_MONITOR@` hears the music rather than a microphone.
+      2026-12-11: screensaver-projectm seen on the desktop for its screenshot (milkglass full screen under the lyrics,
+      stacked right). milkglass takes the source as `--source` (`@DEFAULT_MONITOR@` here, `backdrop_relay.monitor` as the
+      relay's client) and paused for silence when nothing played, so it hears the monitor. Its cost is still unmeasured:
+      the pass found no music (0% CPU, 120 MiB of GPU memory while paused).
 - [x] **`reference_height` covers only bars, radial and circle.** (p3) [feature] (done 2026-11-14 01:57) `SCALED_DEFINES` leaves wave and graph in pixels, so they do not follow the monitor, and a shader default left unset (radial's gradient of 95) stays in pixels too.
       Done (2.82.0): wave's MIN/MAX_THICKNESS and AMPLIFY, graph's VSCALE and GRADIENT and circle's AMPLIFY scale; an unset one takes its value from the installed shader file (`shaderDefines`). Not yet seen on the real desktop.
 - [x] **Presets repeat the veil layout.** (p3) [refactor] (done 2026-11-14 01:57) `lyrics-veil` and `screensaver` are the same instances, written out twice with the ring's numbers, so tuning one leaves the other behind; `lyrics-stage` shares the rects. Build them from one constant.
@@ -1463,9 +1470,13 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [x] **Preset pictures and descriptions.** (p2) [feature] (done 2026-11-21 21:07) The load menu shows each preset's screenshot and
       description, `i` shows one in full; the daemon takes screenshots after 30 s of a preset with sound on an
       uncovered monitor (`PresetShots.js`, `X11.uncoveredArea`); the web Visualizer page has a gallery (2.92.0).
-- [ ] **Preset screenshots on the real desktop.** (p2) [test] (added 2026-11-21) Only Xvfb and fakes have run them. Leave a preset on an
+- [x] **Preset screenshots on the real desktop.** (p2) [test] (added 2026-11-21) (done 2026-12-11 22:15) Only Xvfb and fakes have run them. Leave a preset on an
       empty i3 workspace with music for 30 s and check `visualizer-<preset>.jpg` in the thumbnail folder: polybar
       cropped, picom's transparency as shown, nothing else in it.
+      Done (3.106.2): 71 taken on minerva's workspace 3 on 2026-12-11, all 960x524 (2560x1440 less polybar's bars),
+      GLava's windows over the wallpaper as on screen, no other window in them. radials drew a song's lyrics across its
+      left ring, its sleeve veil showing them: it and screensaver-instrumental now show none, as cover-radials. graph's
+      showed only its peaks, low along the bottom edge (a quiet moment, or polybar over its base): not changed.
 - [x] **Sleeve windows outlive a killed backdrop.** (p3) [bug] (added 2026-12-08) (done 2026-12-08 19:28) backdrop stops its instances by
       process group, but a SIGKILLed or crashed daemon leaves its sleeve windows on screen. From sleeve 0.85.1 a
       `--managed` window stops when a piped stdin ends (`docs/specs/sleeve.md`, Lifetime), and backdrop pipes stdin

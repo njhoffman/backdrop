@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.106.2] - 2026-12-11
+
+### Fixed
+
+- The `radials` and `screensaver-instrumental` presets show no lyrics: their veil, drawn by sleeve, put a song's lyrics
+  across the left ring, as `cover-radials` did before sleeve 0.54.0.
+
 ## [3.106.1] - 2026-12-11
 
 ### Fixed
