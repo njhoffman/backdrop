@@ -34,6 +34,7 @@ describe('child processes', () => {
       const plain = spawnFake('pactl', ['subscribe'], {});
       expect(await fs.readJson(childrenPath(dir))).to.deep.equal({
         daemon: 77,
+        daemonStart: 't77',
         children: [
           { pid: 500, group: true, command: 'xwinwrap', start: 't500' },
           { pid: 501, group: false, command: 'pactl', start: 't501' }
@@ -116,6 +117,20 @@ describe('child processes', () => {
       expect(findOrphans(dir, { isRunning: () => true })).to.equal(null);
       await fs.remove(childrenPath(dir));
       expect(findOrphans(dir)).to.equal(null);
+    });
+
+    it('takes a daemon pid reused by another process as dead, by its start time', async () => {
+      await fs.writeJson(childrenPath(dir), { daemon: 50, daemonStart: 'old', children: [{ pid: 51, group: true, command: 'xwinwrap', start: 'a' }] });
+      const starts = { 50: 'new', 51: 'a' };
+      expect(findOrphans(dir, { isRunning: () => true, readStart: pid => starts[pid] })).to.deep.include({ daemon: 50 });
+      starts[50] = 'old';
+      expect(findOrphans(dir, { isRunning: () => true, readStart: pid => starts[pid] })).to.equal(null);
+    });
+
+    it('finds a group whose xwinwrap is gone while its mpv still runs', async () => {
+      await writeRecord([{ pid: 60, group: true, command: 'xwinwrap', start: 'a' }, { pid: 61, group: false, command: 'pactl', start: 'b' }]);
+      const found = findOrphans(dir, { isRunning: () => false, readStart: () => null, groupExists: pid => pid === 60 || pid === 61 });
+      expect(found.orphans.map(child => child.pid)).to.deep.equal([60]);
     });
 
     it('leaves a running daemon and a missing record alone', async () => {

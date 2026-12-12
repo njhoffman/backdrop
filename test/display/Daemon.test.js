@@ -1354,7 +1354,17 @@ describe('Daemon', () => {
       await daemon.checkHealth();
       await daemon.checkHealth();
 
-      expect(kills).to.deep.equal([]);
+      // The exit ends what is left of its group, once; the health checks signal nothing
+      expect(kills).to.deep.equal([[-1000, 'SIGKILL']]);
+      await daemon.stop();
+    });
+
+    it('ends the rest of xwinwrap\'s process group when it exits on its own, so its mpv does not live on', async () => {
+      const daemon = makeDaemon({ restartDelay: 1000 });
+      await daemon.start();
+      spawned[1].child.exit(1);
+      await tick();
+      expect(kills).to.deep.equal([[-1001, 'SIGKILL']]);
       await daemon.stop();
     });
 

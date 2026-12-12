@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The window watcher no longer keeps a connection that closed while it was starting; it tries again.
 - `backdrop stop` and SIGTERM take the wallpapers down even when a task in the daemon's queue hangs, after waiting a few seconds for it.
 - Quick successive loads (a fast next, a run of files that fail) no longer leave the older item's duration, speed or notification on the newer one.
+- When xwinwrap dies on its own, its mpv is ended too rather than left decoding, and the cleanup after a crash finds an mpv whose xwinwrap is gone.
+- After a daemon killed with SIGKILL, a new process reusing its pid no longer makes `start` think it still runs, leaving its wallpapers up.
 
 ## [3.110.0] - 2026-12-12
 

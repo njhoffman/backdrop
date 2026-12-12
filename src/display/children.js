@@ -21,6 +21,16 @@ export function processStart(pid) {
   }
 }
 
+// Whether a process group with this id still has a member
+function defaultGroupExists(pid) {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+}
+
 function defaultIsRunning(pid) {
   try {
     process.kill(pid, 0);
@@ -66,7 +76,8 @@ export class ChildRegistry {
       }
       fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
       const temporary = `${file}.${this.pid}.tmp`;
-      fs.writeFileSync(temporary, JSON.stringify({ daemon: this.pid, children: [...this.children.values()] }));
+      this.daemonStart ??= this.readStart(this.pid);
+      fs.writeFileSync(temporary, JSON.stringify({ daemon: this.pid, daemonStart: this.daemonStart, children: [...this.children.values()] }));
       fs.renameSync(temporary, file);
     } catch {
       // Losing the record only loses the cleanup after a crash
@@ -85,22 +96,35 @@ export class ChildRegistry {
 // Returns the processes signalled.
 // The recorded processes of a dead daemon that still run (start time unchanged), without touching them:
 // { daemon, orphans }, or null when there is no record or its daemon runs (backdrop doctor)
-export function findOrphans(runtimeDir, { isRunning = defaultIsRunning, readStart = processStart } = {}) {
+// The daemon counts as running only with the start time recorded for it (a pid reused after a SIGKILL is another
+// process). A group whose leader (xwinwrap) is gone counts while the group has a member: its mpv outlived it, and
+// Linux does not reuse the id of a group that still has one.
+export function findOrphans(runtimeDir, { isRunning = defaultIsRunning, readStart = processStart, groupExists = defaultGroupExists } = {}) {
   let record;
   try {
     record = JSON.parse(fs.readFileSync(childrenPath(runtimeDir), 'utf8'));
   } catch {
     return null;
   }
-  if (isRunning(record.daemon)) return null;
-  const orphans = (record.children ?? []).filter(child => child.start !== null && readStart(child.pid) === child.start);
+  const daemonStart = record.daemonStart ?? null;
+  if (isRunning(record.daemon) && (daemonStart === null || readStart(record.daemon) === daemonStart)) return null;
+  const orphans = (record.children ?? []).filter(child => child.start !== null
+    && (readStart(child.pid) === child.start || (child.group && readStart(child.pid) === null && groupExists(child.pid))));
   return { daemon: record.daemon, orphans };
 }
 
 export async function reapOrphans(runtimeDir, {
   kill = process.kill, isRunning = defaultIsRunning, readStart = processStart, grace = REAP_GRACE_MS, logger
 } = {}) {
-  const found = findOrphans(runtimeDir, { isRunning, readStart });
+  const groupExists = pid => {
+    try {
+      kill(-pid, 0);
+      return true;
+    } catch (error) {
+      return error.code === 'EPERM';
+    }
+  };
+  const found = findOrphans(runtimeDir, { isRunning, readStart, groupExists });
   if (!found) return [];
   const record = { daemon: found.daemon };
 

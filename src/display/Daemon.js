@@ -1251,6 +1251,10 @@ export class Daemon {
     if (this.stopping || this.screens.get(screen.monitor.name) !== screen) {
       return;
     }
+    // xwinwrap gone on its own does not take its mpv with it (an X error kills xwinwrap alone): end the rest of its
+    // process group, so a restart does not leave an mpv decoding and holding GPU memory. One the daemon ended was
+    // signalled as a group already.
+    if (screen.child?.pid && !screen.groupKilled) this.killGroup(screen.child, 'SIGKILL');
 
     const now = Date.now();
     screen.restarts = screen.restarts.filter(time => now - time < RESTART_WINDOW_MS);
@@ -1467,6 +1471,7 @@ export class Daemon {
   }
 
   killGroup(child, signal) {
+    for (const screen of this.screens.values()) if (screen.child === child) screen.groupKilled = true;
     try {
       this.kill(-child.pid, signal);
     } catch {
