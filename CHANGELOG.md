@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Quick successive loads (a fast next, a run of files that fail) no longer leave the older item's duration, speed or notification on the newer one.
 - When xwinwrap dies on its own, its mpv is ended too rather than left decoding, and the cleanup after a crash finds an mpv whose xwinwrap is gone.
 - After a daemon killed with SIGKILL, a new process reusing its pid no longer makes `start` think it still runs, leaving its wallpapers up.
+- Dropping a file that failed to play no longer removes another playlist entry when a `next` moved entries at the same moment.
 
 ## [3.110.0] - 2026-12-12
 

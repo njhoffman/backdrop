@@ -384,12 +384,19 @@ export async function removeFailedEntry(client, entryId) {
 
 // Removes the entry with mpv's entry id, its position read just before, since an end-file handler or another process
 // may have changed the playlist since it was read. Returns { entry, remaining }, or null when it is already gone.
-export async function removeEntry(client, entryId) {
-  const playlist = await client.getProperty('playlist');
-  const index = playlist.findIndex(entry => entry.id === entryId);
-  if (index === -1) return null;
-  await client.command('playlist-remove', index);
-  return { entry: playlist[index], remaining: playlist.length - 1 };
+// CLI processes move entries over their own connections (a filtered next's playlist-move), and mpv removes only by
+// index, so the id at the index is read again right before the removal, and the playlist read again when it moved.
+export async function removeEntry(client, entryId, attempts = 3) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const playlist = await client.getProperty('playlist');
+    const index = playlist.findIndex(entry => entry.id === entryId);
+    if (index === -1) return null;
+    const there = await client.getProperty(`playlist/${index}/id`).catch(() => null);
+    if (there !== entryId) continue;
+    await client.command('playlist-remove', index);
+    return { entry: playlist[index], remaining: playlist.length - 1 };
+  }
+  return null;
 }
 
 // Removes every entry playing a library file (a bounce or smoothed entry included); removing the playing one advances

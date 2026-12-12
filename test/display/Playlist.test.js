@@ -6,7 +6,7 @@ import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import {
   MODES, getMode, setMode, otherMode, modeOfKind, lastMediaKey, eligibleMedia, shuffle, orderPlaylist,
   modeProperties, loadPlaylist, syncPlaylist, appendToPlaylist, queueMatching, reshuffleOnWrap, randomOrder,
-  playbackLimits, validVideoDuration, dropEntries, getPlaylistFilter, setPlaylistFilter, describePlaylistFilter, playlistMatch,
+  playbackLimits, validVideoDuration, dropEntries, removeEntry, getPlaylistFilter, setPlaylistFilter, describePlaylistFilter, playlistMatch,
   countPlaylistMatches, PLAYLIST_FILTER, getWallpaperPreset, setWallpaperPreset, activePlaylistFilter, displayMode,
   loadStreams, streamFor, streamLimits
 } from '../../src/display/Playlist.js';
@@ -540,6 +540,29 @@ describe('Playlist', () => {
       const removed = new FakeMpvClient({ playlist: entries([6, 7, 8], 6) });
       expect(await reshuffleOnWrap(removed, 5)).to.equal(6);
       expect(removed.commands.every(cmd => cmd[0] === 'get_property')).to.be.true;
+    });
+  });
+
+  describe('removeEntry', () => {
+    it('removes the entry by its id, reading the playlist again when another process moved it in between', async () => {
+      const client = new FakeMpvClient({ playlist: [{ filename: '/m/a.mp4', id: 1 }, { filename: '/m/b.mp4', id: 2, current: true }, { filename: '/m/c.mp4', id: 3 }] });
+      const getProperty = client.getProperty.bind(client);
+      let moved = false;
+      // A filtered next moves c to the front between the read and the removal
+      client.getProperty = async name => {
+        if (name === 'playlist/2/id' && !moved) {
+          moved = true;
+          client.properties.playlist.unshift(client.properties.playlist.pop());
+        }
+        return getProperty(name);
+      };
+      const removed = await removeEntry(client, 3);
+      expect(removed.entry.filename).to.equal('/m/c.mp4');
+      expect(client.properties.playlist.map(entry => entry.id)).to.deep.equal([1, 2]);
+    });
+
+    it('is null for an entry already gone', async () => {
+      expect(await removeEntry(new FakeMpvClient({ playlist: [{ filename: '/m/a.mp4', id: 1 }] }), 9)).to.equal(null);
     });
   });
 

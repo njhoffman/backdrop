@@ -37,6 +37,14 @@ export class FakeMpvClient extends EventEmitter {
   async command(...args) {
     this.commands.push(args);
     if (args[0] === 'get_property') {
+      // One entry's id, as mpv's playlist/N/id
+      const entryId = /^playlist\/(\d+)\/id$/.exec(args[1]);
+      const listed = this.entries() ?? this.properties.playlist;
+      if (entryId && listed) {
+        const entry = listed[Number(entryId[1])];
+        if (!entry) throw new Error('mpv get_property failed: property unavailable');
+        return entry.id;
+      }
       if (!(args[1] in this.properties)) {
         throw new Error('mpv get_property failed: property unavailable');
       }
