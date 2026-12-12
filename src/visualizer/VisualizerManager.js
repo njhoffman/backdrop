@@ -271,6 +271,8 @@ export class VisualizerManager {
     // and whether the screensaver holds them off (it shows its look on every monitor)
     this.monitorPresets = undefined;
     this.monitorPresetsHeld = false;
+    // Monitors backdrop is off on (`backdrop stop -m`): nothing runs there
+    this.monitorsOff = new Set();
     // The relay's sink monitor while this machine is an audio client, over source: auto (setRelaySource)
     this.relaySource = null;
     // The server's sleeved while the audio relay follows its lyrics ({ url, socket, page }), or null (setSleevedRoute)
@@ -536,11 +538,17 @@ export class VisualizerManager {
   // Root-window geometry for an instance on a monitor, or null when it does not run there now
   wanted(instance, monitor) {
     // sleeve hides for silence rather than stopping, since a start takes about 2 s
-    if (!this.active || this.suspended || !instance.visible || (this.silencedFor(instance) && instance.engine !== 'sleeve' && !this.idlesItself(instance))) return null;
+    if (!this.active || this.suspended || this.monitorsOff.has(monitor.name) || !instance.visible || (this.silencedFor(instance) && instance.engine !== 'sleeve' && !this.idlesItself(instance))) return null;
     // The costliest by far, and the first to go under load; milkglass slows down instead (ProjectmVisualizer.framerate)
     if (instance.engine === 'projectm' && this.lightened && !this.adapters.get(instance.name)?.takesCommands) return null;
     const layout = layoutFor(instance, monitor.name);
     return layout ? resolveGeometry(monitor, layout) : null;
+  }
+
+  // The monitors backdrop is off on: their instances stop, and start again when they come back
+  async setMonitorsOff(names) {
+    this.monitorsOff = new Set(names);
+    await this.sync();
   }
 
   // Stops the instances while the system load is high and starts them again after

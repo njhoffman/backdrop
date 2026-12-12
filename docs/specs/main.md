@@ -23,6 +23,7 @@ in [legacy-pexels-cli.md](legacy-pexels-cli.md) as reference for porting. Open w
 | Resolution | Never upscale: only media at least as large as the target monitor is selected, unless `display.allow_upscale` |
 | Playback speed | One speed per video, independent of monitor orientation, applied on every play |
 | Bounce | `display.video_loop: bounce`, or `backdrop bounce` per item, plays a video to its end, backwards to its start and forwards again, from a reversed copy made in the background |
+| One monitor off | `backdrop stop -m MONITOR` leaves a monitor to the desktop, wallpaper and visualizer (the daemon's `monitorsOff`, the manager's `setMonitorsOff`), through part switches, presets and the screensaver, until `start -m` or the daemon exits; `restart` carries it (`--monitors-off`), and state.json lists it in `monitors_off` (2026-12-12) |
 | System load | The `load` section lightens the display under load; the chosen mode and parts stay the user's and return when it ends |
 | Screensaver streams | YouTube and other links are a wallpaper preset of streams in `display.wallpapers`, not in the media library; the screensaver's preset names it |
 

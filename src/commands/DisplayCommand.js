@@ -80,7 +80,9 @@ export class DisplayCommand {
         // --preset NAME starts on that preset, --no-preset on none; neither, on visualizer.preset
         ...(options.preset === undefined ? {} : { preset: options.preset === false ? null : options.preset }),
         // --monitor-presets JSON: the monitors' own presets in force before (backdrop restart)
-        ...(options.monitorPresets === undefined ? {} : { monitorPresets: parseMonitorPresets(options.monitorPresets) })
+        ...(options.monitorPresets === undefined ? {} : { monitorPresets: parseMonitorPresets(options.monitorPresets) }),
+        // --monitors-off A,B: the monitors backdrop was off on (backdrop restart)
+        ...(options.monitorsOff === undefined ? {} : { monitorsOff: options.monitorsOff.split(',').filter(Boolean) })
       });
   }
 
@@ -93,6 +95,7 @@ export class DisplayCommand {
       out.info(`Still starting (pid ${pid ?? 'unknown'}); backdrop status shows it once its monitors run`);
       out.detail(`Slow starts are logged in ${displayPath(this.config.get().paths.logfile)}`);
     }
+    else if (action === 'monitor') this.printMonitors(state, options.monitor, false);
     else if (action === 'changed') this.printParts(state);
     else out.success(`Started (pid ${state.pid}) on ${state.monitors.map(m => m.name).join(', ')}: ${this.describeParts(state)}`);
   }
@@ -108,6 +111,8 @@ export class DisplayCommand {
       out.info('Not running');
     } else if (result.action === 'changed') {
       this.printParts(result.state);
+    } else if (result.action === 'monitor') {
+      this.printMonitors(result.state, options.monitor, true);
     } else {
       out.success('Stopped');
     }
@@ -117,6 +122,12 @@ export class DisplayCommand {
   printParts(state) {
     if (!state) out.success('Stopped: the wallpaper and visualizer are both off');
     else out.success(this.describeParts(state));
+  }
+
+  // After start -m or stop -m: the monitors backdrop is off on
+  printMonitors(state, monitor, off) {
+    const left = state?.monitors_off ?? [];
+    out.success(`${off ? 'Off' : 'On'} on ${monitor}${left.length ? fmt.dim(`  (off on ${left.join(', ')})`) : ''}`);
   }
 
   // `backdrop restack`, for programs that draw overlays: run when their window maps or changes between
@@ -149,10 +160,11 @@ export class DisplayCommand {
     const visualizer = state.visualizer?.enabled && !state.visualizer.error;
     const held = state.load?.level === 'off' ? ' (held by load)' : '';
     const hidden = hiddenOn(state);
+    const off = state.monitors_off?.length ? `, off on ${state.monitors_off.join(', ')}` : '';
     return [
       `wallpaper ${state.wallpaper === false ? 'off' : held ? `off${held}` : hidden.startsWith(' on ') ? `on, off${hidden}` : `${hidden ? 'off' : 'on'}${hidden}`}`,
       `visualizer ${visualizer ? `${held ? 'off' : 'on'}${held}` : 'off'}`
-    ].join(', ');
+    ].join(', ') + off;
   }
 
   // e.g. "images only at 1.90 a CPU, videos back under 1.12 (1 min average, 8 CPUs)"
@@ -221,7 +233,7 @@ export class DisplayCommand {
     const { allow_upscale: allowUpscale } = this.config.get().display;
     for (const monitor of state.monitors) {
       if (!monitor.socket) {
-        const why = state.wallpaper === false ? '(backdrop start --wallpaper)'
+        const why = monitor.off ? `on this monitor (backdrop start -m ${monitor.name})` : state.wallpaper === false ? '(backdrop start --wallpaper)'
           : state.load?.level === 'off' ? 'until the system load falls' : 'while the preset hides it';
         out.field('info', fmt.yellow(`wallpaper off ${why}`));
         continue;

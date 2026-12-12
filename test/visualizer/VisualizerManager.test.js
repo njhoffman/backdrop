@@ -262,6 +262,18 @@ describe('VisualizerManager', () => {
       await manager.stop();
     });
 
+    it('stops every instance on a monitor backdrop is off on, through a preset switch, and starts them again after', async () => {
+      await manager.configure();
+      await manager.sync();
+      await manager.setMonitorsOff(['HDMI-1']);
+      expect([...manager.entries.keys()]).to.deep.equal(['DP-3\tmain']);
+      await manager.setPreset('party');
+      expect([...manager.entries.keys()].some(key => key.startsWith('HDMI-1'))).to.equal(false);
+      await manager.setMonitorsOff([]);
+      expect([...manager.entries.keys()].filter(key => key.startsWith('HDMI-1')).sort()).to.deep.equal(['HDMI-1\tbase', 'HDMI-1\tring']);
+      await manager.stop();
+    });
+
     it('dims and silences by each monitor\'s own look', async () => {
       config.set('visualizer.monitor_presets', { 'HDMI-1': 'dimmed' });
       manager = makeManager({ audioWatcher: options => new FakeWatcher(options) });

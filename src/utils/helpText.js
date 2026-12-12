@@ -38,25 +38,31 @@ keeps one xwinwrap and mpv per monitor and the visualizer, and logs its version 
   start: {
     summary: 'Start the daemon in the background, or turn one part of it on',
     description: `Without switches, starts the daemon when none runs. With --wallpaper or --visualizer, turns that
-part on in the running daemon, or starts the daemon with only that part.`,
+part on in the running daemon, or starts the daemon with only that part. With -m, turns backdrop on again on a
+monitor stop -m turned it off on.`,
     examples: [
       ['backdrop start', 'One mpv wallpaper per monitor, and the visualizer, in the background'],
-      ['backdrop start --visualizer', 'Turn the visualizer on again after stop --visualizer']
+      ['backdrop start --visualizer', 'Turn the visualizer on again after stop --visualizer'],
+      ['backdrop start -m DP-0', 'Wallpaper and visualizer on DP-0 again after stop -m DP-0']
     ],
     seeAlso: ['backdrop stop', 'backdrop restart', 'backdrop status']
   },
   stop: {
     summary: 'Stop the daemon, or turn one part of it off',
-    description: 'With --wallpaper or --visualizer, the daemon keeps running with the other part.',
+    description: `With --wallpaper or --visualizer, the daemon keeps running with the other part. With -m, backdrop is
+off on that monitor alone, wallpaper and visualizer, through the screensaver too, until start -m or a stop of the
+daemon (restart keeps it).`,
     examples: [
       ['backdrop stop', 'Stop the daemon and every process it started'],
-      ['backdrop stop --wallpaper', 'Keep the visualizer over the bare desktop']
+      ['backdrop stop --wallpaper', 'Keep the visualizer over the bare desktop'],
+      ['backdrop stop -m DP-0', 'Leave DP-0 to the desktop, the other monitors as they are']
     ],
     seeAlso: ['backdrop start', 'backdrop restart']
   },
   restart: {
     summary: 'Restart the daemon and backdrop web on this version',
-    description: `Keeps what was on: the parts running, the preset in force and a running web interface.`,
+    description: `Keeps what was on: the parts running, the presets in force, the monitors turned off and a running web
+interface.`,
     examples: [
       ['backdrop restart', 'Restart after an upgrade or a config change that needs it'],
       ['backdrop restart --if-stale', 'Only when they run another version (just install runs this)']

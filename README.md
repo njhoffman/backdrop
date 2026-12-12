@@ -71,8 +71,10 @@ backdrop daemon                               # Run the wallpaper and the visual
 backdrop daemon --no-visualizer               # Run only the wallpaper, whatever visualizer.enabled says
 backdrop start                                # One mpv wallpaper per monitor, and the visualizer, in the background
 backdrop start --visualizer                   # Turn the visualizer on again after stop --visualizer
+backdrop start -m DP-0                        # Wallpaper and visualizer on DP-0 again after stop -m DP-0
 backdrop stop                                 # Stop the daemon and every process it started
 backdrop stop --wallpaper                     # Keep the visualizer over the bare desktop
+backdrop stop -m DP-0                         # Leave DP-0 to the desktop, the other monitors as they are
 backdrop restart                              # Restart after an upgrade or a config change that needs it
 backdrop restart --if-stale                   # Only when they run another version (just install runs this)
 backdrop                                      # The same as backdrop status

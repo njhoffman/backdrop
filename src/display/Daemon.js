@@ -262,6 +262,8 @@ export class Daemon {
     this.wallpaperPreset = null;
     // The same for the monitors given their own visualizer preset, by monitor (null: that preset names none)
     this.monitorWallpaperPresets = {};
+    // Monitors backdrop is off on (`backdrop stop -m`): no wallpaper or visualizer there, until started again
+    this.monitorsOff = new Set();
     this.wallpaperPresets = new WallpaperPresets(this);
     // Concerns kept in their own modules (src/display/daemon/), each given this daemon
     this.controls = new ControlRequests(this);
@@ -362,7 +364,7 @@ export class Daemon {
 
   // preset: the visualizer preset to start on (null for none), as `backdrop restart` passes the one in force; a preset
   // kept for the screensaver is not taken, since the screensaver is off at start
-  async startUp({ wallpaper = true, visualizer = null, preset, monitorPresets } = {}) {
+  async startUp({ wallpaper = true, visualizer = null, preset, monitorPresets, monitorsOff } = {}) {
     this.rotateLog();
     // A daemon that died without stopping leaves its wallpapers and visualizers running; end them first
     await this.reap(this.runtimeDir);
@@ -390,7 +392,12 @@ export class Daemon {
       this.visualizers.presetOverride = preset;
       this.logger.info('Starting on the preset in force before', { preset });
     }
-    // `backdrop restart`: the monitors' own presets in force before
+    // `backdrop restart`: the monitors off before, and their own presets
+    if (monitorsOff?.length) {
+      this.monitorsOff = new Set(monitorsOff);
+      if (this.visualizers.monitorsOff) this.visualizers.monitorsOff = new Set(monitorsOff);
+      this.logger.info('Starting off on the monitors off before', { monitors: monitorsOff });
+    }
     if (monitorPresets) {
       // Only the presets the config still has: one gone since would otherwise keep the whole visualizer off
       const names = Object.keys(presetsOf(this.config.get().visualizer ?? {}));
@@ -456,9 +463,20 @@ export class Daemon {
     return this.wallpaper && !this.load.off;
   }
 
-  // The same on one monitor, where the look shown there may hide it
+  // The same on one monitor, where the look shown there may hide it, and backdrop may be off (setMonitorOff)
   showsWallpaperOn(name) {
-    return this.showsWallpaper && !this.visualizers.hidesWallpaperOn?.(name);
+    return this.showsWallpaper && !this.monitorsOff.has(name) && !this.visualizers.hidesWallpaperOn?.(name);
+  }
+
+  // `backdrop stop -m` / `start -m`: backdrop off on a monitor, wallpaper and visualizer, or on there again. It lasts
+  // through visualizer switches and the screensaver, until started again or the daemon exits (restart carries it).
+  async setMonitorOff(name, off) {
+    if (this.stopping || this.monitorsOff.has(name) === off) return;
+    if (off) this.monitorsOff.add(name);
+    else this.monitorsOff.delete(name);
+    this.logger.info(off ? 'Monitor off' : 'Monitor on again', { monitor: name });
+    await this.visualizers.setMonitorsOff?.([...this.monitorsOff]);
+    await this.syncWallpaper();
   }
 
   // The wallpaper preset in force on a monitor: its own visualizer preset's, else the one for every monitor
@@ -1323,6 +1341,8 @@ export class Daemon {
         gpuMemory,
         // The wallpaper preset's stream playing, { url, title, speed }, in place of a library item
         stream,
+        // Whether backdrop is off here (`backdrop stop -m`)
+        off: this.monitorsOff.has(monitor.name),
         // The visualizer preset given to this monitor alone, and the wallpaper preset in force here
         preset: this.visualizers.settings?.monitorPresets?.[monitor.name] ?? null,
         wallpaper_preset: this.wallpaperPresetOn(monitor.name)?.name ?? null,
@@ -1338,7 +1358,7 @@ export class Daemon {
     // version tells the CLI this daemon reloads the visualizer on SIGHUP, and control that it applies
     // control requests on SIGUSR1, rather than dying from either signal; handled that it reads one file per request
     await fs.writeJson(temporary, {
-      pid: process.pid, started: this.processStarted ??= processStart(process.pid), version, wallpaper: this.wallpaper, wallpaper_preset: this.wallpaperPreset?.name ?? null, load: this.load.summary(), control: this.controlGeneration, handled: this.handledRequests, monitors,
+      pid: process.pid, started: this.processStarted ??= processStart(process.pid), version, wallpaper: this.wallpaper, monitors_off: [...this.monitorsOff].sort(), wallpaper_preset: this.wallpaperPreset?.name ?? null, load: this.load.summary(), control: this.controlGeneration, handled: this.handledRequests, monitors,
       // The least a wallpaper is dimmed now (the music and night dims), for `backdrop dim`
       dim_floor: this.dims.shownDim(null),
       visualizer: this.visualizers.summary(), auto: this.autoPreset.summary(), screensaver: this.screensaver.summary(), smoothing: this.smoothing.summary(), bounce: this.bounce.summary(),

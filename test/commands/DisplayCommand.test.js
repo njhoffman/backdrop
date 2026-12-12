@@ -221,6 +221,13 @@ describe('DisplayCommand', () => {
       expect(lines.join('\n')).to.include('wallpaper off (backdrop start --wallpaper)');
     });
 
+    it('says which monitors backdrop is off on, and how to turn it on there', async () => {
+      const [first, ...rest] = monitors;
+      await writeDaemonState(dir, { pid: process.pid, wallpaper: true, monitors_off: [first.name], monitors: [{ ...first, socket: null, off: true }, ...rest] });
+      await command.status();
+      expect(lines.join('\n')).to.include(`visualizer off, off on ${first.name}`).and.include(`wallpaper off on this monitor (backdrop start -m ${first.name})`);
+    });
+
     it('explains a wallpaper the preset hides, and does not ask mpv for a mode then', async () => {
       const off = monitors.map(monitor => ({ ...monitor, socket: null }));
       await writeDaemonState(dir, { pid: process.pid, wallpaper: true, monitors: off, visualizer: { enabled: true, error: null, hidesWallpaper: true } });

@@ -174,11 +174,13 @@ class BackdropApp {
       .addOption(new Option('--preset <name>').hideHelp())
       .addOption(new Option('--no-preset').hideHelp())
       .addOption(new Option('--monitor-presets <json>').hideHelp())
+      .addOption(new Option('--monitors-off <names>').hideHelp())
       .action(this.action(options => display.daemon(options)));
 
     const partOptions = command => command
       .option('--wallpaper', 'Only the wallpaper')
-      .option('--visualizer', 'Only the visualizer');
+      .option('--visualizer', 'Only the visualizer')
+      .option('-m, --monitor <MONITOR>', 'Only that monitor, wallpaper and visualizer');
     partOptions(program
       .command('start')
       .description('Start the display daemon in the background, or with --wallpaper/--visualizer only that part, or turn it on'))

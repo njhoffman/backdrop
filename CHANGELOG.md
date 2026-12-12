@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.109.0] - 2026-12-12
+
+### Added
+
+- `backdrop stop -m MONITOR` turns backdrop off on one monitor, wallpaper and visualizer, leaving it to the desktop;
+  `backdrop start -m MONITOR` turns it on there again. It holds through visualizer switches, presets and the
+  screensaver until the daemon stops, and `backdrop restart` keeps it. `status` says which monitors are off, and
+  `status --json` gives each monitor's `off` and its own `preset`.
+
 ### Fixed
 
 - A visualizer key under `hosts.<machine>` (such as `monitor_presets`) is no longer reported as an unknown config key.

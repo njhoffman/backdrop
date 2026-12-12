@@ -205,6 +205,32 @@ describe('DisplayService', () => {
       expect(spawned).to.deep.equal([['daemon', '--monitor-presets', '{"HDMI-0":"lyrics-stage"}']]);
     });
 
+    it('turns backdrop off and on for one monitor the daemon shows, and carries the monitors off across a restart', async () => {
+      const sent = [];
+      const service = make({ exec: sinon.stub().rejects(new Error('inactive')), kill: sinon.stub(), timeout: 50,
+        sendRequest: async (runtime, current, change) => { sent.push(change); return current; } });
+      await writeDaemonState(dir, { pid: process.pid, version: '2.94.0', wallpaper: true, monitors: [{ name: 'DP-0' }, { name: 'HDMI-0' }], visualizer: { enabled: false } });
+      expect((await service.stop({ monitor: 'DP-0' })).action).to.equal('monitor');
+      expect((await service.start({ monitor: 'DP-0' })).action).to.equal('monitor');
+      expect(sent).to.deep.equal([{ monitor_off: { monitor: 'DP-0', off: true } }, { monitor_off: { monitor: 'DP-0', off: false } }]);
+      expect(await service.stop({ monitor: 'DP-9' }).catch(error => error.message)).to.equal('No monitor DP-9; the daemon shows DP-0, HDMI-0');
+      expect(await service.stop({ monitor: 'DP-0', wallpaper: true }).catch(error => error.message)).to.include('without --wallpaper or --visualizer');
+
+      service.stop = sinon.stub().resolves({ action: 'stopped' });
+      service.start = sinon.stub().resolves({ action: 'started', state: { pid: 78 } });
+      await writeDaemonState(dir, { pid: process.pid, version: '2.94.0', wallpaper: true, monitors_off: ['DP-0'], visualizer: { enabled: false } });
+      await service.restartDaemon(await readState(dir));
+      expect(service.start.firstCall.args[0]).to.deep.equal({ monitorsOff: ['DP-0'] });
+    });
+
+    it('starts a new daemon off on the monitors given', async () => {
+      const spawned = [];
+      const service = make({ kill: sinon.stub(), timeout: 0 });
+      service.spawnProcess = (file, args) => { spawned.push(args.slice(1)); return { unref() {}, on() {}, exitCode: null, signalCode: null, pid: 5 }; };
+      await service.start({ monitorsOff: ['DP-0', 'HDMI-0'] });
+      expect(spawned).to.deep.equal([['daemon', '--monitors-off', 'DP-0,HDMI-0']]);
+    });
+
     it('carries the monitors\' own presets across a restart when they differ from visualizer.monitor_presets', async () => {
       config.set('visualizer.enabled', true);
       config.set('visualizer.monitor_presets', { 'DP-0': 'ring' });

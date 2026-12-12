@@ -76,6 +76,11 @@ export class DisplayService {
   async start(options = {}) {
     const parts = this.parts(options);
     const running = await readState(this.runtimeDir);
+    if (options.monitor !== undefined) {
+      if (parts) throw new Error('--monitor turns a whole monitor on, without --wallpaper or --visualizer');
+      // A daemon starting now runs on every monitor
+      if (running) return { action: 'monitor', state: await this.setMonitorOff(running, options.monitor, false) };
+    }
     if (running) {
       if (!parts) return { action: 'running', state: running };
       return { action: 'changed', state: await this.setParts(running, Object.fromEntries(parts.map(part => [part, true]))) };
@@ -91,6 +96,7 @@ export class DisplayService {
     // restart: the preset that was in force (null: none)
     if (options.preset !== undefined) flags.push(...(options.preset === null ? ['--no-preset'] : ['--preset', options.preset]));
     if (options.monitorPresets !== undefined) flags.push('--monitor-presets', JSON.stringify(options.monitorPresets));
+    if (options.monitorsOff?.length) flags.push('--monitors-off', options.monitorsOff.join(','));
     const child = this.spawnProcess(process.execPath, [ENTRY_POINT, 'daemon', ...flags], { detached: true, stdio: 'ignore' });
     child.unref();
 
@@ -119,6 +125,10 @@ export class DisplayService {
       return orphans.length ? { action: 'reaped', orphans } : { action: 'not-running' };
     }
     const parts = this.parts(options);
+    if (options.monitor !== undefined) {
+      if (parts) throw new Error('--monitor turns a whole monitor off, without --wallpaper or --visualizer');
+      return { action: 'monitor', state: await this.setMonitorOff(state, options.monitor, true) };
+    }
     if (parts) return { action: 'changed', state: await this.setParts(state, Object.fromEntries(parts.map(part => [part, false]))) };
 
     this.kill(state.pid, 'SIGTERM');
@@ -148,14 +158,15 @@ export class DisplayService {
     // The monitors' own presets, when they differ from visualizer.monitor_presets (which a new daemon starts on)
     const assigned = state.visualizer?.monitorPresets ?? {};
     const monitorPresets = sameMapping(assigned, section.monitor_presets ?? {}) ? undefined : assigned;
-    if (await this.unitActive(DAEMON_UNIT)) return this.restartUnit(state, { wallpaper, visualizer, preset, section, monitorPresets });
+    const monitorsOff = state.monitors_off ?? [];
+    if (await this.unitActive(DAEMON_UNIT)) return this.restartUnit(state, { wallpaper, visualizer, preset, section, monitorPresets, monitorsOff });
     await this.stop({});
     // Without parts the start gives the wallpaper and visualizer.enabled; others are named. The preset in force goes to
     // the new daemon's command line, which starts on it: no request after the start that a slow switch could outlast.
     const same = wallpaper && visualizer === Boolean(section.enabled);
     await this.start({
       ...(same ? {} : { wallpaper, visualizer }), ...(visualizer && preset !== (section.preset ?? null) ? { preset } : {}),
-      ...(monitorPresets ? { monitorPresets } : {})
+      ...(monitorPresets ? { monitorPresets } : {}), ...(monitorsOff.length ? { monitorsOff } : {})
     });
     return { from: state.version ?? null };
   }
@@ -164,7 +175,7 @@ export class DisplayService {
   // exit, which Restart=on-failure leaves) and run on in this command's cgroup, out of `systemctl --user stop`'s reach,
   // with the unit's next start refused on daemon.lock. The unit starts it on the config, so the parts and preset in
   // force come back as requests once it runs.
-  async restartUnit(state, { wallpaper, visualizer, preset, section, monitorPresets }) {
+  async restartUnit(state, { wallpaper, visualizer, preset, section, monitorPresets, monitorsOff = [] }) {
     await this.exec('systemctl', ['--user', 'restart', DAEMON_UNIT]);
     let current = null;
     const deadline = Date.now() + this.timeout;
@@ -180,6 +191,9 @@ export class DisplayService {
     if (Boolean(current.visualizer?.enabled) !== visualizer) parts.visualizer = visualizer;
     if (Object.keys(parts).length) current = await this.setParts(current, parts);
     if (current && visualizer && preset !== (chosenPreset(current) ?? section.preset ?? null)) current = await this.send(current, { preset });
+    for (const monitor of monitorsOff) {
+      if (current && !(current.monitors_off ?? []).includes(monitor)) current = await this.send(current, { monitor_off: { monitor, off: true } });
+    }
     // Each monitor's own preset as it was: set where it differs, cleared where the config gives one it did not have
     if (current && monitorPresets) {
       const now = current.visualizer?.monitorPresets ?? {};
@@ -229,6 +243,13 @@ export class DisplayService {
     return current;
   }
 
+  // Backdrop off on one monitor (stop -m) or on there again (start -m), for a monitor the daemon shows
+  async setMonitorOff(state, monitor, off) {
+    const known = (state.monitors ?? []).map(item => item.name);
+    if (!known.includes(monitor)) throw new Error(`No monitor ${monitor}; the daemon shows ${known.join(', ') || 'none'}`);
+    return this.send(state, { monitor_off: { monitor, off } });
+  }
+
   send(state, change) {
     return this.sendRequest(this.runtimeDir, state, change, { kill: this.kill, timeout: this.timeout, logfile: this.config.get().paths.logfile });
   }
@@ -253,6 +274,8 @@ export class DisplayService {
       const playlist = playlistMatch(this.database, displayMode(this.database, monitor, { allowUpscale }), monitor, { allowUpscale, exclude: state.dropped });
       monitors.push({
         name: monitor.name, width: monitor.width, height: monitor.height,
+        // backdrop stop -m: nothing of backdrop's there; preset: the visualizer preset it was given alone
+        off: Boolean(monitor.off), preset: monitor.preset ?? null,
         eligible: playlist.media.length,
         // The playlist filter matched nothing this monitor can show, so it plays every eligible item
         playlist_fallback: playlist.fallback,

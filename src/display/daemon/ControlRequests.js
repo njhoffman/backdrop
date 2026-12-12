@@ -114,6 +114,10 @@ export class ControlRequests {
     // `backdrop visualizer preset NAME -m MONITOR` and the menu's load preset with a monitor as target: that monitor's own
     // preset, or with preset null the one for every monitor again
     if (request.monitor_preset) await this.monitorPreset(request.monitor_preset);
+    // `backdrop stop -m MONITOR` and `start -m MONITOR`
+    if (request.monitor_off && typeof request.monitor_off.monitor === 'string' && typeof request.monitor_off.off === 'boolean') {
+      await this.daemon.setMonitorOff(request.monitor_off.monitor, request.monitor_off.off);
+    }
     // Kept in the menu's load (only there, not a preset tried or one from the CLI): the automatic preset leaves it
     // until the next song or change of view
     if (typeof request.hold === 'string') this.daemon.autoPreset.pickedByHand(request.hold);

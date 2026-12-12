@@ -430,6 +430,36 @@ describe('Daemon', () => {
       expect(await fs.pathExists(path.join(tempDir, 'daemon.lock'))).to.equal(false);
     });
 
+    it('turns backdrop off on one monitor and on again there, and starts off on the monitors restart carried', async () => {
+      const daemon = makeDaemon();
+      const offs = [];
+      daemon.visualizers.setMonitorsOff = async names => { offs.push(names); };
+      await daemon.start();
+      expect([...daemon.screens.keys()].sort()).to.deep.equal(['DP-1', 'HDMI-1']);
+      await daemon.setMonitorOff('HDMI-1', true);
+      expect([...daemon.screens.keys()]).to.deep.equal(['DP-1']);
+      expect(offs).to.deep.equal([['HDMI-1']]);
+      let state = await readState(tempDir);
+      expect(state.monitors_off).to.deep.equal(['HDMI-1']);
+      expect(state.monitors.find(monitor => monitor.name === 'HDMI-1')).to.include({ off: true, socket: null });
+      // A part switched on again leaves it off
+      await daemon.controls.setWallpaper(false);
+      await daemon.controls.setWallpaper(true);
+      expect([...daemon.screens.keys()]).to.deep.equal(['DP-1']);
+      await daemon.setMonitorOff('HDMI-1', false);
+      expect([...daemon.screens.keys()].sort()).to.deep.equal(['DP-1', 'HDMI-1']);
+      expect(offs.at(-1)).to.deep.equal([]);
+      await daemon.stop();
+
+      const again = makeDaemon();
+      await again.start({ monitorsOff: ['DP-1'] });
+      expect([...again.screens.keys()]).to.deep.equal(['HDMI-1']);
+      expect(again.visualizers.monitorsOff).to.deep.equal(new Set(['DP-1']));
+      state = await readState(tempDir);
+      expect(state.monitors_off).to.deep.equal(['DP-1']);
+      await again.stop();
+    });
+
     it('starts with the configured monitors that are active and warns about the rest', async () => {
       const warnings = [];
       config.set('display.monitors', ['HDMI-1', 'DP-9']);
