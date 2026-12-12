@@ -218,6 +218,16 @@ describe('ConfigManager', () => {
       expect(configManager.get().display.image_duration).to.equal(60);
     });
 
+    it('warns of a screensaver preset that names no preset', async () => {
+      await writeConfig({ screensaver: { preset: 'lyrics-vail', preset_without_lyrics: 'bars' } });
+      await configManager.initialize();
+      expect(configManager.warnings).to.include('screensaver.preset names no preset: lyrics-vail (backdrop visualizer preset lists them)');
+      expect(configManager.warnings.join('\n')).to.not.include('preset_without_lyrics');
+      await writeConfig({ screensaver: { preset: 'lyrics-veil', preset_without_lyrics: null } });
+      await configManager.initialize();
+      expect(configManager.warnings.join('\n')).to.not.include('names no preset');
+    });
+
     it('replaces arrays instead of merging them', async () => {
       await writeConfig({ screensaver: { on_enter: ['true'] } });
       await configManager.initialize();

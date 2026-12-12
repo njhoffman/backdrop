@@ -4,7 +4,7 @@ import os from 'os';
 import YAML from 'yaml';
 import { closestMatches } from '../utils/closest.js';
 import { LOAD_PER_CPU_KEYS, MAX_LOAD_PER_CPU, validateConfig } from './schema.js';
-import { visualizerSettings } from '../visualizer/settings.js';
+import { presetsOf, visualizerSettings } from '../visualizer/settings.js';
 
 const APP_NAME = 'backdrop';
 
@@ -224,6 +224,17 @@ function visualizerProblem(section) {
   }
 }
 
+// screensaver.preset and preset_without_lyrics name a preset: a typo made the screensaver run with no visualizer and
+// no word of why, so it is warned about on load, as an unknown key is
+function screensaverPresetProblems(config) {
+  const names = new Set(Object.keys(presetsOf(config.visualizer)));
+  return ['preset', 'preset_without_lyrics'].flatMap(key => {
+    const name = config.screensaver?.[key];
+    if (typeof name !== 'string' || names.has(name)) return [];
+    return [`screensaver.${key} names no preset: ${name} (backdrop visualizer preset lists them)`];
+  });
+}
+
 export class ConfigManager {
   constructor(configPath = null) {
     this.configPath = configPath || path.join(xdgDir('XDG_CONFIG_HOME', '.config'), 'config.yaml');
@@ -437,6 +448,7 @@ export class ConfigManager {
         }
       }
       this.visualizerError = visualizerProblem(merged.visualizer);
+      if (!this.visualizerError) this.warnings.push(...screensaverPresetProblems(merged));
       if (this.errors.length && !tolerant) throw new Error(`invalid values in ${this.configPath}:\n  ${this.errors.join('\n  ')}`);
       this.config = this.normalize(merged);
     } catch (error) {
