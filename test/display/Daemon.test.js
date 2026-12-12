@@ -2506,6 +2506,21 @@ describe('Daemon', () => {
       });
     });
 
+    it('samples a wallpaper preset\'s stream from mpv\'s picture of its window, once per stream', async () => {
+      const screen = daemon.screens.get('DP-1');
+      const shots = [];
+      screen.client.command = async (...args) => { if (args[0] === 'screenshot-to-file') shots.push(args); return null; };
+      screen.media = null;
+      screen.stream = { url: 'https://example.invalid/live', title: 'live', speed: 1 };
+      await daemon.sampleScreen('DP-1');
+      await daemon.sampleScreen('DP-1');
+      expect(shots).to.have.length(1);
+      expect(shots[0][2]).to.equal('window');
+      expect(sampled.at(-1)).to.deep.equal([shots[0][1], 'DP-1']);
+      expect(daemon.samples.get('DP-1').mediaId).to.equal('stream:https://example.invalid/live');
+      expect(daemon.colorsFor(daemon.monitors.get('DP-1'), instance, daemon.monitors.get('DP-1'))).to.not.equal(null);
+    });
+
     it('logs a failed sample and keeps the configured colors', async () => {
       const warnings = [];
       await daemon.stop();

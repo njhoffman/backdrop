@@ -1,3 +1,5 @@
+import fs from 'fs-extra';
+import path from 'path';
 import { coverPaletteColors, hex, mainColors, paletteColors, shownAverage, stripPixels, veilBackground, VEIL_KINDS, lyricColors } from '../../visualizer/palette.js';
 import { resolveArea } from '../../visualizer/settings.js';
 
@@ -30,10 +32,10 @@ export class WallpaperColors {
         return null;
       }
     }
-    const media = this.daemon.screens.get(monitor.name)?.media;
-    if (!media) return null;
+    const key = this.shownKey(monitor.name);
+    if (key === null) return null;
     const cached = this.daemon.samples.get(monitor.name);
-    if (cached?.mediaId !== media.id) {
+    if (cached?.mediaId !== key) {
       this.sampleScreen(monitor.name);
       return null;
     }
@@ -48,9 +50,9 @@ export class WallpaperColors {
 
   // The average the wallpaper shows under a window now ([r, g, b]), or null while it is not sampled
   backgroundUnder(monitor, geometry) {
-    const media = this.daemon.screens.get(monitor.name)?.media;
+    const key = this.shownKey(monitor.name);
     const cached = this.daemon.samples.get(monitor.name);
-    if (!media || cached?.mediaId !== media.id) return null;
+    if (key === null || cached?.mediaId !== key) return null;
     const pixels = stripPixels(cached.sample, monitor, geometry);
     return pixels.length ? shownAverage(pixels, this.shownDim(monitor, cached)) : null;
   }
@@ -60,10 +62,10 @@ export class WallpaperColors {
   // current dim) and main the wallpaper's main colors there, largest share first, as #rrggbb. null while
   // nothing is known, as for colorsFor (sampling starts and the state is written again once it is done).
   overlayColors(monitor, geometry) {
-    const media = this.daemon.screens.get(monitor.name)?.media;
-    if (!media) return null;
+    const key = this.shownKey(monitor.name);
+    if (key === null) return null;
     const cached = this.daemon.samples.get(monitor.name);
-    if (cached?.mediaId !== media.id) {
+    if (cached?.mediaId !== key) {
       this.sampleScreen(monitor.name);
       return null;
     }
@@ -94,10 +96,10 @@ export class WallpaperColors {
   // while nothing is known, as for colorsFor
   // kind: one of palette.VEIL_KINDS (palette.veilKind)
   veilFor(monitor, geometry, lyricsArea = null, kind = 'auto') {
-    const media = this.daemon.screens.get(monitor.name)?.media;
-    if (!media) return null;
+    const key = this.shownKey(monitor.name);
+    if (key === null) return null;
     const cached = this.daemon.samples.get(monitor.name);
-    if (cached?.mediaId !== media.id) {
+    if (cached?.mediaId !== key) {
       this.sampleScreen(monitor.name);
       return null;
     }
@@ -106,33 +108,56 @@ export class WallpaperColors {
     return veilBackground(pixels, this.shownDim(monitor, cached), area, VEIL_KINDS[kind] ?? {});
   }
 
-  // Samples what a monitor shows (in the background, once per item) and recolors its visualizers. An item that failed
-  // is not sampled again while it shows (one undecodable file would run ffmpeg on every lyrics or music event); the
-  // next item, or the same one loaded again later, tries afresh.
+  // What a monitor shows, as the samples are keyed: its library item's id, a wallpaper preset's stream (stream:URL),
+  // or null for nothing known
+  shownKey(name) {
+    const screen = this.daemon.screens.get(name);
+    if (screen?.media) return screen.media.id;
+    return screen?.stream?.url ? `stream:${screen.stream.url}` : null;
+  }
+
+  // Samples what a monitor shows (in the background, once per item) and recolors its visualizers. A wallpaper preset's
+  // stream has no file to read: mpv's own picture of its window is sampled, once per stream. An item that failed is
+  // not sampled again while it shows (one undecodable file would run ffmpeg on every lyrics or music event); the next
+  // item, or the same one loaded again later, tries afresh.
   sampleScreen(name) {
     const screen = this.daemon.screens.get(name);
-    const media = screen?.media;
+    const key = this.shownKey(name);
     this.failed ??= new Map();
-    if (this.failed.has(name) && this.failed.get(name) !== media?.id) this.failed.delete(name);
-    if (!media || this.failed.get(name) === media.id || this.daemon.samples.get(name)?.mediaId === media.id || this.daemon.sampling.get(name)?.mediaId === media.id) {
+    if (this.failed.has(name) && this.failed.get(name) !== key) this.failed.delete(name);
+    if (key === null || this.failed.get(name) === key || this.daemon.samples.get(name)?.mediaId === key || this.daemon.sampling.get(name)?.mediaId === key) {
       return this.daemon.sampling.get(name)?.done ?? Promise.resolve();
     }
+    const media = screen.media;
     const done = (async () => {
       try {
-        const sample = await this.daemon.samplePalette(media, screen.monitor);
+        const sample = media ? await this.daemon.samplePalette(media, screen.monitor) : await this.sampleStream(screen);
         // A newer item may have loaded meanwhile; its own sampling recolors
-        if (this.daemon.screens.get(name)?.media?.id !== media.id) return;
-        this.daemon.samples.set(name, { mediaId: media.id, sample });
+        if (this.shownKey(name) !== key) return;
+        this.daemon.samples.set(name, { mediaId: key, sample });
         await this.daemon.visualizers.recolor?.(name);
         await this.daemon.writeState();
       } catch (error) {
-        if (this.daemon.screens.get(name)?.media?.id === media.id) this.failed.set(name, media.id);
-        this.daemon.logger.warn('Sampling the wallpaper for visualizer colors failed', { monitor: name, mediaId: media.id, error: error.message });
+        if (this.shownKey(name) === key) this.failed.set(name, key);
+        this.daemon.logger.warn('Sampling the wallpaper for visualizer colors failed', { monitor: name, mediaId: key, error: error.message });
       } finally {
-        if (this.daemon.sampling.get(name)?.mediaId === media.id) this.daemon.sampling.delete(name);
+        if (this.daemon.sampling.get(name)?.mediaId === key) this.daemon.sampling.delete(name);
       }
     })();
-    this.daemon.sampling.set(name, { mediaId: media.id, done });
+    this.daemon.sampling.set(name, { mediaId: key, done });
     return done;
+  }
+
+  // A stream's frame as the monitor shows it: mpv's screenshot of its window (scaled and cropped as drawn), sampled as
+  // an image the monitor's size, then removed
+  async sampleStream(screen) {
+    const { monitor } = screen;
+    const file = path.join(this.daemon.config.get().paths.runtime, `sample-${monitor.name}.png`);
+    try {
+      await screen.client.command('screenshot-to-file', file, 'window');
+      return await this.daemon.samplePalette({ kind: 'image', path: file, width: monitor.width, height: monitor.height, dim: 0 }, monitor);
+    } finally {
+      await fs.remove(file).catch(() => {});
+    }
   }
 }

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Reading the config (`doctor`, the web Config page, any command) no longer rewrites it: only the daemon writes an old absolute load value back as a load per CPU, and only into this machine's own `hosts` section when other machines share the file.
+- A wallpaper preset's stream is sampled too (from mpv's picture of the window), so visualizer colors from the wallpaper and the automatic preset's image rules work over it.
 
 ## [3.111.1] - 2026-12-12
 
