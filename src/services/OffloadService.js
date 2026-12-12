@@ -128,8 +128,10 @@ export class OffloadService {
   // The same action on host, over SSH; resolves to what it answered
   async remote(host, action, value) {
     if (!/^[A-Za-z0-9_.@][A-Za-z0-9_.@:-]*$/.test(host)) throw new Error(`Not an SSH destination: ${host}`);
-    const words = [backdropCommand(this.settings.offload), 'offload', action, ...(value === undefined ? [] : [value]), '--json'];
-    const command = `bash -lc ${shellQuote(`exec ${words.map(shellQuote).join(' ')}`)}`;
+    // The backdrop command stays as offload.worker_command writes it, as the workers run it (remoteCommand): quoted,
+    // ~/.local/bin/backdrop kept its tilde and node /opt/backdrop/src/index.js became one program name
+    const words = ['offload', action, ...(value === undefined ? [] : [value]), '--json'];
+    const command = `bash -lc ${shellQuote(`exec ${backdropCommand(this.settings.offload)} ${words.map(shellQuote).join(' ')}`)}`;
     const result = await this.exec(this.ssh, [...SSH_OPTIONS, host, '--', command], { timeout: REMOTE_TIMEOUT_MS });
     try {
       return JSON.parse(result.stdout);

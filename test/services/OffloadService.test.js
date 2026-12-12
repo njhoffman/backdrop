@@ -1,3 +1,4 @@
+import { execFileSync } from 'child_process';
 import { expect } from 'chai';
 import sinon from 'sinon';
 import fs from 'fs-extra';
@@ -89,7 +90,13 @@ describe('OffloadService', () => {
     expect(answer).to.deep.equal({ machine: 'minerva', stopped: [] });
     const [file, args] = calls[0];
     expect(file).to.equal('ssh');
-    expect(args.slice(args.indexOf('--') - 1)).to.deep.equal(['minerva', '--', `bash -lc 'exec '\\''~/.local/bin/backdrop'\\'' '\\''offload'\\'' '\\''accept'\\'' '\\''off'\\'' '\\''--json'\\'''`]);
+    expect(args.slice(args.indexOf('--') - 1)).to.deep.equal(['minerva', '--', `bash -lc 'exec ~/.local/bin/backdrop '\\''offload'\\'' '\\''accept'\\'' '\\''off'\\'' '\\''--json'\\'''`]);
+    // What the remote shell runs: the tilde expands, and a command of several words stays several words
+    const inner = args.at(-1).replace(/^bash -lc /, '');
+    expect(execFileSync('bash', ['-c', `printf '%s\\n' ${inner}`], { encoding: 'utf8' })).to.equal(`exec ~/.local/bin/backdrop 'offload' 'accept' 'off' '--json'\n`);
+    config.set('offload.worker_command', 'node /opt/backdrop/src/index.js worker');
+    await make({ exec }).remote('minerva', 'status');
+    expect(calls[1][1].at(-1)).to.include(`exec node /opt/backdrop/src/index.js '\\''offload'\\''`);
     const failing = async () => ({ code: 1, stdout: '', stderr: 'error: offload accept takes on, off or default\n' });
     let error = null;
     await make({ exec: failing }).remote('minerva', 'status').catch(caught => { error = caught; });
