@@ -88,6 +88,9 @@ The GPU RIFE runs on (its Vulkan device number), \-1 for the CPU; a GPU job move
 \fBdisplay.allow_upscale\fR (boolean, default \fBfalse\fR)
 Show media smaller than the monitor
 .TP
+\fBdisplay.schedule\fR (list, default \fB[]\fR)
+Playlist filters by time of day, as YAML: \- { time: 21:00\-06:00, tag: dark }, with tag, query or keywords as backdrop playlist takes them; the first rule whose time holds now applies, over backdrop playlist's filter
+.TP
 \fBdisplay.rating_weights\fR (list, default \fBnull\fR)
 Times each shuffle cycle holds an item, by rating, as YAML: { new: 1, 1: 1, 2: 2, 3: 3 }; repeats are spread apart. Empty for once each
 .TP

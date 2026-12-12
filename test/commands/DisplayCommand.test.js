@@ -350,7 +350,7 @@ describe('DisplayCommand', () => {
       expect(JSON.parse(lines.at(-1))).to.deep.equal({ mode: 'image', monitor: null, item: null });
       await command.status({ json: true });
       const stopped = JSON.parse(lines.at(-1));
-      expect(stopped).to.deep.equal({ mode: 'image', chosen_mode: 'image', playlist: null, daemon: { running: false, pid: null, wallpaper: null, visualizer: null, compositor: null, load: null, wallpaper_hidden: false, wallpaper_hidden_on: [] }, monitors: [], screensaver: null, smoothing: null, offload: stopped.offload, web: null, config_warnings: [] });
+      expect(stopped).to.deep.equal({ mode: 'image', chosen_mode: 'image', playlist: null, schedule: null, daemon: { running: false, pid: null, wallpaper: null, visualizer: null, compositor: null, load: null, wallpaper_hidden: false, wallpaper_hidden_on: [] }, monitors: [], screensaver: null, smoothing: null, offload: stopped.offload, web: null, config_warnings: [] });
       expect(stopped.offload).to.include({ paused: false, checked_at: null, host: null, queues: null });
       expect(stopped.offload.workers).to.deep.equal([]);
       expect(stopped.offload.accept).to.deep.equal({ on: true, set: false });

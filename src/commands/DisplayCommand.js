@@ -1,7 +1,7 @@
 import { forceLasts } from './EncodesCommand.js';
 import { readState } from '../display/state.js';
 import { readNextFilters } from '../display/nextFilters.js';
-import { getMode, getChosenMode, displayMode, describePlaylistFilter, getPlaylistFilter, getModeHold, getWallpaperPreset, playlistMatch } from '../display/Playlist.js';
+import { getMode, getChosenMode, displayMode, describePlaylistFilter, getPlaylistFilter, getModeHold, getWallpaperPreset, playlistMatch, getScheduled } from '../display/Playlist.js';
 import { DisplayService } from '../services/DisplayService.js';
 import { offloadRows as describeOffload, printRows } from './OffloadCommand.js';
 import { readWebInfo, webAddress } from '../web/info.js';
@@ -206,8 +206,14 @@ export class DisplayCommand {
     out.row('Mode', `${fmt.cyan(shown)}${shown === chosen ? '' : fmt.dim(` (${chosen} ${why})`)}`);
     // A visualizer preset's wallpaper plays in place of the user's own filter while that preset is in force
     if (preset) out.row('Wallpaper', `${preset.name} ${fmt.dim(`(${describePlaylistFilter(preset.filter) ?? 'everything'}; from the visualizer preset)`)}`);
+    const scheduled = getScheduled(this.database);
+    if (scheduled) {
+      out.row('Schedule', `${describePlaylistFilter(scheduled.filter)} ${fmt.dim(`(display.schedule, ${scheduled.time}${preset ? '; set aside for the wallpaper preset' : ''})`)}`);
+    }
     const filter = getPlaylistFilter(this.database);
-    if (filter) out.row('Playlist', `${describePlaylistFilter(filter)} ${fmt.dim(preset ? '(yours, set aside meanwhile)' : '(backdrop playlist --clear for everything)')}`);
+    if (filter) {
+      out.row('Playlist', `${describePlaylistFilter(filter)} ${fmt.dim(preset || scheduled ? '(yours, set aside meanwhile)' : '(backdrop playlist --clear for everything)')}`);
+    }
     for (const warning of this.config.warnings ?? []) out.row('Config', fmt.yellow(warning));
     // Without the token: `backdrop web --open` opens it with one
     const web = await readWebInfo(this.runtimeDir);
@@ -442,6 +448,8 @@ export class DisplayCommand {
       return;
     }
     out.row('Playlist', filter ? describePlaylistFilter(filter) : fmt.dim(changed ? 'everything (filter cleared)' : 'everything (no filter)'));
+    const scheduled = getScheduled(this.database);
+    if (scheduled) out.detail(`display.schedule plays ${describePlaylistFilter(scheduled.filter)} until ${scheduled.time.split('-')[1]}, in place of this`);
     if (!running) {
       out.detail(changed ? 'The daemon is not running; its next start plays this playlist' : 'The daemon is not running');
       return;

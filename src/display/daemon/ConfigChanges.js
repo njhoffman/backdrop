@@ -21,6 +21,8 @@ export const LIVE_SETTINGS = {
   'display.monitors': 'monitors',
   // The wallpaper presets: the one in force is resolved again
   'display.wallpapers': 'wallpapers',
+  // The rule in force is found again, and its timer set for the new times
+  'display.schedule': 'schedule',
   // Read when used
   'screensaver.idle': 'taken', 'screensaver.idle_minutes': 'taken', 'screensaver.max_load': 'taken', 'screensaver.preset': 'taken', 'screensaver.next_on_song': 'taken', 'screensaver.hide_pointer': 'taken', 'screensaver.hint': 'taken', 'screensaver.preset_without_lyrics': 'taken',
   'screensaver.workspace': 'taken', 'screensaver.on_enter': 'taken', 'screensaver.on_leave': 'taken',
@@ -183,6 +185,7 @@ export class ConfigChanges {
       }
     }
     if (kinds.has('wallpapers')) await this.daemon.wallpaperPresets?.apply();
+    if (kinds.has('schedule')) await this.daemon.schedule?.apply();
     if (kinds.has('bounce')) await this.daemon.bounce.reconfigure();
     if (kinds.has('smooth')) await this.daemon.smoothing.reconfigure();
     if (kinds.has('monitors')) await this.daemon.reconcileMonitors();

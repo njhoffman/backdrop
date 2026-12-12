@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `backdrop retry [MONITOR]` starts a wallpaper given up after mpv kept exiting at once; `status`, `status --json` (`given_up`) and `doctor` show when it was given up and when it is tried again.
 - `display.rating_weights` (such as `{ new: 1, 1: 1, 2: 2, 3: 3 }`) has each pass of the playlist hold an item that many times by its rating, the repeats spread apart and never two in a row where another order allows; off unless set.
+- `display.schedule` plays a playlist filter by time of day (`- { time: 21:00-06:00, tag: dark }`, with tag, query or keywords as `backdrop playlist` takes them), switching at each start and end; it goes over `backdrop playlist`'s filter while its time holds, and `status` shows it.
 
 ## [3.110.0] - 2026-12-12
 

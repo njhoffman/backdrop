@@ -24,6 +24,7 @@ import { WallpaperFade, FADE_STEP_MS as WALLPAPER_FADE_STEP_MS } from './daemon/
 import { Smooth } from './daemon/Smooth.js';
 import { presetsOf } from '../visualizer/settings.js';
 import { WallpaperPresets, lookOn } from './daemon/WallpaperPresets.js';
+import { Schedule } from './daemon/Schedule.js';
 import { notifyMode, notifyPlaying, notifyPreset, notifyError, notifyLoad } from '../utils/notify.js';
 import { outputTail } from './outputTail.js';
 import { VisualizerManager, formatGeometry } from '../visualizer/VisualizerManager.js';
@@ -269,6 +270,7 @@ export class Daemon {
     // Monitors backdrop is off on (`backdrop stop -m`): no wallpaper or visualizer there, until started again
     this.monitorsOff = new Set();
     this.wallpaperPresets = new WallpaperPresets(this);
+    this.schedule = new Schedule(this, { now });
     // Concerns kept in their own modules (src/display/daemon/), each given this daemon
     this.controls = new ControlRequests(this);
     this.configChanges = new ConfigChanges(this);
@@ -413,6 +415,8 @@ export class Daemon {
     this.encodesPaused = this.readEncodesPaused();
     if (this.encodesPaused) this.logger.info('Encodes paused (backdrop offload resume)');
     await this.bounce.begin().catch(error => this.logger.warn('Failed to clear old bounce work', { error: error.message }));
+    // Before the wallpapers, so the first load follows display.schedule
+    await this.schedule.apply().catch(error => this.logger.warn('Failed to follow display.schedule', { error: error.message }));
 
     try {
       // Before the wallpapers, since the look in use can do without them
@@ -1465,6 +1469,7 @@ export class Daemon {
     try {
       this.load.clear();
       this.wallpaperPresets.clear();
+      this.schedule.stop();
     } catch (error) {
       this.logger.warn('Failed to clear the load hold', { error: error.message });
     }

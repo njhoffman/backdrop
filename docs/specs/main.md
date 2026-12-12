@@ -82,6 +82,11 @@ IPC socket) would break a wallpaper.
   carries its own prescale. The item last shown in the mode on that monitor goes first, so
   startup and toggling back resume it. mpv loops the playlist, and the daemon reshuffles it each time playback
   wraps from the last entry to the first (keeping the playing entry first), so no two passes repeat an order.
+- **Schedule:** `display.schedule` lists playlist filters by time of day (`- { time: 21:00-06:00, tag: dark }`,
+  with `tag`, `query` and `keywords` as `backdrop playlist` takes them). The daemon (`daemon/Schedule.js`) keeps the
+  first rule whose time holds now in the database (`schedule_filter`, tagged with its pid), and at each start or end
+  of a rule's time loads the playlists again. It goes over `backdrop playlist`'s filter, which returns once the rule's
+  time ends; a wallpaper preset goes over both. `status` shows it.
 - **Rating weights:** `display.rating_weights` (`{ new: 1, 1: 1, 2: 2, 3: 3 }`; off, once each, unless set) has
   each pass hold an item that many times by its latest rating, the copies spread evenly over the pass and never
   two in a row where another order allows (`spreadOrder`). The first load orders the playlist so; at each wrap the

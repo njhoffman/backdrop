@@ -60,11 +60,34 @@ export function setWallpaperPreset(database, look, pid = process.pid, monitors =
   database.setSetting(WALLPAPER_PRESET, look || Object.keys(monitors).length ? { look: look ?? null, monitors, pid } : null);
 }
 
-// The filter the playlist follows: the preset's wallpaper's while one applies (null when it plays everything), else the
-// user's own (`backdrop playlist`); monitor: on that monitor
+// The filter the playlist follows: the preset's wallpaper's while one applies (null when it plays everything), else
+// display.schedule's for now, else the user's own (`backdrop playlist`); monitor: on that monitor
 export function activePlaylistFilter(database, monitor) {
   const preset = getWallpaperPreset(database, { monitor });
-  return preset ? preset.filter ?? null : getPlaylistFilter(database);
+  if (preset) return preset.filter ?? null;
+  return getScheduled(database)?.filter ?? getPlaylistFilter(database);
+}
+
+// display.schedule's rule in force, set by the daemon (daemon/Schedule.js): { filter, time }, counted only while that
+// daemon runs, or null
+export const SCHEDULE_FILTER = 'schedule_filter';
+
+export function getScheduled(database, { alive = running } = {}) {
+  const stored = database.getSetting(SCHEDULE_FILTER, null);
+  if (!stored || typeof stored !== 'object' || !Number.isInteger(stored.pid) || !alive(stored.pid)) return null;
+  return stored.filter ? { filter: stored.filter, time: stored.time ?? null } : null;
+}
+
+export function setScheduleFilter(database, scheduled, pid = process.pid) {
+  database.setSetting(SCHEDULE_FILTER, scheduled ? { ...scheduled, pid } : null);
+}
+
+// A schedule rule's filter as the playlist filter takes it: { query, tag, keywords } as lists, or null
+export function scheduleFilter(rule) {
+  if (!rule) return null;
+  const list = value => (value === undefined || value === null ? [] : [value].flat().map(String));
+  const filter = Object.fromEntries(FILTER_KEYS.map(key => [key, list(rule[key])]).filter(([, value]) => value.length));
+  return Object.keys(filter).length ? filter : null;
 }
 
 // Whether a process runs: signal 0 checks without sending anything (EPERM: it runs as another user)

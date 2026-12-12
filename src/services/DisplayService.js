@@ -10,7 +10,7 @@ import { sendControl } from '../display/control.js';
 import { DisplayControl } from '../display/DisplayControl.js';
 import { readNextFilters, resolveNextFilters } from '../display/nextFilters.js';
 import {
-  getMode, getChosenMode, displayMode, randomOrder, countPlaylistMatches, describePlaylistFilter, getPlaylistFilter, playlistMatch
+  getMode, getChosenMode, displayMode, randomOrder, countPlaylistMatches, describePlaylistFilter, getPlaylistFilter, playlistMatch, getScheduled
 } from '../display/Playlist.js';
 import { matchFilters, matchingMedia } from '../library/match.js';
 import { displayPath, formatDecoder } from '../utils/output.js';
@@ -316,9 +316,11 @@ export class DisplayService {
     const web = info ? { pid: info.pid, port: info.port } : null;
     // The playlist filter (`backdrop playlist`): { query, tag, keywords }, or null
     const playlist = getPlaylistFilter(this.database);
+    // display.schedule's rule in force: { filter, time }, or null
+    const schedule = getScheduled(this.database);
     // `backdrop offload status`: the workers here, the switches and the hosts asked (docs/specs/json.md)
     const offload = await this.offload.status().catch(() => null);
-    return { mode, chosen_mode: getChosenMode(this.database), playlist, daemon, monitors, screensaver, smoothing, offload, web, config_warnings: this.config.warnings ?? [] };
+    return { mode, chosen_mode: getChosenMode(this.database), playlist, schedule, daemon, monitors, screensaver, smoothing, offload, web, config_warnings: this.config.warnings ?? [] };
   }
 
   // What options.monitor (or the monitor under the pointer) plays: { monitor, path, media, rating }
