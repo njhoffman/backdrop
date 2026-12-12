@@ -82,6 +82,11 @@ IPC socket) would break a wallpaper.
   carries its own prescale. The item last shown in the mode on that monitor goes first, so
   startup and toggling back resume it. mpv loops the playlist, and the daemon reshuffles it each time playback
   wraps from the last entry to the first (keeping the playing entry first), so no two passes repeat an order.
+- **Battery:** the `power` section (on by default; a machine with no system battery is never on it) reads
+  `/sys/class/power_supply` every `poll_seconds` (`daemon/Power.js`): while a system battery discharges with no
+  mains or USB supply online (a wireless mouse's battery, scope Device, does not count), it holds images
+  (`power.images`) and stops the visualizer (`power.visualizer_off`), as the load's levels do and alongside them
+  (`Daemon.syncHolds`: images while either asks, the visualizer suspended while either does), until back on AC.
 - **Schedule:** `display.schedule` lists playlist filters by time of day (`- { time: 21:00-06:00, tag: dark }`,
   with `tag`, `query` and `keywords` as `backdrop playlist` takes them). The daemon (`daemon/Schedule.js`) keeps the
   first rule whose time holds now in the database (`schedule_filter`, tagged with its pid), and at each start or end

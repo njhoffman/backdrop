@@ -36,7 +36,7 @@ export class LoadShedding {
     const level = this.governor.begin();
     this.hold(level);
     if (level !== 'normal') await this.daemon.visualizers.setLightened(true);
-    if (level === 'off') await this.daemon.visualizers.setSuspended(true);
+    if (level === 'off' || this.daemon.power?.stopsVisualizer) await this.daemon.visualizers.setSuspended(true);
     if (level !== 'normal') await this.announce(level);
   }
 
@@ -59,8 +59,9 @@ export class LoadShedding {
     else await this.daemon.writeState();
   }
 
+  // Images while the load or the battery (daemon.power) asks for them
   hold(level) {
-    setModeHold(this.daemon.database, level === 'normal' ? null : 'image');
+    setModeHold(this.daemon.database, level !== 'normal' || this.daemon.power?.holdsImages ? 'image' : null);
   }
 
   clear() {
@@ -89,7 +90,8 @@ export class LoadShedding {
       await daemon.visualizers.setSuspended(true);
     } else if (previous === 'off') {
       if (daemon.showsWallpaper) await daemon.controls.startWallpapers();
-      await daemon.visualizers.setSuspended(false);
+      // Still off on battery (power.visualizer_off)
+      await daemon.visualizers.setSuspended(Boolean(daemon.power?.stopsVisualizer));
       await daemon.visualizers.restackAll();
     } else {
       for (const [screen, mode] of modes) {

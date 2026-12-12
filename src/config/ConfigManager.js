@@ -381,6 +381,12 @@ export class ConfigManager {
         requests: [],
         glava: { shader_dir: 'auto', args: [], framerate: 0, load_framerate: 20 }
       },
+      power: {
+        enabled: true,
+        images: true,
+        visualizer_off: true,
+        poll_seconds: 30
+      },
       load: {
         enabled: false,
         window: 1,

@@ -330,7 +330,7 @@ describe('DisplayCommand', () => {
 
       await command.status({ json: true });
       const status = JSON.parse(lines.at(-1));
-      expect(status).to.deep.include({ mode: 'video', daemon: { running: true, pid: process.pid, wallpaper: true, visualizer: false, compositor: null, load: null, wallpaper_hidden: false, wallpaper_hidden_on: [] } });
+      expect(status).to.deep.include({ mode: 'video', daemon: { running: true, pid: process.pid, wallpaper: true, visualizer: false, compositor: null, load: null, power: null, wallpaper_hidden: false, wallpaper_hidden_on: [] } });
       expect(status.monitors[0]).to.include({ name: 'DP-1', eligible: 1, cpu_percent: 2.3, decoder: 'vaapi', gpu_memory_bytes: 4096 });
       expect(status.monitors[0].playing).to.include({ id, duration: 12, fps: 30 });
       expect(status.monitors[0].playing.playback).to.deep.equal({ cpu_percent: 5, seconds: 100, decoder: 'vaapi' });
@@ -350,7 +350,7 @@ describe('DisplayCommand', () => {
       expect(JSON.parse(lines.at(-1))).to.deep.equal({ mode: 'image', monitor: null, item: null });
       await command.status({ json: true });
       const stopped = JSON.parse(lines.at(-1));
-      expect(stopped).to.deep.equal({ mode: 'image', chosen_mode: 'image', playlist: null, schedule: null, daemon: { running: false, pid: null, wallpaper: null, visualizer: null, compositor: null, load: null, wallpaper_hidden: false, wallpaper_hidden_on: [] }, monitors: [], screensaver: null, smoothing: null, offload: stopped.offload, web: null, config_warnings: [] });
+      expect(stopped).to.deep.equal({ mode: 'image', chosen_mode: 'image', playlist: null, schedule: null, daemon: { running: false, pid: null, wallpaper: null, visualizer: null, compositor: null, load: null, power: null, wallpaper_hidden: false, wallpaper_hidden_on: [] }, monitors: [], screensaver: null, smoothing: null, offload: stopped.offload, web: null, config_warnings: [] });
       expect(stopped.offload).to.include({ paused: false, checked_at: null, host: null, queues: null });
       expect(stopped.offload.workers).to.deep.equal([]);
       expect(stopped.offload.accept).to.deep.equal({ on: true, set: false });

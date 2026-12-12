@@ -9,7 +9,7 @@ import { FakeMpvClient, FakeChild, makeConfig, silentLogger, LISTMONITORS_TWO } 
 import { notifications } from '../helpers/setup.js';
 
 describe('Load shedding', () => {
-  let tempDir, db, config, spawned, clients, replaced, calls, lightened, visualizers, load, time, daemon;
+  let tempDir, db, config, spawned, clients, replaced, calls, lightened, visualizers, load, time, daemon, battery;
 
   function makeDaemon() {
     return new Daemon({
@@ -41,7 +41,8 @@ describe('Load shedding', () => {
       readStart: pid => `t${pid}`,
       reap: async () => [],
       now: () => time,
-      loadavg: () => [load, load, load], cpus: 1
+      loadavg: () => [load, load, load], cpus: 1,
+      readPower: () => battery
     });
   }
 
@@ -70,6 +71,7 @@ describe('Load shedding', () => {
     calls = [];
     lightened = [];
     load = 0;
+    battery = false;
     time = 1_000_000;
     visualizers = {
       override: null, on: false, hidesWallpaper: false,
@@ -104,6 +106,45 @@ describe('Load shedding', () => {
     expect(lightened).to.deep.equal([true, false]);
     await settle(15);
     expect(lightened.at(-1)).to.equal(true);
+  });
+
+  describe('on battery (the power section)', () => {
+    it('holds images and stops the visualizer on battery, and lets go back on AC', async () => {
+      config.get().load.enabled = false;
+      await daemon.start();
+      expect(getModeHold(db)).to.equal(null);
+      battery = true;
+      await daemon.power.check();
+      expect(getModeHold(db)).to.equal('image');
+      expect(getChosenMode(db)).to.equal('video');
+      expect(calls).to.deep.include(['suspended', true]);
+      expect(loaded().at(-1)).to.equal('/m/i.png');
+      expect((await readState(tempDir)).power).to.include({ on_battery: true, images: true, visualizer_off: true });
+      battery = false;
+      await daemon.power.check();
+      expect(getModeHold(db)).to.equal(null);
+      expect(calls.filter(call => call[0] === 'suspended').at(-1)).to.deep.equal(['suspended', false]);
+      expect(loaded().at(-1)).to.equal('/m/v.mp4');
+    });
+
+    it('starts lightened on battery, and the load ending keeps the battery\'s hold', async () => {
+      battery = true;
+      load = 15;
+      await daemon.start();
+      expect(getModeHold(db)).to.equal('image');
+      await settle(1);
+      expect(daemon.load.level).to.equal('normal');
+      expect(getModeHold(db)).to.equal('image');
+    });
+
+    it('does nothing with the section off', async () => {
+      config.get().power.enabled = false;
+      battery = true;
+      await daemon.start();
+      await daemon.power.check();
+      expect(getModeHold(db)).to.equal(null);
+      expect((await readState(tempDir)).power).to.equal(null);
+    });
   });
 
   describe('a look that hides the wallpaper', () => {

@@ -204,6 +204,12 @@ const SECTIONS = {
   web: {
     port: field(integer(1, 65535), { kind: 'integer', min: 1, max: 65535, help: 'Port `backdrop web` listens on; a taken one falls back to a free port' })
   },
+  power: {
+    enabled: field(boolean, { kind: 'boolean', help: 'Go easy on the battery: follow /sys/class/power_supply and lighten the display while on it' }),
+    images: field(boolean, { kind: 'boolean', help: 'Images only while on battery' }),
+    visualizer_off: field(boolean, { kind: 'boolean', help: 'Stop the visualizer while on battery' }),
+    poll_seconds: field(integer(5, 3600), { kind: 'integer', min: 5, max: 3600, help: 'How often the battery is read, in seconds (from the next start)' })
+  },
   load: {
     enabled: field(boolean, { kind: 'boolean', help: 'Lighten the display while the system load is high' }),
     window: field(oneOf([1, 5, 15]), { kind: 'choice', choices: [1, 5, 15], help: 'Load average read: over 1, 5 or 15 minutes' }),

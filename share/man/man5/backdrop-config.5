@@ -180,6 +180,19 @@ backdrop web: the web interface on 127.0.0.1.
 .TP
 \fBweb.port\fR (integer, default \fB7737\fR)
 Port `backdrop web` listens on; a taken one falls back to a free port
+.SH POWER
+.TP
+\fBpower.enabled\fR (boolean, default \fBtrue\fR)
+Go easy on the battery: follow /sys/class/power_supply and lighten the display while on it
+.TP
+\fBpower.images\fR (boolean, default \fBtrue\fR)
+Images only while on battery
+.TP
+\fBpower.visualizer_off\fR (boolean, default \fBtrue\fR)
+Stop the visualizer while on battery
+.TP
+\fBpower.poll_seconds\fR (integer, default \fB30\fR)
+How often the battery is read, in seconds (from the next start)
 .SH LOAD
 Under system load the daemon drops to images, then stops the wallpaper and visualizers, and comes back as it falls.
 .TP

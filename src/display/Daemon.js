@@ -25,6 +25,7 @@ import { Smooth } from './daemon/Smooth.js';
 import { presetsOf } from '../visualizer/settings.js';
 import { WallpaperPresets, lookOn } from './daemon/WallpaperPresets.js';
 import { Schedule } from './daemon/Schedule.js';
+import { Power } from './daemon/Power.js';
 import { notifyMode, notifyPlaying, notifyPreset, notifyError, notifyLoad } from '../utils/notify.js';
 import { outputTail } from './outputTail.js';
 import { VisualizerManager, formatGeometry } from '../visualizer/VisualizerManager.js';
@@ -157,7 +158,7 @@ export class Daemon {
     spawn = spawnProcess, exec = runBounded, connect = MpvClient.connect, kill = process.kill,
     restartDelay = RESTART_DELAY_MS, giveUpRetry = GIVE_UP_RETRY_MS, firstFileTimeout = FIRST_FILE_TIMEOUT_MS, stopGrace = STOP_GRACE_MS, dimFade = DIM_FADE_MS, wallpaperFadeStep = WALLPAPER_FADE_STEP_MS,
     healthInterval = HEALTH_INTERVAL_MS, purgeInterval = PURGE_INTERVAL_MS, importProgressInterval = IMPORT_PROGRESS_MS,
-    monitorInterval = MONITOR_POLL_MS, now = Date.now, readFile,
+    monitorInterval = MONITOR_POLL_MS, now = Date.now, readFile, readPower,
     importer = new Importer({ config, database, logger }),
     purge = () => purgeTrash({ config, database, logger }),
     thumbnail = media => thumbnailFor(media, config.get().paths.thumbnails, { logger, nice: true }),
@@ -279,6 +280,7 @@ export class Daemon {
     this.dims = new Dims(this);
     this.importWatcher = new ImportWatcher(this, { settle: importSettle });
     this.load = new LoadShedding(this, { loadavg, cpus });
+    this.power = new Power(this, readPower ? { read: readPower } : {});
     this.offload = offload ?? new RemoteEncoder({
       config, logger, spawn: this.spawn, now, version, sending: () => offloadSwitches(this.database, this.config.get()).send.on
     });
@@ -411,6 +413,7 @@ export class Daemon {
       this.logger.info('Starting on the monitors\' own presets in force before', { monitorPresets });
     }
     await this.screensaver.begin();
+    this.power.begin();
     await this.load.begin();
     this.encodesPaused = this.readEncodesPaused();
     if (this.encodesPaused) this.logger.info('Encodes paused (backdrop offload resume)');
@@ -463,6 +466,7 @@ export class Daemon {
     this.outputWatcher?.start();
     this.every(this.monitorInterval, () => this.pollMonitors());
     this.every(this.loadInterval, () => this.enqueue(() => this.load.check()));
+    this.every(this.powerInterval(), () => this.enqueue(() => this.power.check()));
     this.every(IDLE_CHECK_MS, () => this.enqueue(() => this.screensaver.checkIdle()));
   }
 
@@ -1093,6 +1097,32 @@ export class Daemon {
     await this.smoothing.onLoaded(screen, media, filename);
   }
 
+  // How often the battery is read (power.poll_seconds), 0 with the power section off
+  powerInterval() {
+    const power = this.config.get().power;
+    return power?.enabled ? Math.max(5, power.poll_seconds ?? 30) * 1000 : 0;
+  }
+
+  // The image hold and the visualizer's suspension, from the load and the battery together: after the battery changed,
+  // the playlists of monitors whose mode changed are loaded again and the visualizer stopped or started
+  async syncHolds() {
+    if (this.stopping) return;
+    const modes = new Map([...this.screens.values()].map(screen => [screen, this.screenMode(screen.monitor)]));
+    this.load.hold(this.load.level);
+    await this.visualizers.setSuspended(this.load.off || this.power.stopsVisualizer);
+    if (this.load.off) return;
+    for (const [screen, mode] of modes) {
+      if (this.stopping || this.screens.get(screen.monitor.name) !== screen || this.screenMode(screen.monitor) === mode) continue;
+      try {
+        await this.loadScreenPlaylist(screen);
+      } catch (error) {
+        this.logger.warn('Failed to change the playlist for the battery', { monitor: screen.monitor.name, error: error.message });
+      }
+    }
+    await this.visualizers.restackAll();
+    await this.writeState();
+  }
+
   // display.rating_weights for the next pass of a monitor's playlist, or null to shuffle each file once (reshuffleOnWrap)
   weightedCycle(screen) {
     const weights = ratingWeights(this.config.get().display);
@@ -1419,7 +1449,7 @@ export class Daemon {
     // version tells the CLI this daemon reloads the visualizer on SIGHUP, and control that it applies
     // control requests on SIGUSR1, rather than dying from either signal; handled that it reads one file per request
     await fs.writeJson(temporary, {
-      pid: process.pid, started: this.processStarted ??= processStart(process.pid), version, wallpaper: this.wallpaper, monitors_off: [...this.monitorsOff].sort(), wallpaper_preset: this.wallpaperPreset?.name ?? null, load: this.load.summary(), control: this.controlGeneration, handled: this.handledRequests, failed: this.failedRequests, monitors,
+      pid: process.pid, started: this.processStarted ??= processStart(process.pid), version, wallpaper: this.wallpaper, monitors_off: [...this.monitorsOff].sort(), wallpaper_preset: this.wallpaperPreset?.name ?? null, load: this.load.summary(), power: this.power.summary(), control: this.controlGeneration, handled: this.handledRequests, failed: this.failedRequests, monitors,
       // The least a wallpaper is dimmed now (the music and night dims), for `backdrop dim`
       dim_floor: this.dims.shownDim(null),
       visualizer: this.visualizers.summary(), auto: this.autoPreset.summary(), screensaver: this.screensaver.summary(), smoothing: this.smoothing.summary(), bounce: this.bounce.summary(),

@@ -202,7 +202,8 @@ export class DisplayCommand {
     const chosen = getChosenMode(this.database);
     const shown = getMode(this.database);
     const preset = getWallpaperPreset(this.database);
-    const why = getModeHold(this.database) ? 'held back by the system load' : `set aside for the wallpaper preset ${preset?.name}`;
+    const held = state?.power?.images && state.load?.level !== 'image' && state.load?.level !== 'off' ? 'held back on battery' : 'held back by the system load';
+    const why = getModeHold(this.database) ? held : `set aside for the wallpaper preset ${preset?.name}`;
     out.row('Mode', `${fmt.cyan(shown)}${shown === chosen ? '' : fmt.dim(` (${chosen} ${why})`)}`);
     // A visualizer preset's wallpaper plays in place of the user's own filter while that preset is in force
     if (preset) out.row('Wallpaper', `${preset.name} ${fmt.dim(`(${describePlaylistFilter(preset.filter) ?? 'everything'}; from the visualizer preset)`)}`);
@@ -232,6 +233,10 @@ export class DisplayCommand {
 
     out.row('Daemon', `${fmt.green('running')} ${fmt.dim(`(pid ${state.pid}; ${this.describeParts(state)})`)}`);
     if (state.load) out.row('Load', this.describeLoad(state.load));
+    if (state.power?.on_battery) {
+      const parts = [state.power.images && 'images only', state.power.visualizer_off && 'visualizer off'].filter(Boolean);
+      out.row('Power', `${fmt.yellow(`on battery${parts.length ? `: ${parts.join(', ')}` : ''}`)} ${fmt.dim('(power section; back on AC power ends it)')}`);
+    }
     if (state.screensaver) out.row('Screensaver', this.describeScreensaver(state.screensaver));
     if (state.smoothing?.fallback) out.row('Smoothing', this.describeSmoothing(state.smoothing));
     const waiting = this.describeIdleWait(state.smoothing);

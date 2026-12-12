@@ -4,7 +4,7 @@
 import { $, act, get, request, toast, watchState } from './common.js';
 
 const SECTIONS = {
-  display: 'Display', library: 'Library', load: 'System load', screensaver: 'Screensaver',
+  display: 'Display', library: 'Library', load: 'System load', power: 'Battery', screensaver: 'Screensaver',
   menu: 'Menu', web: 'Web interface', output: 'Output', sources: 'Sources', offload: 'Other machines', audio_relay: 'Audio relay'
 };
 const APPLIES = {

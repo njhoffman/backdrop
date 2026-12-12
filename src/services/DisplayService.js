@@ -303,6 +303,8 @@ export class DisplayService {
       compositor: state?.visualizer?.compositor ?? null,
       // { level, value, window, limit, resume_below }, or null with the load section off
       load: state?.load ?? null,
+      // The power section: { on_battery, since, images, visualizer_off }, or null with it off
+      power: state?.power ?? null,
       // The active preset has visualizer.wallpaper: false, so mpv is stopped whatever wallpaper says
       wallpaper_hidden: Boolean(state?.visualizer?.hidesWallpaper),
       // The monitors whose own look hides it (a preset given to one monitor may)

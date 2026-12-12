@@ -54,6 +54,8 @@ describe('Daemon', () => {
         return client;
       },
       kill: (pid, signal) => kills.push([pid, signal]),
+      // On AC, whatever machine runs the tests
+      readPower: () => false,
       restartDelay: 0,
       stopGrace: 20,
       importer: { importDirs: async () => ({ imported: [] }) },

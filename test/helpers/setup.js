@@ -5,6 +5,7 @@ import { configureOutput } from '../../src/utils/output.js';
 import { configureNotify } from '../../src/utils/notify.js';
 import { configurePointer } from '../../src/display/x11.js';
 import { configureX11Watch } from '../../src/display/X11Watcher.js';
+import { configurePowerSupplies } from '../../src/display/daemon/Power.js';
 
 // Every XDG location points into one directory for the run, so a test that leaves a path at its default
 // writes there rather than into the user's config, library, cache or a running daemon's runtime dir.
@@ -54,3 +55,5 @@ configureNotify({
 
 // No test watches the desktop's X server for window changes; the stacking test on Xvfb turns it back on
 configureX11Watch({ connect: null });
+// No power supplies: on AC, as on a desktop
+configurePowerSupplies(path.join(os.tmpdir(), 'backdrop-test-no-power-supplies'));
