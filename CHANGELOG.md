@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.115.0] - 2026-12-12
+
+### Changed
+
+- Menus scroll a row at a time on the rofi fork from nh.61: going down past the last row shown brings the next row in
+  at the bottom, where rofi used to turn a whole page (the next row jumping to the top). A menu with rows out of sight,
+  those it holds back or those a window taller than the screen leaves out, shows a scrollbar whose handle is the rows
+  in sight against all of them.
+
 ## [3.114.2] - 2026-12-12
 
 ### Fixed

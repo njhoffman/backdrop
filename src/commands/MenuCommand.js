@@ -79,6 +79,9 @@ export const INPUT_SINCE = 47;
 // From nh.55 a kept rofi flashes the row picked with Enter or the mouse, and any other on its socket's flash command.
 // nh.54 flashed too, but could carry it over to a button of the menu drawn next
 export const FLASH_SINCE = 55;
+// From nh.61 rofi scrolls a row at a time as the highlight passes the edge (-scroll-method 2), where by pages the next
+// row would jump to the top, and shows the scrollbar, to scale, only while rows are out of sight
+export const EDGE_SCROLL_SINCE = 61;
 // rofi's name for /, which starts filtering a list menu (menu.filter)
 const FILTER_KEY = 'slash';
 
@@ -667,7 +670,7 @@ const DETAILS_MAX = 8;
 // ({ crumb }), the status is a line under it, disabled buttons are rofi's, and buttons with a step change with Left
 // and Right ({ step, index }). A menu whose buttons have pictures of their own (entry.preview, a preset's screenshot)
 // shows the highlighted one's as its banner, the item's for those without; else the banner is the item's picture.
-export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, relayout = false, prefixSort = false, inputEvents = false, multiSelect = false, multiKept = false, flash = false, closedHook = () => [], connect, socketPath, resignal } = {}) {
+export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, relayout = false, prefixSort = false, inputEvents = false, multiSelect = false, multiKept = false, flash = false, edgeScroll = false, closedHook = () => [], connect, socketPath, resignal } = {}) {
   const keptRofi = persist ? new KeptRofi({ spawnProcess, connect, socketPath, resignal }) : null;
   const view = menu => {
     // A menu taking several rows opens a rofi of its own (MULTI_SELECT_SINCE), drawn as one not kept, unless the kept
@@ -704,7 +707,9 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
     const layout = {
       eh: height, icons: images,
       rasi: [
-        `listview { columns: ${columns}; lines: ${lines}; }`,
+        // A scrollbar says there are rows out of sight: rofi shows it, to scale, only while some are (EDGE_SCROLL_SINCE),
+        // those menu.rows leaves out or those a window taller than the screen does
+        `listview { columns: ${columns}; lines: ${lines}; scrollbar: ${edgeScroll}; }`,
         `element-icon { size: ${IMAGE_SIZE}; }`,
         `mainbox { children: [ ${[...(BANNER_WIDGET[bannerKind] ? [BANNER_WIDGET[bannerKind]] : []), 'inputbar', 'info', 'listview'].map(name => `"${name}"`).join(', ')} ]; }`,
         `box-banner { padding: ${bannerKind === 'tall' ? TALL_BANNER : BANNER_PADDING} 0px; }`,
@@ -718,7 +723,7 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
     const status = `textbox-status { content: ${rasiMarkup(menu.status?.join('  ·  ') || ' ')}; }`;
     const picture = bannerKind === 'banner' || bannerKind === 'tall' ? `box-banner { background-image: url(${rasiString(menu.preview)}, width); }` : null;
     // What rofi takes when it opens: the theme and the config's own arguments, and the layout
-    const base = ['-markup-rows', '-sep', '|', ...(prefixSort ? ['-sort', '-sorting-method', 'prefix'] : []),
+    const base = ['-markup-rows', '-sep', '|', ...(prefixSort ? ['-sort', '-sorting-method', 'prefix'] : []), ...(edgeScroll ? ['-scroll-method', '2'] : []),
       ...(kept && inputEvents ? ['-persist-events', 'input'] : []), ...(kept ? closedHook() : []), '-theme', theme, ...extraArgs];
     const fixed = [...base, '-eh', String(height), ...(images ? ['-show-icons'] : []), ...layout.rasi.flatMap(rasi => ['-theme-str', rasi])];
     const live = ['-theme-str', status, ...(picture ? ['-theme-str', picture] : []), '-breadcrumb', path, '-p', menuTitle(menu),
@@ -1069,6 +1074,7 @@ export class MenuCommand {
       ? forkView(args, spawn, FORK_THEME, {
         persist: true, relayout: this.forkBuild >= LAYOUT_SINCE, prefixSort: this.forkBuild >= PREFIX_SORT_SINCE, inputEvents: this.forkBuild >= INPUT_SINCE,
         multiSelect: this.forkBuild >= MULTI_SELECT_SINCE, multiKept: this.forkBuild >= MULTI_KEPT_SINCE, flash: this.forkBuild >= FLASH_SINCE,
+        edgeScroll: this.forkBuild >= EDGE_SCROLL_SINCE,
         // The workspace the menu left, read on each new rofi: a monitor change closes it and enters another
         closedHook: () => (this.forkBuild >= CLOSED_HOOK_SINCE ? closedHookArgs(this.leaving?.command) : [])
       })

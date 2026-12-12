@@ -82,6 +82,17 @@ details {
     vertical-align: 0;
 }
 
+/* A menu with rows out of sight has a scrollbar (backdrop turns it on per menu, nh.61): the handle is the rows shown
+   against all of them, where they are */
+scrollbar {
+    handle-width:           4px;
+    handle-color:           @selected;
+    handle-rounded-corners: true;
+    background-color:       @background-alt;
+    border-radius:          2px;
+    margin:                 0px 0px 0px 6px;
+}
+
 /* A picked button flashes (rofi-theme(5), nh.55): white, since its text's color would darken the highlighted one */
 element { flash-color: #ffffff; }
 

@@ -7,7 +7,7 @@ import path from 'path';
 import sinon from 'sinon';
 import { execFileSync, spawnSync } from 'child_process';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
-import { askText, closedHookArgs, colorSwatch, crumbs, FORK_THEME, forkKeys, forkLayout, forkView, keptEvent, LAYOUT_SINCE, MenuCommand, menuKeys, minimalView, NO_SHOT, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
+import { askText, closedHookArgs, colorSwatch, crumbs, FORK_THEME, forkKeys, forkLayout, forkView, keptEvent, LAYOUT_SINCE, EDGE_SCROLL_SINCE, MenuCommand, menuKeys, minimalView, NO_SHOT, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
 import { setMode, setModeHold } from '../../src/display/Playlist.js';
 import { readNextFilters } from '../../src/display/nextFilters.js';
 import { stillFor, thumbnailFor, THUMBNAIL_TIMEOUT_MS } from '../../src/library/thumbnail.js';
@@ -487,6 +487,27 @@ describe('MenuCommand', () => {
       expect(rofiFork(null)).to.equal(0);
     });
 
+    it('fork nh.61: scrolls a row at a time, with a scrollbar rofi shows while rows are out of sight', async () => {
+      const draw = async (count, options) => {
+        const fake = fakeSpawn(0, '0 \n');
+        await forkView([], fake.spawn, FORK_THEME, options)({ ...menu, columns: 3, rows: 3, entries: Array.from({ length: count }, (_, i) => ({ label: String(i) })) });
+        return fake.calls[0].args;
+      };
+      // 4 rows, 3 in sight
+      let args = await draw(12, { edgeScroll: true });
+      expect(args[args.indexOf('-scroll-method') + 1]).to.equal('2');
+      expect(args).to.include('listview { columns: 3; lines: 3; scrollbar: true; }');
+      // All in sight: asked for all the same, since rofi shows it only while rows are out of sight, which a screen too
+      // short for the window can make
+      args = await draw(9, { edgeScroll: true });
+      expect(args).to.include('listview { columns: 3; lines: 3; scrollbar: true; }');
+      // An older fork scrolls by pages, where a scrollbar would only follow the highlight
+      args = await draw(12, {});
+      expect(args).to.not.include('-scroll-method');
+      expect(args).to.include('listview { columns: 3; lines: 3; scrollbar: false; }');
+      expect(EDGE_SCROLL_SINCE).to.equal(61);
+    });
+
     it('fork nh.49: typing sorts the buttons starting with the text first, only when asked', async () => {
       const { spawn, calls } = fakeSpawn(0, '0 \n');
       await forkView([], spawn, FORK_THEME, { prefixSort: true })(menu);
@@ -875,7 +896,7 @@ describe('MenuCommand', () => {
         const keys = written.find(line => line.startsWith('keys '));
         expect(keys).to.match(/^keys kb-custom-1=r kb-custom-2=x kb-custom-3=Tab kb-custom-4= /).and.match(/kb-custom-15= kb-element-next= kb-row-left=Control\+Page_Up,h /);
         const layout = written.find(line => line.startsWith('layout '));
-        expect(layout).to.include('configuration { show-icons: false; eh: 1; }').and.include('listview { columns: 1; lines: 2; }')
+        expect(layout).to.include('configuration { show-icons: false; eh: 1; }').and.include('listview { columns: 1; lines: 2; scrollbar: false; }')
           .and.include('mainbox { children: [ "preview", "inputbar", "info", "listview" ]; }');
         expect(written.indexOf(layout)).to.be.below(written.indexOf('rows 2'));
         // Its keys answer now
