@@ -7,8 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+## [3.111.0] - 2026-12-12
 
+### Fixed
+- The menu opens again with two monitors on the rofi fork: since 3.110.0 its main menu asked a kept rofi for more keys than it binds. To make room, `b` (backdrop off on a monitor) moved into the Tab monitor picker, where it acts on the highlighted monitor, and while the wallpaper is off the `next` button turns it on in place of `w`.
 - A lost or stalled X connection no longer hangs the daemon: every X request, connect and close gives up after 5 s.
 - The window watcher no longer keeps a connection that closed while it was starting; it tries again.
 - `backdrop stop` and SIGTERM take the wallpapers down even when a task in the daemon's queue hangs, after waiting a few seconds for it.
@@ -26,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The health check no longer counts a monitor whose mpv is still starting (after a resolution change or hotplug) as failing.
 
 ### Changed
+- Picking a visualizer preset while the visualizer is off turns it on, where before the pick was only noted and nothing showed; a wallpaper-only preset (`still`, `blank`) still leaves it off.
 
 - A monitor's own visualizer preset keeps its wallpaper preset with the visualizer off (DP-0's stills stay stills); the preset for every monitor still names one only while the visualizer runs.
 
@@ -33,10 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `backdrop retry [MONITOR]` starts a wallpaper given up after mpv kept exiting at once; `status`, `status --json` (`given_up`) and `doctor` show when it was given up and when it is tried again.
 - `display.rating_weights` (such as `{ new: 1, 1: 1, 2: 2, 3: 3 }`) has each pass of the playlist hold an item that many times by its rating, the repeats spread apart and never two in a row where another order allows; off unless set.
-- `display.schedule` plays a playlist filter by time of day (`- { time: 21:00-06:00, tag: dark }`, with tag, query or keywords as `backdrop playlist` takes them), switching at each start and end; it goes over `backdrop playlist`'s filter while its time holds, and `status` shows it.
+- `display.schedule` plays a playlist filter by time of day (`- { time: 21:00-06:00, filter: 'tag:dark' }`, the filter as `tag:`, `query:` and `keywords:` terms; or `tag`, `query` and `keywords` keys as `backdrop playlist` takes them), switching at each start and end; it goes over `backdrop playlist`'s filter while its time holds, and `status` shows it.
 - A `power` section (on by default) goes easy on a laptop's battery: while it runs on battery, images only and the visualizer stopped, back on AC power; `status` and `status --json` (`power`) show it. A wireless mouse's or keyboard's battery does not count.
 - The notification for what a monitor plays has Keep and Skip buttons, which rate the item on that monitor while it still plays there (`display.notify_actions`, on by default).
-- `backdrop history [-m MONITOR] [-n N] [--json]` lists what the monitors played lately, newest first, with how long each stayed and its rating; the menu's history page (r) plays one again, and the web Library's played sort follows the same plays. The database moves to schema v13.
+- `backdrop history [-m MONITOR] [-n N] [--json]` lists what the monitors played lately, newest first, with how long each stayed and its rating; the menu's history page (r in the playlist menu) plays one again, and the web Library's played sort follows the same plays. The database moves to schema v13.
 
 ## [3.110.0] - 2026-12-12
 
