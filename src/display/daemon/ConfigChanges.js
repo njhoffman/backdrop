@@ -218,12 +218,21 @@ export class ConfigChanges {
     await notifyError(added.join('\n'), { logger: this.daemon.logger });
   }
 
+  // Re-reads the visualizer section; resolves to whether the automatic preset's settings (its rules) changed, which
+  // the file watcher then finds already taken in, so whoever reloads picks again (decide)
+  async reloadSection() {
+    const before = JSON.stringify(this.daemon.config.get().visualizer?.auto ?? null);
+    await this.daemon.reloadConfig();
+    return JSON.stringify(this.daemon.config.get().visualizer?.auto ?? null) !== before;
+  }
+
   // SIGHUP (`backdrop visualizer reload`): re-reads the visualizer section and restarts only the
   // visualizer. A config file that no longer parses keeps the running visualizer and logs why.
   async reloadVisualizer() {
     if (this.daemon.stopping) return;
+    let rulesChanged;
     try {
-      await this.daemon.reloadConfig();
+      rulesChanged = await this.reloadSection();
     } catch (error) {
       this.daemon.logger.error('Visualizer reload failed, keeping the running one', { error: error.message });
       return;
@@ -232,5 +241,6 @@ export class ConfigChanges {
     await this.daemon.visualizers.reload();
     await this.daemon.writeState();
     this.daemon.logger.info('Visualizer reloaded', this.daemon.visualizers.summary());
+    if (rulesChanged) await this.daemon.autoPreset?.decide?.();
   }
 }

@@ -88,7 +88,12 @@ export class ControlRequests {
       await this.daemon.smoothing.resync();
     }
     // From the visualizer menu: re-read the section (a preset it just saved), drop its changes, or apply one
-    if (request.reload_config) await this.daemon.reloadConfig().catch(error => this.daemon.logger.error('Config reload failed', { error: error.message }));
+    // A rule saved there picks again at once (the file watcher finds the section already taken in)
+    if (request.reload_config) {
+      const rulesChanged = await this.daemon.configChanges.reloadSection()
+        .catch(error => { this.daemon.logger.error('Config reload failed', { error: error.message }); return false; });
+      if (rulesChanged) await this.daemon.autoPreset?.decide?.();
+    }
     // { monitor }: only that monitor's changes (NAME@MONITOR), as a monitor's own look is saved; a monitor preset
     // given with it applies them, so no reload here
     if (request.visualizer_reset?.monitor) {

@@ -1836,6 +1836,22 @@ describe('Daemon', () => {
       await daemon.stop();
     });
 
+    it('picks the automatic preset again when a reload brings a changed rule, and not otherwise', async () => {
+      let rules = [];
+      const daemon = makeDaemon({ visualizers, reloadConfig: async () => { config.get().visualizer = { ...config.get().visualizer, auto: { rules } }; } });
+      await daemon.start({ visualizer: true });
+      let decided = 0;
+      daemon.autoPreset.decide = async () => { decided++; };
+      await control(daemon, { reload_config: true });
+      expect(decided).to.equal(1);
+      await control(daemon, { reload_config: true });
+      expect(decided).to.equal(1);
+      rules = [{ preset: 'bars' }];
+      await daemon.reloadVisualizer();
+      expect(decided).to.equal(2);
+      await daemon.stop();
+    });
+
     it('starts without wallpapers, tracking monitors for the visualizer, and refuses to start with nothing on', async () => {
       const daemon = makeDaemon({ visualizers });
       await daemon.start({ wallpaper: false, visualizer: true });
