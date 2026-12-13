@@ -825,6 +825,31 @@ describe('DatabaseManager', () => {
       expect(db.findMedia({ downloaded: false, status: 'kept' })).to.deep.equal([]);
     });
 
+    it('replaces a repeated search\'s pending results and prunes pending items no search lists, keeping the rest', () => {
+      const params = { kind: 'video' };
+      const first = db.addSearch('pexels', 'ocean', params);
+      const gone = db.addMedia(video({ source_id: 10 }));
+      const both = db.addMedia(video({ source_id: 11 }));
+      const downloaded = db.addMedia(video({ source_id: 12, path: '/m/12.mp4' }));
+      const skipped = db.addMedia(video({ source_id: 13 }));
+      db.addRating(skipped, 0);
+      const elsewhere = db.addMedia(video({ source_id: 14 }));
+      for (const id of [gone, both, downloaded, skipped]) db.addSearchResult(first, id, id);
+      db.addSearchResult(db.addSearch('pexels', 'coast', params), elsewhere, 1);
+      // Another search's parameters: a different search
+      const portrait = db.addSearch('pexels', 'ocean', { kind: 'video', orientation: 'portrait' });
+      db.addSearchResult(portrait, both, 1);
+      const again = db.addSearch('pexels', 'ocean', params);
+      db.addSearchResult(again, both, 1);
+
+      expect(db.replaceSearchResults(again)).to.deep.equal({ replaced: 2, pruned: 1 });
+      expect(db.getMedia(gone)).to.equal(null);
+      expect(db.getQueries(downloaded)).to.deep.equal(['ocean']);
+      expect(db.getMedia(skipped)).to.not.equal(null);
+      expect(db.getMedia(elsewhere)).to.not.equal(null);
+      expect(db.getSearchResults(portrait).map(media => media.id)).to.deep.equal([both]);
+    });
+
     it('refuses self-references and items that were downloaded meanwhile', () => {
       const original = db.addMedia(video({ source_id: 1, path: '/m/a.mp4' }));
       const downloaded = db.addMedia(video({ source_id: 2, path: '/m/b.mp4' }));

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.116.0] - 2026-12-13
+
+### Changed
+
+- Running the same search again replaces its earlier results for items not yet downloaded or rated, and removes
+  pending items no search finds any more; downloaded and rated items keep every query that found them. A run cut
+  short by `--max-pages` or the rate limit leaves the earlier results alone.
+
+### Fixed
+
+- `backdrop help <Tab>` completes command names and help topics in zsh and bash; `backdrop <Tab>` lists `help`.
+- Completion after `--switch=VALUE` (`--monitor=<Tab>`) works in zsh and bash, and in bash the words after a
+  switch that takes several (`--query A B`) no longer count as operands.
+- A sync moves files and updates playlists after the exchange with the other machine, so a long first sync no
+  longer runs past its time limit; each sync no longer checks every synced item for a misplaced file.
+- Removing many items from the wallpaper playlists (after a `library.min_*` change, a sync, `copies --sync`) reads
+  each playlist once instead of once per item.
+
 ## [3.115.5] - 2026-12-13
 
 ### Fixed

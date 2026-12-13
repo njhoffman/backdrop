@@ -537,15 +537,38 @@ export async function removeEntry(client, entryId, attempts = 3) {
   return null;
 }
 
+// Where entry entryId is now: at guess when mpv says so (one id read), else found in the whole playlist; -1 when gone
+async function entryIndex(client, entryId, guess) {
+  if (guess >= 0 && await client.getProperty(`playlist/${guess}/id`).catch(() => null) === entryId) return guess;
+  return (await client.getProperty('playlist')).findIndex(entry => entry.id === entryId);
+}
+
+// Removes entries by mpv's entry id from one reading of the playlist, the highest index first so the ones before
+// stay where they were read; each position is checked by its id alone, and only an entry that moved meanwhile (an
+// end-file handler, another process) costs a read of the whole playlist. Returns how many were removed.
+export async function removeEntries(client, entryIds, playlist = null) {
+  const wanted = new Set(entryIds);
+  if (!wanted.size) return 0;
+  const read = playlist ?? await client.getProperty('playlist');
+  const found = read.map((entry, index) => ({ id: entry.id, index })).filter(entry => wanted.has(entry.id)).sort((a, b) => b.index - a.index);
+  let removed = 0;
+  for (const { id, index } of found) {
+    const there = await client.getProperty(`playlist/${index}/id`).catch(() => null);
+    if (there === id) {
+      await client.command('playlist-remove', index);
+      removed++;
+    } else if (await removeEntry(client, id)) {
+      removed++;
+    }
+  }
+  return removed;
+}
+
 // Removes every entry playing a library file (a bounce or smoothed entry included); removing the playing one advances
 // mpv, and removing the last leaves it idle. Returns how many were removed.
 export async function dropEntries(client, filePath) {
   const playlist = await client.getProperty('playlist');
-  let removed = 0;
-  for (const entry of playlist) {
-    if (entryPath(entry.filename) === filePath && await removeEntry(client, entry.id)) removed++;
-  }
-  return removed;
+  return removeEntries(client, playlist.filter(entry => entryPath(entry.filename) === filePath).map(entry => entry.id), playlist);
 }
 
 // Adds newly added media to a running playlist without interrupting what is playing;
@@ -582,8 +605,7 @@ export async function syncPlaylist(client, { database, config, mode, monitor, ex
   const wanted = new Set(eligible.map(item => item.path));
   const current = playlist.findIndex(entry => entry.current);
   const stale = playlist.filter((entry, index) => !wanted.has(entryPath(entry.filename)) && index !== current);
-  let removed = 0;
-  for (const entry of stale) if (await removeEntry(client, entry.id)) removed++;
+  let removed = await removeEntries(client, stale.map(entry => entry.id), playlist);
 
   const present = new Set(playlist.map(entry => entryPath(entry.filename)));
   const added = shuffle(eligible.filter(item => !present.has(item.path)));
@@ -603,7 +625,8 @@ export async function refreshEntries(client, { database, config, mediaIds, monit
   const playlist = await client.getProperty('playlist');
   const held = new Set();
   let swapped = 0;
-  for (const entry of playlist) {
+  // An entry swapped in place leaves the later ones where they were read, so each index is checked by its id alone
+  for (const [read, entry] of playlist.entries()) {
     const media = database.getMediaByPath(entryPath(entry.filename));
     if (!media || (mediaIds && !mediaIds.has(media.id))) continue;
     const url = playUrl(media, config, monitor ? [monitor] : null);
@@ -613,10 +636,15 @@ export async function refreshEntries(client, { database, config, mediaIds, monit
       continue;
     }
     // Where the entry is now: an end-file handler may have removed one before it since the playlist was read
-    const index = (await client.getProperty('playlist')).findIndex(now => now.id === entry.id);
+    const index = await entryIndex(client, entry.id, read);
     if (index === -1) continue;
     await client.command('loadfile', url, 'insert-at', index);
-    if (await removeEntry(client, entry.id)) swapped++;
+    if (await entryIndex(client, entry.id, index + 1) === index + 1) {
+      await client.command('playlist-remove', index + 1);
+      swapped++;
+    } else if (await removeEntry(client, entry.id)) {
+      swapped++;
+    }
   }
   return { swapped, held };
 }

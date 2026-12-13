@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import sinon from 'sinon';
 import fs from 'fs-extra';
 import path from 'path';
 import os from 'os';
@@ -6,7 +7,7 @@ import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import {
   MODES, getMode, setMode, otherMode, modeOfKind, lastMediaKey, eligibleMedia, shuffle, orderPlaylist,
   modeProperties, loadPlaylist, syncPlaylist, appendToPlaylist, queueMatching, reshuffleOnWrap, randomOrder,
-  playbackLimits, validVideoDuration, dropEntries, removeEntry, spreadOrder, separateRepeats, weightOf, reshuffleOnWrap as reshuffle, getPlaylistFilter, setPlaylistFilter, describePlaylistFilter, playlistMatch,
+  playbackLimits, validVideoDuration, dropEntries, removeEntries, removeEntry, spreadOrder, separateRepeats, weightOf, reshuffleOnWrap as reshuffle, getPlaylistFilter, setPlaylistFilter, describePlaylistFilter, playlistMatch,
   countPlaylistMatches, PLAYLIST_FILTER, getWallpaperPreset, setWallpaperPreset, activePlaylistFilter, displayMode,
   loadStreams, streamFor, streamLimits
 } from '../../src/display/Playlist.js';
@@ -345,8 +346,8 @@ describe('Playlist', () => {
       ] });
       expect(await sync(client)).to.deep.equal({ removed: 2, added: 2, count: 4 });
       const commands = edits(client);
-      // 3 at 0, then 6, at 1 once 3 is gone
-      expect(commands.slice(0, 2)).to.deep.equal([['playlist-remove', 0], ['playlist-remove', 1]]);
+      // The highest first, so 3 is still at 0 once 6 is gone; one reading of the playlist for both
+      expect(commands.slice(0, 2)).to.deep.equal([['playlist-remove', 2], ['playlist-remove', 0]]);
       expect(client.properties.playlist.slice(0, 2).map(entry => entry.filename)).to.deep.equal(['/m/1', '/m/2']);
       expect(commands.slice(2).map(([name, , flag]) => [name, flag])).to.deep.equal([['loadfile', 'append-play'], ['loadfile', 'append-play']]);
       expect(commands.slice(2).map(command => command[1])).to.have.members(['/m/4', '/m/5']);
@@ -616,6 +617,21 @@ describe('Playlist', () => {
     });
   });
 
+  describe('removeEntries', () => {
+    it('reads the playlist once for many removals, and again only for an entry that moved', async () => {
+      const client = new FakeMpvClient({ playlist: [1, 2, 3, 4, 5, 6].map(id => ({ id, filename: `/m/${id}.mp4` })) });
+      const reads = sinon.spy(client, 'getProperty');
+      expect(await removeEntries(client, [2, 4, 6])).to.equal(3);
+      expect(reads.getCalls().filter(call => call.args[0] === 'playlist')).to.have.length(1);
+      expect(client.properties.playlist.map(entry => entry.id)).to.deep.equal([1, 3, 5]);
+      // Read before another process removed entry 1: 5 is no longer at 2
+      const before = client.properties.playlist.map(entry => ({ ...entry }));
+      client.properties.playlist.shift();
+      expect(await removeEntries(client, [5], before)).to.equal(1);
+      expect(client.properties.playlist.map(entry => entry.id)).to.deep.equal([3]);
+    });
+  });
+
   describe('dropEntries', () => {
     it('removes every entry of a file, a bounce entry included, each at its position then', async () => {
       const client = new FakeMpvClient({
@@ -628,7 +644,7 @@ describe('Playlist', () => {
       });
       expect(await dropEntries(client, '/m/a.mp4')).to.equal(3);
       expect(client.commands.filter(command => command[0] === 'playlist-remove')).to.deep.equal([
-        ['playlist-remove', 0], ['playlist-remove', 0], ['playlist-remove', 1]
+        ['playlist-remove', 3], ['playlist-remove', 1], ['playlist-remove', 0]
       ]);
       expect(client.properties.playlist.map(entry => entry.id)).to.deep.equal([3]);
       expect(await dropEntries(new FakeMpvClient(), '/m/a.mp4')).to.equal(0);

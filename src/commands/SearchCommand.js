@@ -106,6 +106,8 @@ export class SearchCommand {
       if (summary.rateLimited && !this.quiet) process.exitCode = 1;
       return summary;
     }
+    // A complete run is the search's whole answer now; one cut short (max pages, the rate limit) leaves earlier runs'
+    if (!summary.capped && !summary.rateLimited) Object.assign(summary, this.database.replaceSearchResults(searchId));
     const duplicates = summary.duplicates ? `, ${summary.duplicates} known duplicates` : '';
     this.out.success(`Search #${searchId}: ${fmt.bold(summary.added)} added, ${summary.updated} updated${duplicates}, `
       + `${summary.filtered} filtered (${summary.fetched} results, ${summary.pages} pages)`);

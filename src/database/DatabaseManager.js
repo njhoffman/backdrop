@@ -754,6 +754,32 @@ export class DatabaseManager {
     return Number(result.lastInsertRowid);
   }
 
+  // After a complete run of a search: earlier runs of the same search (source, query and params) give up their results
+  // for pending items, which this one has afresh, and pending items no search lists any more are deleted. A downloaded
+  // or rated item keeps every query that found it, which --query filters by. Kept out: an item with a file,
+  // a rating (a skip keeps it from coming back; a synced keep queues it), a duplicate mark (it hides the copy) or a
+  // source of local. The earlier runs' rows stay, for stats. Returns { replaced, pruned }.
+  replaceSearchResults(searchId) {
+    return this.transaction(() => {
+      const search = this.db.prepare('SELECT source, query, params FROM searches WHERE id = ?').get(searchId);
+      if (!search) return { replaced: 0, pruned: 0 };
+      const replaced = this.db.prepare(`
+        DELETE FROM search_results WHERE search_id IN (
+          SELECT id FROM searches WHERE source = ? AND query = ? AND params = ? AND id != ?
+        ) AND media_id IN (
+          SELECT id FROM media WHERE path IS NULL AND NOT EXISTS (SELECT 1 FROM ratings r WHERE r.media_id = media.id)
+        )
+      `).run(search.source, search.query, search.params, searchId).changes;
+      const pruned = this.db.prepare(`
+        DELETE FROM media WHERE path IS NULL AND source != 'local' AND duplicate_of IS NULL
+          AND NOT EXISTS (SELECT 1 FROM search_results sr WHERE sr.media_id = media.id)
+          AND NOT EXISTS (SELECT 1 FROM ratings r WHERE r.media_id = media.id)
+          AND NOT EXISTS (SELECT 1 FROM media d WHERE d.duplicate_of = media.id)
+      `).run().changes;
+      return { replaced, pruned };
+    });
+  }
+
   // A search and its results
   deleteSearch(id) {
     this.db.prepare('DELETE FROM search_results WHERE search_id = ?').run(id);

@@ -89,6 +89,18 @@ describe('SyncService', () => {
     expect(await service().status()).to.include({ ok: true, received: 1, sent: 1 });
   });
 
+  it('moves the files after the exchange, so a slow playlist update cannot run it past its timeout', async () => {
+    const file = path.join(minerva.dir, 'inbox', 'remote-7.mp4');
+    await fs.outputFile(file, 'video');
+    const here = minerva.database.addMedia({ kind: 'video', source: 'pexels', source_id: '7', path: file });
+    const there = charon.database.addMedia({ kind: 'video', source: 'pexels', source_id: '7' });
+    charon.database.addRating(there, 0);
+    minerva.control.removeMedia = sinon.stub().callsFake(() => new Promise(resolve => setTimeout(resolve, 300)));
+    const result = await service({ timeout: 150 }).run({ download: false });
+    expect(result).to.include({ received: 1, moved: 1 });
+    expect(minerva.database.getMedia(here).path).to.equal(path.join(minerva.dir, 'trash', 'remote-7.mp4'));
+  });
+
   it('downloads the items kept elsewhere that have no file here, into the library', async () => {
     const remote = charon.database.addMedia({ kind: 'image', source: 'pexels', source_id: '5' });
     charon.database.db.prepare("UPDATE media SET path = '/x/remote-5.jpg' WHERE id = ?").run(remote);

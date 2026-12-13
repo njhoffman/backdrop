@@ -56,6 +56,9 @@ function specText(text) {
   return String(text ?? '').replace(/\\/g, '\\\\').replace(/([[\]:])/g, '\\$1');
 }
 
+// Commander's help command, which program.commands does not list
+const HELP_SUMMARY = 'Print the help of a command, or of a value a switch or operand takes';
+
 // The --help option Commander adds to every command but does not list in .options
 const HELP = { short: '-h', long: '--help', description: 'Print this help', help: true };
 
@@ -93,6 +96,14 @@ export class CompletionCommand {
     }
   }
 
+  // What `backdrop help` takes, each with its summary: the commands first, then the values with a help page of their own
+  helpTopics(program) {
+    const commands = program.commands.filter(command => !command._hidden).map(command => [command.name(), command.summary() || command.description()]);
+    const names = new Set(commands.map(([name]) => name));
+    const words = topicWords(program).filter(word => !names.has(word)).map(word => [word, helpTopic(program, word).summary ?? '']);
+    return [...commands, ...words];
+  }
+
   printValues(kind, program) {
     const values = this.values(kind, program);
     if (values.length) process.stdout.write(`${values.join('\n')}\n`);
@@ -112,9 +123,12 @@ export class CompletionCommand {
       const names = [option.short, option.long].filter(Boolean);
       const exclusive = option.help ? '(- *)' : names.length > 1 ? `(${names.join(' ')})` : '';
       const repeat = option.variadic ? '*' : '';
-      const flags = names.length > 1 ? `{${names.join(',')}}` : names[0];
+      let flags = names.length > 1 ? `{${names.join(',')}}` : names[0];
       let value = '';
       if (option.required || option.optional) {
+        // --monitor=VALUE in one word as well as --monitor VALUE (_arguments' NAME= form); a short switch only apart
+        const long = option.long ? `${option.long}=` : null;
+        flags = option.short && long ? `{${option.short},${long}}` : long ?? option.short;
         const name = /[<[]([^>\]]+?)(\.\.\.)?[>\]]/.exec(option.flags)?.[1] ?? 'value';
         const spec = optionSpec(specs, command, option);
         const action = spec ? zshAction(spec, word => valueSummary(command, option.long, word)) : ' ';
@@ -139,7 +153,9 @@ export class CompletionCommand {
   zsh(program, version) {
     const specs = valueSpecs(this.sources.names());
     const commands = program.commands.filter(command => !command._hidden);
-    const describe = commands.map(command => `    ${quote(`${command.name().replace(/:/g, '\\:')}:${(command.summary() || command.description())}`)}`);
+    const describe = [...commands.map(command => [command.name(), command.summary() || command.description()]), ['help', HELP_SUMMARY]]
+      .map(([name, summary]) => `    ${quote(`${name.replace(/:/g, '\\:')}:${summary}`)}`);
+    const topics = this.helpTopics(program).map(([word, summary]) => `    ${quote(`${word.replace(/:/g, '\\:')}${summary ? `:${summary}` : ''}`)}`);
     const cases = commands.map(command => {
       const lines = [...this.optionSpecs(command, specs), ...this.argumentSpecs(command, specs)];
       return `        ${command.name()})\n          _arguments -s \\\n            ${lines.join(' \\\n            ')}\n          ;;`;
@@ -203,6 +219,14 @@ _backdrop_tags() {
   _describe -t tags tag tags
 }
 
+# What backdrop help takes: a command, or a value with a page of its own
+_backdrop_help_topics() {
+  local -a topics=(
+${topics.join('\n')}
+  )
+  _describe -t topics 'help topic' topics
+}
+
 _backdrop_commands() {
   local -a backdrop_commands=(
 ${describe.join('\n')}
@@ -225,6 +249,9 @@ _backdrop() {
       curcontext="\${curcontext%:*:*}:backdrop-$words[1]:"
       case $words[1] in
 ${cases.join('\n')}
+        help)
+          _arguments '1: :_backdrop_help_topics'
+          ;;
       esac
       ;;
   esac
@@ -257,6 +284,8 @@ fi
     return {
       // Options whose next word is their value, so it is not counted as a positional argument
       valued: valued.filter(option => option.required).flatMap(option => [option.short, option.long].filter(Boolean)),
+      // Options that take every word up to the next switch (--query A B)
+      variadic: valued.filter(option => option.variadic).flatMap(option => [option.short, option.long].filter(Boolean)),
       body: `${name}() {
   local cur=$1 prev=$2 position=$3
   case $prev in
@@ -280,8 +309,9 @@ ${argumentCases.join('\n') || '    *) ;;'}
     const built = commands.map(command => ({ command, ...this.bashCommand(command, specs) }));
     const state = statePath(this.config.get().paths.runtime);
     const { database } = this.config.get().paths;
-    const dispatch = built.map(({ command, name, valued }) =>
-      `    ${command.name()}) valued=${quote(` ${valued.join(' ')} `)}; handler=${name} ;;`);
+    const dispatch = built.map(({ command, name, valued, variadic }) =>
+      `    ${command.name()}) valued=${quote(` ${valued.join(' ')} `)}; variadic=${quote(` ${variadic.join(' ')} `)}; handler=${name} ;;`);
+    const topics = this.helpTopics(program).map(([word]) => word);
 
     return `# bash completion for backdrop ${version}, generated by \`backdrop completion bash\`.
 # Regenerate after upgrading backdrop. Install with either of:
@@ -330,8 +360,19 @@ _backdrop_tags() { _backdrop_library_values tags; }
 
 ${built.map(({ body }) => body).join('\n\n')}
 
+_backdrop_cmd_help() {
+  local cur=$1 position=$3
+  (( position == 1 )) && COMPREPLY=($(compgen -W ${quote(topics.join(' '))} -- "$cur"))
+}
+
 _backdrop() {
   local cur=\${COMP_WORDS[COMP_CWORD]} prev=\${COMP_WORDS[COMP_CWORD-1]}
+  # bash splits --monitor=DP-1 at the = (COMP_WORDBREAKS): the value's switch is the word before the =
+  if [[ $cur == = ]]; then
+    cur= prev=\${COMP_WORDS[COMP_CWORD-1]}
+  elif [[ $prev == = ]]; then
+    prev=\${COMP_WORDS[COMP_CWORD-2]}
+  fi
   local i command= start=0
   for ((i = 1; i < COMP_CWORD; i++)); do
     if [[ \${COMP_WORDS[i]} != -* ]]; then
@@ -341,26 +382,39 @@ _backdrop() {
     fi
   done
   if [[ -z $command ]]; then
-    COMPREPLY=($(compgen -W ${quote(['-h', '--help', '-V', '--version', ...commands.map(command => command.name())].join(' '))} -- "$cur"))
+    COMPREPLY=($(compgen -W ${quote(['-h', '--help', '-V', '--version', ...commands.map(command => command.name()), 'help'].join(' '))} -- "$cur"))
     return
   fi
 
-  local valued= handler=
+  local valued= variadic= handler=
   case $command in
 ${dispatch.join('\n')}
+    help) handler=_backdrop_cmd_help ;;
     *) return ;;
   esac
 
-  # Position of the word being completed among the command's arguments, skipping options and their values
-  local position=1 word
+  # Position of the word being completed among the command's arguments, skipping options and their values: a value
+  # after = (split off by bash), the word after a valued switch, and every word up to the next switch after a variadic
+  # one, whose values the word being completed continues (prev then names that switch)
+  local position=1 word taking=
   for ((i = start + 1; i < COMP_CWORD; i++)); do
     word=\${COMP_WORDS[i]}
-    if [[ $word == -* ]]; then
-      [[ $valued == *" $word "* ]] && ((i++))
-    else
+    if [[ $word == = ]]; then
+      ((i++))
+    elif [[ $word == -* ]]; then
+      taking=
+      [[ \${COMP_WORDS[i+1]} == = ]] && continue
+      if [[ $variadic == *" $word "* ]]; then
+        taking=$word
+        ((i++))
+      elif [[ $valued == *" $word "* ]]; then
+        ((i++))
+      fi
+    elif [[ -z $taking ]]; then
       ((position++))
     fi
   done
+  [[ -n $taking && $cur != -* ]] && prev=$taking
   "$handler" "$cur" "$prev" "$position"
 }
 

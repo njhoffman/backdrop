@@ -23,7 +23,7 @@ const STATE = hasJq
 
 function program() {
   const root = new Command('backdrop');
-  root.command('mode').description('Switch modes').argument('[mode]', 'mode');
+  root.command('mode').description('Switch modes').argument('[mode]', 'mode').option('--tag <tags...>', 'Tags').option('-m, --monitor <name>', 'Monitor');
   root.command('next').description('Play the next item').option('-m, --monitor <name>', 'Target monitor (default: the one under the pointer)')
     .option('--query <queries...>', 'Saved search queries').option('--tag <tags...>', 'Tags');
   root.command('speed').description('Set the playing video\'s speed').argument('<value>', 'speed');
@@ -100,19 +100,19 @@ describe('CompletionCommand', () => {
     const script = command.generate('zsh', program(), '9.9.9');
     expect(script).to.match(/^#compdef backdrop\n# zsh completion for backdrop 9\.9\.9/);
     expect(script).to.include("'speed:Set the playing video'\\''s speed'");
-    expect(script).to.include("'(-m --monitor)'{-m,--monitor}'[Target monitor (default\\: the one under the pointer)]:name:_backdrop_monitors'");
-    expect(script).to.include("'--rated[Kept items \\[any\\]]::orientation:((landscape\\:'\\''Kept items wider than tall'\\'' portrait\\:'\\''Kept items taller than wide'\\'' any\\:'\\''Kept items of any shape'\\''))'");
+    expect(script).to.include("'(-m --monitor)'{-m,--monitor=}'[Target monitor (default\\: the one under the pointer)]:name:_backdrop_monitors'");
+    expect(script).to.include("'--rated=[Kept items \\[any\\]]::orientation:((landscape\\:'\\''Kept items wider than tall'\\'' portrait\\:'\\''Kept items taller than wide'\\'' any\\:'\\''Kept items of any shape'\\''))'");
     // A source with no summary (unsplash, made up here) is offered bare
-    expect(script).to.include("'--source[Source]:name:((pexels\\:'\\''Items from Pexels searches'\\'' unsplash local\\:'\\''Items imported from local folders'\\''))'");
-    expect(script).to.include("'*--keywords[Words]:words: '");
+    expect(script).to.include("'--source=[Source]:name:((pexels\\:'\\''Items from Pexels searches'\\'' unsplash local\\:'\\''Items imported from local folders'\\''))'");
+    expect(script).to.include("'*--keywords=[Words]:words: '");
     expect(script).to.include("'--no-local[Exclude local]'");
     expect(script).to.include("'::mode:((video\\:'\\''Play videos and GIFs'\\'' image\\:'\\''Play images'\\'' toggle))'");
     expect(script).to.include("':value:((reset\\:'\\''Back to the normal speed'\\'' 0.5\\:'\\''Half speed'\\'' 0.8\\:'\\''Four fifths of the normal speed'\\'' 1\\:'\\''The normal speed'\\'' +0.1\\:'\\''A tenth faster'\\'' -0.1\\:'\\''A tenth slower'\\''))'");
     expect(script).to.include("'*:dirs:_directories'");
     expect(script).to.include("'::action:((status accept stop))'");
     expect(script).to.include("'::value:((on\\:'\\''With accept or send: switch it on'\\'' off\\:'\\''With accept or send: switch it off'\\'' default\\:'\\''With accept or send: back to offload.accept or offload.send'\\''))'");
-    expect(script).to.include("'--host[Machine]:name:_hosts'");
-    expect(script).to.include("'--order[Order]:order:((random sequential))'");
+    expect(script).to.include("'--host=[Machine]:name:_hosts'");
+    expect(script).to.include("'--order=[Order]:order:((random sequential))'");
     expect(script).to.include(`local state='${path.join(dir, 'run', 'state.json')}'`);
   });
 
@@ -139,9 +139,14 @@ describe('CompletionCommand', () => {
     });
 
     it('completes commands, argument values and monitors from the daemon state', () => {
-      expect(complete('backdrop ')).to.deep.equal(['import', 'keep', 'list-videos', 'mode', 'next', 'offload', 'speed']);
+      expect(complete('backdrop ')).to.deep.equal(['help', 'import', 'keep', 'list-videos', 'mode', 'next', 'offload', 'speed']);
       expect(complete('backdrop mode ')).to.deep.equal(['image', 'toggle', 'video']);
       expect(complete('backdrop next --monitor ')).to.deep.equal(['DP-1', 'HDMI-0']);
+    });
+
+    it('completes a switch\'s value after = and the topics of help', () => {
+      expect(complete('backdrop next --monitor=')).to.deep.equal(['DP-1', 'HDMI-0']);
+      expect(complete('backdrop help ')).to.include.members(['keep', 'mode', 'image', 'toggle', 'accept']);
     });
 
     (hasSqlite ? it : it.skip)('completes saved queries and tags from the database', async () => {
@@ -193,11 +198,25 @@ describe('CompletionCommand', () => {
       expect(complete('backdrop offload --host local')).to.include('localhost');
     });
 
+    it('completes after --switch=VALUE, by position past it, and the topics of help', () => {
+      expect(complete('backdrop keep --monitor = ')).to.deep.equal(['DP-1', 'HDMI-0']);
+      expect(complete('backdrop keep --monitor = D')).to.deep.equal(['DP-1']);
+      expect(complete('backdrop keep --monitor = DP-1 ')).to.deep.equal(['1', '2', '3']);
+      expect(complete('backdrop ')).to.include('help');
+      expect(complete('backdrop help ')).to.include.members(['keep', 'mode', 'image', 'toggle', 'accept']);
+      expect(complete('backdrop help mode ')).to.deep.equal([]);
+      // A variadic switch's words are its values, not operands: a switch ends them
+      expect(complete('backdrop mode --tag x --monitor DP-1 ')).to.deep.equal(['image', 'toggle', 'video']);
+    });
+
     (hasSqlite ? it : it.skip)('completes saved queries and tags, quoting spaces', async () => {
       await fs.ensureDir(path.join(dir, 'data'));
       fillLibrary(config.get().paths.database).close();
       expect(complete('backdrop next --query ')).to.deep.equal(['Ocean', 'forest', 'night\\ sky']);
       expect(complete('backdrop next --query ni')).to.deep.equal(['night\\ sky']);
+      // Another query after the first: --query takes every word up to the next switch
+      expect(complete('backdrop mode --tag sea b')).to.deep.equal(['blue']);
+      expect(complete('backdrop mode --tag sea ')).to.not.include('image');
       expect(complete('backdrop next --tag ')).to.deep.equal(['blue', 'dark\\ sky', 'sea']);
       expect(complete('backdrop next --tag zz')).to.deep.equal([]);
     });

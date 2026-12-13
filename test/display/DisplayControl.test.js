@@ -480,7 +480,7 @@ describe('DisplayControl', () => {
         await control.removeMedia({ path: '/m/a.mp4' });
 
         expect(clientFor('DP-1').commands.filter(cmd => cmd[0] === 'playlist-remove'))
-          .to.deep.equal([['playlist-remove', 0], ['playlist-remove', 1]]);
+          .to.deep.equal([['playlist-remove', 2], ['playlist-remove', 0]]);
         expect(clientFor('DP-1').properties.playlist.map(entry => entry.filename)).to.deep.equal(['/m/b.mp4']);
         expect(clientFor('HDMI-1').commands.filter(cmd => cmd[0] === 'playlist-remove'))
           .to.deep.equal([['playlist-remove', 0]]);

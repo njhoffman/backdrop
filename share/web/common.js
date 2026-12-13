@@ -121,9 +121,10 @@ function renderHeader({ status, version }) {
 export function watchState(render) {
   let events = null;
   let retry = null;
-  const open = () => {
+  // At load always, so the page is drawn once whatever the browser says of its visibility then
+  const open = ({ always = false } = {}) => {
     clearTimeout(retry);
-    if (events || document.hidden) return;
+    if (events || (document.hidden && !always)) return;
     const stream = new EventSource(withToken('/api/events'));
     events = stream;
     stream.addEventListener('state', event => {
@@ -139,8 +140,8 @@ export function watchState(render) {
       $('#daemon').className = 'pill';
       if (!closed) return;
       events = null;
-      get('/api/state').then(open, error => {
-        if (error.status !== 401) retry = setTimeout(open, STREAM_RETRY_MS);
+      get('/api/state').then(() => open(), error => {
+        if (error.status !== 401) retry = setTimeout(() => open(), STREAM_RETRY_MS);
       });
     });
   };
@@ -149,7 +150,7 @@ export function watchState(render) {
     events?.close();
     events = null;
   });
-  open();
+  open({ always: true });
 }
 
 // How long a stream the browser gave up on waits before it is opened again

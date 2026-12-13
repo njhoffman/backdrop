@@ -5,7 +5,8 @@ import { spawn as spawnProcess } from 'child_process';
 import fs from 'fs-extra';
 import { FileLock } from '../utils/fileLock.js';
 import { syncLockPath, syncStatusPath } from '../display/runtimeFiles.js';
-import { applyEntries, applyPending, compactSeen, entriesAfter, mediaForItem, seenVector } from '../sync/log.js';
+import { applyEntries, applyPending, compactSeen, entriesAfter, seenVector } from '../sync/log.js';
+import { syncItem } from '../database/DatabaseManager.js';
 
 // Rating sync with another machine (docs/specs/sync.md): `backdrop sync` runs the client, `backdrop sync --serve` the
 // other end over SSH. Both apply what they are sent, then move files to where their status puts them and update their
@@ -177,25 +178,31 @@ export class SyncService {
       const detail = stderr.trim().split('\n').at(-1);
       return new Error(`Sync with ${peer} failed: ${what}${detail ? ` (${detail})` : code ? ` (exit ${code})` : ''}`);
     };
+    // Stored as they come, the files and playlists following once the exchange is over: outside the timeout (a first
+    // sync moves hundreds of files), and also when the peer then fails, so a stored rating never waits for its file
+    let received = { applied: 0, touched: [] };
+    let result;
     try {
       writeLine(child.stdin, this.hello());
       const hello = await reader.next();
       if (hello?.type === 'error') throw await failed(hello.error);
       if (hello?.type !== 'hello' || hello.protocol !== SYNC_PROTOCOL) throw await failed(hello ? `protocol ${hello.protocol} there, ${SYNC_PROTOCOL} here` : 'no answer');
       if (hello.host === this.database.syncHost()) throw await failed('it is this database');
-      const received = await this.take(hello.entries ?? []);
+      received = applyEntries(this.database, hello.entries ?? []);
       const outgoing = entriesAfter(this.database, hello.seen ?? {});
       writeLine(child.stdin, { type: 'entries', entries: outgoing });
       const done = await reader.next();
       if (done?.type !== 'done') throw await failed('it did not confirm');
       child.stdin.end();
       compactSeen(this.database, hello.seen);
-      return { peer_name: hello.name ?? null, received: received.applied, sent: outgoing.length, moved: received.moved };
+      result = { peer_name: hello.name ?? null, received: received.applied, sent: outgoing.length };
     } finally {
       clearTimeout(timer);
       reader.close();
       child.stdin.end?.();
+      if (!result) await this.follow(received.touched).catch(() => 0);
     }
+    return { ...result, moved: await this.follow(received.touched) };
   }
 
   // Applies entries (null: the entries held for items that were missing), then moves the files of the items they changed
@@ -208,21 +215,25 @@ export class SyncService {
   // Items rated from the other machine whose file sits in another of the three folders than their status's: a sync
   // stopped between storing a rating and moving the file (killed, timed out) left them. Each sync moves them. Items
   // rated only here are left alone.
+  // One query finds the files in another folder than their status's (none, as a rule), and only those are checked
+  // for the other machine's ratings, rather than every item the log has ever named.
   stranded(skip = []) {
     const { paths } = this.config.get();
-    const statusIn = new Map([[path.resolve(paths.trash), 'skipped'], [path.resolve(paths.media), 'kept'], [path.resolve(paths.inbox), 'new']]);
+    const folders = [[paths.trash, 'skipped'], [paths.media, 'kept'], [paths.inbox, 'new']].map(([folder, status]) => [path.resolve(folder), status]);
     const seen = new Set(skip.map(item => item.id));
-    const items = this.database.db.prepare("SELECT DISTINCT item FROM sync_log WHERE host != ? AND kind IN ('rating', 'undo')").all(this.database.syncHost());
-    const found = [];
-    for (const { item } of items) {
-      const id = mediaForItem(this.database, item);
-      if (id === null || seen.has(id)) continue;
-      seen.add(id);
-      const media = this.database.getMedia(id);
-      const folderStatus = media?.path ? statusIn.get(path.resolve(path.dirname(media.path))) : undefined;
-      if (folderStatus && folderStatus !== media.status) found.push({ id, path: media.path, status: folderStatus });
-    }
-    return found;
+    const host = this.database.syncHost();
+    const misplaced = folders.flatMap(([folder, status]) => this.database.db.prepare(`
+      SELECT id, path FROM media WHERE path LIKE ? ESCAPE '\\' AND status != ?
+    `).all(`${folder.replace(/[\\%_]/g, '\\$&')}/%`, status)
+      .filter(media => path.dirname(media.path) === folder)
+      .map(media => ({ id: media.id, path: media.path, status })));
+    const peerRating = this.database.db.prepare("SELECT 1 FROM ratings WHERE media_id = ? AND origin IS NOT NULL AND origin NOT LIKE ? || ':%' LIMIT 1");
+    const peerEntry = this.database.db.prepare("SELECT 1 FROM sync_log WHERE item = ? AND host != ? AND kind IN ('rating', 'undo') LIMIT 1");
+    return misplaced.filter(media => {
+      if (seen.has(media.id)) return false;
+      const item = syncItem(this.database.getMedia(media.id));
+      return Boolean(peerRating.get(media.id, host) || (item && peerEntry.get(item, host)));
+    });
   }
 
   // Each changed item's file goes where its status puts it (skipped: the trash, kept: the library, new: the inbox), as a

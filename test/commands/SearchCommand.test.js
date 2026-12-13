@@ -99,6 +99,18 @@ describe('SearchCommand', () => {
     expect(searches()).to.equal(0);
   });
 
+  it('replaces the pending results of a repeated search after a complete run, not after one cut short', async () => {
+    source.search.resolves({ items: [item(1), item(2)], nextPage: null });
+    await run();
+    // Pexels's answer changed: 2 is no longer found
+    source.search.resolves({ items: [item(1), item(3)], nextPage: 2 });
+    expect(await run({ maxPages: '1' })).to.include({ capped: true });
+    expect(db.getMediaBySource('fake', '2')).to.not.equal(null);
+    source.search.resolves({ items: [item(1), item(3)], nextPage: null });
+    expect(await run()).to.include({ capped: false, pruned: 1 });
+    expect(db.getMediaBySource('fake', '2')).to.equal(null);
+  });
+
   it('reads at most max pages, from the option or the source\'s setting, and says more remain', async () => {
     const pages = () => {
       source.search.resetBehavior();
