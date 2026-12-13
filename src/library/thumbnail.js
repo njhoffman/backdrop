@@ -26,6 +26,14 @@ export function stillFor(media, dir, options = {}) {
 
 export const THUMBNAIL_TIMEOUT_MS = 60_000;
 
+// thumbnailFor's file when it is made and not older than the item's file, else null; makes nothing
+export async function cachedThumbnail(media, dir) {
+  if (!media?.path) return null;
+  const target = path.join(dir, `${media.id}.jpg`);
+  const [source, existing] = await Promise.all([fs.stat(media.path).catch(() => null), fs.stat(target).catch(() => null)]);
+  return source && existing && existing.mtimeMs >= source.mtimeMs ? target : null;
+}
+
 async function cachedFrame(media, dir, { exec = run, logger, nice = false, name, filter }) {
   if (!media?.path) return null;
   const target = path.join(dir, name);

@@ -128,6 +128,22 @@ describe('SyncService', () => {
     expect(minerva.control.removeMedia.calledOnce).to.equal(true);
   });
 
+  it('keeps the original when a kept item\'s download duplicates it, moving its file into the library', async () => {
+    const file = path.join(minerva.dir, 'inbox', 'local-1.jpg');
+    await fs.outputFile(file, 'jpeg');
+    const original = minerva.database.addMedia({ kind: 'image', source: 'local', source_id: '1', path: file });
+    const remote = charon.database.addMedia({ kind: 'image', source: 'pexels', source_id: '5' });
+    charon.database.db.prepare("UPDATE media SET path = '/x/remote-5.jpg' WHERE id = ?").run(remote);
+    charon.database.addRating(remote, 2);
+    // As the real download finding the same content here
+    const download = sinon.stub().callsFake(async ({ ids }) => ({ downloaded: [], duplicates: ids, originals: [minerva.database.markDuplicate(ids[0], original)] }));
+    await service({ download: async () => ({ download }) }).run();
+    expect(minerva.database.getMedia(original)).to.include({ status: 'kept', path: path.join(minerva.dir, 'media', 'local-1.jpg') });
+    expect(minerva.control.appendMedia.calledWith([original])).to.equal(true);
+    // Done with, not tried again
+    expect(minerva.database.findMedia({ downloaded: false, status: 'kept' })).to.deep.equal([]);
+  });
+
   it('leaves the kept items for later on a nearly full disk, and keeps to the hourly limit', async () => {
     for (let n = 20; n < 26; n++) charon.database.addRating(charon.database.addMedia({ kind: 'image', source: 'pexels', source_id: String(n) }), 1);
     // As a real download: the item gets its file

@@ -252,6 +252,21 @@ describe('ConfigManager', () => {
       expect(configManager.get().display.image_duration).to.equal(60);
     });
 
+    it('takes in the sections a change of the file touched, keeping paths, the kept sections and invalid ones', async () => {
+      await writeConfig({ display: { image_duration: 60, video_loop: 'loop' }, web: { port: 7737 } });
+      await configManager.initialize();
+      const paths = configManager.get().paths;
+      expect(await configManager.reloadIfChanged({ keep: ['web'] })).to.deep.equal({ changed: [], refused: [] });
+      await writeConfig({ display: { image_duration: 60, video_loop: 'bounce' }, web: { port: 8000 }, library: { trash_days: -4 } });
+      expect(await configManager.reloadIfChanged({ keep: ['web'] })).to.deep.equal({ changed: ['display'], refused: ['library'] });
+      expect(configManager.get().display.video_loop).to.equal('bounce');
+      expect(configManager.get().web.port).to.equal(7737);
+      expect(configManager.get().library.trash_days).to.not.equal(-4);
+      expect(configManager.get().paths).to.deep.equal(paths);
+      // Read once per change
+      expect(await configManager.reloadIfChanged({ keep: ['web'] })).to.deep.equal({ changed: [], refused: [] });
+    });
+
     it('warns of a screensaver preset that names no preset', async () => {
       await writeConfig({ screensaver: { preset: 'lyrics-vail', preset_without_lyrics: 'bars' } });
       await configManager.initialize();

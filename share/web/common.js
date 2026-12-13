@@ -115,24 +115,41 @@ function renderHeader({ status, version }) {
 // Calls render with every snapshot, after the header has taken it
 // The browser reconnects a dropped stream by itself, but gives up for good on an answer that is not one (a 401 from a
 // new run of backdrop web, which has a new token): then a request finds out why, showing the toast for a refused
-// token, and anything else opens the stream again after a while
+// token, and anything else opens the stream again after a while. A hidden tab closes its stream and opens it again
+// when shown (the server sends a snapshot to each new stream): a browser allows six connections to one server, and
+// six tabs each holding a stream left none for requests.
 export function watchState(render) {
-  const events = new EventSource(withToken('/api/events'));
-  events.addEventListener('state', event => {
-    keepToken();
-    const snapshot = JSON.parse(event.data);
-    renderHeader(snapshot);
-    render(snapshot);
-  });
-  events.addEventListener('error', () => {
-    const closed = events.readyState === EventSource.CLOSED;
-    $('#daemon').textContent = closed ? 'disconnected' : 'reconnecting';
-    $('#daemon').className = 'pill';
-    if (!closed) return;
-    get('/api/state').then(() => watchState(render), error => {
-      if (error.status !== 401) setTimeout(() => watchState(render), STREAM_RETRY_MS);
+  let events = null;
+  let retry = null;
+  const open = () => {
+    clearTimeout(retry);
+    if (events || document.hidden) return;
+    const stream = new EventSource(withToken('/api/events'));
+    events = stream;
+    stream.addEventListener('state', event => {
+      keepToken();
+      const snapshot = JSON.parse(event.data);
+      renderHeader(snapshot);
+      render(snapshot);
     });
+    stream.addEventListener('error', () => {
+      if (events !== stream) return;
+      const closed = stream.readyState === EventSource.CLOSED;
+      $('#daemon').textContent = closed ? 'disconnected' : 'reconnecting';
+      $('#daemon').className = 'pill';
+      if (!closed) return;
+      events = null;
+      get('/api/state').then(open, error => {
+        if (error.status !== 401) retry = setTimeout(open, STREAM_RETRY_MS);
+      });
+    });
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return open();
+    events?.close();
+    events = null;
   });
+  open();
 }
 
 // How long a stream the browser gave up on waits before it is opened again

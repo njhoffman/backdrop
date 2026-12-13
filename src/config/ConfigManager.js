@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import os from 'os';
 import YAML from 'yaml';
+import { isDeepStrictEqual } from 'util';
 import { closestMatches } from '../utils/closest.js';
 import { LOAD_PER_CPU_KEYS, MAX_LOAD_PER_CPU, validateConfig } from './schema.js';
 import { presetsOf, visualizerSettings } from '../visualizer/settings.js';
@@ -474,6 +475,7 @@ export class ConfigManager {
   // the load with every problem listed, unless tolerant
   async loadConfig({ tolerant = false, writeConversions = false } = {}) {
     try {
+      this.loadedStamp = await this.fileStamp();
       const configContent = await fs.readFile(this.configPath, 'utf8');
       const { shared, sections, errors: hostErrors } = splitHosts(YAML.parse(configContent) || {});
       this.host = hostKey(sections, this.hostname());
@@ -543,6 +545,45 @@ export class ConfigManager {
     this.config[key] = fresh.config[key];
     this.userConfig[key] = fresh.userConfig[key];
     this.warnings = fresh.warnings;
+  }
+
+  // The file's modification time and size, to tell a change from the file as loaded; null without a file
+  async fileStamp() {
+    const stat = await fs.stat(this.configPath).catch(() => null);
+    return stat ? `${stat.mtimeMs}:${stat.size}` : null;
+  }
+
+  // For a long-running process other than the daemon (the web server): when the file changed since it was loaded (a
+  // hand edit, `backdrop encodes gate`, the menu's save preset), takes every section from it again but paths and keep,
+  // which the process cannot change while it runs. A section with an invalid value keeps its running value. Returns
+  // { changed, refused } (section names), or { error } for a file that no longer loads.
+  async reloadIfChanged({ keep = [] } = {}) {
+    const stamp = await this.fileStamp();
+    if (stamp === null || stamp === this.loadedStamp) return { changed: [], refused: [] };
+    this.loadedStamp = stamp;
+    const fresh = new ConfigManager(this.configPath);
+    fresh.hostname = this.hostname;
+    fresh.cpus = this.cpus;
+    try {
+      await fresh.loadConfig({ tolerant: true });
+    } catch (error) {
+      return { changed: [], refused: [], error: error.message };
+    }
+    const changed = [];
+    const refused = [];
+    for (const key of Object.keys(fresh.config)) {
+      if (key === 'paths' || keep.includes(key)) continue;
+      if (fresh.errors.some(problem => problem.startsWith(`${key}.`) || problem.startsWith(`${key} `))) {
+        refused.push(key);
+        continue;
+      }
+      if (isDeepStrictEqual(this.config[key], fresh.config[key])) continue;
+      this.config[key] = fresh.config[key];
+      this.userConfig[key] = fresh.userConfig[key];
+      changed.push(key);
+    }
+    this.warnings = fresh.warnings;
+    return { changed, refused };
   }
 
   async createDefaultConfig() {

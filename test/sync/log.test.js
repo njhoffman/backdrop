@@ -76,6 +76,21 @@ describe('sync log', () => {
     expect(minerva.db.prepare('SELECT COUNT(*) AS n FROM ratings').get().n).to.equal(1);
   });
 
+  it('lets a peer\'s rating older than the local one, which arrives last, change neither the star filter nor stats', () => {
+    const a = minerva.addMedia(pexels(9, { path: '/m/9.mp4' }));
+    const b = charon.addMedia(pexels(9));
+    // charon's 1 star was given before minerva's 3 stars, though it reaches minerva after them
+    charon.addRating(b, 1);
+    charon.db.prepare("UPDATE ratings SET created_at = '2000-01-01 00:00:00'").run();
+    charon.db.prepare("UPDATE sync_log SET created_at = '2000-01-01 00:00:00'").run();
+    minerva.addRating(a, 3);
+    exchange(minerva, charon);
+    expect(minerva.db.prepare('SELECT COUNT(*) AS n FROM ratings').get().n).to.equal(2);
+    expect(minerva.findMedia({ minRating: 3 }).map(media => media.id)).to.deep.equal([a]);
+    expect(minerva.getDetailedStats().ratings.map(row => [row.rating, row.count])).to.deep.equal([[3, 1]]);
+    expect(charon.findMedia({ minRating: 3 }).map(media => media.id)).to.deep.equal([b]);
+  });
+
   it('keeps the latest speed and bounce, and logs no change it was sent', () => {
     const a = minerva.addMedia(pexels(3));
     const b = charon.addMedia(pexels(3));

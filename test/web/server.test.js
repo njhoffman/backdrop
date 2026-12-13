@@ -267,6 +267,58 @@ describe('WebServer', () => {
       expect(await refused.json()).to.deep.equal({ error: 'tag must be a list of strings' });
     });
 
+    it('serves a made thumbnail without the queue, makes one item\'s once, and skips one nobody waits for', async () => {
+      const thumbsDir = path.join(dir, 'made');
+      config.set('paths.thumbnails', thumbsDir);
+      const file = id => path.join(dir, `item-${id}.jpg`);
+      const item = n => {
+        fs.outputFileSync(file(n), 'jpeg');
+        return db.addMedia({ kind: 'image', source: 'local', source_id: `c${n}`, path: file(n) });
+      };
+      const [cached, shared, abandoned] = [item(1), item(2), item(3)];
+      fs.outputFileSync(path.join(thumbsDir, `${cached}.jpg`), 'made');
+      const made = [];
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      const quick = new WebServer({
+        config, database: db, logger: silentLogger, display, rating, library, token, hub, staticDir: path.join(dir, 'static'),
+        thumbnail: async media => { made.push(media.id); await gate; return path.join(dir, 'thumb.jpg'); }
+      });
+      const port = await quick.listen(0);
+      const url = id => `http://127.0.0.1:${port}/thumbs/${id}.jpg`;
+      try {
+        // Two slots taken by the shared item's two requests (one job) and a blocker
+        const blocker = item(4);
+        const waiting = [fetch(url(shared), { headers: signed }), fetch(url(shared), { headers: signed }), fetch(url(blocker), { headers: signed })];
+        const gone = new AbortController();
+        const left = fetch(url(abandoned), { headers: signed, signal: gone.signal }).catch(() => null);
+        await new Promise(resolve => setTimeout(resolve, 50));
+        // Served while both slots are busy
+        expect(await (await fetch(url(cached), { headers: signed })).text()).to.equal('made');
+        gone.abort();
+        await new Promise(resolve => setTimeout(resolve, 50));
+        release();
+        await Promise.all([...waiting.map(response => response.then(r => r.text())), left]);
+        expect(made.sort()).to.deep.equal([shared, blocker].sort());
+      } finally {
+        await quick.close();
+      }
+    });
+
+    it('takes in config changes made elsewhere before each API request, not for pages', async () => {
+      const refreshConfig = sinon.stub().resolves();
+      const fresh = new WebServer({ config, database: db, logger: silentLogger, display, rating, library, visualizer, token, hub, staticDir: path.join(dir, 'static'), refreshConfig });
+      const port = await fresh.listen(0);
+      try {
+        await (await fetch(`http://127.0.0.1:${port}/visualizer`)).text();
+        expect(refreshConfig.callCount).to.equal(0);
+        await (await fetch(`http://127.0.0.1:${port}/api/visualizer`, { headers: signed })).text();
+        expect(refreshConfig.callCount).to.equal(1);
+      } finally {
+        await fresh.close();
+      }
+    });
+
     it('makes at most two thumbnails at once', async () => {
       let running = 0;
       let most = 0;

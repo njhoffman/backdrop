@@ -285,11 +285,13 @@ export class SyncService {
       return 0;
     }
     const downloaded = (summary.downloaded ?? []).map(item => item.id ?? item);
-    for (const media of kept) if (!downloaded.includes(media.id)) failed[media.id] = now;
+    // A duplicate is done with: its row went back to new, its rating to the original
+    for (const media of kept) if (!downloaded.includes(media.id) && !(summary.duplicates ?? []).includes(media.id)) failed[media.id] = now;
     this.database.setSetting(FAILED_SETTING, failed);
     this.database.setSetting(RECENT_SETTING, [...this.recentDownloads(), ...downloaded.map(() => now)]);
     // Downloaded into the inbox and appended there: moved to the library, the playlists follow from the inbox path
-    await this.follow(downloaded.map(id => ({ id, path: this.database.getMedia(id)?.path ?? null, status: 'new' })));
+    // and an original a download turned out to duplicate, which the kept rating moved to, from where it was
+    await this.follow([...downloaded.map(id => ({ id, path: this.database.getMedia(id)?.path ?? null, status: 'new' })), ...(summary.originals ?? [])]);
     return downloaded.length;
   }
 

@@ -811,6 +811,20 @@ describe('DatabaseManager', () => {
       expect(db.getStats().media.video.new).to.equal(1);
     });
 
+    it('moves a duplicate\'s ratings, a keep synced from the other machine, to the original', () => {
+      const original = db.addMedia(video({ source_id: 1, path: '/m/a.mp4' }));
+      const copy = db.addMedia(video({ source_id: 2 }));
+      db.db.prepare(`INSERT INTO ratings (media_id, rating, orientation, created_at, origin, final) VALUES (?, 2, 'landscape', CURRENT_TIMESTAMP, 'charon:4', 1)`).run(copy);
+      db.setStatus(copy, 'kept');
+
+      expect(db.markDuplicate(copy, original)).to.deep.equal({ id: original, path: '/m/a.mp4', status: 'new' });
+
+      expect(db.getMedia(original).status).to.equal('kept');
+      expect(db.getLatestRating(original)).to.include({ rating: 2, origin: 'charon:4' });
+      expect(db.getMedia(copy).status).to.equal('new');
+      expect(db.findMedia({ downloaded: false, status: 'kept' })).to.deep.equal([]);
+    });
+
     it('refuses self-references and items that were downloaded meanwhile', () => {
       const original = db.addMedia(video({ source_id: 1, path: '/m/a.mp4' }));
       const downloaded = db.addMedia(video({ source_id: 2, path: '/m/b.mp4' }));

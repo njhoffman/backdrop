@@ -170,7 +170,7 @@ export class DownloadCommand {
     const pending = this.pendingItems(kind, options.source, match, options.kept ? 'kept' : 'new');
     const items = options.ids ? options.ids.map(id => pending.find(media => media.id === id)).filter(Boolean) : pending;
     // errors: [{ id, error }], for a caller that shows them (the web Search panel)
-    const summary = { downloaded: [], duplicates: [], skipped: 0, short: 0, failed: 0, bytes: 0, errors: [] };
+    const summary = { downloaded: [], duplicates: [], originals: [], skipped: 0, short: 0, failed: 0, bytes: 0, errors: [] };
     const started = Date.now();
     const bar = this.quiet ? { setDetail() {}, update() {}, stop() {} } : new ProgressBar({ label: 'Downloading', total: Math.min(total, items.length) });
     // onProgress({ summary, media, received, size }): each item as it starts and its bytes as they arrive
@@ -198,6 +198,8 @@ export class DownloadCommand {
           }, signal);
           if (downloaded.duplicate_of) {
             summary.duplicates.push(media.id);
+            // The original as it was, when the duplicate's ratings changed its status: for sync to move its file
+            if (this.database.getMedia(downloaded.duplicate_of)?.status !== downloaded.original?.status) summary.originals.push(downloaded.original);
             const queries = this.database.getQueries(downloaded.duplicate_of);
             this.out.print(`${mark('warn')}${fmt.bold(`#${media.id}`)}  ${fmt.yellow(`${icon('duplicate')}duplicate of #${downloaded.duplicate_of}`)}`
               + fmt.dim(queries.length ? `; its queries are now ${formatQueries(queries)}` : ''));
@@ -268,8 +270,8 @@ export class DownloadCommand {
       // A purged item keeps its hash, so the same content downloaded again finds the item itself: not a duplicate
       const duplicate = this.database.getMediaBySha256(sha256);
       if (duplicate && duplicate.id !== media.id) {
-        this.database.markDuplicate(media.id, duplicate.id);
-        return this.database.getMedia(media.id);
+        const original = this.database.markDuplicate(media.id, duplicate.id);
+        return { ...this.database.getMedia(media.id), original };
       }
       await fs.move(partial, file, { overwrite: false });
       moved = true;

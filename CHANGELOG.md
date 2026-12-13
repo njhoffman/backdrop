@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.115.5] - 2026-12-13
+
+### Fixed
+
+- An item kept on the other machine whose download turns out to be the same as an item here now keeps that item,
+  moving its file into the library, instead of leaving the keep on a row with no file and trying the download again.
+- `backdrop web` takes in settings changed elsewhere (a hand edit of the config, `backdrop encodes gate`) before each
+  request, so its pages, `next` and `play` agree with the daemon; its port stays as it started.
+- Web thumbnails already made are served at once instead of waiting behind ones being made; one item's thumbnail is
+  made once however many ask, and one nobody waits for any more is not made.
+- A web page in a hidden tab closes its live connection and opens it again when shown, so six open pages no longer
+  leave the browser no connection for requests.
+
 ## [3.115.4] - 2026-12-12
 
 ### Fixed

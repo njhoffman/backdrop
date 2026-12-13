@@ -252,6 +252,25 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     await within('closing a page', page.close());
   });
 
+  it('closes its event stream while the tab is hidden, and opens it again when shown', async () => {
+    const page = await open('/');
+    await page.waitForFunction(() => document.querySelector('#daemon')?.textContent.startsWith('running'));
+    const streams = () => server.hub.streams.size;
+    expect(streams()).to.equal(1);
+    const visibility = hidden => page.evaluate(value => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    await visibility(true);
+    for (let tries = 0; streams() && tries < 50; tries++) await new Promise(resolve => setTimeout(resolve, 20));
+    expect(streams()).to.equal(0);
+    await visibility(false);
+    for (let tries = 0; !streams() && tries < 50; tries++) await new Promise(resolve => setTimeout(resolve, 20));
+    expect(streams()).to.equal(1);
+    expect(errors).to.deep.equal([]);
+    await within('closing a page', page.close());
+  });
+
   it('draws the Library, Visualizer, Config and Status pages', async () => {
     let page = await open('/library');
     await page.waitForSelector('.tile');

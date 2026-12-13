@@ -3,7 +3,7 @@ import http from 'http';
 import { pipeline } from 'stream/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { thumbnailFor } from '../library/thumbnail.js';
+import { cachedThumbnail, thumbnailFor } from '../library/thumbnail.js';
 import { presetShot } from '../visualizer/PresetShots.js';
 import { mediaJson, playingJson } from '../utils/mediaView.js';
 import { refusal } from './auth.js';
@@ -39,6 +39,8 @@ export class WebServer {
     thumbnail = media => thumbnailFor(media, config.get().paths.thumbnails, { logger, nice: true }),
     // Fetches a search result's picture from its source (fetchPreview), swapped in tests
     fetchImage = fetchPreview,
+    // Takes in config changes made elsewhere (see the default below), swapped in tests
+    refreshConfig = null,
     staticDir = STATIC_DIR, hub
   }) {
     this.config = config;
@@ -58,7 +60,18 @@ export class WebServer {
     this.fetchImage = fetchImage;
     this.token = token;
     this.version = version;
-    this.thumbnail = limited(thumbnail, THUMBNAIL_CONCURRENCY);
+    // Waiting its turn, a thumbnail whose every request has gone (a page scrolled on, closed) is not made
+    // Settings saved elsewhere since the start (a hand edit, the CLI) taken in before each API request, so the pages,
+    // next and play agree with the daemon; the web section (the port) stays as started
+    this.refreshConfig = refreshConfig ?? (async () => {
+      if (typeof config.reloadIfChanged !== 'function') return;
+      const { changed, refused, error } = await config.reloadIfChanged({ keep: ['web'] });
+      if (changed.length) logger.info('Config changed, taken in', { sections: changed });
+      if (refused.length || error) logger.warn('Config changed with invalid values, kept the running ones', { sections: refused, error });
+    });
+    this.thumbnail = limited((media, wanted) => (wanted() ? thumbnail(media) : null), THUMBNAIL_CONCURRENCY);
+    // id: { responses, made }, so one item's thumbnail is made once however many ask at a time
+    this.makingThumbnails = new Map();
     this.staticDir = staticDir;
     this.port = null;
     this.hub = hub ?? new EventHub({ runtimeDir: config.get().paths.runtime, snapshot: () => this.snapshot(), logger });
@@ -290,6 +303,7 @@ export class WebServer {
       return this.json(response, known ? 405 : 404, { error: known ? 'Method not allowed' : 'Not found' });
     }
     const [method, pattern, run] = route;
+    if (url.pathname.startsWith('/api/')) await this.refreshConfig();
     let result;
     try {
       result = await run(request, pattern.exec(url.pathname), response, url);
@@ -429,11 +443,22 @@ export class WebServer {
     return this.sendFile(response, file, 'private, max-age=3600', 'No picture for this result');
   }
 
-  // A library item's thumbnail, made when it has none (once per item at a time, at the lowest CPU priority)
+  // A library item's thumbnail, made when it has none (once per item at a time, at the lowest CPU priority); one made
+  // already is served at once, never queued behind ones being made
   async thumbnailFile(response, id) {
     const media = this.database.getMedia(id);
     if (!media?.path) throw new HttpError(404, 'No such item');
-    const file = await this.thumbnail(media);
+    const cached = await cachedThumbnail(media, this.config.get().paths.thumbnails);
+    if (cached) return this.sendFile(response, cached, 'private, max-age=300', 'No thumbnail for this item');
+    let job = this.makingThumbnails.get(id);
+    if (!job) {
+      const responses = new Set();
+      job = { responses, made: this.thumbnail(media, () => [...responses].some(waiting => !waiting.destroyed)).finally(() => this.makingThumbnails.delete(id)) };
+      this.makingThumbnails.set(id, job);
+    }
+    job.responses.add(response);
+    const file = await job.made;
+    if (response.destroyed) return undefined;
     if (!file) throw new HttpError(404, 'No thumbnail for this item');
     return this.sendFile(response, file, 'private, max-age=300', 'No thumbnail for this item');
   }

@@ -768,19 +768,28 @@ export class DatabaseManager {
   }
 
   // Records that a pending item's download matched an existing item, so it is not fetched again,
-  // and moves its search results to that item so the original keeps every query that found it
+  // and moves its search results to that item so the original keeps every query that found it. Its ratings move too
+  // (a keep synced from the other machine made the row and queued the download): the original's status follows from
+  // them as a rating there would. Returns the original as it was before ({ id, path, status }), for its file.
   markDuplicate(mediaId, originalId) {
     if (mediaId === originalId) throw new Error('An item cannot duplicate itself');
-    this.transaction(() => {
+    return this.transaction(() => {
       const media = this.getMedia(mediaId);
-      if (!media || media.path || !this.getMedia(originalId)) throw new Error('Media changed during download');
+      const original = this.getMedia(originalId);
+      if (!media || media.path || !original) throw new Error('Media changed during download');
       this.updateMedia(mediaId, { duplicate_of: originalId });
+      if (this.db.prepare('UPDATE ratings SET media_id = ? WHERE media_id = ?').run(originalId, mediaId).changes) {
+        const status = this.statusOf(originalId);
+        if (status !== original.status) this.setStatus(originalId, status);
+        if (media.status !== 'new') this.setStatus(mediaId, 'new');
+      }
       this.db.prepare(`
         INSERT INTO search_results (search_id, media_id, rank)
         SELECT search_id, ?, rank FROM search_results WHERE media_id = ?
         ON CONFLICT (search_id, media_id) DO UPDATE SET rank = MIN(rank, excluded.rank)
       `).run(originalId, mediaId);
       this.db.prepare('DELETE FROM search_results WHERE media_id = ?').run(mediaId);
+      return { id: original.id, path: original.path, status: original.status };
     });
   }
 
