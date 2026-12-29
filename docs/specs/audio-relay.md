@@ -84,7 +84,8 @@ watchers (the pages' and the automatic preset's) follow it. The page names carry
 (`minerva-HDMI-0-lyrics`), so they cannot meet the server's own pages there. When the relay ends the pages come back to
 the sleeved here. Lyrics timing relies on the two clocks agreeing (sleeved stamps playback in epoch milliseconds), as
 NTP keeps them. The automatic preset samples the cover from the server's sleeved through the tunnel
-(`<url>art/current?key=<track key>`, the lyrics message's key without its `player:` prefix, `serverArtUrl`), since the
+(`<url>art/current?key=<track key>&token=<token>`, the lyrics message's key without its `player:` prefix and the token the
+server's sleeved said in its hello over the forwarded socket, `serverArtUrl`), since the
 player here has none. `only_while_playing` and `wallpaper_dim` keep working: the relay sink plays exactly while the server does,
 because the pipe stops once the server falls quiet.
 

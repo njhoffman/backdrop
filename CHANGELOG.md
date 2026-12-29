@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.116.0] - 2026-12-28
+
+### Changed
+
+- The cover backdrop samples from sleeved (`palette.source: cover`, the automatic preset, the audio relay's server)
+  is asked for with the token sleeved's hello says, which sleeve 0.108.0 wants on its cover; a sleeve that says none
+  is asked as before.
+
 ## [3.115.4] - 2026-12-12
 
 ### Fixed
