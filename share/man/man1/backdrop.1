@@ -1620,20 +1620,31 @@ Whether it is on
 .TP
 \fBbackdrop\fR \fBaudio\fR [\fBstatus\fR] [\fB\-\-follow\fR] [\fB\-\-json\fR]
 .br
+\fBbackdrop\fR \fBaudio\fR \fBhold\fR \fBserver\fR | \fBclient\fR | \fBauto\fR
+.br
 \fBbackdrop\fR \fBaudio\fR \fBwatch\fR
 Show which machine plays the music (audio_relay).
 .IP
-With audio_relay.peer, the machine playing alone serves the music and its lyrics to the other. watch is what the other machine runs here over SSH.
+With audio_relay.peer, the machine playing alone serves the music and its lyrics to the other. hold keeps a role whatever plays, across restarts, until hold auto. watch is what the other machine runs here over SSH.
 .RS
 .TP
 \fBstatus\fR
 The roles and the relay (the default)
 .TP
+\fBhold\fR
+Keep a role by hand, or let the music decide again
+.TP
 \fBwatch\fR
 Report this machine's players as JSON lines, for the peer
 .TP
-\fIACTION\fR
-What to do (status, watch; default: status)
+\fBserver\fR
+Never relay the other machine's music
+.TP
+\fBclient\fR
+Relay the other machine's music, whatever plays here
+.TP
+\fBauto\fR
+The machine playing alone serves (the default)
 .TP
 \fB\-\-follow\fR
 With status: print it again on each change
@@ -1655,6 +1666,27 @@ Which machine plays, and the relay
 backdrop audio \-\-follow
 .fi
 Print it again on each change
+.RE
+.PP
+.RS
+.nf
+backdrop audio hold client
+.fi
+Show the other machine's music while both play
+.RE
+.PP
+.RS
+.nf
+backdrop audio hold server
+.fi
+Stop relaying the other machine's music
+.RE
+.PP
+.RS
+.nf
+backdrop audio hold auto
+.fi
+Let the music decide again
 .RE
 .RE
 .TP

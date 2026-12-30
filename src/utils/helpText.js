@@ -471,16 +471,25 @@ everywhere until it ends. auto picks the preset from the music and the wallpaper
   },
   audio: {
     summary: 'Show which machine plays the music (audio_relay)',
-    description: `With audio_relay.peer, the machine playing alone serves the music and its lyrics to the other. watch is
-what the other machine runs here over SSH.`,
-    usage: ['backdrop audio [status] [--follow] [--json]', 'backdrop audio watch'],
+    description: `With audio_relay.peer, the machine playing alone serves the music and its lyrics to the other. hold
+keeps a role whatever plays, across restarts, until hold auto. watch is what the other machine runs here over SSH.`,
+    usage: ['backdrop audio [status] [--follow] [--json]', 'backdrop audio hold server | client | auto', 'backdrop audio watch'],
     commands: [
       ['status', 'The roles and the relay (the default)'],
+      ['hold', 'Keep a role by hand, or let the music decide again'],
       ['watch', 'Report this machine\'s players as JSON lines, for the peer']
+    ],
+    arguments: [
+      ['server', 'Never relay the other machine\'s music'],
+      ['client', 'Relay the other machine\'s music, whatever plays here'],
+      ['auto', 'The machine playing alone serves (the default)']
     ],
     examples: [
       ['backdrop audio', 'Which machine plays, and the relay'],
-      ['backdrop audio --follow', 'Print it again on each change']
+      ['backdrop audio --follow', 'Print it again on each change'],
+      ['backdrop audio hold client', 'Show the other machine\'s music while both play'],
+      ['backdrop audio hold server', 'Stop relaying the other machine\'s music'],
+      ['backdrop audio hold auto', 'Let the music decide again']
     ],
     seeAlso: ['backdrop status']
   },
@@ -624,6 +633,7 @@ export const TOPIC_HELP = {
   landscape: { summary: 'Items wider than tall' },
   portrait: { summary: 'Items taller than wide' },
   status: { summary: 'Show the state: of the screensaver, audio relay, offloading or encodes' },
+  auto: { summary: 'Let backdrop decide: the visualizer preset, or the audio role' },
   default: { examples: [['backdrop offload send default', 'Send jobs as offload.send says again']] },
   all: { examples: [['backdrop encodes force all', 'Start every reversed and smoothed copy waiting, now']] }
 };

@@ -4,8 +4,11 @@ import os from 'os';
 import { promisify } from 'util';
 import { MusicWatcher } from '../audio/MusicWatcher.js';
 import { WATCH_PROTOCOL } from '../audio/PeerLink.js';
+import { HOLD_SETTING, HOLDS } from '../audio/roles.js';
+import { sendControl as sendRequest } from '../display/control.js';
 import { audioPath } from '../display/runtimeFiles.js';
-import { setJsonOutput } from '../utils/output.js';
+import { readState as readDaemonState } from '../display/state.js';
+import { out, setJsonOutput } from '../utils/output.js';
 export { AUDIO_ACTIONS } from './actions.js';
 
 const execFileAsync = promisify(execFile);
@@ -34,10 +37,18 @@ export function readAudioStatus(runtimeDir) {
 
 // One line for a person: the role, the other machine, and the server's player and volume
 export function describeAudio(status) {
+  const line = describeRole(status);
+  return status.hold && status.hold !== 'auto' && status.running ? `${line} (held)` : line;
+}
+
+function describeRole(status) {
   const level = status.muted ? 'muted' : status.volume === null || status.volume === undefined ? null : `${status.volume}%`;
   const playing = [status.player, level].filter(Boolean).join(' ');
   if (status.role === 'server') return `server for ${status.peer}${playing ? `: ${playing}` : ''}`;
-  if (status.role === 'client') return `client of ${status.server}${playing ? `: ${playing}` : ''}`;
+  if (status.role === 'client') {
+    const down = [status.relay && !status.relay.up && 'relay down', status.lyricsTunnel && !status.lyricsTunnel.up && 'lyrics down'].filter(Boolean);
+    return `client of ${status.server}${playing ? `: ${playing}` : ''}${down.length ? ` (${down.join(', ')})` : ''}`;
+  }
   if (!status.running) return 'local (daemon not running)';
   if (!status.enabled) return 'local (audio_relay off)';
   return status.reachable ? 'local' : `local (${status.peer} unreachable)`;
@@ -49,14 +60,28 @@ export function describeAudio(status) {
 export class AudioCommand {
   constructor(config, database, logger, {
     spawn = spawnProcess, exec = defaultExec, input = process.stdin, output = process.stdout,
-    watch = fs.watch, musicWatcher = options => new MusicWatcher(options), hostname = () => config.hostname?.() ?? os.hostname()
+    watch = fs.watch, musicWatcher = options => new MusicWatcher(options), hostname = () => config.hostname?.() ?? os.hostname(),
+    readState = readDaemonState, sendControl = sendRequest
   } = {}) {
-    Object.assign(this, { config, logger, spawn, exec, input, output, watch, musicWatcher, hostname });
+    Object.assign(this, { config, database, logger, spawn, exec, input, output, watch, musicWatcher, hostname, readState, sendControl });
   }
 
-  run(action = 'status', options = {}) {
+  run(action = 'status', options = {}, value = null) {
     if (action === 'watch') return this.watchMusic();
+    if (action === 'hold') return this.hold(value);
     return this.status(options);
+  }
+
+  // `backdrop audio hold server|client|auto`: kept in the database, and the running daemon decides the role again
+  async hold(value) {
+    if (!HOLDS.includes(value)) throw new Error(`backdrop audio hold takes ${HOLDS.join(', ')}`);
+    if (value === 'auto') this.database.deleteSetting(HOLD_SETTING);
+    else this.database.setSetting(HOLD_SETTING, value);
+    const state = await this.readState(this.runtimeDir);
+    if (state) await this.sendControl(this.runtimeDir, state, { audio_hold: true }, { logfile: this.config.get().paths.logfile });
+    out.success(value === 'auto' ? 'The music decides the audio role again' : `Audio role held as ${value} until backdrop audio hold auto`);
+    if (!this.config.get().audio_relay?.enabled) out.warn('audio_relay is off: the hold applies once it is on');
+    return 0;
   }
 
   get runtimeDir() {

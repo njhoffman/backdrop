@@ -10,7 +10,7 @@ const PLAYING = { active: true, player: 'spotify', sink: 'bluez_output.1', volum
 const QUIET = { active: false, player: null, sink: 'alsa_output.hdmi', volume: 80, muted: false };
 
 describe('AudioRelay', () => {
-  let runtimeDir, daemon, watcher, link, pipe, sources, routes, sockets, tunnel, relay;
+  let runtimeDir, daemon, watcher, link, pipe, sources, routes, sockets, tunnel, relay, held;
 
   const make = (settings = { enabled: true, peer: 'minerva' }) => {
     const config = makeConfig();
@@ -19,7 +19,9 @@ describe('AudioRelay', () => {
     routes = [];
     sockets = [];
     tunnel = null;
+    held = {};
     daemon = {
+      database: { getSetting: (key, fallback) => held[key] ?? fallback },
       config, runtimeDir, logger: silentLogger, spawn() {}, exec: async () => '', stopping: false,
       enqueue: task => Promise.resolve().then(task),
       visualizers: {
@@ -92,7 +94,7 @@ describe('AudioRelay', () => {
     expect(pipe.calls.at(-1)).to.deep.equal(['start', 'bluez_output.1']);
     expect(sources).to.deep.equal(['backdrop_relay.monitor']);
     expect(status()).to.include({ role: 'client', server: 'minerva', player: 'spotify', volume: 54, reachable: true });
-    expect(relay.summary()).to.deep.equal({ role: 'client', peer: 'minerva', server: 'minerva', reachable: true });
+    expect(relay.summary()).to.deep.equal({ role: 'client', peer: 'minerva', server: 'minerva', reachable: true, hold: 'auto' });
 
     // The server's volume changes: audio.json follows, the pipe and the visualizer stay
     await relay.onPeer({ host: 'minerva', ...PLAYING, volume: 70 });
@@ -109,6 +111,44 @@ describe('AudioRelay', () => {
     expect(pipe.calls.at(-1)).to.deep.equal(['stop']);
     expect(sources).to.deep.equal(['backdrop_relay.monitor', null]);
     expect(status()).to.include({ role: 'local', server: null, player: null });
+  });
+
+  it('writes the relay pipe\'s and the lyrics tunnel\'s health while a client, again on each change', async () => {
+    await make().begin();
+    let health = { up: true, restarts: 0, lastError: null, since: '2026-12-29T10:00:00.000Z' };
+    pipe.health = () => health;
+    expect(status()).to.include({ relay: null, lyricsTunnel: null });
+    await relay.onPeer({ host: 'minerva', ...PLAYING });
+    expect(status().relay).to.deep.equal(health);
+    tunnel.health = () => ({ up: false, lastError: { at: '2026-12-29T10:00:01.000Z', message: 'Connection refused' } });
+    health = { up: false, restarts: 1, lastError: { at: '2026-12-29T10:00:02.000Z', message: 'ssh ended (255)' }, since: null };
+    pipe.options.onChange();
+    await relay.writing;
+    expect(status().relay).to.deep.equal(health);
+    expect(status().lyricsTunnel).to.deep.equal({ up: false, lastError: { at: '2026-12-29T10:00:01.000Z', message: 'Connection refused' } });
+    // Local again: neither
+    await relay.onLocal(PLAYING);
+    expect(status()).to.include({ relay: null, lyricsTunnel: null });
+  });
+
+  it('keeps the role held by audio hold, deciding again when asked', async () => {
+    await make().begin();
+    await relay.onLocal(PLAYING);
+    await relay.onPeer({ host: 'minerva', ...PLAYING });
+    expect(status()).to.include({ role: 'local', hold: 'auto' });
+    // Both play: the visualizer follows the other machine's music
+    held['audio.hold'] = 'client';
+    await relay.decide();
+    expect(status()).to.include({ role: 'client', hold: 'client', server: 'minerva' });
+    expect(pipe.calls.at(-1)).to.deep.equal(['start', 'bluez_output.1']);
+    held['audio.hold'] = 'server';
+    await relay.decide();
+    expect(status()).to.include({ role: 'server', hold: 'server' });
+    expect(pipe.calls.at(-1)).to.deep.equal(['stop']);
+    // A value the database should not hold counts as auto
+    held['audio.hold'] = 'sideways';
+    await relay.decide();
+    expect(status()).to.include({ role: 'local', hold: 'auto' });
   });
 
   it('is the server while only it plays, with its own player and volume, and local once the peer is gone', async () => {

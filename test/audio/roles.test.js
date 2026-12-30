@@ -21,6 +21,16 @@ describe('audio roles', () => {
     expect(decideRole(null, null)).to.equal('local');
   });
 
+  it('keeps a role held by hand whatever plays, a held client only while the other machine is reached', () => {
+    for (const [local, peer] of [[playing, quiet], [quiet, playing], [playing, playing], [quiet, null]]) {
+      expect(decideRole(local, peer, 'server')).to.equal('server');
+    }
+    expect(decideRole(playing, playing, 'client')).to.equal('client');
+    expect(decideRole(playing, quiet, 'client')).to.equal('client');
+    expect(decideRole(playing, null, 'client')).to.equal('local');
+    expect(decideRole(playing, playing, 'auto')).to.equal('local');
+  });
+
   it('names the host whose speakers play', () => {
     expect(serverHost('server', 'charon', 'minerva')).to.equal('charon');
     expect(serverHost('client', 'minerva', 'charon')).to.equal('charon');

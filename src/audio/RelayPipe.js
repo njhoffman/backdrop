@@ -32,15 +32,32 @@ export function relayModules(listing) {
 
 export class RelayPipe {
   // onSinkMade: RELAY_SINK was gone when the pipe started again (the sound server here restarted) and was made anew, so
-  // what records its monitor has to open it again
-  constructor({ host, spawn, exec, logger, ssh = 'ssh', firstDelay = FIRST_DELAY_MS, maxDelay = MAX_DELAY_MS, now = Date.now, onSinkMade = null }) {
-    Object.assign(this, { host, spawn, exec, logger, ssh, firstDelay, maxDelay, now, onSinkMade });
+  // what records its monitor has to open it again. onChange: health() changed (the pipe opened, ended or stopped).
+  constructor({ host, spawn, exec, logger, ssh = 'ssh', firstDelay = FIRST_DELAY_MS, maxDelay = MAX_DELAY_MS, now = Date.now, onSinkMade = null, onChange = null }) {
+    Object.assign(this, { host, spawn, exec, logger, ssh, firstDelay, maxDelay, now, onSinkMade, onChange });
     this.sink = null;
     this.children = [];
     this.running = false;
     this.timer = null;
     this.delay = firstDelay;
     this.startedAt = null;
+    this.restarts = 0;
+    this.lastError = null;
+  }
+
+  // For audio.json: whether the pipe runs, how often it ended and started again since the relay began, the last
+  // reason it ended ({ at, message }, ISO time) and since when it runs (ISO time), or null
+  health() {
+    const up = this.running && this.children.length > 0;
+    return { up, restarts: this.restarts, lastError: this.lastError, since: up && this.startedAt !== null ? new Date(this.startedAt).toISOString() : null };
+  }
+
+  changed() {
+    try {
+      this.onChange?.();
+    } catch (error) {
+      this.logger.warn('Failed to report the relay', { error: error.message });
+    }
   }
 
   // Relays from the server's sink, starting the pipe or moving it to a new sink
@@ -49,6 +66,8 @@ export class RelayPipe {
     this.sink = sink;
     if (!this.running) {
       this.running = true;
+      this.restarts = 0;
+      this.lastError = null;
       await this.makeSink();
     }
     this.end();
@@ -59,6 +78,7 @@ export class RelayPipe {
     if (!this.running) return;
     this.running = false;
     this.end();
+    this.changed();
     await this.release();
   }
 
@@ -113,12 +133,16 @@ export class RelayPipe {
       for (const child of pair) child.kill?.('SIGTERM');
       if (!this.running || this.children !== pair) return;
       this.children = [];
+      this.lastError = { at: new Date(this.now()).toISOString(), message: missing ? `${which === 'ssh' ? this.ssh : 'pacat'} is not installed` : `${which} ended (${code})` };
       // A program not installed fails the same way every time: no SSH login to the peer every 30 s for it, until the
       // relay starts again (a reconfigure or a new role)
       if (missing) {
         this.logger.error('Audio relay cannot run: a program is missing', { host: this.host, program: which === 'ssh' ? this.ssh : 'pacat' });
+        this.changed();
         return;
       }
+      this.restarts++;
+      this.changed();
       if (this.now() - this.startedAt >= STEADY_MS) this.delay = this.firstDelay;
       this.logger.warn('Audio relay ended, starting it again', { host: this.host, which, code, delay: this.delay });
       this.timer = setTimeout(() => {
@@ -132,6 +156,7 @@ export class RelayPipe {
     record.on('exit', code => finish('ssh', code));
     play.on('exit', code => finish('pacat', code));
     this.logger.info('Audio relay started', { host: this.host, sink });
+    this.changed();
   }
 
   end() {

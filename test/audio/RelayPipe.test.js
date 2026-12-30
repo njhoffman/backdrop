@@ -120,6 +120,35 @@ describe('RelayPipe', () => {
     expect(made).to.equal(1);
   });
 
+  it('reports its health: up, the restarts and the last reason it ended, telling each change', async () => {
+    let changes = 0;
+    const relay = new RelayPipe({
+      host: 'charon', exec, spawn, firstDelay: 100, maxDelay: 300, now: () => clock.now, onChange: () => { changes++; },
+      logger: { info() {}, debug() {}, warn() {}, error() {} }
+    });
+    expect(relay.health()).to.deep.equal({ up: false, restarts: 0, lastError: null, since: null });
+    await relay.start('a');
+    expect(relay.health()).to.deep.equal({ up: true, restarts: 0, lastError: null, since: new Date(0).toISOString() });
+    expect(changes).to.equal(1);
+    await clock.tickAsync(500);
+    children[0].child.emit('exit', 255);
+    expect(relay.health()).to.deep.equal({ up: false, restarts: 1, lastError: { at: new Date(500).toISOString(), message: 'ssh ended (255)' }, since: null });
+    expect(changes).to.equal(2);
+    await clock.tickAsync(100);
+    expect(relay.health()).to.include({ up: true, restarts: 1 });
+    expect(relay.health().since).to.equal(new Date(600).toISOString());
+    expect(changes).to.equal(3);
+    await relay.stop();
+    expect(relay.health().up).to.equal(false);
+    expect(changes).to.equal(4);
+    // A new start counts afresh
+    await relay.start('a');
+    expect(relay.health()).to.include({ up: true, restarts: 0, lastError: null });
+    children.at(-1).child.emit('error', Object.assign(new Error('spawn pacat ENOENT'), { code: 'ENOENT' }));
+    expect(relay.health()).to.include({ up: false, restarts: 0 });
+    expect(relay.health().lastError.message).to.equal('pacat is not installed');
+  });
+
   it('gives up while pacat or ssh is missing, rather than log into the peer every 30 s', async () => {
     const errors = [];
     const relay = new RelayPipe({

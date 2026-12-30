@@ -165,6 +165,9 @@ backdrop screensaver                          # Toggle it
 backdrop screensaver status                   # Whether it is on
 backdrop audio                                # Which machine plays, and the relay
 backdrop audio --follow                       # Print it again on each change
+backdrop audio hold client                    # Show the other machine's music while both play
+backdrop audio hold server                    # Stop relaying the other machine's music
+backdrop audio hold auto                      # Let the music decide again
 backdrop offload                              # The workers here and the hosts this machine sends to
 backdrop offload accept off                   # Take no more jobs from other machines
 backdrop offload stop --host minerva          # End the workers on minerva

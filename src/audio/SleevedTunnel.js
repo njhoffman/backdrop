@@ -47,19 +47,34 @@ export function tunnelArgs(host, { socket, remoteSocket, port, remotePort = SLEE
 }
 
 export class SleevedTunnel {
-  // onReady({ url, socket }) once the forwards are up, after every (re)connection
+  // onReady({ url, socket }) once the forwards are up, after every (re)connection; onChange when health() changed
   constructor({
     host, runtimeDir, spawn, exec, logger, onReady, ssh = 'ssh', remotePort = SLEEVED_PORT, findPort = freePort,
     exists = file => fs.pathExists(file), firstDelay = FIRST_DELAY_MS, maxDelay = MAX_DELAY_MS, readyTimeout = READY_MS,
-    pollDelay = POLL_MS, now = Date.now
+    pollDelay = POLL_MS, now = Date.now, onChange = null
   }) {
-    Object.assign(this, { host, runtimeDir, spawn, exec, logger, onReady, ssh, remotePort, findPort, exists, firstDelay, maxDelay, readyTimeout, pollDelay, now });
+    Object.assign(this, { host, runtimeDir, spawn, exec, logger, onReady, ssh, remotePort, findPort, exists, firstDelay, maxDelay, readyTimeout, pollDelay, now, onChange });
+    this.ready = false;
+    this.lastError = null;
     this.socket = path.join(runtimeDir, PEER_SOCKET);
     this.port = null;
     this.child = null;
     this.running = false;
     this.timer = null;
     this.delay = firstDelay;
+  }
+
+  // For audio.json: whether the forwards are up, and the last reason they went down or did not come up ({ at, message })
+  health() {
+    return { up: this.ready, lastError: this.lastError };
+  }
+
+  changed() {
+    try {
+      this.onChange?.();
+    } catch (error) {
+      this.logger.warn('Failed to report the lyrics tunnel', { error: error.message });
+    }
   }
 
   start() {
@@ -115,6 +130,8 @@ export class SleevedTunnel {
       if (ended || this.child !== child) return;
       if (await this.exists(this.socket)) {
         ready = true;
+        this.ready = true;
+        this.changed();
         this.logger.info('Following the server\'s lyrics', { host: this.host, port: this.port });
         this.onReady({ url: `http://127.0.0.1:${this.port}/`, socket: this.socket });
         return;
@@ -126,6 +143,9 @@ export class SleevedTunnel {
 
   retry(reason) {
     if (!this.running) return;
+    this.ready = false;
+    this.lastError = { at: new Date(this.now()).toISOString(), message: String(reason) };
+    this.changed();
     this.logger.warn('Lost the way to the server\'s lyrics, connecting again', { host: this.host, reason, delay: this.delay });
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {

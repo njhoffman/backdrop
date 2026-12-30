@@ -468,11 +468,12 @@ class BackdropApp {
     program.command('screensaver').description('Show nothing but the wallpaper and visualizers on an empty workspace, until asked to stop: on, off, toggle (the default) or status')
       .addArgument(new Argument('[action]', 'What to do').choices(SCREENSAVER_ACTIONS).default('toggle'))
       .action(this.action(action => screensaver.run(action)));
-    program.command('audio').description('Show which machine plays the music (audio_relay): status (the default) or, run by the other machine over SSH, watch')
+    program.command('audio').description('Show which machine plays the music (audio_relay): status (the default), hold a role by hand, or, run by the other machine over SSH, watch')
       .addArgument(new Argument('[action]', 'What to do').choices(AUDIO_ACTIONS).default('status'))
+      .argument('[value]', 'With hold: server, client or auto')
       .option('--follow', 'With status: print it again on each change')
       .option(...jsonOption)
-      .action(this.action((action, options) => audio.run(action, options)));
+      .action(this.action((action, value, options) => audio.run(action, options, value)));
     program.command('offload').description('Encodes on other machines (offload.hosts): the workers running here and the switches (status, the default), whether this machine takes jobs (accept on|off|default) and sends them (send on|off|default), pause or resume every encode of this machine\'s daemon, or stop the workers running here')
       .addArgument(new Argument('[action]', 'What to do').choices(OFFLOAD_ACTIONS).default('status'))
       .argument('[value]', 'With accept and send: on, off or default (back to offload.accept or offload.send)')

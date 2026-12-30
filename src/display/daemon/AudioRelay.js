@@ -4,7 +4,7 @@ import { MusicWatcher } from '../../audio/MusicWatcher.js';
 import { PeerLink } from '../../audio/PeerLink.js';
 import { RelayPipe } from '../../audio/RelayPipe.js';
 import { SleevedTunnel } from '../../audio/SleevedTunnel.js';
-import { decideRole, serverHost } from '../../audio/roles.js';
+import { HOLD_SETTING, HOLDS, decideRole, serverHost } from '../../audio/roles.js';
 import { RELAY_SINK } from '../../audio/streams.js';
 import { audioPath } from '../runtimeFiles.js';
 
@@ -62,7 +62,8 @@ export class AudioRelay {
     // A daemon killed as a client leaves its sink; one that is not a client has no use for it
     // The sink made again after the sound server here restarted: the visualizer opens its monitor again
     this.pipe = this.relayPipe({ host: peer, spawn, exec, logger,
-      onSinkMade: () => (this.relaying && !this.daemon.stopping ? this.daemon.enqueue(() => this.daemon.visualizers.reload()) : undefined) });
+      onSinkMade: () => (this.relaying && !this.daemon.stopping ? this.daemon.enqueue(() => this.daemon.visualizers.reload()) : undefined),
+      onChange: () => this.healthChanged() });
     await this.pipe.release();
     this.watcher = this.musicWatcher({
       players, grace: grace * 1000, spawn, exec, logger,
@@ -124,9 +125,19 @@ export class AudioRelay {
     return this.deciding;
   }
 
+  // The role held by `backdrop audio hold`, or auto
+  get hold() {
+    try {
+      const hold = this.daemon.database?.getSetting(HOLD_SETTING, 'auto');
+      return HOLDS.includes(hold) ? hold : 'auto';
+    } catch {
+      return 'auto';
+    }
+  }
+
   async apply() {
     if (!this.watcher) return;
-    const role = decideRole(this.local, this.remote);
+    const role = decideRole(this.local, this.remote, this.hold);
     if (role !== this.role) {
       this.daemon.logger.info('Audio role', { role, peer: this.peer, from: this.role });
       this.role = role;
@@ -151,6 +162,7 @@ export class AudioRelay {
     if (on && this.settings.lyrics !== false && !this.tunnel) {
       this.tunnel = this.sleevedTunnel({
         host: this.peer, runtimeDir: this.daemon.runtimeDir, spawn: this.daemon.spawn, exec: this.daemon.exec, logger: this.daemon.logger,
+        onChange: () => this.healthChanged(),
         onReady: ({ url, socket }) => (this.tunnel
           ? this.useSleeved({ url, socket, page: this.hostname() }).catch(error => this.daemon.logger.error('Audio relay failed', { error: error.message }))
           : undefined)
@@ -180,7 +192,13 @@ export class AudioRelay {
     await this.daemon.enqueue(() => this.daemon.visualizers.setRelaySource(source));
   }
 
-  // What audio.json holds: the role, the host whose speakers play, and that host's player, volume and mute
+  // The pipe or the lyrics tunnel went up or down: audio.json says so, for polybar and doctor
+  healthChanged() {
+    if (this.watcher && !this.daemon.stopping) this.write().catch(() => {});
+  }
+
+  // What audio.json holds: the role, the host whose speakers play, and that host's player, volume and mute; while a
+  // client, the health of the relay pipe and the lyrics tunnel
   status() {
     const server = serverHost(this.role, this.hostname(), this.peer);
     const playing = this.role === 'client' ? this.remote : this.local;
@@ -190,6 +208,8 @@ export class AudioRelay {
       peer: this.peer,
       enabled: this.enabled,
       role: this.role,
+      // The role held by hand (server or client), or auto
+      hold: this.hold,
       server,
       reachable: this.remote !== null,
       player: server ? playing?.player ?? null : null,
@@ -198,6 +218,10 @@ export class AudioRelay {
       muted: Boolean(playing?.muted),
       since: this.since,
       lyricsFrom: this.sleevedRoute ? this.peer : null,
+      // { up, restarts, lastError: { at, message } | null, since } while relaying, else null
+      relay: this.relaying && this.pipe?.health ? this.pipe.health() : null,
+      // { up, lastError } while following the server's lyrics, else null
+      lyricsTunnel: this.tunnel?.health ? this.tunnel.health() : null,
       local: this.local,
       remote: this.remote
     };
@@ -206,8 +230,8 @@ export class AudioRelay {
   // For state.json
   summary() {
     if (!this.enabled) return null;
-    const { role, peer, server, reachable } = this.status();
-    return { role, peer, server, reachable };
+    const { role, peer, server, reachable, hold } = this.status();
+    return { role, peer, server, reachable, hold };
   }
 
   // One write at a time, each with the status as it is when its turn comes: begin's write and the first role decision

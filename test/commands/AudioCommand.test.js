@@ -1,5 +1,7 @@
 import { expect } from 'chai';
 import fs from 'fs-extra';
+import sinon from 'sinon';
+import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import os from 'os';
 import path from 'path';
 import { PassThrough } from 'stream';
@@ -35,6 +37,41 @@ describe('AudioCommand', () => {
     expect(describeAudio({ running: true, enabled: true, role: 'local', peer: 'minerva', reachable: false })).to.equal('local (minerva unreachable)');
     expect(describeAudio({ running: true, enabled: false, role: 'local' })).to.equal('local (audio_relay off)');
     expect(describeAudio({ running: false, role: 'local' })).to.equal('local (daemon not running)');
+  });
+
+  it('says when a client\'s relay or lyrics are down, and when a role is held', () => {
+    const client = { running: true, role: 'client', server: 'minerva', player: 'spotify', volume: 54 };
+    expect(describeAudio({ ...client, relay: { up: true }, lyricsTunnel: { up: true } })).to.equal('client of minerva: spotify 54%');
+    expect(describeAudio({ ...client, relay: { up: false }, lyricsTunnel: { up: false } })).to.equal('client of minerva: spotify 54% (relay down, lyrics down)');
+    expect(describeAudio({ ...client, hold: 'client' })).to.equal('client of minerva: spotify 54% (held)');
+    expect(describeAudio({ running: true, role: 'server', peer: 'minerva', hold: 'server' })).to.equal('server for minerva (held)');
+    expect(describeAudio({ ...client, hold: 'auto' })).to.equal('client of minerva: spotify 54%');
+  });
+
+  it('holds a role in the database and has the running daemon decide again', async () => {
+    const database = new DatabaseManager();
+    database.initialize(':memory:');
+    sinon.stub(console, 'log');
+    sinon.stub(console, 'error');
+    try {
+      const sent = [];
+      const hold = new AudioCommand(config, database, silentLogger, {
+        output, readState: async () => ({ pid: 1 }), sendControl: async (dir, state, change) => { sent.push(change); return state; }
+      });
+      await hold.run('hold', {}, 'client');
+      expect(database.getSetting('audio.hold')).to.equal('client');
+      expect(sent).to.deep.equal([{ audio_hold: true }]);
+      await hold.run('hold', {}, 'auto');
+      expect(database.getSetting('audio.hold')).to.equal(null);
+      expect(await hold.run('hold', {}, 'sideways').catch(error => error.message)).to.equal('backdrop audio hold takes server, client, auto');
+      // No daemon: kept for its start
+      const quiet = new AudioCommand(config, database, silentLogger, { output, readState: async () => null, sendControl: async () => { throw new Error('sent'); } });
+      await quiet.run('hold', {}, 'server');
+      expect(database.getSetting('audio.hold')).to.equal('server');
+    } finally {
+      sinon.restore();
+      database.close();
+    }
   });
 
   it('reads the local role when the file is missing or its daemon is gone', () => {

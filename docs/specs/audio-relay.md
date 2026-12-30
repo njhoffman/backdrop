@@ -51,6 +51,11 @@ Music starting counts at once. Music stopping counts only after `grace` seconds,
 hand the music back and forth. Each machine decides its own role from the same two snapshots, so the two agree once
 both snapshots have arrived.
 
+`backdrop audio hold server|client|auto` keeps a role by hand, in the database setting `audio.hold`, across restarts:
+`server` never relays the other machine's music (a flapping relay stopped), `client` relays it while the peer can be
+reached, whatever plays here (the visualizer on the other machine's music while both play), and `auto` goes back to
+the table. The hold is this machine's alone: the peer still decides its own role from the table.
+
 ## Parts
 
 - `src/audio/streams.js` reads a snapshot with `pactl -f json`: `{ active, player, sink, volume, muted }`. The sink
@@ -91,17 +96,24 @@ because the pipe stops once the server falls quiet.
 
 ## audio.json
 
-The daemon writes `audio.json` to the runtime dir (`$XDG_RUNTIME_DIR/backdrop/audio.json`) on every change of role
-or of the server's volume, and removes it when it stops:
+The daemon writes `audio.json` to the runtime dir (`$XDG_RUNTIME_DIR/backdrop/audio.json`) on every change of role,
+of the server's volume, or of the relay pipe or lyrics tunnel going up or down, and removes it when it stops:
 
 ```json
-{ "pid": 4242, "host": "minerva", "peer": "charon", "enabled": true, "role": "client", "server": "charon",
+{ "pid": 4242, "host": "minerva", "peer": "charon", "enabled": true, "role": "client", "hold": "auto", "server": "charon",
   "reachable": true, "player": "spotify", "sink": "bluez_output.AC_BF_71_3A_B8_92.1", "volume": 54, "muted": false,
-  "since": 1795850000000, "lyricsFrom": "charon", "local": { "active": false }, "remote": { "active": true } }
+  "since": 1795850000000, "lyricsFrom": "charon",
+  "relay": { "up": true, "restarts": 1, "lastError": { "at": "2026-12-29T10:00:02.000Z", "message": "ssh ended (255)" }, "since": "2026-12-29T10:00:04.000Z" },
+  "lyricsTunnel": { "up": true, "lastError": null },
+  "local": { "active": false }, "remote": { "active": true } }
 ```
 
-`server` is the host whose speakers play (null while local). `player`, `sink`, `volume` and `muted` describe the
-server. `lyricsFrom` is the host whose sleeved the sleeve pages follow, or null. `backdrop audio status` prints the file as a line (`client of charon: spotify 54%`), or as JSON with `--json`.
+`server` is the host whose speakers play (null while local). `hold` is the role held by `audio hold`, or `auto`.
+`player`, `sink`, `volume` and `muted` describe the server. `lyricsFrom` is the host whose sleeved the sleeve pages
+follow, or null. `relay` is the pipe's health while this machine relays (else null): whether it runs, how often it
+ended and started again since the relay began, the last reason it ended, and since when it runs; `lyricsTunnel` the
+tunnel's while it is open. The line `backdrop audio status` prints says `(relay down)` or `(lyrics down)` then, and
+`backdrop doctor` warns with the reason. `backdrop audio status` prints the file as a line (`client of charon: spotify 54%`), or as JSON with `--json`.
 With `--follow` it prints again on each change, which suits a polybar `tail` module. With no daemon running, or a
 file whose daemon is gone, the role is local.
 

@@ -91,9 +91,11 @@ export class DoctorCommand {
     readText = file => fs.readFile(file, 'utf8'),
     renderNodes = () => fs.readdir('/dev/dri').then(names => names.filter(name => name.startsWith('renderD'))).catch(() => []),
     // sleeved's hello on its socket (here, or the relay server's the daemon follows): { running, version, protocol }
-    sleevedHello = socket => readSleevedHello(socket ?? undefined)
+    sleevedHello = socket => readSleevedHello(socket ?? undefined),
+    // What the daemon wrote to audio.json (AudioCommand's readAudioStatus)
+    readAudio = runtimeDir => import('./AudioCommand.js').then(module => module.readAudioStatus(runtimeDir))
   } = {}) {
-    Object.assign(this, { config, database, logger, version, which, x11, readStateFile, orphans, checkVisualizers, pathExists, exec, readText, renderNodes, sleevedHello });
+    Object.assign(this, { config, database, logger, version, which, x11, readStateFile, orphans, checkVisualizers, pathExists, exec, readText, renderNodes, sleevedHello, readAudio });
   }
 
   async run(options = {}) {
@@ -128,6 +130,7 @@ export class DoctorCommand {
     await this.checkScreensaver(settings, add);
     this.checkConfig(settings, add);
     await this.checkDaemon(settings, add);
+    await this.checkAudio(settings, add);
     await this.checkLibrary(add);
     if (options.visualizer) await this.checkVisualizer(settings, add);
 
@@ -192,6 +195,23 @@ export class DoctorCommand {
     if (pexels && !pexels.api_key) {
       add('config', 'Pexels key', 'warn', 'no sources.pexels.api_key or PEXELS_API: search and download cannot reach Pexels', 'set PEXELS_API or sources.pexels.api_key');
     }
+  }
+
+  // The audio relay as the daemon sees it: a client whose pipe or lyrics tunnel is down, and why
+  async checkAudio(settings, add) {
+    if (!settings.audio_relay?.enabled) return;
+    const status = await this.readAudio(settings.paths.runtime);
+    if (!status.running || !status.enabled) return;
+    const why = health => (health.lastError ? `: ${health.lastError.message}` : '');
+    if (status.role === 'client' && status.relay) {
+      const { relay } = status;
+      if (relay.up) add('audio', 'audio relay', 'ok', `client of ${status.server}, relaying${relay.restarts ? ` (started again ${relay.restarts} times)` : ''}`);
+      else add('audio', 'audio relay', 'warn', `client of ${status.server}, relay down${why(relay)}`, `it starts again by itself; the log says more, ssh ${status.server} must work without a password`);
+    }
+    if (status.lyricsTunnel && !status.lyricsTunnel.up) {
+      add('audio', 'lyrics tunnel', 'warn', `the way to ${status.peer}'s sleeved is down${why(status.lyricsTunnel)}`, 'it connects again by itself; until then the lyrics pages show this machine\'s sleeved');
+    }
+    if (status.hold && status.hold !== 'auto') add('audio', 'audio role', 'ok', `held as ${status.hold} (backdrop audio hold auto lets the music decide)`);
   }
 
   async checkDaemon(settings, add) {

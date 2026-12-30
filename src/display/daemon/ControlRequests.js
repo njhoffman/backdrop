@@ -73,6 +73,9 @@ export class ControlRequests {
     if (request.span) await this.daemon.syncSpan?.();
     // `backdrop offload pause|resume|send`: the switches are read again
     if (request.offload) await this.daemon.applyOffload();
+    // `backdrop audio hold`: the role is decided again with the hold the database now has; not awaited, since the
+    // relay's decisions go through this queue themselves
+    if (request.audio_hold) this.daemon.audioRelay.decide();
     // `backdrop encodes force`: { bounce, smooth } on or off, each optional, and count: how many jobs a force lasts
     // at most (else until the queue is empty)
     if (request.force) this.applyForce(request.force);

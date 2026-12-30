@@ -58,6 +58,20 @@ describe('DoctorCommand', () => {
     expect(id).to.be.a('number');
   });
 
+  it('reports a relay client whose pipe or lyrics tunnel is down, and a held role', async () => {
+    config.config.audio_relay = { ...config.config.audio_relay, enabled: true, peer: 'minerva' };
+    const audio = status => doctor({ readAudio: async () => ({ running: true, enabled: true, peer: 'minerva', server: 'minerva', ...status }) }).run();
+    let checks = await audio({ role: 'local', relay: null, lyricsTunnel: null, hold: 'auto' });
+    expect(checks.filter(check => check.group === 'audio')).to.deep.equal([]);
+    checks = await audio({ role: 'client', relay: { up: true, restarts: 2, lastError: null }, lyricsTunnel: { up: true, lastError: null } });
+    expect(byName(checks, 'audio relay')).to.include({ status: 'ok', detail: 'client of minerva, relaying (started again 2 times)' });
+    checks = await audio({ role: 'client', relay: { up: false, restarts: 3, lastError: { message: 'ssh ended (255)' } }, lyricsTunnel: { up: false, lastError: { message: 'Connection refused' } } });
+    expect(byName(checks, 'audio relay')).to.include({ status: 'warn', detail: 'client of minerva, relay down: ssh ended (255)' });
+    expect(byName(checks, 'lyrics tunnel')).to.include({ status: 'warn', detail: 'the way to minerva\'s sleeved is down: Connection refused' });
+    checks = await audio({ role: 'server', hold: 'server' });
+    expect(byName(checks, 'audio role')).to.include({ status: 'ok', detail: 'held as server (backdrop audio hold auto lets the music decide)' });
+  });
+
   it('names the items left out for hanging mpv', async () => {
     const id = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/a.mp4', width: 1920, height: 1080 });
     files.add('/m/a.mp4');

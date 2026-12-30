@@ -88,6 +88,24 @@ describe('SleevedTunnel', () => {
     expect(warnings[0][1]).to.include({ host: 'charon', reason: 'Connection reset' });
   });
 
+  it('reports its health: up once the forwards are, down with the reason it lost them', async () => {
+    let changes = 0;
+    make({ onChange: () => { changes++; } });
+    expect(tunnel.health()).to.deep.equal({ up: false, lastError: null });
+    tunnel.start();
+    await until(() => ready.length > 0);
+    expect(tunnel.health()).to.deep.equal({ up: true, lastError: null });
+    expect(changes).to.equal(1);
+    up = false;
+    children[0].child.stderr.write('Connection reset\n');
+    // The line reaches the reader before the exit
+    await new Promise(resolve => setImmediate(resolve));
+    children[0].child.emit('exit', 255);
+    expect(tunnel.health().up).to.equal(false);
+    expect(tunnel.health().lastError.message).to.equal('Connection reset');
+    expect(changes).to.equal(2);
+  });
+
   it('ends a session whose forwards never come up and tries again on a new port', async () => {
     up = false;
     make().start();

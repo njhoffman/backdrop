@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An item mpv stopped answering on twice stays out of the wallpaper across daemon restarts, until its file changes
   or `backdrop retry --hung` plays it again (database schema v16). `backdrop status` and `backdrop doctor` list the
   items left out.
+- `backdrop audio hold server|client|auto` keeps the audio relay's role by hand across restarts: `client` shows the
+  other machine's music while both play, `server` stops a relay that keeps flapping. `audio status` marks a held role.
+- `audio.json` carries the relay pipe's and the lyrics tunnel's health (up, restarts, the last error), `backdrop audio
+  status` says `(relay down)` or `(lyrics down)`, and `backdrop doctor` warns with the reason.
 
 ## [3.117.1] - 2026-12-29
 

@@ -42,6 +42,7 @@ export function valueSpecs(sources = SOURCE_NAMES) {
     'completion:shell': { words: SHELLS },
     'visualizer:action': { words: VISUALIZER_ACTIONS },
     'offload:value': { words: ['on', 'off', 'default'] },
+    'audio:value': { words: ['server', 'client', 'auto'] },
     '--host': { hosts: true },
     'menu:--style': words('menu:--style')
   };
