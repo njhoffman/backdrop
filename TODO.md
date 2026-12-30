@@ -5,7 +5,7 @@ manager that displays everything through mpv IPC sockets. Section 1 covers bugs 
 surveying the current code; the remaining sections are the planned redesign, roughly in
 dependency order.
 
-Reviewed: 2026-12-12
+Reviewed: 2026-12-30
 
 Categories: risk cleanup contract security
 
@@ -521,6 +521,20 @@ Categories: risk cleanup contract security
 - [x] **Song and wallpaper events hold the queue for color fades.** (p3) [perf] (added 2026-12-12) (done 2026-12-12 09:10) `songPulse` awaits the 1.5 s pulse fade inside the queued lyrics message (Daemon.js), and `AutoPreset.decide` awaits each monitor's `sampleScreen` with its `palette.transition` fade, one after another: each song change can delay CLI requests by seconds. Start fades without awaiting them; in `decide` await only the sample.
 - [x] **Speed has no bounds.** (p2) [bug] (added 2026-12-12) (done 2026-12-12 09:14) `parseSpeed` (src/display/DisplayControl.js) accepts 0, 0.001 (rounds to 0), 500 and steps below zero; `DisplayControl.speed` stores it before mpv refuses it, so every later play reapplies it, and rating sync now carries it to the other machine. Clamp or refuse outside 0.01-100 (docs/specs/database.md) in `parseSpeed`, which LibraryService.adjust also uses. (The database already refused values outside the range; a step past it failed instead of stopping there.)
 - [x] **A crashed daemon leaves plays playing in history for good.** (p3) [bug] (added 2026-12-12) (done 2026-12-12 09:14) `plays.seconds` is set only by `endPlay` on a clean switch or stop; after SIGKILL, OOM or power loss those rows stay NULL and `backdrop history`, its JSON and the menu show them playing. At start, close open plays with the next play's `started_at` on that monitor, else as ended with an unknown length.
+- [ ] **Hang counts never expire.** (p2) [risk] (added 2026-12-30) `recordHang` (`src/database/DatabaseManager.js:895`) adds to the
+      count across restarts and `last_at` is never read, while most hangs are the NVIDIA driver's at random video
+      changes, and one while mpv loads the next entry counts toward the item before it. Two unrelated hangs months
+      apart drop an item for good. Count only hangs within a window (a day), or reset the count after a clean play.
+- [ ] **A hang is stamped with the original file, not the copy mpv played.** (p2) [bug] (added 2026-12-30) `onHung` stamps
+      `media.path` (`src/display/Daemon.js:1442`), but mpv often plays a reversed or smoothed copy (`playUrl`), the
+      cause of past hangs. Rebuilding the copy leaves the original's stamp unchanged, so `loadHangs` keeps the item
+      dropped. Stamp the file played (`forwardPath` and the reversed path), or clear the item's hangs when Bounce or
+      Smooth replaces a copy.
+- [ ] **A hung item comes back on a changed file only at a restart.** (p3) [bug] (added 2026-12-30) The notice says the item is
+      left out until its file changes, but the file is checked only in `loadHangs` at startup. Check the drops again
+      on an import or on the daily purge, or say "until the daemon restarts with a changed file". Also fix the
+      comments that still say "until the daemon restarts" (`Daemon.js:1432`, `Playlist.js:190`) and the stray
+      `retry` comment above `loadHangs`. Tests: an item back after its size or mtime changes.
 
 ## 4. Media sources
 
@@ -1039,6 +1053,29 @@ Categories: risk cleanup contract security
 - [x] **database.md is six schema versions behind.** (p3) [docs] (added 2026-12-12) (done 2026-12-12 09:20) docs/specs/database.md says user_version 9; it is 15. Missing `media.bounce`, `imported_files.ffprobe_version`, the v12 indexes, `plays`, `media.preview_url`, `sync_log`/`ratings.origin`, and most settings keys (`playlist_filter`, `mode_hold`, `notify_*`, the offload switches, `sync.*`).
 - [x] **Web previews are written non-atomically and never pruned.** (p3) [bug] (added 2026-12-12) (done 2026-12-12 09:20) `previewFile` (src/web/server.js) writes `thumbnails/previews/<id>.jpg` with `outputFile`: two requests write it at once and a crash leaves a truncated picture served from then on; purge reads only top-level thumbnail names, so previews of downloaded or removed items stay. Write and rename, one fetch per id, prune in purge.
 - [x] **The rofi integration test fails under load.** (p3) [test] (added 2026-12-12) (done 2026-12-12 09:20) `menu.integration.test.js` failed once in a full run (rofi could not open the Xvfb display `:1`) while other heavy processes ran, and passed alone. Wait for the Xvfb socket before starting rofi, or give the display a free number. Seen again at a load of 26 on 12 CPUs: the typing test got `['hell', 'hello']` for `['hello']` (an input event read mid-word); wait for the input to settle before reading it.
+- [ ] **doctor --fix can move the whole library to stray/.** (p2) [risk] (added 2026-12-30) `checkStrays` (`src/commands/DoctorCommand.js:300`)
+      matches files to rows by `path.resolve` only. With `paths.media` reached through a symlink or bind mount, or
+      changed while the old path still resolves, every file misses its row and `--fix` moves them all; importing
+      `stray/` again only finds duplicates. Compare `realpath` (or dev and inode), skip a file whose sha256 matches a
+      row, and refuse when strays are a large share of the folder.
+- [ ] **doctor --fix moves files under the daemon and the importer.** (p3) [risk] (added 2026-12-30) Unlike `SyncService.follow`, it
+      refreshes no playlist, so a queued item fails to load and is dropped until a restart; and it takes no import
+      lock, while `Importer` copies with the source's mtime, so the 5-minute guard does not cover an import in
+      progress. Refresh playlists through DisplayControl and hold `ImportLock` while fixing.
+- [ ] **doctor --fix exits 0 when a move fails.** (p3) [bug] (added 2026-12-30) The "could not move N" check is a `warn`
+      (`DoctorCommand.js:375`), and only `fail` sets the exit code. Make it a `fail` under `--fix`.
+- [ ] **retry --hung MONITOR with no daemon clears the hangs, then fails.** (p3) [bug] (added 2026-12-30) `DisplayService.retry`
+      (`src/services/DisplayService.js:322`) calls `clearHangs()` before the "daemon is not running" check for a
+      monitor. Check first; the test passes only because the table is empty.
+- [ ] **Library dialog: n after a skip opens the page's first item.** (p2) [bug] (added 2026-12-30) After a skip, `changed()`
+      reloads the grid and the rated item leaves `items` (the default filter shows new and kept), so `findIndex`
+      is -1 and `n` opens `items[0]`, `p` nothing (`share/web/library.js:283`). Keep the rated item's index before
+      rating and step from it. A browser test: skip, then n.
+- [ ] **Library dialog: n and p stop at the page's edge.** (p3) [feature] (added 2026-12-30) Load the next or previous page and open
+      its first or last item, as the menu walks the whole list.
+- [ ] **History page keys.** (p3) [feature] (added 2026-12-30) The History tiles have rating and Play again buttons but no keys;
+      1/2/3/s on the focused tile and u, as on Now playing (`onKeys`). A browser test for its buttons too.
+- [ ] **A misplaced comment in LibraryService.** (p3) [cleanup] (added 2026-12-30) The comment above `remove` describes `play()`.
 
 ## 9. Music visualizer
 
@@ -1902,6 +1939,13 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       and lettering from sleeve 0.100.0" (test/visualizer/styleFields.test.js) takes about 0.6 s alone and passed the
       2 s mocha limit once while sleeve's suite ran beside backdrop's. Give it a timeout of its own, or keep what it
       runs (sleeve's style values) out of the test's own time.
+- [ ] **The page background picker has no artist looks.** (p3) [feature] (added 2026-12-30) `VEILS` (`src/visualizer/slots.js:39`)
+      offers only `cover <look>`, so the menu and web cannot set `background: artist`, and picking a cover look on
+      `artist-stage` swaps the artist back to the album cover. Add `artist <look>` entries from sleeve 0.110.0
+      (`ARTIST_SINCE`) and keep the artist when a look is picked.
+- [ ] **Tests for artist backgrounds in the helpers.** (p3) [test] (added 2026-12-30) `withStrength`/`strengthOf` with `artist@x`,
+      `stillBackground`, `staleColors`, and settings refusing `artist@1.5`; and a sleeve page started while
+      lightened with a cover behind the lyrics alone, on a sleeve whose version is known.
 
 ## 11. Two machines
 
@@ -2017,6 +2061,13 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [x] **Clock skew and same-second ties decide status differently on each machine.** (p3) [bug] (added 2026-12-12) (done 2026-12-12 09:27) The latest rating and speed/bounce winner come from each machine's clock at one-second resolution, ties falling back to the local row id, which differs between machines. Break ties by origin (host:seq), and stamp new changes with max(now, newest received + 1 s).
 - [x] **The sync log grows forever.** (p3) [perf] (added 2026-12-12) (done 2026-12-12 09:27) Each rating entry carries the item's variants and tags JSON, and entries for items that never arrive (`applied = 0`) are read and sorted again on every sync. Compact entries both sides have seen (keep the latest per item and kind), and age out stale pending rows.
 - [x] **Entries this version rejects are lost for good.** (p3) [bug] (added 2026-12-12) (done 2026-12-12 09:27) `applyEntries` drops entries failing `validEntry` (a kind a later version adds), and the peer's high-water mark moves past them once a later valid entry is stored, so they are never sent again. Store unknown kinds with `applied = 0`, or bump `SYNC_PROTOCOL` with every new kind.
+- [ ] **sync dies on EPIPE when the peer exits after hello.** (p2) [bug] (added 2026-12-30) `SyncService.exchange`
+      (`src/services/SyncService.js:166`) handles the child's `error` but not its stdin's: writing `entries` to a
+      peer that exited crashes `backdrop sync`, and `sync-status.json` keeps the last result. Add
+      `child.stdin.on('error', ...)` as PeerLink and RemoteEncoder do; a test with a peer that dies after hello.
+- [ ] **The relay's restart delay survives a stop.** (p3) [bug] (added 2026-12-30) `RelayPipe.start()` resets `restarts` and
+      `lastError` but not `delay`, so after a relay that flapped to `maxDelay` is held off and started again, its
+      first failure waits the whole `maxDelay`. Reset it there. Also a test that `audio_hold` ends a running relay.
 
 ## 12. Completion data (2026-12-12)
 
