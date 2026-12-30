@@ -190,8 +190,10 @@ A page shows them where a look asks, each falling back to the cover when sleeved
 | `lyrics_background: artist`, `artist@0.6` | the same, behind the lyrics alone |
 | `--now-art: artist` (style) | the artist's portrait in the now panel's cover place; `cover` (the default) the album cover |
 
-backdrop sends these only to a sleeved whose hello says 0.110.0 or later (`ARTIST_SINCE`), and offers them in the
-style fields with "needs sleeve 0.110.0" before; an older sleeve refuses `artist` as a background. `palette.source:
+backdrop sends these only to a sleeve that is 0.110.0 or later here and in sleeved (`ARTIST_SINCE`, by the hello's
+version), and sends `cover` in their place before, since an older sleeve refuses `artist`. The style fields offer the
+artist backgrounds from 0.110.0 and show the panel's Picture field as "needs sleeve 0.110.0" before. The built-in
+presets `lyrics-artist` and `artist-stage` use both. `palette.source:
 cover` and the automatic preset keep reading the album cover.
 
 Since 0.85.0 sleeved also answers `{ "type": "ping" }` at once with an empty reply, for a client that wants to know a

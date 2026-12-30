@@ -132,6 +132,11 @@ export const LYRICS_BACKGROUNDS = {
   none: 'none', 'light shade': '#00000060', 'dark veil': '#000000a0', 'deep veil': '#000000d0', 'light veil': '#ffffff24',
   cover: 'cover', 'faded cover': 'cover@0.6', 'soft cover': 'cover@0.35'
 };
+// The artist's pictures (sleeve 0.110.0, from musicman): a wide one in the cover's place, the portrait in the panel's
+// cover place (--now-art); each falls back to the cover when sleeved has none
+export const ARTIST_SINCE = [0, 110];
+export const ARTIST_BACKGROUNDS = { artist: 'artist', 'faded artist': 'artist@0.6', 'soft artist': 'artist@0.35' };
+export const NOW_ARTS = { cover: 'cover', artist: 'artist' };
 // How the lyrics background fades in from each side of the lyrics area (--lyrics-background-edge, sleeve 0.57.0; up to
 // 50%, where the two sides meet), and how round its corners are (--lyrics-background-radius)
 export const LYRICS_EDGES = { hard: '0%', soft: '6%', wide: '14%', 'very wide': '24%', 'fade out': '40%' };
@@ -363,7 +368,8 @@ export const SLEEVE_STYLE_SINCE = [
   [/^--lyrics-(?:sung|word|ahead|effects|translation|count-in|message|shadow)-opacity$/, CONTAINERS_SINCE],
   [/^--now-(?:title|artist|album|source|seek|track|times|badge|shadow)-opacity$/, CONTAINERS_SINCE],
   [/^--now-(?:font|letter-spacing|cover-radius|cover-shadow|cover-spin)$/, CONTAINERS_SINCE],
-  [/^--lyrics-background-blend$/, BLENDS_SINCE]
+  [/^--lyrics-background-blend$/, BLENDS_SINCE],
+  [/^--now-art$/, ARTIST_SINCE]
 ];
 
 // A part's opacity when the look leaves it unset: sleeve's own default, from `sleeve styles --json` (defaults, sleeve

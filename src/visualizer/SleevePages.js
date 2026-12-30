@@ -31,10 +31,12 @@ export function styleChange(from, to) {
 
 // What a cover becomes while the system is loaded: a moving cover can cost a sixth of the GPU, a color a fraction of that
 const STILL_BACKGROUND = '#0a0f1a';
+// A background that draws a picture: the cover, or the artist's in its place (sleeve 0.110.0)
+export const isPicture = background => typeof background === 'string' && /^(?:cover|artist)(?:@|$)/.test(background);
 export function stillBackground(background) {
-  const blend = /^cover@(.+)$/.exec(background ?? '');
+  const blend = /^(?:cover|artist)@(.+)$/.exec(background ?? '');
   if (blend) return `${STILL_BACKGROUND}${Math.round(Number(blend[1]) * 255).toString(16).padStart(2, '0')}`;
-  return background === 'cover' ? STILL_BACKGROUND : background;
+  return background === 'cover' || background === 'artist' ? STILL_BACKGROUND : background;
 }
 
 export class SleevePages {
@@ -66,8 +68,8 @@ export class SleevePages {
     for (const entry of this.manager.entries.values()) {
       const { background, lyricsBackground } = entry.instance.sleeve ?? {};
       const look = {
-        ...(background?.startsWith('cover') ? { background: on ? stillBackground(background) : background } : {}),
-        ...(lyricsBackground?.startsWith('cover') ? { lyricsBackground: on ? stillBackground(lyricsBackground) : lyricsBackground } : {})
+        ...(isPicture(background) ? { background: on ? stillBackground(background) : background } : {}),
+        ...(isPicture(lyricsBackground) ? { lyricsBackground: on ? stillBackground(lyricsBackground) : lyricsBackground } : {})
       };
       if (Object.keys(look).length) this.display(entry, { look });
     }
@@ -133,7 +135,7 @@ export class SleevePages {
   // start options, so it is reset, hidden in silence, and given a still cover while the system is busy
   started(entry) {
     const { instance } = entry;
-    const covered = this.manager.lightened && instance.sleeve.background?.startsWith('cover');
+    const covered = this.manager.lightened && (isPicture(instance.sleeve.background) || isPicture(instance.sleeve.lyricsBackground));
     // Lyric colors from the wallpaper are not in the start options (they are not known by name there)
     const colored = wallpaperLyrics(instance.sleeve);
     if (colored) this.relyric(entry, { send: false });

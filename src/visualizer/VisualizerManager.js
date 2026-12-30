@@ -180,7 +180,7 @@ function startSettings(settings, soft = new Set(), bound = new Set(), told = new
 // made to forget, it goes on taking them for what a see-through page lies on. One with its own background ignores them.
 function staleColors(entry, instance) {
   if (!entry.told || !instance?.sleeve || instance.pipe) return false;
-  return !/^(cover|#[0-9a-f]{6}(ff)?)$/i.test(instance.sleeve.background ?? '');
+  return !/^(cover|artist|#[0-9a-f]{6}(ff)?)$/i.test(instance.sleeve.background ?? '');
 }
 
 function withoutKeys(object, keys) {

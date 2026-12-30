@@ -21,6 +21,19 @@ describe('styleFields', () => {
     expect(fields.background_opacity.choices[1].changes).to.deep.equal({ sleeve: { lyrics_background: 'auto@0.2' } });
   });
 
+  it('offers the artist\'s pictures from sleeve 0.110.0: as the lyrics background and in the panel\'s cover place', () => {
+    const older = byId(styleFields(look({ lyrics_background: 'cover' }), '0.109.0'));
+    expect(older.lyrics_background.choices.map(choice => choice.name)).to.not.include('artist');
+    expect(older.now_art.needs).to.equal('sleeve 0.110.0');
+    const fields = byId(styleFields(look({ lyrics_background: 'artist@0.6', style: { '--now-art': 'artist' } }), '0.110.0'));
+    expect(fields.lyrics_background.current).to.equal('faded artist');
+    expect(fields.background_opacity.current).to.equal('0.6');
+    expect(fields.background_opacity.choices.find(choice => choice.name === '0.4').changes).to.deep.equal({ sleeve: { lyrics_background: 'artist@0.4' } });
+    expect(fields.now_art.current).to.equal('artist');
+    expect(fields.now_art.choices.find(choice => choice.name === 'cover').changes).to.deep.equal({ sleeve: { style: { '--now-art': 'cover' } } });
+    expect(byId(styleFields(look({ now: 'lyrics' }), '0.110.0')).now_art.disabled).to.be.a('string');
+  });
+
   it('offers the lyric text\'s settings, each from the sleeve that takes it, sending sleeve\'s own values', () => {
     const fields = byId(styleFields(look({ style: { '--lyrics-weight': '600', '--lyrics-fade-top': '35%', '--lyrics-count-in': 'off' } }), '0.93.0'));
     expect(Object.values(fields).filter(item => item.group === 'text').map(item => item.id)).to.deep.equal([

@@ -107,7 +107,7 @@ describe('VisualizerManager', () => {
     expect(spawned).to.have.length(0);
     expect(prepared).to.deep.equal([]);
     expect(manager.summary()).to.deep.equal({
-      enabled: false, error: null, generation: 1, preset: null, chosen: null, presets: ['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'wave-mix', 'glow-bars', 'glow-tinted', 'glow-ring', 'halo', 'halo-spectrum', 'halo-drift', 'halo-nova', 'halo-circle-mist', 'halo-scope', 'radial-inferno', 'radial-embers', 'radial-sparks', 'circle-wave', 'bars-bass', 'edge-bars', 'meters', 'meters-stacked', 'dials-stacked', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-ticker', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'lyrics-oval', 'lyrics-frosted', 'lyrics-fade', 'lyrics-record', 'lyrics-depth', 'lyrics-crawl', 'lyrics-neon', 'lyrics-typed', 'lyrics-focus'], instances: ['main'], silenced: false, suspended: false, hidesWallpaper: false, hiddenWallpapers: [], monitorPresets: {}, autoMonitorPresets: {}, compositor: null, software: [], musicDim: 0, musicDims: {}, live: {}, sleevedVersion: null, sleevedSocket: null
+      enabled: false, error: null, generation: 1, preset: null, chosen: null, presets: ['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'wave-mix', 'glow-bars', 'glow-tinted', 'glow-ring', 'halo', 'halo-spectrum', 'halo-drift', 'halo-nova', 'halo-circle-mist', 'halo-scope', 'radial-inferno', 'radial-embers', 'radial-sparks', 'circle-wave', 'bars-bass', 'edge-bars', 'meters', 'meters-stacked', 'dials-stacked', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-ticker', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-artist', 'artist-stage', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'lyrics-oval', 'lyrics-frosted', 'lyrics-fade', 'lyrics-record', 'lyrics-depth', 'lyrics-crawl', 'lyrics-neon', 'lyrics-typed', 'lyrics-focus'], instances: ['main'], silenced: false, suspended: false, hidesWallpaper: false, hiddenWallpapers: [], monitorPresets: {}, autoMonitorPresets: {}, compositor: null, software: [], musicDim: 0, musicDims: {}, live: {}, sleevedVersion: null, sleevedSocket: null
     });
 
     config.set('visualizer.enabled', true);
@@ -1552,6 +1552,23 @@ describe('VisualizerManager', () => {
       await manager.setLightened(false);
       await new Promise(setImmediate);
       expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--background', 'cover']);
+      await manager.stop();
+    });
+
+    it('keeps the artist\'s picture still while busy too', async () => {
+      config.set('visualizer.sleeve', { background: 'artist@0.6' });
+      const manager = sleeveManager();
+      await manager.configure();
+      await manager.sync();
+      await new Promise(setImmediate);
+      ctl.length = 0;
+      await manager.setLightened(true);
+      await new Promise(setImmediate);
+      expect(ctl).to.deep.equal([['--instance', 'DP-3-main', '--background', '#0a0f1a99']]);
+      await manager.setLightened(false);
+      await new Promise(setImmediate);
+      // A sleeve of unknown version is sent the cover in the artist's place
+      expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--background', 'cover@0.6']);
       await manager.stop();
     });
 

@@ -3,7 +3,7 @@ import path from 'path';
 import { run } from '../display/Monitors.js';
 import { DEFAULT_VEIL, scaleVeil, veilStrength } from './palette.js';
 import { SLEEVE_BACKGROUND_STYLE, SLEEVE_LATER_EFFECTS, SLEEVE_NO_LYRICS, SLEEVE_SUNG_STYLE, SLEEVE_TEXT_STYLE, SLEEVE_WORD_STYLE, wordEffectsOf } from './settings.js';
-import { HORIZONTAL_SINCE, SLEEVE_STYLE_SINCE } from './slots.js';
+import { ARTIST_SINCE, HORIZONTAL_SINCE, SLEEVE_STYLE_SINCE } from './slots.js';
 
 // The first sleeve with --lyrics-area, --now-area, --background and --map-below
 const LAYER_VERSION = [0, 36];
@@ -128,6 +128,11 @@ export class SleeveVisualizer {
   get directs() { return this.known(HORIZONTAL_SINCE); }
   get replaces() { return this.known(REPLACE_VERSION); }
 
+  // A background as this sleeve takes it: the artist's picture before 0.110.0 is the cover, which an older sleeve shows
+  pictureOf(background) {
+    return typeof background === 'string' && !this.known(ARTIST_SINCE) ? background.replace(/^artist(?=@|$)/, 'cover') : background;
+  }
+
   // The word effects this sleeve takes: an older one refuses a list holding a later effect. Without one left, none, so
   // that the ones before do not stay
   wordEffects(effects) {
@@ -137,7 +142,7 @@ export class SleeveVisualizer {
 
   // What the gates give now, to tell whether a version learned later changes what a page was started with
   get features() {
-    return [this.layer, this.styled, this.nowStyled, this.layouts, this.noLyrics, this.textStyled, this.lyricsLayer, this.words, this.sungStyled, this.wordEase, this.wordLooks, this.replaces, this.directs, this.known(LATER_EFFECTS_SINCE),
+    return [this.layer, this.styled, this.nowStyled, this.layouts, this.noLyrics, this.textStyled, this.lyricsLayer, this.words, this.sungStyled, this.wordEase, this.wordLooks, this.replaces, this.directs, this.known(LATER_EFFECTS_SINCE), this.known(ARTIST_SINCE),
       ...SLEEVE_STYLE_SINCE.map(([, since]) => this.known(since))].join();
   }
 
@@ -208,7 +213,7 @@ export class SleeveVisualizer {
     const { lyricsAlign, lyricsDirection, lyricsWords, lyricsWordEase, lyricsWordEffects, nowArea, style, noSandbox, lyricsBackground } = this.instance.sleeve;
     const { now, nowPosition, lyricsArea } = this.fitted(this.instance.sleeve);
     const strength = veilStrength(this.instance.sleeve.background);
-    const background = strength === null ? this.instance.sleeve.background : scaleVeil(veil ?? DEFAULT_VEIL, strength);
+    const background = strength === null ? this.pictureOf(this.instance.sleeve.background) : scaleVeil(veil ?? DEFAULT_VEIL, strength);
     const url = this.route()?.url;
     const socket = this.route()?.socket;
     // The shell here takes the switch, whatever version the server's sleeved is
@@ -230,7 +235,7 @@ export class SleeveVisualizer {
         ...(lyricsArea ? ['--lyrics-area', lyricsArea] : []),
         ...(nowArea ? ['--now-area', nowArea] : []),
         ...(background ? ['--background', background] : []),
-        ...(this.lyricsLayer && lyricsBackground ? ['--lyrics-background', lyricsBackground] : []),
+        ...(this.lyricsLayer && lyricsBackground ? ['--lyrics-background', this.pictureOf(lyricsBackground)] : []),
         ...(this.styled ? Object.entries(styleOf(style, this.styleNames())).map(([name, value]) => `--style=${name}=${value}`) : []),
         ...(this.mapsBelow(monitor, { width, height }) ? ['--map-below'] : []),
         ...(noSandbox ? ['--no-sandbox'] : [])
@@ -273,8 +278,8 @@ export class SleeveVisualizer {
       ...(this.wordLooks && look?.lyricsWordEffects ? { wordEffects: this.wordEffects(look.lyricsWordEffects) } : {}),
       ...(fitted.lyricsArea ? { lyricsArea: fitted.lyricsArea } : {}),
       ...(look?.nowArea ? { nowArea: look.nowArea } : {}),
-      ...(look?.background ? { background: look.background } : {}),
-      ...(this.lyricsLayer && look?.lyricsBackground ? { lyricsBackground: look.lyricsBackground } : {}),
+      ...(look?.background ? { background: this.pictureOf(look.background) } : {}),
+      ...(this.lyricsLayer && look?.lyricsBackground ? { lyricsBackground: this.pictureOf(look.lyricsBackground) } : {}),
       ...(Object.keys(style).length ? { style } : {}),
       ...(visible === undefined ? {} : { visible })
     };

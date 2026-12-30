@@ -92,6 +92,27 @@ describe('SleeveVisualizer', () => {
     }
   });
 
+  it('shows the artist\'s pictures only with sleeve 0.110.0 here and in sleeved, the cover before', async () => {
+    const style = { '--now-art': 'artist' };
+    const settings = visualizerSettings({ engine: 'sleeve', sleeve: { background: 'artist', lyrics_background: 'artist@0.6', style } });
+    const sent = async (version, sleeved) => {
+      const adapter = new SleeveVisualizer(settings, { ...settings.instances[0], name: 'lyrics' }, { exec: async () => version, sleevedVersion: () => sleeved });
+      await adapter.prepare();
+      const args = adapter.command(monitor, geometry).args;
+      return { background: args[args.indexOf('--background') + 1], lyrics: args[args.indexOf('--lyrics-background') + 1], styled: args.includes('--style=--now-art=artist'),
+        live: adapter.displayChange(monitor, { look: settings.instances[0].sleeve }), features: adapter.features };
+    };
+    const taken = await sent('0.110.0', '0.110.0');
+    expect(taken).to.deep.include({ background: 'artist', lyrics: 'artist@0.6', styled: true });
+    expect(taken.live).to.deep.include({ background: 'artist', lyricsBackground: 'artist@0.6', style });
+    for (const [version, sleeved] of [['0.109.0', null], ['0.110.0', '0.109.0']]) {
+      const older = await sent(version, sleeved);
+      expect(older).to.deep.include({ background: 'cover', lyrics: 'cover@0.6', styled: false });
+      expect(older.live).to.deep.include({ background: 'cover', lyricsBackground: 'cover@0.6' });
+      expect(older.features).to.not.equal(taken.features);
+    }
+  });
+
   it('writes colors as one JSON line, and nothing until there are some', () => {
     const adapter = adapterFor({});
     const colors = { background: '#102030', main: [{ color: '#aabbcc', share: 0.6 }] };

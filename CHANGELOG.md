@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.119.0] - 2026-12-30
+
+### Added
+
+- The artist's pictures in the sleeve pages (sleeve 0.110.0, from musicman's artist pictures): `background: artist`
+  (or `artist@0.6`) shows a wide picture of the playing artist where the cover goes, and `--now-art: artist` the
+  artist's portrait in the now panel. Each shows the cover when there is no picture of the artist, and with an older
+  sleeve.
+- Two built-in presets use them: `lyrics-artist` (the picture blurred, lyrics in the middle, the portrait on a card)
+  and `artist-stage` (the picture sharp, laid out as `lyrics-stage`).
+- The style fields offer the artist as a lyrics background (`artist`, `faded artist`, `soft artist`) and a Picture
+  field for the now panel.
+
 ## [3.118.0] - 2026-12-29
 
 ### Added

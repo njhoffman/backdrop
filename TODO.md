@@ -1885,7 +1885,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [x] **A GLava that stops reading its pipe holds the daemon queue.** (p1) [bug] (added 2026-12-12) (done 2026-12-12 09:04) `pipeWrite` waits for drain/close/error with no limit (VisualizerManager.js), and `sendColors`/`fadeColors` return that chain while blocked; queued tasks await it (the lyrics message's cover recolor and song pulse, `AutoPreset.decide` through `sampleScreen`). glava before 1.16.5 stops reading while hidden, so a song change then freezes every CLI request. Do not await color writes from queued paths, or bound the drain wait and drop stale colors.
 - [x] **A rule saved from the menu does not trigger a new automatic pick.** (p3) [bug] (added 2026-12-12) (done 2026-12-12 09:12) `saveAutoRule` sends `{ reload_config: true }`, which only reloads the visualizer section; the file watcher's `ConfigChanges.apply` then finds the section unchanged and skips `rulesChanged`, so `decide()` never runs (SIGHUP's reload has the same gap). Call `autoPreset.decide()` after a reload when `visualizer.auto` changed.
 
-- [~] **Artist pictures in the presets.** (p2) [feature] (added 2026-12-12) musicman 1.155.0 keeps portraits and
+- [x] **Artist pictures in the presets.** (p2) [feature] (added 2026-12-12) (done 2026-12-30 00:18) musicman 1.155.0 keeps portraits and
       wide backgrounds of artists, and sleeve is to serve one as `/art/artist?key=&kind=` with page looks for it
       (sleeve TODO, section 17). Give presets looks that use them: a full-screen background of the artist under
       the visualizer or lyrics, the portrait where the cover goes, falling back to the cover when sleeve answers

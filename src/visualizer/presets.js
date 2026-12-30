@@ -363,6 +363,29 @@ const PRESETS = {
       } }
     ]
   },
+  // The artist's pictures (sleeve 0.110.0, from musicman): a wide one where the cover goes, the portrait in the card.
+  // Each is the cover while sleeved has none for the artist, or with an older sleeve
+  'lyrics-artist': {
+    description: 'A wide picture of the artist, blurred, as the whole background, lyrics in the middle, the artist\'s portrait on a card with the song',
+    wallpaper: false,
+    instances: [
+      { name: 'lyrics', engine: 'sleeve', opacity: 1, placement: { anchor: 'fill' }, sleeve: {
+        lyrics_area: '60%x80%+20%+0', lyrics_align: 'center', background: 'artist', ...styled(nowPanel('card', 'bottom-left', 2), { '--now-art': 'artist' })
+      } },
+      { name: 'wave', module: 'wave', opacity: 0.6, placement: { anchor: 'bottom', width: '100%', height: '20%' }, wave: { color: '#33aacc' } }
+    ]
+  },
+  'artist-stage': {
+    description: 'A wide picture of the artist, sharp, as the whole background, lyrics over a card with the portrait on the left, a ring and bars on the right',
+    wallpaper: false,
+    instances: [
+      { name: 'lyrics', engine: 'sleeve', opacity: 1, placement: { anchor: 'fill' }, sleeve: {
+        lyrics_area: '33%x100%+0+0', background: 'artist', cover: 'sharp', ...styled(nowPanel('full', 'bottom-left', 2, '33%x100%+0+0'), { '--now-art': 'artist' })
+      } },
+      { name: 'bars', module: 'bars', rect: SIDE_RECTS.bars },
+      { name: 'ring', module: 'radial', rect: SIDE_RECTS.ring, radial: RING }
+    ]
+  },
   // Sunamu's moving background across the window, lyrics in the middle, a wave along the bottom
   'lyrics-blurred-swirl': {
     description: 'Two copies of the track\'s cover turning and blending as the whole background, lyrics in the middle, a wave along the bottom over a strip with the song and its seek bar',

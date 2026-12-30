@@ -7,7 +7,7 @@ import { strengthOf, withStrength } from './palette.js';
 import { coverShown, SLEEVE_DIRECTIONS, SLEEVE_WORD_EASES, SLEEVE_WORDS, wordEffectsOf } from './settings.js';
 import { versionAtLeast } from './SleeveVisualizer.js';
 import {
-  LYRIC_GRADIENTS_SINCE, LYRICS_BACKGROUNDS, LYRICS_BLURS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES,
+  ARTIST_BACKGROUNDS, ARTIST_SINCE, NOW_ARTS, LYRIC_GRADIENTS_SINCE, LYRICS_BACKGROUNDS, LYRICS_BLURS, LYRICS_COLORS, LYRICS_COMING_COLORS, LYRICS_CORNERS, LYRICS_EDGES,
   LYRICS_GLOWS, LYRICS_HALO_SIZES, LYRICS_HALOS, LYRICS_SHAPES, LYRICS_SIZES, LYRICS_SUNG_COLORS, LYRICS_SUNG_GLOWS,
   LYRICS_WORD_GLOWS, LYRICS_WORD_LIFTS, LYRICS_WORD_SCALES, NOW_BACKGROUNDS, NOW_COLORS, NOW_CORNERS, NOW_COVER_SCALES,
   NOW_DIM_COLORS, NOW_EDGES, NOW_GLOWS, NOW_MARGINS, NOW_HALO_SINCE, NOW_PADDINGS, NOW_SIZES, NOW_STYLE_SINCE, NOW_TEXT_SCALES, NOW_WEIGHTS,
@@ -74,7 +74,10 @@ export function styleFields(look, sleeveVersion, defaults = null) {
   const textColors = withGradients(LYRICS_COLORS, gradients);
   const comingColors = withGradients(LYRICS_COMING_COLORS, gradients);
   const sungColors = withGradients(LYRICS_SUNG_COLORS, gradients);
-  const background = choiceName(LYRICS_BACKGROUNDS, look.sleeve.lyrics_background, 'none');
+  // The artist's pictures from sleeve 0.110.0
+  const artist = versionAtLeast(sleeveVersion, ARTIST_SINCE);
+  const lyricsBackgrounds = artist ? { ...LYRICS_BACKGROUNDS, ...ARTIST_BACKGROUNDS } : LYRICS_BACKGROUNDS;
+  const background = choiceName(lyricsBackgrounds, look.sleeve.lyrics_background, 'none');
   const strength = String(strengthOf(look.sleeve.lyrics_background) ?? 1);
   // The background's strength is its color's; the rest of it also holds a gradient alone, from sleeve 0.102.0
   const noColor = background === 'none' ? 'pick a background first' : null;
@@ -97,7 +100,7 @@ export function styleFields(look, sleeveVersion, defaults = null) {
   const columnOnly = direction === 'horizontal' ? 'a row of lyrics fades at its sides' : null;
   const rowOnly = direction === 'horizontal' ? null : 'turn the lyrics horizontal first';
   const fields = [
-    field('lyrics', 'lyrics_background', 'Background', LYRICS_BACKGROUNDS, background, value => ({ sleeve: { lyrics_background: value } })),
+    field('lyrics', 'lyrics_background', 'Background', lyricsBackgrounds, background, value => ({ sleeve: { lyrics_background: value } })),
     field('lyrics', 'background_opacity', 'Background opacity', asChoices(BACKGROUND_STRENGTHS), strength,
       value => ({ sleeve: { lyrics_background: withStrength(look.sleeve.lyrics_background, Number(value)) } }), { disabled: noColor }),
     styleField('lyrics', 'edge', 'Edge', '--lyrics-background-edge', LYRICS_EDGES, look, 'hard', { disabled: noBackground }),
@@ -184,6 +187,7 @@ export function styleFields(look, sleeveVersion, defaults = null) {
     styleField('now panel', 'now_halo', 'Halo', '--now-halo', LYRICS_HALOS, look, 'off', { since: NOW_HALO_SINCE, disabled: panelShown }),
     styleField('now panel', 'now_halo_size', 'Halo size', '--now-halo-size', LYRICS_HALO_SIZES, look, 'normal',
       { since: NOW_HALO_SINCE, disabled: panelShown ?? (choiceName(LYRICS_HALOS, css['--now-halo'], 'off') === 'off' ? 'turn the halo on first' : null) }),
+    styleField('now panel', 'now_art', 'Picture', '--now-art', NOW_ARTS, look, 'cover', { since: ARTIST_SINCE, disabled: panelShown }),
     field('now panel', 'now_backing', 'Backing', NOW_BACKGROUNDS, nowBacking, value => style('--now-background', value), { since: NOW_STYLE_SINCE, disabled: panelShown }),
     ...[
       ['now_backing_padding', 'Backing padding', '--now-background-padding', NOW_PADDINGS, 'normal'],

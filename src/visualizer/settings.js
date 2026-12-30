@@ -51,6 +51,8 @@ const SLEEVE_STYLE_NAME = new RegExp([
   '^--now-background-(?:opacity|mask|falloff|gradient|shadow|inner-shadow|border|blur|saturate|brightness)$',
   '^--now-(?:title|artist|album|source|seek|track|times|badge|shadow)-opacity$', '^--now-(?:font|letter-spacing|cover-radius|cover-shadow|cover-spin)$',
   '^--lyrics-(?:sung|word|ahead|effects|translation|count-in|message|shadow)-opacity$',
+  // What the panel's cover place shows, the cover or the artist's portrait (0.110.0)
+  '^--now-art$',
   '^--lyrics-(?:mask|mask-edge|margin|anchor|font|font-style|case|letter-spacing|line-gap|outline|rest-scale|rest-blur|current-background|tilt)$',
   `^(?:${SLEEVE_TEXT_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_BACKGROUND_STYLE.source.slice(1, -1)})$`,
   `^(?:${SLEEVE_SUNG_STYLE.source.slice(1, -1)})$`, `^(?:${SLEEVE_WORD_STYLE.source.slice(1, -1)})$`
@@ -109,7 +111,8 @@ export const SLEEVE_COVERS = {
 };
 // Whether an instance's look (instanceLook) draws the cover, so that its cover can be picked: a veil or a
 // see-through page shows none
-export const coverShown = look => look.engine === 'sleeve' && /^cover(@|$)/.test(String(look.sleeve?.background ?? ''));
+// The artist's picture (sleeve 0.110.0) stands where the cover does, and takes the same looks
+export const coverShown = look => look.engine === 'sleeve' && /^(?:cover|artist)(@|$)/.test(String(look.sleeve?.background ?? ''));
 export const MODULES = ['bars', 'graph', 'radial', 'circle', 'wave', 'vu', 'halo'];
 // Modules that need a newer glava than the rest: module -> its GLAVA_FEATURES name (the menu and check go by it)
 export const MODULE_FEATURES = { vu: 'vu', halo: 'halo' };
@@ -729,10 +732,10 @@ function area(key, value, none = false) {
 const VEIL_NAMES = Object.keys(VEIL_KINDS).join(', ');
 
 function sleeveBackground(key, value) {
-  const blend = typeof value === 'string' ? /^cover@(\d*\.?\d+)$/.exec(value) : null;
+  const blend = typeof value === 'string' ? /^(?:cover|artist)@(\d*\.?\d+)$/.exec(value) : null;
   const veil = veilStrength(value);
-  const known = value === 'transparent' || value === 'cover' || (veil !== null && veil <= 1) || (typeof value === 'string' && /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value));
-  if (!known && !(blend && Number(blend[1]) <= 1)) fail(key, `transparent, a veil from the wallpaper (${VEIL_NAMES}, with a strength such as auto@0.5), #rrggbb, #rrggbbaa, cover or cover@0.6`, value);
+  const known = value === 'transparent' || value === 'cover' || value === 'artist' || (veil !== null && veil <= 1) || (typeof value === 'string' && /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value));
+  if (!known && !(blend && Number(blend[1]) <= 1)) fail(key, `transparent, a veil from the wallpaper (${VEIL_NAMES}, with a strength such as auto@0.5), #rrggbb, #rrggbbaa, cover, cover@0.6, artist or artist@0.6`, value);
   return value;
 }
 
@@ -760,9 +763,9 @@ function wordEffects(key, value) {
 }
 
 function lyricsBackground(key, value) {
-  const blend = typeof value === 'string' ? /^cover@(\d*\.?\d+)$/.exec(value) : null;
-  const known = value === 'none' || value === 'transparent' || value === 'cover' || (typeof value === 'string' && /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value));
-  if (!known && !(blend && Number(blend[1]) <= 1)) fail(key, 'none, #rrggbb, #rrggbbaa, cover or cover@0.6', value);
+  const blend = typeof value === 'string' ? /^(?:cover|artist)@(\d*\.?\d+)$/.exec(value) : null;
+  const known = value === 'none' || value === 'transparent' || value === 'cover' || value === 'artist' || (typeof value === 'string' && /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value));
+  if (!known && !(blend && Number(blend[1]) <= 1)) fail(key, 'none, #rrggbb, #rrggbbaa, cover, cover@0.6, artist or artist@0.6', value);
   return value === 'transparent' ? 'none' : value;
 }
 
@@ -810,7 +813,7 @@ function sleeveSettings(given, prefix) {
     lyricsArea: raw.lyrics_area === undefined ? null : area(`${key}.lyrics_area`, raw.lyrics_area, true),
     nowArea: raw.now_area === undefined ? null : area(`${key}.now_area`, raw.now_area),
     background: raw.background === undefined ? null : sleeveBackground(`${key}.background`, raw.background),
-    // Behind the lyrics area alone (sleeve 0.57.0): none, a color, cover or cover@0.6
+    // Behind the lyrics area alone (sleeve 0.57.0): none, a color, cover or cover@0.6, artist or artist@0.6 (0.110.0)
     lyricsBackground: raw.lyrics_background === undefined ? null : lyricsBackground(`${key}.lyrics_background`, raw.lyrics_background),
     cover,
     // The cover's variables with style's over them

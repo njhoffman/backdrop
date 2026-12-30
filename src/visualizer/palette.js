@@ -325,7 +325,7 @@ export function veilKind(background) {
 export function withStrength(background, strength) {
   const value = Math.round(Math.max(0, Math.min(1, strength)) * 100) / 100;
   if (typeof background !== 'string') return background;
-  const kind = veilKind(background) ?? (/^cover(@|$)/.test(background) ? 'cover' : null);
+  const kind = veilKind(background) ?? /^(cover|artist)(?:@|$)/.exec(background)?.[1] ?? null;
   if (kind) return value === 1 ? kind : `${kind}@${value}`;
   const color = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(background);
   if (color) return `#${color[1]}${Math.round(value * 255).toString(16).padStart(2, '0')}`;
@@ -337,7 +337,7 @@ export function strengthOf(background) {
   if (typeof background !== 'string') return null;
   const veil = veilStrength(background);
   if (veil !== null) return veil;
-  const cover = /^cover(?:@(\d*\.?\d+))?$/.exec(background);
+  const cover = /^(?:cover|artist)(?:@(\d*\.?\d+))?$/.exec(background);
   if (cover) return cover[1] === undefined ? 1 : Number(cover[1]);
   const color = /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.exec(background);
   if (color) return color[1] === undefined ? 1 : Math.round(parseInt(color[1], 16) / 255 * 100) / 100;
