@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.120.0] - 2026-12-30
+
+### Added
+
+- The visualizer menu's veil picker offers the artist's pictures (artist blurred, sharp, swirl and flow) from sleeve
+  0.110.0; with an older sleeve they show as needing it.
+- The web History page takes the menu's keys: 1-3 keep and s skips the tile last pointed at or focused, u undoes the
+  last rating.
+
+### Fixed
+
+- In the web Library dialog, n after rating an item out of the list opens the item after it rather than the page's
+  first, and n and p go on to the next or previous page at the page's edge.
+- Hang counts last a day: an item that hung once and then plays through cleanly is no longer dropped by a later
+  hang, and one dropped comes back while the daemon runs once its file, or a reversed or smoothed copy, changes.
+- `doctor --fix` compares real paths (a library folder behind a symlink no longer makes every file a stray), refuses
+  to move strays when more than a quarter of the library would go, waits for a running import, updates the playlists
+  after a move and fails when a move fails.
+- `retry --hung` says the daemon is not running before it clears anything.
+- `backdrop sync` fails with a message, rather than crashing the daemon's sync, when the peer exits right after its
+  hello.
+- The audio relay, held off after it kept failing and then started again, waits its first short delay on its next
+  failure rather than the longest one.
+
 ## [3.119.0] - 2026-12-30
 
 ### Added
