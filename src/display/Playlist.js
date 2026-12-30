@@ -187,7 +187,7 @@ function findFilters(filter) {
 // What a monitor's playlist holds: media that fits the mode, at least as large as the monitor unless upscaling is
 // allowed, and matching the playlist filter. A filter that leaves nothing for the monitor falls back to every
 // eligible item, since a blank screen is worse than the whole library. Returns { media, filter (null without one),
-// fallback (whether the filter matched nothing here) }. exclude: ids the daemon dropped for this run (mpv hung on them,
+// fallback (whether the filter matched nothing here) }. exclude: ids the daemon dropped (mpv hung on them, kept across restarts:
 // Daemon.onHung), listed in state.json `dropped`; filter: one to use instead of the stored one (null for none).
 export function playlistMatch(database, mode, monitor, { allowUpscale = false, exclude, filter = activePlaylistFilter(database, monitor) } = {}) {
   const filters = { kind: MODE_KINDS[mode], status: DISPLAY_STATUSES, downloaded: true };

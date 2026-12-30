@@ -132,6 +132,8 @@ export class ImportWatcher {
     if (this.daemon.stopping) return;
     const summary = await this.daemon.importDirs(this.daemon.firstMonitor(), { settle: this.settle });
     if (!summary || this.daemon.stopping) return;
+    // An item dropped for hanging may have come in again as a new file
+    await this.daemon.recheckHangs?.();
     // Files still being written get another pass; so does a pass `backdrop import` held off
     if (summary.locked) this.schedule(this.retry);
     else if (summary.recent) this.schedule(this.settle);

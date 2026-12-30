@@ -8,8 +8,9 @@ import path from 'path';
 import os from 'os';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { childrenPath, processStart } from '../../src/display/children.js';
-import { Daemon, MOTION_SCRIPT, buildCommand, defaultGpuApi, defaultHwdec, readState, statePath, nextFiltersPath, controlPath, controlRequestPath, isProcessRunning, queuedFrom, QUEUE_SLOW_MS } from '../../src/display/Daemon.js';
+import { Daemon, MOTION_SCRIPT, buildCommand, defaultGpuApi, defaultHwdec, readState, statePath, nextFiltersPath, controlPath, controlRequestPath, isProcessRunning, itemStamp, queuedFrom, QUEUE_SLOW_MS } from '../../src/display/Daemon.js';
 import { lastMediaKey, setMode } from '../../src/display/Playlist.js';
+import { reversedPath } from '../../src/library/reverse.js';
 import { FakeMpvClient, FakeChild, makeConfig, silentLogger, LISTMONITORS_TWO, writeDaemonState } from '../helpers/fakes.js';
 import { lifecycleNotifications, notifications } from '../helpers/setup.js';
 
@@ -1543,6 +1544,55 @@ describe('Daemon', () => {
       expect([...daemon.dropped]).to.deep.equal([]);
       expect(loaded(clients[0].client)).to.include('/m/hangs.mp4');
       expect((await readState(tempDir)).dropped).to.deep.equal([]);
+      await daemon.stop();
+    });
+
+    it('brings back a dropped item once its file or one of its copies changes, while it runs', async () => {
+      const file = path.join(tempDir, 'hangs.mp4');
+      fs.writeFileSync(file, 'one');
+      const id = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: file, width: 2560, height: 1920, sha256: 'abc', speed: 1 });
+      db.addMedia({ kind: 'video', source: 'local', source_id: 2, path: '/m/fine.mp4', width: 2560, height: 1920 });
+      const daemon = makeDaemon();
+      const paths = daemon.config.get().paths;
+      const stamp = itemStamp(db.getMedia(id), paths);
+      db.recordHang(id, stamp);
+      db.recordHang(id, stamp);
+      await daemon.start();
+      expect([...daemon.dropped]).to.deep.equal([id]);
+      // Unchanged: still out
+      await daemon.recheckHangs();
+      expect([...daemon.dropped]).to.deep.equal([id]);
+      // A reversed copy made again is a change too
+      fs.mkdirSync(paths.bounce, { recursive: true });
+      fs.writeFileSync(reversedPath(db.getMedia(id), paths.bounce), 'reversed');
+      expect(itemStamp(db.getMedia(id), paths)).to.not.deep.equal(stamp);
+      await daemon.recheckHangs();
+      expect([...daemon.dropped]).to.deep.equal([]);
+      expect(db.hungMedia()).to.deep.equal([]);
+      expect(clients[0].client.commands.filter(command => command[0] === 'loadfile').map(command => command[1])).to.include(file);
+      await daemon.stop();
+    });
+
+    it('forgets a hang short of a drop once the item plays through', async () => {
+      let clock = 0;
+      const daemon = makeDaemon({ now: () => clock });
+      const a = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/a.mp4', width: 2560, height: 1920 });
+      db.addMedia({ kind: 'video', source: 'local', source_id: 2, path: '/m/b.mp4', width: 2560, height: 1920 });
+      db.recordHang(a);
+      await daemon.start();
+      const { client } = clients[0];
+      client.emit('property-change', { name: 'path', data: '/m/a.mp4' });
+      await tick();
+      clock += 10_000;
+      client.emit('property-change', { name: 'path', data: '/m/b.mp4' });
+      await tick();
+      expect(db.hungMedia().map(row => row.media_id)).to.deep.equal([a]);
+      client.emit('property-change', { name: 'path', data: '/m/a.mp4' });
+      await tick();
+      clock += 60_000;
+      client.emit('property-change', { name: 'path', data: '/m/b.mp4' });
+      await tick();
+      expect(db.hungMedia()).to.deep.equal([]);
       await daemon.stop();
     });
 

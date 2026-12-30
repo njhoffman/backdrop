@@ -16,8 +16,8 @@ import { purgeTrash } from '../library/purge.js';
 import { thumbnailFor } from '../library/thumbnail.js';
 import { CHECK_MS as OFFLOAD_CHECK_MS, OffloadUnavailable, RemoteEncoder } from '../offload/RemoteEncoder.js';
 import { offloadSwitches } from '../offload/switches.js';
-import { NVIDIA_DRIVER, defaultEncoders, probeVideo, reverseVideo } from '../library/reverse.js';
-import { smoothVideo } from '../library/smooth.js';
+import { NVIDIA_DRIVER, defaultEncoders, probeVideo, reversedPath, reverseVideo } from '../library/reverse.js';
+import { smoothedPath, smoothedReversedPath, smoothVideo } from '../library/smooth.js';
 import { canReadKernelLog, followKernelLog } from './kernelLog.js';
 import { entryPath, playsBounce } from './bounce.js';
 import { Bounce, UNAVAILABLE } from './daemon/Bounce.js';
@@ -80,15 +80,24 @@ const GIVE_UP_RETRY_MS = 10 * 60_000;
 const MAX_RESTARTS = 5;
 export { HANGS_TO_DROP };
 
-// A file's size and whole-millisecond mtime, both null when it cannot be read: a hang counts against this copy of it
-function fileStamp(file) {
-  try {
-    const stat = fs.statSync(file);
-    return { size: stat.size, mtimeMs: Math.floor(stat.mtimeMs) };
-  } catch {
-    return { size: null, mtimeMs: null };
-  }
+// A hang counts against an item's files as they are: its own and the reversed and smoothed copies mpv may play in its
+// place, their sizes summed and the newest whole-millisecond mtime, so a rebuilt copy is a change too; both null when
+// the item's own file cannot be read
+export function itemStamp(media, paths = {}) {
+  const stat = file => {
+    try {
+      return file ? fs.statSync(file) : null;
+    } catch {
+      return null;
+    }
+  };
+  const own = stat(media.path);
+  if (!own) return { size: null, mtimeMs: null };
+  const copies = [reversedPath(media, paths.bounce), smoothedPath(media, paths.smooth), smoothedReversedPath(media, paths.smooth)].map(stat).filter(Boolean);
+  return [own, ...copies].reduce((stamp, each) => ({ size: stamp.size + each.size, mtimeMs: Math.max(stamp.mtimeMs, Math.floor(each.mtimeMs)) }), { size: 0, mtimeMs: 0 });
 }
+// A play this long ends a hang short of a drop: the item plays
+const CLEAN_PLAY_MS = 30_000;
 const RESTART_DELAY_MS = 1000;
 // A started mpv with media to show that has not opened a file by then, or opened one and drew no frame, is killed, so
 // the restart path tries again; after a hotplug one once came up with no picture and never left that state
@@ -848,6 +857,7 @@ export class Daemon {
     } catch (error) {
       this.logger.error('Trash purge failed', { error: error.message });
     }
+    await this.recheckHangs();
   }
 
   // The log grows from every process; the daemon, the one that lives long, moves it aside past its size (Logger.rotate)
@@ -1194,6 +1204,9 @@ export class Daemon {
     if (stream) return this.onStreamLoaded(screen, stream, filename, stale);
     screen.stream = null;
     const media = this.database.getMediaByPath(filePath);
+    // The item before played through to the next one
+    const before = screen.play;
+    if (before?.mediaId && this.now() - before.at >= CLEAN_PLAY_MS) this.passedHang(before.mediaId);
     screen.media = media;
     this.recordPlay(screen, media);
     // A bouncing video plays as its file and the reversed copy together (src/display/bounce.js)
@@ -1251,7 +1264,7 @@ export class Daemon {
   recordPlay(screen, media) {
     try {
       if (screen.play) this.database.endPlay(screen.play.id, (this.now() - screen.play.at) / 1000);
-      screen.play = media ? { id: this.database.startPlay(media.id, screen.monitor.name), at: this.now() } : null;
+      screen.play = media ? { id: this.database.startPlay(media.id, screen.monitor.name), mediaId: media.id, at: this.now() } : null;
     } catch (error) {
       screen.play = null;
       this.logger.warn('Failed to record a play', { monitor: screen.monitor.name, error: error.message });
@@ -1431,15 +1444,25 @@ export class Daemon {
     }
   }
 
+  // An item played through: a hang it had short of a drop is forgotten
+  passedHang(mediaId) {
+    try {
+      if (this.database.clearPassingHang(mediaId, HANGS_TO_DROP)) this.hangs.delete(mediaId);
+    } catch (error) {
+      this.logger.warn('Failed to forget a hang', { mediaId, error: error.message });
+    }
+  }
+
   // mpv stopped answering IPC while it played screen.media (Health kills it next). A restart resumes the item, since
-  // one hang may be passing; the second on the same item drops it from every playlist until the daemon restarts,
-  // which a corrupt file needs, or the restart loads it again and hangs forever.
+  // one hang may be passing; the second on the same item within a day drops it from every playlist, kept across
+  // restarts in the database, until its files change (recheckHangs) or backdrop retry --hung: a corrupt file needs
+  // it, or the restart loads it again and hangs forever.
   onHung(screen) {
     const { media } = screen;
     if (!media) return;
     let hangs;
     try {
-      hangs = this.database.recordHang(media.id, fileStamp(media.path));
+      hangs = this.database.recordHang(media.id, itemStamp(media, this.config.get().paths));
     } catch (error) {
       this.logger.warn('Failed to record a hang', { mediaId: media.id, error: error.message });
       hangs = (this.hangs.get(media.id) ?? 0) + 1;
@@ -1543,21 +1566,56 @@ export class Daemon {
     return Boolean(started);
   }
 
-  // `backdrop retry [MONITOR]`: the given-up monitors (or that one) tried now, their restart counts cleared
-  // Items earlier runs dropped for hanging mpv stay out while their file is the one that hung; a changed file is
+  // Items earlier runs dropped for hanging mpv stay out while their files are the ones that hung; changed ones are
   // tried again
   loadHangs() {
     try {
-      for (const row of this.database.hungMedia(HANGS_TO_DROP)) {
-        const now = fileStamp(row.path);
-        if (now.size !== row.size || now.mtimeMs !== row.mtime_ms) this.database.clearHangs([row.media_id]);
-        else this.dropped.add(row.media_id);
-      }
+      this.dropped = new Set([...this.dropped, ...this.stillHung()]);
       if (this.dropped.size) this.logger.info('Leaving out items mpv hung on before', { mediaIds: [...this.dropped] });
     } catch (error) {
       this.logger.warn('Failed to read the items mpv hung on', { error: error.message });
     }
   }
+
+  // The ids of items dropped for hanging whose files are unchanged; the hangs of changed ones are forgotten
+  stillHung() {
+    const paths = this.config.get().paths;
+    const hung = [];
+    for (const row of this.database.hungMedia(HANGS_TO_DROP)) {
+      const media = this.database.getMedia(row.media_id);
+      const now = media ? itemStamp(media, paths) : { size: null, mtimeMs: null };
+      if (now.size !== row.size || now.mtimeMs !== row.mtime_ms) this.database.clearHangs([row.media_id]);
+      else hung.push(row.media_id);
+    }
+    return hung;
+  }
+
+  // While running (each day, and after an import): an item dropped for hanging whose files changed comes back
+  async recheckHangs() {
+    if (!this.dropped.size) return;
+    try {
+      const hung = new Set(this.stillHung());
+      const back = [...this.dropped].filter(id => !hung.has(id));
+      if (!back.length) return;
+      for (const id of back) {
+        this.dropped.delete(id);
+        this.hangs.delete(id);
+      }
+      this.logger.info('Items dropped for hanging changed and are tried again', { mediaIds: back });
+      for (const screen of [...this.screens.values()]) {
+        try {
+          await this.syncScreenPlaylist(screen);
+        } catch (error) {
+          this.logger.warn('Failed to update the playlist', { monitor: screen.monitor.name, error: error.message });
+        }
+      }
+      await this.writeState();
+    } catch (error) {
+      this.logger.warn('Failed to check the items mpv hung on', { error: error.message });
+    }
+  }
+
+  // `backdrop retry [MONITOR]`: the given-up monitors (or that one) tried now, their restart counts cleared
 
   // `backdrop retry --hung`: the CLI forgot the hangs in the database; the items dropped for them come back into the
   // playlists

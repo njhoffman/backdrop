@@ -894,6 +894,17 @@ describe('DatabaseManager', () => {
       expect(db.clearHangs([b, 99])).to.equal(1);
       expect(db.clearHangs()).to.equal(1);
       expect(db.hungMedia()).to.deep.equal([]);
+      // Hangs a day apart count each as the first
+      const day = 24 * 60 * 60_000;
+      expect(db.recordHang(a, { size: 1, mtimeMs: 1 }, { now: 0 })).to.equal(1);
+      expect(db.recordHang(a, { size: 1, mtimeMs: 1 }, { now: day - 1000 })).to.equal(2);
+      expect(db.recordHang(a, { size: 1, mtimeMs: 1 }, { now: 3 * day })).to.equal(1);
+      // A play through forgets a hang short of a drop, not a drop
+      expect(db.clearPassingHang(a, 2)).to.equal(1);
+      db.recordHang(a);
+      db.recordHang(a);
+      expect(db.clearPassingHang(a, 2)).to.equal(0);
+      db.clearHangs();
       // Removing the item removes its hangs
       db.recordHang(b);
       db.db.prepare('DELETE FROM media WHERE id = ?').run(b);

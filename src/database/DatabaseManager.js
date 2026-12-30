@@ -268,6 +268,9 @@ function parseMedia(row) {
   return media;
 }
 
+// Hangs further apart than this count apart, each the first
+export const HANG_WINDOW_MS = 24 * 60 * 60_000;
+
 export class DatabaseManager {
   constructor() {
     this.db = null;
@@ -890,17 +893,19 @@ export class DatabaseManager {
     `).all(searchId).map(parseMedia);
   }
 
-  // One more time mpv stopped answering on an item whose file is now { size, mtimeMs } (null when unknown): the count
-  // starts again when the file changed since the last one. Returns the count.
-  recordHang(mediaId, { size = null, mtimeMs = null } = {}) {
+  // One more time mpv stopped answering on an item whose files are now { size, mtimeMs } (null when unknown): the count
+  // starts again when they changed since the last one, or when that was longer than withinMs ago (most hangs are the
+  // driver's, at random, and two months apart say nothing about the item). Returns the count.
+  recordHang(mediaId, { size = null, mtimeMs = null } = {}, { withinMs = HANG_WINDOW_MS, now = Date.now() } = {}) {
     return this.transaction(() => {
       const row = this.db.prepare('SELECT * FROM hangs WHERE media_id = ?').get(mediaId);
-      const same = row && row.size === size && row.mtime_ms === mtimeMs;
+      const recent = row && now - Date.parse(row.last_at) < withinMs;
+      const same = recent && row.size === size && row.mtime_ms === mtimeMs;
       const hangs = same ? row.hangs + 1 : 1;
       this.db.prepare(`
-        INSERT INTO hangs (media_id, hangs, size, mtime_ms, last_at) VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+        INSERT INTO hangs (media_id, hangs, size, mtime_ms, last_at) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT (media_id) DO UPDATE SET hangs = excluded.hangs, size = excluded.size, mtime_ms = excluded.mtime_ms, last_at = excluded.last_at
-      `).run(mediaId, hangs, size, mtimeMs);
+      `).run(mediaId, hangs, size, mtimeMs, new Date(now).toISOString().replace(/\.\d{3}Z$/, 'Z'));
       return hangs;
     });
   }
@@ -910,6 +915,11 @@ export class DatabaseManager {
     return this.db.prepare(`
       SELECT h.*, m.path FROM hangs h JOIN media m ON m.id = h.media_id WHERE h.hangs >= ? ORDER BY h.media_id
     `).all(least);
+  }
+
+  // An item played through: a hang it had, short of being dropped (fewer than least), is forgotten
+  clearPassingHang(mediaId, least) {
+    return Number(this.db.prepare('DELETE FROM hangs WHERE media_id = ? AND hangs < ?').run(mediaId, least).changes);
   }
 
   // Forgets the hangs of the given items, or of every item; returns how many were forgotten
