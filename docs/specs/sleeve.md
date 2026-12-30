@@ -179,7 +179,7 @@ with the token as `/art/current` takes it. `background` is a wide picture (width
 the whole track; it answers 404 when the key is not the track playing, when there is no musicman database, or when
 the artist has none. The artist is found by name in musicman's database: the track's artist as it is, then the first
 of several (`A, B`, `A & B`, `A feat. B`). An artist musicman never looked up is looked up once through `musicman
-artists pictures NAME --format=json` (a few seconds), which the request waits for, up to 6 s. The pictures live where
+artists pictures NAME --format=json` (about 7 s), which a request waits for up to 6 s; the lookup goes on past that, and a page asks once more 10 s after a 404 (0.110.1). The pictures live where
 musicman runs (charon); a relay client's pages ask the server's sleeved through the tunnel, as for the cover.
 
 A page shows them where a look asks, each falling back to the cover when sleeved answers 404 or is older:
