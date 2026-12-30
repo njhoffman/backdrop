@@ -170,6 +170,8 @@ export class SyncService {
     child.stderr?.on('data', chunk => { stderr = `${stderr}${chunk}`.slice(-2000); });
     const exited = new Promise(resolve => child.on('close', code => resolve(code)));
     child.on('error', () => {});
+    // A peer that exits after its hello closes the pipe: the write fails with EPIPE, and the missing answer says so
+    child.stdin?.on('error', () => {});
     const reader = lineReader(child.stdout);
     const timer = setTimeout(() => child.kill('SIGTERM'), this.timeout);
     const failed = async what => {

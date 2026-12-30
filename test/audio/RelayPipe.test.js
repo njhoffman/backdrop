@@ -174,6 +174,22 @@ describe('RelayPipe', () => {
     expect(children).to.have.length(4);
   });
 
+  it('starts again quickly after a stop, however long its last wait had grown', async () => {
+    const relay = pipe();
+    await relay.start('a');
+    for (const wait of [100, 200, 300]) {
+      children.at(-1).child.emit('exit', 255);
+      await clock.tickAsync(wait);
+    }
+    await relay.stop();
+    await relay.start('a');
+    const before = children.length;
+    children.at(-1).child.emit('exit', 255);
+    await clock.tickAsync(100);
+    expect(children.length).to.equal(before + 2);
+    await relay.stop();
+  });
+
   it('stops the pipe and removes the sink, starting nothing after', async () => {
     const relay = pipe();
     await relay.start('a');

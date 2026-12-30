@@ -6,7 +6,7 @@ import fs from 'fs-extra';
 import { EventEmitter } from 'events';
 import { PassThrough } from 'stream';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
-import { SyncService, serveCommand } from '../../src/services/SyncService.js';
+import { SYNC_PROTOCOL, SyncService, serveCommand } from '../../src/services/SyncService.js';
 import { SyncSchedule } from '../../src/display/daemon/Sync.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
 
@@ -203,6 +203,30 @@ describe('SyncService', () => {
     expect(await service().status()).to.include({ ok: false });
     const none = await service({ config: makeConfig({ 'paths.runtime': minerva.config.get().paths.runtime }) }).run().catch(caught => caught.message);
     expect(none).to.equal('No machine to sync with: set sync.peer (or pass --peer)');
+  });
+
+  it('fails, rather than crashing, when the peer exits after its hello', async () => {
+    const dying = () => {
+      const child = new EventEmitter();
+      child.stdin = new PassThrough();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.kill = () => {};
+      // The peer answers hello, then is gone: writing to it fails as a closed pipe does
+      child.stdin.once('data', () => {
+        child.stdout.write(`${JSON.stringify({ type: 'hello', protocol: SYNC_PROTOCOL, host: 'charon-db', name: 'charon', seen: {}, entries: [] })}\n`);
+        child.stdin.write = () => {
+          setImmediate(() => child.stdin.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' })));
+          return false;
+        };
+        child.stdout.end();
+        setImmediate(() => child.emit('close', 255));
+      });
+      return child;
+    };
+    const error = await service({ spawn: dying }).run().catch(caught => caught);
+    expect(error.message).to.match(/^Sync with charon failed: it did not confirm/);
+    expect(await service().status()).to.include({ ok: false });
   });
 
   it('refuses a peer that is this same database, and one busy with a sync of its own', async () => {

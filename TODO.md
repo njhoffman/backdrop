@@ -2061,11 +2061,11 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [x] **Clock skew and same-second ties decide status differently on each machine.** (p3) [bug] (added 2026-12-12) (done 2026-12-12 09:27) The latest rating and speed/bounce winner come from each machine's clock at one-second resolution, ties falling back to the local row id, which differs between machines. Break ties by origin (host:seq), and stamp new changes with max(now, newest received + 1 s).
 - [x] **The sync log grows forever.** (p3) [perf] (added 2026-12-12) (done 2026-12-12 09:27) Each rating entry carries the item's variants and tags JSON, and entries for items that never arrive (`applied = 0`) are read and sorted again on every sync. Compact entries both sides have seen (keep the latest per item and kind), and age out stale pending rows.
 - [x] **Entries this version rejects are lost for good.** (p3) [bug] (added 2026-12-12) (done 2026-12-12 09:27) `applyEntries` drops entries failing `validEntry` (a kind a later version adds), and the peer's high-water mark moves past them once a later valid entry is stored, so they are never sent again. Store unknown kinds with `applied = 0`, or bump `SYNC_PROTOCOL` with every new kind.
-- [~] **sync dies on EPIPE when the peer exits after hello.** (p2) [bug] (added 2026-12-30) `SyncService.exchange`
+- [x] **sync dies on EPIPE when the peer exits after hello.** (p2) [bug] (added 2026-12-30) (done 2026-12-30 00:44) `SyncService.exchange`
       (`src/services/SyncService.js:166`) handles the child's `error` but not its stdin's: writing `entries` to a
       peer that exited crashes `backdrop sync`, and `sync-status.json` keeps the last result. Add
       `child.stdin.on('error', ...)` as PeerLink and RemoteEncoder do; a test with a peer that dies after hello.
-- [~] **The relay's restart delay survives a stop.** (p3) [bug] (added 2026-12-30) `RelayPipe.start()` resets `restarts` and
+- [x] **The relay's restart delay survives a stop.** (p3) [bug] (added 2026-12-30) (done 2026-12-30 00:44) `RelayPipe.start()` resets `restarts` and
       `lastError` but not `delay`, so after a relay that flapped to `maxDelay` is held off and started again, its
       first failure waits the whole `maxDelay`. Reset it there. Also a test that `audio_hold` ends a running relay.
 

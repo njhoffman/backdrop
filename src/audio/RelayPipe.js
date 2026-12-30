@@ -82,6 +82,8 @@ export class RelayPipe {
       this.running = true;
       this.restarts = 0;
       this.lastError = null;
+      // A relay that flapped before it was stopped starts again quickly
+      this.delay = this.firstDelay;
       await this.makeSink();
     }
     this.end();

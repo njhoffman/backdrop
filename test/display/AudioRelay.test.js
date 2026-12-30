@@ -3,6 +3,7 @@ import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import { AudioRelay } from '../../src/display/daemon/AudioRelay.js';
+import { ControlRequests } from '../../src/display/daemon/ControlRequests.js';
 import { audioPath } from '../../src/display/runtimeFiles.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
 
@@ -149,6 +150,21 @@ describe('AudioRelay', () => {
     held['audio.hold'] = 'sideways';
     await relay.decide();
     expect(status()).to.include({ role: 'local', hold: 'auto' });
+  });
+
+  it('ends a running relay on an audio_hold control request once the hold makes this machine the server', async () => {
+    await make().begin();
+    await relay.onLocal(QUIET);
+    await relay.onPeer({ host: 'minerva', ...PLAYING });
+    expect(status()).to.include({ role: 'client' });
+    expect(pipe.calls.at(-1)).to.deep.equal(['start', 'bluez_output.1']);
+    daemon.audioRelay = relay;
+    held['audio.hold'] = 'server';
+    await new ControlRequests(daemon).applyRequest({ audio_hold: true });
+    // The decision runs through the relay's own chain, not awaited by the request
+    await relay.deciding;
+    expect(status()).to.include({ role: 'server', hold: 'server' });
+    expect(pipe.calls.at(-1)).to.deep.equal(['stop']);
   });
 
   it('is the server while only it plays, with its own player and volume, and local once the peer is gone', async () => {
