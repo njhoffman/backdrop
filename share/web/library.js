@@ -13,6 +13,9 @@ let videoLoop = 'loop';
 let open = null;
 // The page's items, in order, for n and p in the dialog
 let items = [];
+// Where the open item stood in the page: a rating that takes it out of the list (a skip under the default filter)
+// leaves the next one there
+let openIndex = 0;
 
 function filtersFromForm() {
   const form = $('#filters');
@@ -95,6 +98,8 @@ function renderGrid(list) {
 
 function renderDetails(item) {
   open = item;
+  const at = items.findIndex(each => each.id === item.id);
+  if (at >= 0) openIndex = at;
   const dialog = $('#details');
   dialog.classList.toggle('image', item.kind === 'image');
   const thumb = dialog.querySelector('.details-thumb');
@@ -270,19 +275,30 @@ function onState({ status, settings }) {
   if (open) renderPlayButtons();
 }
 
-// The menu's keys in the details dialog: 1-3 keep, s skips, n and p step to the page's next and previous item, u undoes
-// the last rating. A key while a change is on its way waits for nothing: the dialog takes none then.
+// The menu's keys in the details dialog: 1-3 keep, s skips, n and p step to the next and previous item, across pages as
+// the menu walks the whole list, u undoes the last rating. A key while a change is on its way waits for nothing: the
+// dialog takes none then.
 function bindKeys() {
   const dialog = $('#details');
   const ready = () => dialog.open && open && !dialog.classList.contains('busy');
   const rate = value => () => {
     if (ready()) dialog.querySelector(`[data-rating="${value}"]`).click();
   };
-  const step = delta => () => {
+  const step = delta => async () => {
     if (!ready()) return;
     const index = items.findIndex(item => item.id === open.id);
-    const next = items[index + delta];
-    if (next) showDetails(next);
+    // Gone from the list: the item after it has its place
+    const target = index >= 0 ? index + delta : delta > 0 ? openIndex : openIndex - 1;
+    if (target >= 0 && target < items.length) return showDetails(items[target]);
+    if (target >= items.length && page < pages) {
+      page += 1;
+      await load();
+      if (items.length) showDetails(items[0]);
+    } else if (target < 0 && page > 1) {
+      page -= 1;
+      await load();
+      if (items.length) showDetails(items.at(-1));
+    }
   };
   onKeys({
     1: rate(1), 2: rate(2), 3: rate(3), s: rate(0), n: step(1), p: step(-1),

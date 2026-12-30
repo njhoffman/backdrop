@@ -1067,15 +1067,15 @@ Categories: risk cleanup contract security
 - [x] **retry --hung MONITOR with no daemon clears the hangs, then fails.** (p3) [bug] (added 2026-12-30) (done 2026-12-30 00:37) `DisplayService.retry`
       (`src/services/DisplayService.js:322`) calls `clearHangs()` before the "daemon is not running" check for a
       monitor. Check first; the test passes only because the table is empty.
-- [~] **Library dialog: n after a skip opens the page's first item.** (p2) [bug] (added 2026-12-30) After a skip, `changed()`
+- [x] **Library dialog: n after a skip opens the page's first item.** (p2) [bug] (added 2026-12-30) (done 2026-12-30 00:40) After a skip, `changed()`
       reloads the grid and the rated item leaves `items` (the default filter shows new and kept), so `findIndex`
       is -1 and `n` opens `items[0]`, `p` nothing (`share/web/library.js:283`). Keep the rated item's index before
       rating and step from it. A browser test: skip, then n.
-- [~] **Library dialog: n and p stop at the page's edge.** (p3) [feature] (added 2026-12-30) Load the next or previous page and open
+- [x] **Library dialog: n and p stop at the page's edge.** (p3) [feature] (added 2026-12-30) (done 2026-12-30 00:40) Load the next or previous page and open
       its first or last item, as the menu walks the whole list.
-- [~] **History page keys.** (p3) [feature] (added 2026-12-30) The History tiles have rating and Play again buttons but no keys;
+- [x] **History page keys.** (p3) [feature] (added 2026-12-30) (done 2026-12-30 00:40) The History tiles have rating and Play again buttons but no keys;
       1/2/3/s on the focused tile and u, as on Now playing (`onKeys`). A browser test for its buttons too.
-- [~] **A misplaced comment in LibraryService.** (p3) [cleanup] (added 2026-12-30) The comment above `remove` describes `play()`.
+- [x] **A misplaced comment in LibraryService.** (p3) [cleanup] (added 2026-12-30) (done 2026-12-30 00:40) The comment above `remove` describes `play()`.
 
 ## 9. Music visualizer
 

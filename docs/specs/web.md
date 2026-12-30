@@ -174,9 +174,11 @@ sketch for the later steps. Every built changing route sends a snapshot to the p
    keys work on the card last pointed at or focused (n, p, 1-3, s, u) through its buttons, so they carry the item
    shown and wait while the card is busy; keys typed into a field are the field's.
 2. **Library**: a thumbnail grid with filters, paged (thumbnails of items never played are made as they scroll
-   into view); a drawer with the item's details, rating, adjustments and "play next on ...".
+   into view); a drawer with the item's details, rating, adjustments and "play next on ...", taking the menu's keys:
+   1-3, s, u, and n and p, which step past an item a rating took out of the list and on across pages.
    **History**: what the monitors showed, newest first, each with its thumbnail, when and for how long, its rating,
-   rating buttons and "play again on" the monitor it played on; it loads again as the monitors move on.
+   rating buttons and "play again on" the monitor it played on; it loads again as the monitors move on. 1-3 and s
+   rate the tile last pointed at or focused (the newest at first), u undoes the last rating.
 3. **Visualizer**: per instance, the look's settings as form controls applied live; presets to load, save and
    delete, and a gallery of them, each card with its screenshot (or a stand-in), name and description (or summary),
    the one in force pressed and a click loading another.

@@ -147,8 +147,6 @@ export class LibraryService {
     if (changes.speed !== undefined) await this.control.send(paths.runtime, state, { item: id }, { logfile: paths.logfile });
   }
 
-  // Plays the item on a monitor now, when that monitor's playlist has it (the mode and size decide), and announces
-  // it as next does. Returns what the monitor plays.
   // Deletes an item's file and takes it out of every playlist, as `backdrop remove` does (a source's item stays
   // skipped, so a search does not bring it back); returns { removed: id }
   async remove(id) {
@@ -157,6 +155,8 @@ export class LibraryService {
     return { removed: media.id };
   }
 
+  // Plays the item on a monitor now, when that monitor's playlist has it (the mode and size decide), and announces
+  // it as next does. Returns what the monitor plays.
   async play(id, monitor) {
     const media = this.require(id);
     const playing = await this.control.next(monitor, { matches: [media] });

@@ -1,7 +1,7 @@
 // The History page (docs/specs/web.md): what the monitors showed, newest first, as `backdrop history` lists it, each
 // with when, for how long and its rating, and buttons to rate it or play it again. The monitor shown lives in the
 // address (?monitor=DP-0). It loads again as the monitors move on, at most every few seconds.
-import { $, act, formatTime, get, post, stars, toast, watchState, withToken } from './common.js';
+import { $, act, formatTime, get, onKeys, post, stars, toast, watchState, withToken } from './common.js';
 
 // Plays shown, and the least time between two loads the state stream asks for
 const LIMIT = 60;
@@ -10,6 +10,15 @@ let monitors = [];
 let loads = 0;
 // The plays drawn, drawn again when the monitors change (their play-again buttons name one)
 let shown = [];
+// The play the keys act on: the tile under the pointer or with the focus, else the newest (its id, kept across loads)
+let currentPlay = null;
+
+function markCurrent() {
+  const tiles = [...$('#plays').children];
+  const tile = tiles.find(each => each.dataset.play === currentPlay) ?? tiles[0] ?? null;
+  for (const each of tiles) each.classList.toggle('current', each === tile);
+  return tile;
+}
 
 function chosenMonitor() {
   return $('#filters').elements.monitor.value;
@@ -39,6 +48,13 @@ function renderPlays(plays) {
     const tile = $('#play').content.firstElementChild.cloneNode(true);
     const { item } = play;
     tile.dataset.id = String(item.id);
+    tile.dataset.play = String(play.id);
+    const choose = () => {
+      currentPlay = tile.dataset.play;
+      markCurrent();
+    };
+    tile.addEventListener('pointerenter', choose);
+    tile.addEventListener('focusin', choose);
     tile.querySelector('.tile-thumb').src = withToken(`/thumbs/${item.id}.jpg`);
     tile.querySelector('.tile-title').textContent = `#${item.id}  ${item.file ?? ''}`;
     tile.querySelector('.play-when').textContent = play.seconds === null
@@ -63,6 +79,23 @@ function renderPlays(plays) {
     }, tile));
     return tile;
   }));
+  markCurrent();
+}
+
+// The menu's keys for the current tile, through its buttons: 1-3 keep, s skips, u undoes the last rating
+function bindKeys() {
+  const press = selector => () => {
+    const button = markCurrent()?.querySelector(selector);
+    if (button && !button.disabled && !button.closest('.busy')) button.click();
+  };
+  onKeys({
+    1: press('[data-rating="1"]'), 2: press('[data-rating="2"]'), 3: press('[data-rating="3"]'), s: press('[data-rating="0"]'),
+    u: () => act(async () => {
+      const { action, item } = await post('/api/undo');
+      toast(action === 'none' ? 'No rating to undo' : `Undid the rating of #${item.id}`);
+      await load();
+    }, $('#plays'))
+  });
 }
 
 async function load() {
@@ -125,6 +158,7 @@ if (wanted) {
   select.value = wanted;
 }
 bindFilters();
+bindKeys();
 watchState(onState);
 lastLoad = Date.now();
 await load();

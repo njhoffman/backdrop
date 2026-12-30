@@ -297,6 +297,53 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     await within('closing a page', page.close());
   });
 
+  it('steps the Library dialog past a skipped item and onto the next page, and rates History tiles by key', async () => {
+    const base = library.item();
+    const each = n => ({ ...base, id: id + n, file: `clip-${n}.mp4` });
+    const pages = { 1: [each(0), each(1), each(2)], 2: [each(3)] };
+    let skipped = null;
+    library.list = sinon.stub().callsFake(filters => {
+      const number = Number(filters.page ?? 1);
+      return { total: 4, page: number, pages: 2, per_page: 3, items: pages[number].filter(item => item.id !== skipped) };
+    });
+    library.item = sinon.stub().callsFake(itemId => each(Number(itemId) - id));
+    library.rate = sinon.stub().callsFake(async (itemId, rating) => {
+      if (rating === 0) skipped = Number(itemId);
+      return { item: { ...each(Number(itemId) - id), status: rating ? 'kept' : 'skipped', rating: rating ? { value: rating } : null }, warnings: [] };
+    });
+    const page = await open('/library');
+    await page.waitForSelector('.tile');
+    const title = () => page.textContent('#details-title');
+    await page.click('.tile:nth-child(2)');
+    await page.waitForSelector('#details[open]');
+    await page.waitForFunction(() => !document.querySelector('#details.busy'));
+    expect(await title()).to.include('clip-1.mp4');
+    // Skipped, the item leaves the list: n opens the one after it, not the first
+    await page.keyboard.press('s');
+    await page.waitForFunction(() => document.querySelector('.toast')?.textContent.endsWith('skipped'));
+    await page.waitForFunction(() => document.querySelectorAll('.tile').length === 2 && !document.querySelector('#details.busy'));
+    await page.keyboard.press('n');
+    await page.waitForFunction(() => document.querySelector('#details-title')?.textContent.includes('clip-2.mp4'));
+    // The last on the page: n goes on to the next page's first
+    await page.waitForFunction(() => !document.querySelector('#details.busy'));
+    await page.keyboard.press('n');
+    await page.waitForFunction(() => document.querySelector('#details-title')?.textContent.includes('clip-3.mp4'));
+    expect(await page.textContent('#page')).to.equal('page 2 of 2');
+    await within('closing a page', page.close());
+
+    // History: the keys rate the tile under the pointer
+    library.history = sinon.stub().returns({ plays: [7, 8].map(n => ({ id: n, monitor: 'DP-1', started_at: new Date().toISOString(), seconds: 60, item: each(n - 7) })) });
+    const history = await open('/history');
+    await history.waitForSelector('.tile.play');
+    await history.waitForSelector('.tile.play.current');
+    await history.hover('.tile.play:nth-child(2)');
+    await history.waitForSelector('.tile.play:nth-child(2).current');
+    await history.keyboard.press('3');
+    await history.waitForFunction(() => document.querySelector('.toast')?.textContent.endsWith('kept 3/3'));
+    expect(library.rate.lastCall.args).to.deep.equal([String(id + 1), 3]);
+    await within('closing a page', history.close());
+  });
+
   it('draws the Library, Visualizer, Config and Status pages', async () => {
     let page = await open('/library');
     await page.waitForSelector('.tile');
