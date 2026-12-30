@@ -2102,7 +2102,7 @@ Web interface:
 - [x] **An SSH tunnel on another local port is refused.** (p3) [docs] (added 2026-12-12) (done 2026-12-12 15:27) `allowedHosts(port)` (`src/web/auth.js:27-37`) takes only the server's port in Host, so `ssh -L 8000:127.0.0.1:7737` gets 403 though web.md suggests a tunnel. Say the port must match, or a loopback-only `web.allowed_hosts`.
 - [x] **One failed download poll ends the Search page's progress.** (p3) [bug] (added 2026-12-12) (done 2026-12-12 15:20) `share/web/search.js:86-90` stops polling and re-enables Download while the job runs, and the next click gets 409. Keep polling on a failed poll.
 - [x] **A History view in the web interface.** (p3) [feature] (added 2026-12-12) (done 2026-12-29 23:49) `GET /api/history` from the `plays` table: each monitor's recent plays with thumbnails, time shown and rating, with rate and play-again buttons.
-- [~] **Keyboard shortcuts on the Now and Library pages.** (p3) [feature] (added 2026-12-12) the menu's keys (n/p, 1-3, s, u) for the focused card and the details dialog; after the Now page's item-id check, so a fast key cannot rate the wrong item.
+- [x] **Keyboard shortcuts on the Now and Library pages.** (p3) [feature] (added 2026-12-12) (done 2026-12-29 23:50) the menu's keys (n/p, 1-3, s, u) for the focused card and the details dialog; after the Now page's item-id check, so a fast key cannot rate the wrong item.
 
 ## Completed
 

@@ -170,7 +170,9 @@ sketch for the later steps. Every built changing route sends a snapshot to the p
 ## Pages
 
 1. **Now playing**: a card per monitor with the thumbnail, title, rating, speed, dim and bounce, and next, prev,
-   keep 1-3, skip and undo; above them the mode, the durations and the wallpaper and visualizer switches.
+   keep 1-3, skip and undo; above them the mode, the durations and the wallpaper and visualizer switches. The menu's
+   keys work on the card last pointed at or focused (n, p, 1-3, s, u) through its buttons, so they carry the item
+   shown and wait while the card is busy; keys typed into a field are the field's.
 2. **Library**: a thumbnail grid with filters, paged (thumbnails of items never played are made as they scroll
    into view); a drawer with the item's details, rating, adjustments and "play next on ...".
    **History**: what the monitors showed, newest first, each with its thumbnail, when and for how long, its rating,

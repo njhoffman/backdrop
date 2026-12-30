@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   items left out.
 - `backdrop audio hold server|client|auto` keeps the audio relay's role by hand across restarts: `client` shows the
   other machine's music while both play, `server` stops a relay that keeps flapping. `audio status` marks a held role.
+- The web Now playing page takes the menu's keys for the card last pointed at: n and p, 1 to 3 to keep, s to skip
+  and u to undo; the Library's details dialog takes 1 to 3 and s to rate, n and p to step through the page, and u.
 - The web interface has a History page: what each monitor showed, newest first, with thumbnails, when and for how
   long, and buttons to rate an item or play it again.
 - `backdrop doctor` finds files in the library folders that no item names, and items whose file sits in another

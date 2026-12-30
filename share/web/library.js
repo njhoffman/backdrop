@@ -1,7 +1,7 @@
 // The Library page (docs/specs/web.md): a page of library items with the list commands' filters, and a dialog to
 // rate, adjust or play one. Filters, sort and page live in the address (?kind=video&tag=ocean&page=2), so a view
 // can be bookmarked and the back button works.
-import { $, act, formatTime, get, patch, post, request, stars, toast, watchState, withToken } from './common.js';
+import { $, act, formatTime, get, onKeys, patch, post, request, stars, toast, watchState, withToken } from './common.js';
 
 const FIELDS = ['kind', 'status', 'min_rating', 'tag', 'query', 'keywords', 'sort'];
 const DEFAULTS = { kind: 'all', status: 'shown', sort: 'newest' };
@@ -11,6 +11,8 @@ let monitors = [];
 let videoLoop = 'loop';
 // The item in the dialog
 let open = null;
+// The page's items, in order, for n and p in the dialog
+let items = [];
 
 function filtersFromForm() {
   const form = $('#filters');
@@ -78,9 +80,10 @@ function adjustments(item) {
     item.bounce === true ? 'bounce' : item.bounce === false ? 'no bounce' : ''].filter(Boolean).join(', ');
 }
 
-function renderGrid(items) {
+function renderGrid(list) {
+  items = list;
   const grid = $('#grid');
-  grid.replaceChildren(...items.map(item => {
+  grid.replaceChildren(...list.map(item => {
     const tile = $('#tile').content.firstElementChild.cloneNode(true);
     tile.querySelector('.tile-thumb').src = withToken(`/thumbs/${item.id}.jpg`);
     tile.querySelector('.tile-title').textContent = `#${item.id}  ${item.file ?? ''}`;
@@ -267,9 +270,38 @@ function onState({ status, settings }) {
   if (open) renderPlayButtons();
 }
 
+// The menu's keys in the details dialog: 1-3 keep, s skips, n and p step to the page's next and previous item, u undoes
+// the last rating. A key while a change is on its way waits for nothing: the dialog takes none then.
+function bindKeys() {
+  const dialog = $('#details');
+  const ready = () => dialog.open && open && !dialog.classList.contains('busy');
+  const rate = value => () => {
+    if (ready()) dialog.querySelector(`[data-rating="${value}"]`).click();
+  };
+  const step = delta => () => {
+    if (!ready()) return;
+    const index = items.findIndex(item => item.id === open.id);
+    const next = items[index + delta];
+    if (next) showDetails(next);
+  };
+  onKeys({
+    1: rate(1), 2: rate(2), 3: rate(3), s: rate(0), n: step(1), p: step(-1),
+    u: () => {
+      if (!dialog.open) return;
+      act(async () => {
+        const { action, item } = await post('/api/undo');
+        toast(action === 'none' ? 'No rating to undo' : `Undid the rating of #${item.id}`);
+        if (item && open?.id === item.id) await changed(item);
+        else await load({ push: false });
+      }, dialog);
+    }
+  });
+}
+
 formFromAddress();
 bindFilters();
 bindDetails();
+bindKeys();
 watchState(onState);
 await loadFacets();
 await load({ push: false });

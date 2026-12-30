@@ -92,6 +92,20 @@ export function toast(message, error = false) {
   toastTimer = setTimeout(() => { element.hidden = true; }, error ? 7000 : 3000);
 }
 
+// The menu's keys on a page: handlers by key (n, p, 1, 2, 3, s, u), called with the event. Keys typed into a field, or
+// pressed with Ctrl, Alt or Meta, are the browser's.
+export function onKeys(handlers) {
+  document.addEventListener('keydown', event => {
+    if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
+    const target = event.target;
+    if (target?.closest?.('input, select, textarea, [contenteditable]')) return;
+    const handler = handlers[event.key];
+    if (!handler) return;
+    event.preventDefault();
+    handler(event);
+  });
+}
+
 export function formatTime(seconds) {
   if (!Number.isFinite(seconds)) return '';
   const total = Math.round(seconds);

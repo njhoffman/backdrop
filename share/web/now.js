@@ -1,8 +1,10 @@
 // The Now playing page (docs/specs/web.md): one card per monitor, drawn again from every snapshot the server sends
 // over /api/events. Changes go out through common.js with this run's token in a header.
-import { $, act, formatTime, post, stars, toast, watchState, withToken } from './common.js';
+import { $, act, formatTime, onKeys, post, stars, toast, watchState, withToken } from './common.js';
 
 let snapshot = null;
+// The card the keys act on: the one last pointed at or focused, else the first
+let current = null;
 // Cards keep their elements between snapshots, so a slider being dragged is not replaced under the pointer
 const cards = new Map();
 
@@ -59,7 +61,16 @@ function render(next) {
     if (seen.has(name)) continue;
     card.remove();
     cards.delete(name);
+    if (current === card) current = null;
   }
+  if (!current) choose(cards.values().next().value ?? null);
+}
+
+function choose(card) {
+  if (current === card) return;
+  current?.classList.remove('current');
+  current = card;
+  current?.classList.add('current');
 }
 
 function renderCard(monitor) {
@@ -68,6 +79,8 @@ function renderCard(monitor) {
     card = $('#monitor-card').content.firstElementChild.cloneNode(true);
     card.dataset.monitor = monitor.name;
     bindCard(card);
+    card.addEventListener('pointerenter', () => choose(card));
+    card.addEventListener('focusin', () => choose(card));
     $('#monitors').append(card);
     cards.set(monitor.name, card);
   }
@@ -172,5 +185,24 @@ function bindPage() {
   $('#start').addEventListener('click', () => act(() => post('/api/daemon', { running: true }), $('#stopped')));
 }
 
+// The menu's keys for the current card, through its buttons: they send the item shown, so a key pressed as the next
+// item loads cannot rate it, and a card busy with a request takes no other
+function bindKeys() {
+  const press = selector => () => {
+    const button = current?.querySelector(selector);
+    if (button && !button.disabled) button.click();
+  };
+  onKeys({
+    n: press('[data-action="next"]'),
+    p: press('[data-action="prev"]'),
+    1: press('[data-rating="1"]'),
+    2: press('[data-rating="2"]'),
+    3: press('[data-rating="3"]'),
+    s: press('[data-action="skip"]'),
+    u: () => $('#undo').click()
+  });
+}
+
 bindPage();
+bindKeys();
 watchState(render);

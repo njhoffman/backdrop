@@ -142,6 +142,7 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     library = {
       list: sinon.stub().returns({ total: 1, page: 1, pages: 1, per_page: 48, items: [item] }),
       facets: sinon.stub().returns({ tags: [{ tag: 'ocean', count: 1 }], queries: [] }),
+      item: sinon.stub().returns(item),
       history: sinon.stub().returns({ plays: [{ id: 7, monitor: 'DP-1', started_at: new Date().toISOString(), seconds: 75, item }] }),
       rate: sinon.stub().resolves({ item: { ...item, status: 'kept', rating: { value: 2 } }, warnings: [] })
     };
@@ -242,6 +243,29 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     await within('closing a page', page.close());
   });
 
+  it('takes the menu\'s keys on Now playing for the card shown, but not while typing in a field', async () => {
+    const page = await open('/');
+    await page.waitForSelector('.card .item-title');
+    const kept = [];
+    await page.route('**/api/monitors/DP-1/keep', async route => {
+      kept.push(route.request().postDataJSON());
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ changed: true, item: null, warnings: [] }) });
+    });
+    await page.keyboard.press('n');
+    await page.waitForFunction(() => !document.querySelector('.card.busy'));
+    expect(display.next.callCount).to.equal(1);
+    // The rating carries the item shown, which the server checks against what plays
+    await page.keyboard.press('2');
+    await page.waitForFunction(() => !document.querySelector('.card.busy'));
+    expect(kept).to.deep.equal([{ rating: 2, item: id }]);
+    // Typed into the durations: text, not a next
+    await page.click('#durations input[name="image"]');
+    await page.keyboard.press('n');
+    expect(display.next.callCount).to.equal(1);
+    expect(errors).to.deep.equal([]);
+    await within('closing a page', page.close());
+  });
+
   it('keeps the token a page was given only once the server takes it', async () => {
     const page = await open('/');
     await page.waitForFunction(() => document.querySelector('#daemon')?.textContent.startsWith('running'));
@@ -282,6 +306,13 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     await page.click('#play-these');
     await page.waitForFunction(() => document.querySelector('.toast')?.textContent.startsWith('Playlist set'));
     expect(display.playlist.lastCall.args[0]).to.deep.equal({ tag: ['ocean', 'night'] });
+    // The details dialog takes the rating keys
+    await page.click('.tile');
+    await page.waitForSelector('#details[open]');
+    await page.waitForFunction(() => !document.querySelector('#details.busy'));
+    await page.keyboard.press('2');
+    await page.waitForFunction(() => document.querySelector('.toast')?.textContent.endsWith('kept 2/3'));
+    expect(library.rate.lastCall.args).to.deep.equal([String(id), 2]);
     await within('closing a page', page.close());
 
     // History: each play with when and for how long, rated from its buttons
