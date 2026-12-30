@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   items left out.
 - `backdrop audio hold server|client|auto` keeps the audio relay's role by hand across restarts: `client` shows the
   other machine's music while both play, `server` stops a relay that keeps flapping. `audio status` marks a held role.
+- The web interface has a History page: what each monitor showed, newest first, with thumbnails, when and for how
+  long, and buttons to rate an item or play it again.
 - `backdrop doctor` finds files in the library folders that no item names, and items whose file sits in another
   folder than their status's; `backdrop doctor --fix` moves the misplaced ones where their status puts them and the
   others to a `stray` folder beside the library, from which `backdrop import` takes back what you want. Nothing is

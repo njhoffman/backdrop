@@ -25,6 +25,7 @@ describe('WebServer', () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-web-'));
     await fs.outputFile(path.join(dir, 'static', 'index.html'), '<meta content="{{token}}">');
     await fs.outputFile(path.join(dir, 'static', 'library.html'), '<p>library {{token}}</p>');
+    await fs.outputFile(path.join(dir, 'static', 'history.html'), '<p>history {{token}}</p>');
     await fs.outputFile(path.join(dir, 'static', 'visualizer.html'), '<p>visualizer</p>');
     await fs.outputFile(path.join(dir, 'static', 'config.html'), '<p>config</p>');
     await fs.outputFile(path.join(dir, 'static', 'status.html'), '<p>status</p>');
@@ -55,6 +56,7 @@ describe('WebServer', () => {
     library = {
       list: sinon.stub().returns({ total: 0, page: 1, pages: 1, per_page: 48, items: [] }),
       facets: sinon.stub().returns({ tags: [], queries: [] }),
+      history: sinon.stub().returns({ plays: [] }),
       item: sinon.stub().throws(Object.assign(new Error('No library item #5'), { status: 404 })),
       rate: sinon.stub().resolves({ item: { id: 5 }, warnings: [] }),
       adjust: sinon.stub().resolves({ id: 5, dim: 10 }),
@@ -237,6 +239,13 @@ describe('WebServer', () => {
         kind: 'video', page: '2', tag: ['ocean', 'night'], keywords: ['waves', 'blue'], query: ['storm']
       });
       expect(await (await get('/api/media/facets')).json()).to.deep.equal({ tags: [], queries: [] });
+    });
+
+    it('serves the history page and the plays, for one monitor or all', async () => {
+      expect((await get('/history')).status).to.equal(200);
+      expect(await (await get('/api/history?monitor=DP-0&limit=5')).json()).to.deep.equal({ plays: [] });
+      await get('/api/history');
+      expect(library.history.args).to.deep.equal([[{ monitor: 'DP-0', limit: '5' }], [{ monitor: null, limit: undefined }]]);
     });
 
     it('answers an unknown item with the service\'s 404', async () => {

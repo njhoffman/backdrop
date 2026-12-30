@@ -49,6 +49,19 @@ describe('LibraryService', () => {
 
   const listed = options => library.list(options).items.map(item => item.id);
 
+  it('gives what the monitors showed, newest first, for one monitor or all, with each item', () => {
+    db.startPlay(ids.ocean, 'DP-0');
+    db.startPlay(ids.forest, 'HDMI-0');
+    db.startPlay(ids.sky, 'DP-0');
+    const { plays } = library.history();
+    expect(plays.map(play => [play.monitor, play.item.id])).to.deep.equal([['DP-0', ids.sky], ['HDMI-0', ids.forest], ['DP-0', ids.ocean]]);
+    expect(plays[0]).to.have.keys('id', 'monitor', 'started_at', 'seconds', 'item');
+    expect(plays[0].seconds).to.equal(null);
+    expect(plays[1].item.rating).to.deep.include({ value: 3 });
+    expect(library.history({ monitor: 'DP-0', limit: '1' }).plays.map(play => play.item.id)).to.deep.equal([ids.sky]);
+    for (const limit of ['0', 'x', '501']) expect(() => library.history({ limit })).to.throw('limit must be a whole number from 1 to 500');
+  });
+
   it('lists downloaded new and kept items, newest first, by default', () => {
     const result = library.list();
     expect(result).to.include({ total: 3, page: 1, pages: 1, per_page: 48 });

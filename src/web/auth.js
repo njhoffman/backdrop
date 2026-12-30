@@ -29,7 +29,7 @@ export function allowedHosts(port) {
 }
 
 // The pages and their files: no secret in them, so no token (the page reads it from the first URL)
-export const PUBLIC_PATH = /^\/(?:|library|visualizer|config|status|search|static\/[\w.-]+)$/;
+export const PUBLIC_PATH = /^\/(?:|library|history|visualizer|config|status|search|static\/[\w.-]+)$/;
 
 // Why a request is refused, or null when it may go on. url is the parsed request URL.
 export function refusal(request, url, { token, port }) {

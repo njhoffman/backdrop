@@ -141,6 +141,7 @@ sketch for the later steps. Every built changing route sends a snapshot to the p
 | `POST /api/durations` *built* | `{ image?, video? }` as times (`90`, `5m`); `{ reset: true }` drops the durations only, `{ clear: true }` next's filters too (as `next --clear`) |
 | `GET /api/media` *built* | A page of downloaded items (`LibraryService.list`): `kind` (all, video, image), `status` (shown: new and kept, new, kept, skipped, all), `min_rating`, `query` and `tag` (each repeated), `keywords` (space-separated), `sort` (newest, oldest, largest), `page`, `per_page` (48, at most 100); answers `{ total, page, pages, per_page, items }` with `mediaJson` items |
 | `GET /api/media/facets` *built* | The 60 most common tags with their counts and the saved searches' queries, for the filters |
+| `GET /api/history` *built* | `LibraryService.history`: `{ plays: [{ id, monitor, started_at, seconds, item }] }` newest first, as `backdrop history` lists them (`seconds` null while it plays); `?monitor=NAME` for one monitor, `?limit=N` (1-500, default 60) |
 | `GET /api/media/:id` *built* | `mediaJson`; 404 for an unknown id |
 | `DELETE /api/media/:id` *built* | Deletes the item's file and takes it out of every playlist, as `backdrop remove` (`LibraryService.remove`); a source's item stays skipped so a search does not bring it back; the Library dialog's Remove asks first |
 | `POST /api/search` *built* | `{ kind: image \| video, query, orientation?, max_pages? (1-5, default 1) }`: searches the source and saves it, as `backdrop search-videos` (`SearchService.search`, the command run quietly); answers `{ summary, results }`, each result `{ id, kind, width, height, duration, author, page_url, status, downloaded, preview }` |
@@ -172,6 +173,8 @@ sketch for the later steps. Every built changing route sends a snapshot to the p
    keep 1-3, skip and undo; above them the mode, the durations and the wallpaper and visualizer switches.
 2. **Library**: a thumbnail grid with filters, paged (thumbnails of items never played are made as they scroll
    into view); a drawer with the item's details, rating, adjustments and "play next on ...".
+   **History**: what the monitors showed, newest first, each with its thumbnail, when and for how long, its rating,
+   rating buttons and "play again on" the monitor it played on; it loads again as the monitors move on.
 3. **Visualizer**: per instance, the look's settings as form controls applied live; presets to load, save and
    delete, and a gallery of them, each card with its screenshot (or a stand-in), name and description (or summary),
    the one in force pressed and a click loading another.

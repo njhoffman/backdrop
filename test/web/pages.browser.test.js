@@ -94,7 +94,7 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
   this.timeout(60000);
   const token = 'browser-test-token-0123456789';
   const monitor = { name: 'DP-1', width: 1920, height: 1080 };
-  let dir, db, config, server, browser, launching, base, display, visualizer, id, errors;
+  let dir, db, config, server, browser, launching, base, display, visualizer, library, id, errors;
 
   before(async () => {
     launching = chromium.launch({
@@ -139,9 +139,11 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
       next: sinon.stub().resolves({ playing: { monitor, path: '/m/ocean.mp4', media: db.getMedia(id), rating: null } }),
       playlist: sinon.stub().resolves({ filter: null, monitors: { 'DP-1': { count: 1, fallback: false } } })
     };
-    const library = {
+    library = {
       list: sinon.stub().returns({ total: 1, page: 1, pages: 1, per_page: 48, items: [item] }),
-      facets: sinon.stub().returns({ tags: [{ tag: 'ocean', count: 1 }], queries: [] })
+      facets: sinon.stub().returns({ tags: [{ tag: 'ocean', count: 1 }], queries: [] }),
+      history: sinon.stub().returns({ plays: [{ id: 7, monitor: 'DP-1', started_at: new Date().toISOString(), seconds: 75, item }] }),
+      rate: sinon.stub().resolves({ item: { ...item, status: 'kept', rating: { value: 2 } }, warnings: [] })
     };
     visualizer = {
       describe: sinon.stub().resolves({
@@ -280,6 +282,17 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     await page.click('#play-these');
     await page.waitForFunction(() => document.querySelector('.toast')?.textContent.startsWith('Playlist set'));
     expect(display.playlist.lastCall.args[0]).to.deep.equal({ tag: ['ocean', 'night'] });
+    await within('closing a page', page.close());
+
+    // History: each play with when and for how long, rated from its buttons
+    page = await open('/history');
+    await page.waitForSelector('.tile.play');
+    expect(await page.textContent('.play-when')).to.match(/^\d\d:\d\d on DP-1 for 1:15$/);
+    await page.waitForFunction(() => document.querySelector('.play-again')?.textContent === 'Play again on DP-1');
+    await page.click('.tile.play [data-rating="2"]');
+    await page.waitForFunction(() => document.querySelector('.toast')?.textContent.endsWith('kept 2/3'));
+    expect(library.rate.lastCall.args.slice(1)).to.deep.equal([2]);
+    expect(library.history.lastCall.args[0]).to.deep.equal({ monitor: null, limit: '60' });
     await within('closing a page', page.close());
 
     page = await open('/visualizer');

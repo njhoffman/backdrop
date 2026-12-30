@@ -141,6 +141,7 @@ export class WebServer {
     return [
       ['GET', /^\/$/, (request, match, response) => this.page(response, 'index.html')],
       ['GET', /^\/library$/, (request, match, response) => this.page(response, 'library.html')],
+      ['GET', /^\/history$/, (request, match, response) => this.page(response, 'history.html')],
       ['GET', /^\/visualizer$/, (request, match, response) => this.page(response, 'visualizer.html')],
       ['GET', /^\/config$/, (request, match, response) => this.page(response, 'config.html')],
       ['GET', /^\/status$/, (request, match, response) => this.page(response, 'status.html')],
@@ -240,6 +241,10 @@ export class WebServer {
       }),
       ['GET', /^\/api\/media$/, (request, match, response, url) => this.library.list(listOptions(url.searchParams))],
       ['GET', /^\/api\/media\/facets$/, () => this.library.facets()],
+      // What the monitors showed, newest first: ?monitor=NAME&limit=N
+      ['GET', /^\/api\/history$/, (request, match, response, url) => this.library.history({
+        monitor: url.searchParams.get('monitor'), limit: url.searchParams.get('limit') ?? undefined
+      })],
       ['GET', /^\/api\/media\/(\d+)$/, (request, match) => this.library.item(match[1])],
       // Deletes the item's file, as `backdrop remove`; the page asks first
       ['DELETE', /^\/api\/media\/(\d+)$/, async (request, match) => ({ ...changed, ...await this.library.remove(match[1]) })],

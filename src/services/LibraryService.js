@@ -18,6 +18,9 @@ const SORTS = { newest: 'newest', oldest: 'oldest', largest: 'largest', rating: 
 export const LIBRARY_SORTS = Object.keys(SORTS);
 const PER_PAGE = 48;
 const MAX_PER_PAGE = 100;
+// Plays the History page shows at once, and asks for at most
+const HISTORY_LIMIT = 60;
+const HISTORY_MAX = 500;
 
 export class LibraryService {
   constructor({ config, database, logger, control, rating }) {
@@ -54,6 +57,20 @@ export class LibraryService {
     const current = Math.min(pages, Math.max(1, Math.trunc(Number(page)) || 1));
     const shown = this.database.findMedia({ ...filters, order, limit: size, offset: (current - 1) * size });
     return { total, page: current, pages, per_page: size, items: shown.map(media => mediaJson(this.database, media, undefined, { config: this.config.get() })) };
+  }
+
+  // The History page: what the monitors showed, newest first, as `backdrop history` lists it: { plays: [{ id, monitor,
+  // started_at, seconds (null while it plays), item }] } with item as mediaJson. monitor: only that one.
+  history({ monitor = null, limit = HISTORY_LIMIT } = {}) {
+    const count = Number(limit);
+    if (!Number.isInteger(count) || count < 1 || count > HISTORY_MAX) throw Object.assign(new Error(`limit must be a whole number from 1 to ${HISTORY_MAX}`), { status: 400 });
+    const config = this.config.get();
+    return {
+      plays: this.database.recentPlays({ monitor: monitor || null, limit: count }).map(play => ({
+        id: play.id, monitor: play.monitor, started_at: play.started_at, seconds: play.seconds,
+        item: mediaJson(this.database, play.media, undefined, { config })
+      }))
+    };
   }
 
   // What the filters offer: the most common tags and every saved search's query
