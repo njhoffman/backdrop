@@ -68,6 +68,14 @@ describe('RelayPipe', () => {
     expect(received.join('')).to.equal('pcm');
   });
 
+  it('records and plays the rate and channels it is given, the same at both ends', async () => {
+    const relay = new RelayPipe({ host: 'charon', exec, spawn, rate: 24000, channels: 1, logger: { info() {}, debug() {}, warn() {} } });
+    await relay.start('a');
+    expect(children[0].args.at(-1)).to.equal("exec parec -d 'a.monitor' --format=s16le --rate=24000 --channels=1 --latency-msec=20");
+    expect(children[1].args.slice(-4)).to.deep.equal(['--format=s16le', '--rate=24000', '--channels=1', '--latency-msec=20']);
+    expect(recordCommand('a')).to.include('--rate=48000 --channels=2');
+  });
+
   it('keeps a sink a killed daemon left, and starts again on a new sink only when it moves', async () => {
     modules = MODULES_WITH_SINK;
     const relay = pipe();

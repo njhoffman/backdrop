@@ -5,8 +5,18 @@ import { RELAY_SINK } from './streams.js';
 // RELAY_SINK, which has no speakers, so nothing sounds twice. Both ask for a 20 ms latency: without it parec hands
 // over 2-second fragments. A pipe that ends (the server's sound server restarting, the network dropping) starts
 // again after a delay that doubles up to maxDelay, and back at the first once one has run for a minute.
+// audio_relay.rate and channels make the stream lighter for a slow link: 48 kHz stereo s16le is about 1.5 Mbit/s,
+// 24 kHz mono a quarter of it, which a visualizer's bars hardly show.
 
-export const FORMAT = ['--format=s16le', '--rate=48000', '--channels=2', '--latency-msec=20'];
+export const RATES = [48000, 44100, 32000, 24000, 16000];
+export const CHANNELS = [2, 1];
+
+// What parec and pacat both take for the stream
+export function streamFormat({ rate = 48000, channels = 2 } = {}) {
+  return ['--format=s16le', `--rate=${rate}`, `--channels=${channels}`, '--latency-msec=20'];
+}
+
+export const FORMAT = streamFormat();
 const FIRST_DELAY_MS = 2000;
 const MAX_DELAY_MS = 30_000;
 const STEADY_MS = 60_000;
@@ -19,8 +29,8 @@ export function shellQuote(word) {
 }
 
 // What ssh runs on the server for a sink
-export function recordCommand(sink) {
-  return `exec parec -d ${shellQuote(`${sink}.monitor`)} ${FORMAT.join(' ')}`;
+export function recordCommand(sink, format = FORMAT) {
+  return `exec parec -d ${shellQuote(`${sink}.monitor`)} ${format.join(' ')}`;
 }
 
 // The module ids of RELAY_SINK in `pactl list short modules`
@@ -33,8 +43,12 @@ export function relayModules(listing) {
 export class RelayPipe {
   // onSinkMade: RELAY_SINK was gone when the pipe started again (the sound server here restarted) and was made anew, so
   // what records its monitor has to open it again. onChange: health() changed (the pipe opened, ended or stopped).
-  constructor({ host, spawn, exec, logger, ssh = 'ssh', firstDelay = FIRST_DELAY_MS, maxDelay = MAX_DELAY_MS, now = Date.now, onSinkMade = null, onChange = null }) {
+  constructor({
+    host, spawn, exec, logger, ssh = 'ssh', firstDelay = FIRST_DELAY_MS, maxDelay = MAX_DELAY_MS, now = Date.now, onSinkMade = null, onChange = null,
+    rate = 48000, channels = 2
+  }) {
     Object.assign(this, { host, spawn, exec, logger, ssh, firstDelay, maxDelay, now, onSinkMade, onChange });
+    this.format = streamFormat({ rate, channels });
     this.sink = null;
     this.children = [];
     this.running = false;
@@ -117,8 +131,8 @@ export class RelayPipe {
 
   open() {
     const sink = this.sink;
-    const record = this.spawn(this.ssh, [...SSH_OPTIONS, this.host, '--', recordCommand(sink)], { stdio: ['ignore', 'pipe', 'ignore'] });
-    const play = this.spawn('pacat', ['--playback', '-d', RELAY_SINK, '--client-name=backdrop-relay', ...FORMAT], { stdio: ['pipe', 'ignore', 'ignore'] });
+    const record = this.spawn(this.ssh, [...SSH_OPTIONS, this.host, '--', recordCommand(sink, this.format)], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const play = this.spawn('pacat', ['--playback', '-d', RELAY_SINK, '--client-name=backdrop-relay', ...this.format], { stdio: ['pipe', 'ignore', 'ignore'] });
     const pair = [record, play];
     this.children = pair;
     this.startedAt = this.now();

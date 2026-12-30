@@ -51,7 +51,7 @@ export class AudioRelay {
   }
 
   async begin() {
-    const { peer, players, grace, watch_command: command } = this.settings;
+    const { peer, players, grace, watch_command: command, rate, channels } = this.settings;
     const { spawn, exec, logger } = this.daemon;
     this.peer = peer ?? null;
     this.since = Date.now();
@@ -61,7 +61,7 @@ export class AudioRelay {
     }
     // A daemon killed as a client leaves its sink; one that is not a client has no use for it
     // The sink made again after the sound server here restarted: the visualizer opens its monitor again
-    this.pipe = this.relayPipe({ host: peer, spawn, exec, logger,
+    this.pipe = this.relayPipe({ host: peer, spawn, exec, logger, rate, channels,
       onSinkMade: () => (this.relaying && !this.daemon.stopping ? this.daemon.enqueue(() => this.daemon.visualizers.reload()) : undefined),
       onChange: () => this.healthChanged() });
     await this.pipe.release();

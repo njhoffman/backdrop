@@ -2,6 +2,7 @@ import { timeRange } from '../visualizer/autoRules.js';
 import { wallpaperProblem } from '../display/wallpapers.js';
 import { SYMBOL_SETS } from '../utils/output.js';
 import { parseFilterText } from '../library/filterText.js';
+import { CHANNELS as RELAY_CHANNELS, RATES as RELAY_RATES } from '../audio/RelayPipe.js';
 
 // The checks for every setting outside the visualizer section (which src/visualizer/settings.js checks), run
 // on the merged config when it loads, so a mistake stops every command at once with the key named, rather than
@@ -209,6 +210,8 @@ const SECTIONS = {
       kind: 'number', min: 0, step: 1, help: 'Seconds of silence before a machine stops counting as playing'
     }),
     watch_command: field(nonEmpty, { readOnly: true, kind: 'text', help: 'The command the peer runs to report what it plays, in a login shell there' }),
+    rate: field(oneOf(RELAY_RATES), { kind: 'choice', choices: RELAY_RATES, help: 'Samples per second of the relayed music: lower is lighter on a slow link (48000 is about 1.5 Mbit/s in stereo)' }),
+    channels: field(oneOf(RELAY_CHANNELS), { kind: 'choice', choices: RELAY_CHANNELS, help: 'Channels of the relayed music: 1 halves the stream' }),
     lyrics: field(boolean, { kind: 'boolean', help: 'As the client, sleeve shows the song the peer plays, from its sleeved over SSH' })
   },
   sync: {

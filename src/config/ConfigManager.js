@@ -385,6 +385,9 @@ export class ConfigManager {
         players: ['spotify', 'mpd', 'musicman'],
         grace: 10,
         watch_command: 'backdrop audio watch',
+        // The relayed stream: 48 kHz stereo is about 1.5 Mbit/s; 24000 and 1 make it a quarter of that for Wi-Fi
+        rate: 48000,
+        channels: 2,
         // As the client, sleeve's pages show the song the server plays, from its sleeved over SSH
         lyrics: true
       },

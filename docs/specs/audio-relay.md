@@ -26,6 +26,8 @@ hosts:
 | `players` | `[spotify, mpd, musicman]` | Players whose streams count as music |
 | `grace` | `10` | Seconds of silence before a machine stops counting as playing |
 | `watch_command` | `backdrop audio watch` | What the peer runs to report what it plays, in a login shell there |
+| `rate` | `48000` | Samples per second of the relayed stream (48000, 44100, 32000, 24000 or 16000) |
+| `channels` | `2` | Channels of the relayed stream (2 or 1): 48 kHz stereo is about 1.5 Mbit/s, 24 kHz mono a quarter |
 | `lyrics` | `true` | As the client, sleeve shows the song the peer plays, from its sleeved over SSH |
 
 A saved change to the section restarts the relay. The daemon does not need a restart.

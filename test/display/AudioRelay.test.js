@@ -80,7 +80,7 @@ describe('AudioRelay', () => {
   it('watches here and on the peer, clearing a sink a killed daemon left', async () => {
     await make().begin();
     expect(pipe.calls).to.deep.equal([['release']]);
-    expect(pipe.options).to.include({ host: 'minerva' });
+    expect(pipe.options).to.include({ host: 'minerva', rate: 48000, channels: 2 });
     expect(watcher.options).to.include({ grace: 10_000 });
     expect(watcher.options.players).to.deep.equal(['spotify', 'mpd', 'musicman']);
     expect(link.options).to.include({ host: 'minerva', command: 'backdrop audio watch' });

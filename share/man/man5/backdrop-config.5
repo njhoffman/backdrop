@@ -179,6 +179,12 @@ Seconds of silence before a machine stops counting as playing
 \fBaudio_relay.watch_command\fR (text, default \fBbackdrop audio watch\fR)
 The command the peer runs to report what it plays, in a login shell there
 .TP
+\fBaudio_relay.rate\fR (choice, default \fB48000\fR, one of 48000, 44100, 32000, 24000, 16000)
+Samples per second of the relayed music: lower is lighter on a slow link (48000 is about 1.5 Mbit/s in stereo)
+.TP
+\fBaudio_relay.channels\fR (choice, default \fB2\fR, one of 2, 1)
+Channels of the relayed music: 1 halves the stream
+.TP
 \fBaudio_relay.lyrics\fR (boolean, default \fBtrue\fR)
 As the client, sleeve shows the song the peer plays, from its sleeved over SSH
 .SH SYNC
