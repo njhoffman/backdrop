@@ -176,6 +176,7 @@ backdrop encodes force smooth                 # Smooth everything waiting now
 backdrop encodes gate bounce --idle-load 0.3  # Reverse when the load per CPU stays under 0.3
 backdrop doctor                               # Run the checks
 backdrop doctor --visualizer                  # Also start every visualizer and preset briefly
+backdrop doctor --fix                         # Put misplaced and stray library files right
 backdrop systemd > ~/.config/systemd/user/backdrop.service  # Install the daemon's unit
 backdrop systemd --web > ~/.config/systemd/user/backdrop-web.service  # The web interface's unit
 ```

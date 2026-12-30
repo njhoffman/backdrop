@@ -492,6 +492,7 @@ class BackdropApp {
       .action(this.action((action, kind, value, options) => encodes.run(action, kind, value, options)));
     program.command('doctor').description('Check tools, the X display, the config, the daemon and the library, naming the fix for each problem')
       .option('--visualizer', 'Also start every visualizer and preset briefly (visualizer check)')
+      .option('--fix', 'Move misplaced library files to their status\'s folder, and files no item names out of the library')
       .option(...jsonOption)
       .action(this.action(options => doctor.run(options)));
     program.command('systemd').description('Print a systemd user unit for the daemon, e.g. backdrop systemd > ~/.config/systemd/user/backdrop.service')

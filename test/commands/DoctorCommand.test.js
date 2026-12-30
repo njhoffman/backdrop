@@ -72,6 +72,60 @@ describe('DoctorCommand', () => {
     expect(byName(checks, 'audio role')).to.include({ status: 'ok', detail: 'held as server (backdrop audio hold auto lets the music decide)' });
   });
 
+  it('finds library files no item names and files in another folder than their status\'s, and with --fix moves them', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'backdrop-strays-'));
+    try {
+      const paths = { media: path.join(root, 'media'), trash: path.join(root, 'trash'), inbox: path.join(root, 'inbox') };
+      Object.assign(config.config.paths, paths);
+      const old = new Date(Date.now() - 3600_000);
+      const put = (dir, name) => {
+        const file = path.join(paths[dir], name);
+        fs.outputFileSync(file, name);
+        fs.utimesSync(file, old, old);
+        return file;
+      };
+      const media = (fields, file) => db.addMedia({ kind: 'image', source: 'pexels', source_id: fields.id, path: file, width: 1920, height: 1080, ...fields });
+      // In place: a kept item in the library, a local new one there, a remote new one in the inbox
+      const kept = media({ id: 1 }, put('media', 'remote-1.jpg'));
+      db.addRating(kept, 3);
+      media({ id: 2, source: 'local' }, put('media', 'local-2.jpg'));
+      media({ id: 3 }, put('inbox', 'remote-3.jpg'));
+      // Misplaced: a kept item in the trash, a skipped one in the inbox
+      const lost = media({ id: 4 }, put('trash', 'remote-4.jpg'));
+      db.addRating(lost, 3);
+      const skipped = media({ id: 5 }, put('inbox', 'remote-5.jpg'));
+      db.addRating(skipped, 0);
+      // Strays: old files no row names; a new one, a partial download and a hidden file are left alone
+      put('media', 'remote-9.jpg');
+      put('trash', 'remote-9.jpg');
+      fs.outputFileSync(path.join(paths.inbox, 'remote-10.jpg'), 'new');
+      put('inbox', 'remote-11.jpg.abc.partial');
+      put('media', '.hidden');
+      for (const file of fs.readdirSync(paths.media).concat(fs.readdirSync(paths.trash), fs.readdirSync(paths.inbox))) files.add(file);
+
+      let checks = await doctor({ pathExists: async () => true }).run();
+      expect(byName(checks, 'misplaced files')).to.include({ status: 'warn', detail: `2 items' files are in another folder than their status's (#${lost}, #${skipped})` });
+      expect(byName(checks, 'stray files')).to.include({ status: 'warn', detail: '2 files in the library folders that no item names (remote-9.jpg, remote-9.jpg)' });
+      expect(fs.readdirSync(paths.trash)).to.include('remote-4.jpg');
+
+      checks = await doctor({ pathExists: async () => true }).run({ fix: true });
+      expect(byName(checks, 'misplaced files')).to.include({ status: 'ok', detail: 'moved 2 files to their status\'s folder' });
+      expect(byName(checks, 'stray files').status).to.equal('ok');
+      expect(db.getMedia(lost).path).to.equal(path.join(paths.media, 'remote-4.jpg'));
+      expect(db.getMedia(skipped).path).to.equal(path.join(paths.trash, 'remote-5.jpg'));
+      expect(fs.existsSync(db.getMedia(lost).path) && fs.existsSync(db.getMedia(skipped).path)).to.equal(true);
+      expect(fs.readdirSync(path.join(root, 'stray')).sort()).to.deep.equal(['remote-9-1.jpg', 'remote-9.jpg']);
+      expect(fs.readdirSync(paths.inbox).sort()).to.deep.equal(['remote-10.jpg', 'remote-11.jpg.abc.partial', 'remote-3.jpg']);
+      expect(fs.readdirSync(paths.media).sort()).to.deep.equal(['.hidden', 'local-2.jpg', 'remote-1.jpg', 'remote-4.jpg']);
+
+      checks = await doctor({ pathExists: async () => true }).run();
+      expect(byName(checks, 'misplaced files')).to.equal(undefined);
+      expect(byName(checks, 'stray files')).to.equal(undefined);
+    } finally {
+      fs.removeSync(root);
+    }
+  });
+
   it('names the items left out for hanging mpv', async () => {
     const id = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/a.mp4', width: 1920, height: 1080 });
     files.add('/m/a.mp4');

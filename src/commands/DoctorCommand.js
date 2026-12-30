@@ -29,6 +29,8 @@ const MAX_SOCKET_PATH = 107;
 // A long xrandr output name, for the socket path estimate
 const LONG_MONITOR_NAME = 'HDMI-A-1-10';
 const MISSING_SHOWN = 3;
+// A file this new in a library folder may be on its way in (a download moved into place before its row names it)
+const STRAY_AGE_MS = 5 * 60_000;
 
 // Tools by what needs them; required ones fail, the others warn when the feature that needs them is on
 const TOOLS = [
@@ -132,6 +134,7 @@ export class DoctorCommand {
     await this.checkDaemon(settings, add);
     await this.checkAudio(settings, add);
     await this.checkLibrary(add);
+    await this.checkStrays(settings, add, Boolean(options.fix));
     if (options.visualizer) await this.checkVisualizer(settings, add);
 
     const failed = checks.filter(check => check.status === 'fail').length;
@@ -278,6 +281,94 @@ export class DoctorCommand {
     const shown = missing.slice(0, MISSING_SHOWN).map(item => `#${item.id}`).join(', ');
     add('library', 'files', 'warn', `${missing.length} of ${items.length} items have no file (${shown}${missing.length > MISSING_SHOWN ? ', ...' : ''})`,
       'backdrop rescan --all lists them; backdrop remove <id> drops one');
+  }
+
+  // The folder of each status: skipped items in the trash, kept ones in the library, new ones in the inbox (local
+  // imports in the library, where the importer puts them)
+  statusFolder(paths, media) {
+    if (media.status === 'skipped') return paths.trash;
+    if (media.status === 'kept' || media.source === 'local') return paths.media;
+    return paths.inbox;
+  }
+
+  // Files in the library folders (media, trash, inbox) that no item names, and items whose file sits in another of
+  // those folders than their status's: a failed move back, or a follow into a name already taken, leaves them. With
+  // fix, misplaced files move to their status's folder and the rest to a stray folder beside the library, from which
+  // backdrop import takes back what is wanted; nothing is deleted.
+  async checkStrays(settings, add, fix = false) {
+    const { paths } = settings;
+    const folders = [['media', paths.media], ['trash', paths.trash], ['inbox', paths.inbox]].map(([name, dir]) => [name, path.resolve(dir)]);
+    const byPath = new Map(this.database.db.prepare('SELECT id, path, status, source FROM media WHERE path IS NOT NULL').all()
+      .map(row => [path.resolve(row.path), row]));
+    const strays = [];
+    const misplaced = [];
+    const now = Date.now();
+    for (const [, dir] of folders) {
+      let entries;
+      try {
+        entries = await fs.readdir(dir, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const entry of entries) {
+        if (!entry.isFile() || entry.name.startsWith('.') || /\.(partial|tmp)$/.test(entry.name)) continue;
+        const file = path.join(dir, entry.name);
+        const media = byPath.get(file);
+        if (!media) {
+          const stat = await fs.stat(file).catch(() => null);
+          if (stat && now - stat.mtimeMs >= STRAY_AGE_MS) strays.push(file);
+        } else if (path.resolve(this.statusFolder(paths, media)) !== dir && !(media.status === 'new' && dir === folders[0][1])) {
+          misplaced.push({ id: media.id, file });
+        }
+      }
+    }
+    const strayDir = path.join(path.dirname(path.resolve(paths.media)), 'stray');
+    const names = files => `${files.slice(0, MISSING_SHOWN).map(file => path.basename(file)).join(', ')}${files.length > MISSING_SHOWN ? ', ...' : ''}`;
+    if (!fix) {
+      if (misplaced.length) {
+        add('library', 'misplaced files', 'warn', `${misplaced.length} ${misplaced.length === 1 ? 'item\'s file is' : 'items\' files are'} in another folder than their status's (${misplaced.slice(0, MISSING_SHOWN).map(item => `#${item.id}`).join(', ')}${misplaced.length > MISSING_SHOWN ? ', ...' : ''})`,
+          'backdrop doctor --fix moves them where their status puts them');
+      }
+      if (strays.length) {
+        add('library', 'stray files', 'warn', `${strays.length} ${strays.length === 1 ? 'file' : 'files'} in the library folders that no item names (${names(strays)})`,
+          `backdrop doctor --fix moves them to ${displayPath(strayDir)}, where backdrop import takes back what you want`);
+      }
+      return;
+    }
+    let moved = 0;
+    const failed = [];
+    for (const { id, file } of misplaced) {
+      // Read again: a rating or a sync may have moved it since
+      const media = this.database.getMedia(id);
+      if (!media || path.resolve(media.path ?? '') !== file) continue;
+      const target = path.join(this.statusFolder(paths, media), path.basename(file));
+      try {
+        await fs.move(file, target, { overwrite: false });
+        this.database.updateMedia(id, { path: target });
+        moved++;
+      } catch (error) {
+        failed.push(`#${id}: ${error.message}`);
+      }
+    }
+    let set = 0;
+    for (const file of strays) {
+      if (this.database.getMediaByPath(file)) continue;
+      try {
+        await fs.ensureDir(strayDir);
+        let target = path.join(strayDir, path.basename(file));
+        for (let n = 1; await fs.pathExists(target); n++) {
+          const { name, ext } = path.parse(file);
+          target = path.join(strayDir, `${name}-${n}${ext}`);
+        }
+        await fs.move(file, target, { overwrite: false });
+        set++;
+      } catch (error) {
+        failed.push(`${path.basename(file)}: ${error.message}`);
+      }
+    }
+    if (moved) add('library', 'misplaced files', 'ok', `moved ${moved} ${moved === 1 ? 'file' : 'files'} to their status's folder`);
+    if (set) add('library', 'stray files', 'ok', `moved ${set} ${set === 1 ? 'file' : 'files'} no item names to ${displayPath(strayDir)} (backdrop import ${displayPath(strayDir)} takes them back)`);
+    if (failed.length) add('library', 'library files', 'warn', `could not move ${failed.length}: ${failed.slice(0, MISSING_SHOWN).join('; ')}`, 'the log and the messages say why');
   }
 
   // Where NVIDIA's driver is loaded, reversed and smoothed copies try NVENC first (defaultEncoders), which needs the

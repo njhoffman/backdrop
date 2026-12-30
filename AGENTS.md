@@ -239,7 +239,9 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   format in `docs/specs/json.md`) and `setJsonOutput`, which moves every other stdout line to stderr.
   `SystemdCommand` prints a user unit like `CompletionCommand` prints scripts (which complete `--query`/`--tag` from the
   database with `sqlite3`, or the hidden `complete-values` command without it). `DoctorCommand` only reads: tools, X,
-  config (loaded tolerantly for it, `initialize({ tolerant })`), daemon state and `findOrphans`, and the library.
+  config (loaded tolerantly for it, `initialize({ tolerant })`), daemon state and `findOrphans`, and the library;
+  `--fix` alone moves misplaced library files to their status's folder and stray ones to a `stray/` folder beside it
+  (`checkStrays`).
 
 ## Conventions
 

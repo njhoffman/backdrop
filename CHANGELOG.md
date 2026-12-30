@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   items left out.
 - `backdrop audio hold server|client|auto` keeps the audio relay's role by hand across restarts: `client` shows the
   other machine's music while both play, `server` stops a relay that keeps flapping. `audio status` marks a held role.
+- `backdrop doctor` finds files in the library folders that no item names, and items whose file sits in another
+  folder than their status's; `backdrop doctor --fix` moves the misplaced ones where their status puts them and the
+  others to a `stray` folder beside the library, from which `backdrop import` takes back what you want. Nothing is
+  deleted.
 - `audio_relay.rate` and `audio_relay.channels` make the relayed stream lighter for a slow link: 24000 and 1 send a
   quarter of the default 48 kHz stereo (about 1.5 Mbit/s).
 - `audio.json` carries the relay pipe's and the lyrics tunnel's health (up, restarts, the last error), `backdrop audio

@@ -566,10 +566,12 @@ for (written to the config); force starts what waits now, whatever the load, unt
   },
   doctor: {
     summary: 'Check tools, X, the config, the daemon and the library',
-    description: 'Names the fix for each problem. Runs with a broken config, to report it.',
+    description: `Names the fix for each problem. Runs with a broken config, to report it. Only --fix changes anything:
+it moves library files where their status puts them, and files no item names to a stray folder beside the library.`,
     examples: [
       ['backdrop doctor', 'Run the checks'],
-      ['backdrop doctor --visualizer', 'Also start every visualizer and preset briefly']
+      ['backdrop doctor --visualizer', 'Also start every visualizer and preset briefly'],
+      ['backdrop doctor --fix', 'Put misplaced and stray library files right']
     ],
     seeAlso: ['backdrop status']
   },
