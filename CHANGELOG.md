@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.116.0] - 2026-12-13
+## [3.117.0] - 2026-12-29
 
 ### Changed
 
@@ -24,6 +24,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer runs past its time limit; each sync no longer checks every synced item for a misplaced file.
 - Removing many items from the wallpaper playlists (after a `library.min_*` change, a sync, `copies --sync`) reads
   each playlist once instead of once per item.
+
+## [3.116.0] - 2026-12-28
+
+### Changed
+
+- The cover backdrop samples from sleeved (`palette.source: cover`, the automatic preset, the audio relay's server)
+  is asked for with the token sleeved's hello says, which sleeve 0.108.0 wants on its cover; a sleeve that says none
+  is asked as before.
 
 ## [3.115.5] - 2026-12-13
 
