@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.117.1] - 2026-12-29
+
+### Fixed
+
+- 3.117.0 left out 3.116.0's change (the cover backdrop asks sleeved with its token); it is in this release.
+
 ## [3.117.0] - 2026-12-29
 
 ### Changed

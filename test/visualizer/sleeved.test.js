@@ -252,6 +252,25 @@ describe('SleevedHub', () => {
     expect(server.received.map(line => JSON.parse(line)).map(({ id, ...command }) => command)).to.deep.equal([{ type: 'subscribe', lines: false, lyrics: 'best' }]);
   });
 
+  it('passes the token a hello says to every follower, a late one too, and null for a hello without one', async () => {
+    server = await listen(SNAPSHOT.replace('"version":"0.91.0"', '"version":"0.108.0","token":"abcdefghijklmnopqrstuvwx"'));
+    const tokens = [];
+    const follower = () => hub.follow({ socket, onHello: (version, token) => tokens.push(`${version} ${token}`), onMessage: () => {}, onClose: () => {} });
+    follower().start();
+    await until(() => tokens.length === 1);
+    follower().start();
+    await until(() => tokens.length === 2);
+    expect(tokens).to.deep.equal(['0.108.0 abcdefghijklmnopqrstuvwx', '0.108.0 abcdefghijklmnopqrstuvwx']);
+    hub.stop();
+    await server.closeAll();
+    server = await listen(SNAPSHOT);
+    const older = [];
+    hub = new SleevedHub({ retry: 10 });
+    hub.follow({ socket, onHello: (version, token) => older.push([version, token]), onMessage: () => {}, onClose: () => {} }).start();
+    await until(() => older.length === 1);
+    expect(older).to.deep.equal([['0.91.0', null]]);
+  });
+
   it('replays a foreign sleeved\'s hello and snapshot to a late follower, sending it no command', async () => {
     server = await listen(SNAPSHOT.replace('"protocol":1', '"protocol":99'));
     const first = recorder();

@@ -1891,6 +1891,17 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       the visualizer or lyrics, the portrait where the cover goes, falling back to the cover when sleeve answers
       404 or is older. Gate on sleeved's hello version, as the other sleeve features are; contract first in
       docs/specs/sleeve.md.
+- [x] **sleeved's cover wants the token.** (p2) [contract] (added 2026-12-28) (done 2026-12-28 20:54) sleeve 0.108.0 answers 401 on
+      `/art/current` and `/art/colors` without the token its WebSocket already wants (sleeve TODO, "The cover is
+      served without the token"), which would leave `palette.source: cover` and the automatic preset without a
+      cover. sleeved says the token in its hello over the Unix socket (since 0.105.0), here and through the relay's
+      forwarded socket: pass it from `SleevedWatcher.hello` and `SleevedHub` to the followers (`onHello(version,
+      token)`), and have NowPlaying add `&token=` to the cover URL (`serverArtUrl`). Contract in docs/specs/sleeve.md.
+      Done in 3.116.0 (docs/specs/sleeve.md, audio-relay.md).
+- [ ] **styleFields' test times out under load.** (p3) [test] (added 2026-12-28) "styleFields offers the containers
+      and lettering from sleeve 0.100.0" (test/visualizer/styleFields.test.js) takes about 0.6 s alone and passed the
+      2 s mocha limit once while sleeve's suite ran beside backdrop's. Give it a timeout of its own, or keep what it
+      runs (sleeve's style values) out of the test's own time.
 
 ## 11. Two machines
 

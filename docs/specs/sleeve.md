@@ -163,6 +163,13 @@ first, or samples the cover again itself where it did (`NowPlaying.artMessage`).
 one-page web player has a key of its own from then on, so the automatic preset and the song pulse follow them.
 `playback.track.isrc` (Spotify, from musicman) is not read.
 
+Since 0.108.0 sleeved answers `401` on `/art/current` and `/art/colors` without the token its WebSocket wants since
+0.105.0 (`?token=`, or `&token=` after the key), unless it runs with `--no-token`. Its hello says the token over the
+Unix socket only, here and through the relay's forwarded socket, and says none when it wants none. backdrop (since
+3.116.0) passes the hello's token to the followers of the connection (`onHello(version, token)`, a late follower
+too) and adds it to the cover URL it samples (`serverArtUrl`); a hello without one leaves it out, as an older sleeve
+wants.
+
 Since 0.85.0 sleeved also answers `{ "type": "ping" }` at once with an empty reply, for a client that wants to know a
 connection still works; an older one answers `Unknown command`, which says as much. backdrop's watcher needs none: a
 Unix socket closes with sleeved, and the tunnel's (SleevedTunnel) closes when SSH's keepalive gives up.

@@ -22,9 +22,10 @@ export function trackKey(key) {
 
 // The URL of the cover the server's sleeved serves for the song a lyrics message names, through the audio relay's
 // tunnel (route.url). sleeved names the song "player:track key" in lyrics messages and takes the track key alone at
-// /art/current; player names (MPRIS bus names, mpd) hold no colon. Null for a key it cannot be.
-export function serverArtUrl(url, key, track = trackKey(key)) {
-  return url && track ? `${url}art/current?key=${encodeURIComponent(track)}` : null;
+// /art/current; player names (MPRIS bus names, mpd) hold no colon. token is the one its hello said (sleeve 0.108.0
+// wants it on /art/*), left out when it said none. Null for a key it cannot be.
+export function serverArtUrl(url, key, track = trackKey(key), token = null) {
+  return url && track ? `${url}art/current?key=${encodeURIComponent(track)}${token ? `&token=${encodeURIComponent(token)}` : ''}` : null;
 }
 
 // What plays, as sleeved says, for a Daemon (passed in): the song (sleeved's key), whether it has timed lyrics, whether
@@ -37,7 +38,7 @@ export class NowPlaying {
     // The cover of the song key names, from the sleeved that named it: the server's while the relay follows it (route),
     // else the one here. sleeved finds it for any player (the MPRIS URL, a picture in the file, a cover in the folder),
     // where playerctl would ask whichever MPRIS player it picks, and none under MPD
-    coverUrl = async (key, route, track) => serverArtUrl(route ? route.url : LOCAL_SLEEVED, key, track ?? trackKey(key)),
+    coverUrl = async (key, route, track, token) => serverArtUrl(route ? route.url : LOCAL_SLEEVED, key, track ?? trackKey(key), token),
     sampleArt = url => sampleCover(url),
     coverWait = COVER_WAIT_MS
   } = {}) {
@@ -45,6 +46,8 @@ export class NowPlaying {
     // The followed sleeved's version from its hello, and the last cover colors it sent ({ key, clusters }), with a
     // new song waiting for them (coverWaiter)
     this.sleevedVersion = null;
+    // The token its hello said, for its /art/current; null when it said none
+    this.sleevedToken = null;
     this.sleeveCover = null;
     this.coverWaiter = null;
     this.users = new Set();
@@ -121,12 +124,14 @@ export class NowPlaying {
     const { daemon } = this;
     // Another connection, perhaps to another sleeved: its hello says what it sends
     this.sleevedVersion = null;
+    this.sleevedToken = null;
     this.sleeveCover = null;
     this.watcher = this.followLyrics({
       ...(this.route ? { socket: this.route.socket } : {}),
       logger: daemon.logger,
-      onHello: version => {
+      onHello: (version, token = null) => {
         this.sleevedVersion = version;
+        this.sleevedToken = token;
         this.sleeveCover = null;
       },
       onMessage: message => {
@@ -274,7 +279,7 @@ export class NowPlaying {
   // The cover sampled here: its colors and what it is like, or nothing when it cannot be had
   async sampleHere(key) {
     try {
-      const url = await this.coverUrl(key, this.route, this.trackKeyOf(key));
+      const url = await this.coverUrl(key, this.route, this.trackKeyOf(key), this.sleevedToken);
       const buffer = url ? await this.sampleArt(url) : null;
       if (!buffer) return;
       this.cover = imageStats(buffer);

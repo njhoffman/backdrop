@@ -216,8 +216,9 @@ export class SleevedWatcher {
       const foreign = Number.isInteger(message.protocol) && message.protocol !== SLEEVED_PROTOCOL;
       if (foreign && !this.foreign) this.logger?.warn('sleeved speaks another protocol: no commands are sent to it', { protocol: message.protocol, expected: SLEEVED_PROTOCOL });
       this.foreign = foreign;
-      // sleeved's version, so that a client sends it only what it takes; null from one that does not say
-      this.onHello(typeof message.version === 'string' ? message.version : null);
+      // sleeved's version, so that a client sends it only what it takes; null from one that does not say. And the token
+      // its HTTP port and WebSocket want (sleeve 0.105.0; said over the Unix socket only), null from one that wants none
+      this.onHello(typeof message.version === 'string' ? message.version : null, typeof message.token === 'string' && message.token ? message.token : null);
     } catch (error) {
       this.logger?.debug('Unexpected first message from sleeved', { error: error.message });
     }
@@ -252,7 +253,7 @@ export class SleevedHub {
         if (follower.link !== known) return;
         // Greeted, not ready: a sleeved of another protocol takes no commands but is followed all the same
         if (known.greeted) {
-          follower.onHello(known.version);
+          follower.onHello(known.version, known.token);
           for (const type of SNAPSHOT_TYPES) if (known.latest.has(type)) follower.onMessage?.(known.latest.get(type));
         } else if (known.closed) {
           follower.onClose();
@@ -260,12 +261,13 @@ export class SleevedHub {
       });
       return known;
     }
-    const link = { socket, followers: new Set([follower]), version: null, latest: new Map(), closed: false, greeted: false };
+    const link = { socket, followers: new Set([follower]), version: null, token: null, latest: new Map(), closed: false, greeted: false };
     const each = fn => { for (const one of [...link.followers]) fn(one); };
     link.watcher = this.watcher({
       socket, connect: this.connect, retry: this.retry, logger: this.logger,
-      onHello: version => {
+      onHello: (version, token = null) => {
         link.version = version;
+        link.token = token;
         link.greeted = true;
         link.closed = false;
         link.latest.clear();
@@ -273,7 +275,7 @@ export class SleevedHub {
         // and word times come again with every partial answer. lines: false, since a sleeved before 0.91.0 refuses a
         // subscribe without it (and ignores lyrics). The greeting's lyrics came before, whole.
         if (link.watcher.ready) link.watcher.request(BEST_LYRICS).catch(error => this.logger?.debug('sleeved took no subscribe', { error: error.message }));
-        each(one => one.onHello(version));
+        each(one => one.onHello(version, token));
       },
       onMessage: message => {
         this.remember(link, message);

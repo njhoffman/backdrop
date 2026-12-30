@@ -103,6 +103,22 @@ describe('NowPlaying', () => {
     expect(await now.coverUrl('mpd:/music/a b.flac', null)).to.equal('http://127.0.0.1:6620/art/current?key=%2Fmusic%2Fa%20b.flac');
     expect(await now.coverUrl('spotify:track:1', { url: 'http://127.0.0.1:41234/' })).to.equal('http://127.0.0.1:41234/art/current?key=track%3A1');
     expect(await now.coverUrl('nokey', null)).to.equal(null);
+    // With the token sleeved's hello said (sleeve 0.108.0 wants it on /art/*)
+    expect(await now.coverUrl('mpd:/a.flac', null, undefined, 'tok-en_1')).to.equal('http://127.0.0.1:6620/art/current?key=%2Fa.flac&token=tok-en_1');
+  });
+
+  it('asks for the cover with the token of the hello of the sleeved it follows', async () => {
+    const asked = [];
+    const now = make({ coverUrl: async (key, route, track, token) => { asked.push(token); return `https://example.invalid/${track}.jpg`; } });
+    // The automatic preset samples the cover here, whatever sleeve sends
+    now.use('auto');
+    watchers[0].options.onHello('0.108.0', 'abcdefghijklmnopqrstuvwx');
+    await watchers[0].options.onMessage(song('spotify:track:1', null));
+    expect(asked).to.deep.equal(['abcdefghijklmnopqrstuvwx']);
+    // Another sleeved, saying none
+    watchers[0].options.onHello('0.104.0');
+    await watchers[0].options.onMessage(song('spotify:track:2', null));
+    expect(asked).to.deep.equal(['abcdefghijklmnopqrstuvwx', null]);
   });
 
   describe('cover colors from sleeve 0.58.0', () => {
