@@ -1885,7 +1885,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [x] **A GLava that stops reading its pipe holds the daemon queue.** (p1) [bug] (added 2026-12-12) (done 2026-12-12 09:04) `pipeWrite` waits for drain/close/error with no limit (VisualizerManager.js), and `sendColors`/`fadeColors` return that chain while blocked; queued tasks await it (the lyrics message's cover recolor and song pulse, `AutoPreset.decide` through `sampleScreen`). glava before 1.16.5 stops reading while hidden, so a song change then freezes every CLI request. Do not await color writes from queued paths, or bound the drain wait and drop stale colors.
 - [x] **A rule saved from the menu does not trigger a new automatic pick.** (p3) [bug] (added 2026-12-12) (done 2026-12-12 09:12) `saveAutoRule` sends `{ reload_config: true }`, which only reloads the visualizer section; the file watcher's `ConfigChanges.apply` then finds the section unchanged and skips `rulesChanged`, so `decide()` never runs (SIGHUP's reload has the same gap). Call `autoPreset.decide()` after a reload when `visualizer.auto` changed.
 
-- [ ] **Artist pictures in the presets.** (p2) [feature] (added 2026-12-12) musicman 1.155.0 keeps portraits and
+- [~] **Artist pictures in the presets.** (p2) [feature] (added 2026-12-12) musicman 1.155.0 keeps portraits and
       wide backgrounds of artists, and sleeve is to serve one as `/art/artist?key=&kind=` with page looks for it
       (sleeve TODO, section 17). Give presets looks that use them: a full-screen background of the artist under
       the visualizer or lyrics, the portrait where the cover goes, falling back to the cover when sleeve answers
@@ -1898,7 +1898,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       forwarded socket: pass it from `SleevedWatcher.hello` and `SleevedHub` to the followers (`onHello(version,
       token)`), and have NowPlaying add `&token=` to the cover URL (`serverArtUrl`). Contract in docs/specs/sleeve.md.
       Done in 3.116.0 (docs/specs/sleeve.md, audio-relay.md).
-- [ ] **styleFields' test times out under load.** (p3) [test] (added 2026-12-28) "styleFields offers the containers
+- [x] **styleFields' test times out under load.** (p3) [test] (added 2026-12-28) (done 2026-12-29 23:33) "styleFields offers the containers
       and lettering from sleeve 0.100.0" (test/visualizer/styleFields.test.js) takes about 0.6 s alone and passed the
       2 s mocha limit once while sleeve's suite ran beside backdrop's. Give it a timeout of its own, or keep what it
       runs (sleeve's style values) out of the test's own time.
@@ -2050,8 +2050,8 @@ Display daemon:
 - [x] **Playlist edits read the whole mpv playlist per entry.** (p3) [perf] (added 2026-12-12) (done 2026-12-12 20:16) `removeEntry` and `refreshEntries` (`src/display/Playlist.js:527-619`) read `playlist` once or twice per entry, so `syncPlaylist` removing k of n moves k*n entries of JSON inside the daemon queue (after a `library.min_*`/`allow_upscale` change or `copies --sync`). Read once, remove from the highest index down, check `playlist/N/id` only.
 - [x] **Stream wallpapers ignore music-dim and night-dim changes.** (p3) [bug] (added 2026-12-12) (done 2026-12-12 14:13) `applyDims` (`src/display/daemon/Dims.js:60`) skips screens without `screen.media`, so a stream keeps the dim from `onStreamLoaded`. Fade streams to `contrastFor(shownDim(null))` too.
 - [x] **One closed mpv connection stops an import's appends to every monitor.** (p3) [bug] (added 2026-12-12) (done 2026-12-12 14:13) `importDirs` (Daemon.js:876-888) appends to each screen in one try; a screen restarting or starting throws, the rest miss the new items, and ImportWatcher schedules no other pass. Catch per screen and skip ones without an open client.
-- [ ] **Remember items dropped for hanging across restarts.** (p3) [feature] (added 2026-12-12) `dropped`/`hangs` (Daemon.js:1382-1401) are in memory, so a file that hung mpv comes back after every restart and costs two more ~35 s hang cycles. Keep a hang count per item in the database, leave items past the limit out of `playlistMatch`, show them in doctor/status, and clear them on a size/mtime change or a `retry`.
-- [ ] **Say what the daemon is busy with when a request times out.** (p3) [feature] (added 2026-12-12) write `queue: { task, since }` into state.json and name it in `sendControl`'s timeout, status and doctor ("busy with Bounce.js:286 for 40 s") instead of only "see the log" (`src/display/control.js:53-55`).
+- [~] **Remember items dropped for hanging across restarts.** (p3) [feature] (added 2026-12-12) `dropped`/`hangs` (Daemon.js:1382-1401) are in memory, so a file that hung mpv comes back after every restart and costs two more ~35 s hang cycles. Keep a hang count per item in the database, leave items past the limit out of `playlistMatch`, show them in doctor/status, and clear them on a size/mtime change or a `retry`.
+- [~] **Say what the daemon is busy with when a request times out.** (p3) [feature] (added 2026-12-12) write `queue: { task, since }` into state.json and name it in `sendControl`'s timeout, status and doctor ("busy with Bounce.js:286 for 40 s") instead of only "see the log" (`src/display/control.js:53-55`).
 
 Visualizer and audio:
 
@@ -2059,9 +2059,9 @@ Visualizer and audio:
 - [x] **MusicWatcher's overlapping reads can report an older snapshot last.** (p3) [risk] (added 2026-12-12) (done 2026-12-12 15:27) `recheck()` (`src/audio/MusicWatcher.js:91-106`) does not stop a read in flight, and a slow `playerctl` (2 s timeout) lets an earlier read finish last, flipping `active` and the relay role back. Number reads and drop stale ones (same pattern, smaller window, in `src/visualizer/audio.js:63-69`).
 - [x] **A missing pacat makes the relay log into the peer every 30 s forever.** (p3) [cleanup] (added 2026-12-12) (done 2026-12-12 15:20) `open()` (RelayPipe.js:89-121) spawns ssh before pacat, and an ENOENT retries without end. Stop on ENOENT until a reconfigure, and have doctor flag missing pacat/parec with `audio_relay` set.
 - [x] **Visualizer output keeps an unbounded partial line.** (p3) [risk] (added 2026-12-12) (done 2026-12-12 15:20) `rest` in `VisualizerManager.js:1462-1526` and `buffered` in `sleeved.js:149-160` hold everything after the last newline; an engine writing `\r` progress or binary grows daemon memory. Cap them (e.g. 64 KB).
-- [ ] **A lighter relay stream.** (p3) [feature] (added 2026-12-12) the relay sends 48 kHz s16le stereo (~1.5 Mbit/s) uncompressed all day for a visualizer; `audio_relay.rate`/`channels`, or an optional Opus leg, would suit a Wi-Fi link.
-- [ ] **Relay health in audio.json, `audio status` and doctor.** (p3) [feature] (added 2026-12-12) pipe and lyrics-tunnel restarts and last errors reach only the log; add `relay: { up, restarts, lastError, since }` and `lyricsTunnel: { up, lastError }` so polybar and doctor can tell "client, relay down" from working.
-- [ ] **A manual relay role.** (p3) [feature] (added 2026-12-12) `backdrop audio hold server|client|auto`, a database setting over `decideRole` (`src/audio/roles.js`), shown in audio.json and the menu: pin the visualizer to the other machine's music while both play, or stop a flapping relay.
+- [~] **A lighter relay stream.** (p3) [feature] (added 2026-12-12) the relay sends 48 kHz s16le stereo (~1.5 Mbit/s) uncompressed all day for a visualizer; `audio_relay.rate`/`channels`, or an optional Opus leg, would suit a Wi-Fi link.
+- [~] **Relay health in audio.json, `audio status` and doctor.** (p3) [feature] (added 2026-12-12) pipe and lyrics-tunnel restarts and last errors reach only the log; add `relay: { up, restarts, lastError, since }` and `lyricsTunnel: { up, lastError }` so polybar and doctor can tell "client, relay down" from working.
+- [~] **A manual relay role.** (p3) [feature] (added 2026-12-12) `backdrop audio hold server|client|auto`, a database setting over `decideRole` (`src/audio/roles.js`), shown in audio.json and the menu: pin the visualizer to the other machine's music while both play, or stop a flapping relay.
 
 Library, sync and offload:
 
@@ -2073,7 +2073,7 @@ Library, sync and offload:
 - [x] **`stranded()` checks every synced item on every sync.** (p3) [perf] (added 2026-12-12) (done 2026-12-12 20:16) a `DISTINCT item` over the whole log plus several queries per item (`SyncService.js:211-225`), every interval and after each change. One SQL join, or only items since a high-water mark.
 - [x] **A synced keep stays on a row whose download turned out to duplicate another.** (p3) [bug] (added 2026-12-12) (done 2026-12-12 20:09) `markDuplicate` (`DatabaseManager.js:771-783`) moves only search results, so the original never becomes kept. Apply the duplicate's sync ratings to the original and follow it.
 - [x] **Re-running a search keeps every old result set.** (p3) [perf] (added 2026-12-12) (done 2026-12-12 20:16) each run adds a `searches` row and all its results (`SearchCommand.js:54,85`), and unrated, undownloaded pending rows are never pruned. Replace a repeated search's results; prune old pending rows no search references.
-- [ ] **Doctor could find stray library files.** (p3) [feature] (added 2026-12-12) files in media/, trash/ or the inbox that no row names, or in the wrong folder for their status (left by a failed move back, a follow into an occupied name), with `--fix` to import or trash them.
+- [~] **Doctor could find stray library files.** (p3) [feature] (added 2026-12-12) files in media/, trash/ or the inbox that no row names, or in the wrong folder for their status (left by a failed move back, a follow into an occupied name), with `--fix` to import or trash them.
 - [x] **Tests for sync and purge against concurrent changes.** (p3) [test] (added 2026-12-12) (done 2026-12-12 20:09) purge while a file moves; peer ratings older than local ones, checked through the min-rating filter and stats.
 
 Command line, menu and config:
@@ -2101,8 +2101,8 @@ Web interface:
 - [x] **The web server misses config changes made elsewhere.** (p3) [bug] (added 2026-12-12) (done 2026-12-12 20:09) only the visualizer section is re-read; after a hand edit or a CLI change of `video_loop`, `allow_upscale` or `order`, the pages and `next`/`play` disagree with the daemon. Watch the config file and `reloadSection` the changed sections.
 - [x] **An SSH tunnel on another local port is refused.** (p3) [docs] (added 2026-12-12) (done 2026-12-12 15:27) `allowedHosts(port)` (`src/web/auth.js:27-37`) takes only the server's port in Host, so `ssh -L 8000:127.0.0.1:7737` gets 403 though web.md suggests a tunnel. Say the port must match, or a loopback-only `web.allowed_hosts`.
 - [x] **One failed download poll ends the Search page's progress.** (p3) [bug] (added 2026-12-12) (done 2026-12-12 15:20) `share/web/search.js:86-90` stops polling and re-enables Download while the job runs, and the next click gets 409. Keep polling on a failed poll.
-- [ ] **A History view in the web interface.** (p3) [feature] (added 2026-12-12) `GET /api/history` from the `plays` table: each monitor's recent plays with thumbnails, time shown and rating, with rate and play-again buttons.
-- [ ] **Keyboard shortcuts on the Now and Library pages.** (p3) [feature] (added 2026-12-12) the menu's keys (n/p, 1-3, s, u) for the focused card and the details dialog; after the Now page's item-id check, so a fast key cannot rate the wrong item.
+- [~] **A History view in the web interface.** (p3) [feature] (added 2026-12-12) `GET /api/history` from the `plays` table: each monitor's recent plays with thumbnails, time shown and rating, with rate and play-again buttons.
+- [~] **Keyboard shortcuts on the Now and Library pages.** (p3) [feature] (added 2026-12-12) the menu's keys (n/p, 1-3, s, u) for the focused card and the details dialog; after the Now page's item-id check, so a fast key cannot rate the wrong item.
 
 ## Completed
 

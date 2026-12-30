@@ -74,7 +74,9 @@ describe('styleFields', () => {
     expect(byId(styleFields(look({ style: { '--now-halo': '0.7' } }), '0.82.0')).now_halo_size.disabled).to.equal(null);
   });
 
-  it('offers the containers and lettering from sleeve 0.100.0, every choice a value the config takes', () => {
+  it('offers the containers and lettering from sleeve 0.100.0, every choice a value the config takes', function () {
+    // Checking every choice against the config takes about 0.6 s alone, and more beside another suite
+    this.timeout(10_000);
     const fields = styleFields(look({ background: 'cover', lyrics_background: '#00000080', style: { '--lyrics-background-blur': '8px' } }), '0.101.0');
     expect(new Set(fields.map(item => item.id)).size).to.equal(fields.length);
     for (const item of fields) {
