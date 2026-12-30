@@ -307,9 +307,11 @@ describe('DisplayService', () => {
       db.recordHang(once);
       db.recordHang(twice);
       db.recordHang(twice);
+      // A monitor with no daemon fails before forgetting anything
+      expect(await service.retry('DP-0', { hung: true }).catch(error => error.message)).to.include('not running');
+      expect(db.hungMedia(2).map(row => row.media_id)).to.deep.equal([twice]);
       expect(await service.retry(null, { hung: true })).to.deep.equal({ state: null, hung: [twice] });
       expect(db.hungMedia()).to.deep.equal([]);
-      expect(await service.retry('DP-0', { hung: true }).catch(error => error.message)).to.include('not running');
       // A running daemon forgets its own, and may hold ones dropped this run alone (a daemon before 3.118.0)
       await writeDaemonState(dir, { pid: process.pid, version: '3.118.0', monitors: [{ name: 'DP-0' }], dropped: [once] });
       expect((await service.retry(null, { hung: true })).hung).to.deep.equal([once]);

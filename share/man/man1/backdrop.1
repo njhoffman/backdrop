@@ -1818,7 +1818,7 @@ Reverse when the load per CPU stays under 0.3
 \fBbackdrop\fR \fBdoctor\fR [switches]
 Check tools, X, the config, the daemon and the library.
 .IP
-Names the fix for each problem. Runs with a broken config, to report it. Only \-\-fix changes anything: it moves library files where their status puts them, and files no item names to a stray folder beside the library.
+Names the fix for each problem. Runs with a broken config, to report it. Only \-\-fix changes anything: it moves library files where their status puts them, and files no item names to a stray folder beside the library, waiting for an import to end first. So many unnamed files that the library's paths look changed are left alone.
 .RS
 .TP
 \fB\-\-visualizer\fR

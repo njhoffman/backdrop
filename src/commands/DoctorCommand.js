@@ -19,6 +19,8 @@ import { canReadKernelLog } from '../display/kernelLog.js';
 import { SMOOTH_BELOW, SMOOTH_FPS, SMOOTH_GPU, listSmoothed, rifeModel, smoothedReady, stutters, wantsSmoothing } from '../library/smooth.js';
 import { wallpapersOf } from '../display/wallpapers.js';
 import { wantsJson } from '../utils/mediaView.js';
+import { DisplayControl } from '../display/DisplayControl.js';
+import { ImportLock, importLockPath } from '../library/importLock.js';
 import { out, fmt, displayPath, formatBytes } from '../utils/output.js';
 
 // sleeve versions whose `sleeve shell` windows close themselves within 2 s (fixed in 0.92.1)
@@ -31,6 +33,12 @@ const LONG_MONITOR_NAME = 'HDMI-A-1-10';
 const MISSING_SHOWN = 3;
 // A file this new in a library folder may be on its way in (a download moved into place before its row names it)
 const STRAY_AGE_MS = 5 * 60_000;
+// So many files no item names (at least STRAY_GUARD_MIN, and more than this share of the folders' files) say the
+// library's paths changed rather than that strays piled up: --fix moves none of them
+const STRAY_GUARD_MIN = 20;
+const STRAY_GUARD_SHARE = 0.25;
+// How long --fix waits for an import to end before it moves nothing
+const FIX_LOCK_WAIT_MS = 30_000;
 
 // Tools by what needs them; required ones fail, the others warn when the feature that needs them is on
 const TOOLS = [
@@ -95,9 +103,11 @@ export class DoctorCommand {
     // sleeved's hello on its socket (here, or the relay server's the daemon follows): { running, version, protocol }
     sleevedHello = socket => readSleevedHello(socket ?? undefined),
     // What the daemon wrote to audio.json (AudioCommand's readAudioStatus)
-    readAudio = runtimeDir => import('./AudioCommand.js').then(module => module.readAudioStatus(runtimeDir))
+    readAudio = runtimeDir => import('./AudioCommand.js').then(module => module.readAudioStatus(runtimeDir)),
+    // The running daemon's playlists, told of a file --fix moved; the lock imports hold, held while it moves
+    control = null, importLock = null
   } = {}) {
-    Object.assign(this, { config, database, logger, version, which, x11, readStateFile, orphans, checkVisualizers, pathExists, exec, readText, renderNodes, sleevedHello, readAudio });
+    Object.assign(this, { config, database, logger, version, which, x11, readStateFile, orphans, checkVisualizers, pathExists, exec, readText, renderNodes, sleevedHello, readAudio, control, importLock });
   }
 
   async run(options = {}) {
@@ -295,13 +305,38 @@ export class DoctorCommand {
   // those folders than their status's: a failed move back, or a follow into a name already taken, leaves them. With
   // fix, misplaced files move to their status's folder and the rest to a stray folder beside the library, from which
   // backdrop import takes back what is wanted; nothing is deleted.
+  // Files are matched to items by their real paths, so a library reached through a symlink or a bind mount is still
+  // the same library; and so many unnamed files that the paths must have changed are left where they are.
   async checkStrays(settings, add, fix = false) {
+    if (!fix) return this.findStrays(settings, add, false);
+    const lock = this.importLock ?? new ImportLock(importLockPath(this.config));
+    if (!await lock.acquire({ timeout: FIX_LOCK_WAIT_MS })) {
+      add('library', 'library files', 'fail', 'an import is running, so --fix moved nothing', 'run backdrop doctor --fix again once it ends');
+      return;
+    }
+    try {
+      await this.findStrays(settings, add, true);
+    } finally {
+      lock.release();
+    }
+  }
+
+  async findStrays(settings, add, fix) {
     const { paths } = settings;
-    const folders = [['media', paths.media], ['trash', paths.trash], ['inbox', paths.inbox]].map(([name, dir]) => [name, path.resolve(dir)]);
-    const byPath = new Map(this.database.db.prepare('SELECT id, path, status, source FROM media WHERE path IS NOT NULL').all()
-      .map(row => [path.resolve(row.path), row]));
+    // Each directory's real path, read once
+    const realDirs = new Map();
+    const realOf = async file => {
+      const dir = path.dirname(path.resolve(file));
+      if (!realDirs.has(dir)) realDirs.set(dir, await fs.realpath(dir).catch(() => dir));
+      return path.join(realDirs.get(dir), path.basename(file));
+    };
+    const folders = [];
+    for (const [name, dir] of [['media', paths.media], ['trash', paths.trash], ['inbox', paths.inbox]]) folders.push([name, await fs.realpath(dir).catch(() => path.resolve(dir))]);
+    const byPath = new Map();
+    for (const row of this.database.db.prepare('SELECT id, path, status, source FROM media WHERE path IS NOT NULL').all()) byPath.set(await realOf(row.path), row);
     const strays = [];
     const misplaced = [];
+    let files = 0;
     const now = Date.now();
     for (const [, dir] of folders) {
       let entries;
@@ -313,17 +348,23 @@ export class DoctorCommand {
       for (const entry of entries) {
         if (!entry.isFile() || entry.name.startsWith('.') || /\.(partial|tmp)$/.test(entry.name)) continue;
         const file = path.join(dir, entry.name);
+        files++;
         const media = byPath.get(file);
         if (!media) {
           const stat = await fs.stat(file).catch(() => null);
           if (stat && now - stat.mtimeMs >= STRAY_AGE_MS) strays.push(file);
-        } else if (path.resolve(this.statusFolder(paths, media)) !== dir && !(media.status === 'new' && dir === folders[0][1])) {
-          misplaced.push({ id: media.id, file });
+        } else if (await realOf(path.join(this.statusFolder(paths, media), entry.name)) !== file && !(media.status === 'new' && dir === folders[0][1])) {
+          misplaced.push({ id: media.id, file, path: media.path });
         }
       }
     }
     const strayDir = path.join(path.dirname(path.resolve(paths.media)), 'stray');
-    const names = files => `${files.slice(0, MISSING_SHOWN).map(file => path.basename(file)).join(', ')}${files.length > MISSING_SHOWN ? ', ...' : ''}`;
+    const names = list => `${list.slice(0, MISSING_SHOWN).map(file => path.basename(file)).join(', ')}${list.length > MISSING_SHOWN ? ', ...' : ''}`;
+    if (strays.length >= STRAY_GUARD_MIN && strays.length > files * STRAY_GUARD_SHARE) {
+      add('library', 'stray files', fix ? 'fail' : 'warn', `${strays.length} of the ${files} files in the library folders are named by no item, too many to be strays (${names(strays)})`,
+        'the library\'s paths (paths.media, paths.trash, paths.inbox) may have changed since the items were added; --fix leaves these files where they are');
+      strays.length = 0;
+    }
     if (!fix) {
       if (misplaced.length) {
         add('library', 'misplaced files', 'warn', `${misplaced.length} ${misplaced.length === 1 ? 'item\'s file is' : 'items\' files are'} in another folder than their status's (${misplaced.slice(0, MISSING_SHOWN).map(item => `#${item.id}`).join(', ')}${misplaced.length > MISSING_SHOWN ? ', ...' : ''})`,
@@ -340,7 +381,7 @@ export class DoctorCommand {
     for (const { id, file } of misplaced) {
       // Read again: a rating or a sync may have moved it since
       const media = this.database.getMedia(id);
-      if (!media || path.resolve(media.path ?? '') !== file) continue;
+      if (!media?.path || await realOf(media.path) !== file) continue;
       const target = path.join(this.statusFolder(paths, media), path.basename(file));
       try {
         await fs.move(file, target, { overwrite: false });
@@ -348,10 +389,18 @@ export class DoctorCommand {
         moved++;
       } catch (error) {
         failed.push(`#${id}: ${error.message}`);
+        continue;
+      }
+      // A playlist holding the item plays it from its new place, rather than failing to load and dropping it
+      try {
+        await (this.control ??= new DisplayControl({ config: this.config, database: this.database })).refreshMedia(media);
+      } catch (error) {
+        this.logger.warn('doctor --fix moved a file but its playlist update failed', { mediaId: id, error: error.message });
       }
     }
     let set = 0;
     for (const file of strays) {
+      // Named since by an item (a rating or a sync moved it here)
       if (this.database.getMediaByPath(file)) continue;
       try {
         await fs.ensureDir(strayDir);
@@ -368,7 +417,7 @@ export class DoctorCommand {
     }
     if (moved) add('library', 'misplaced files', 'ok', `moved ${moved} ${moved === 1 ? 'file' : 'files'} to their status's folder`);
     if (set) add('library', 'stray files', 'ok', `moved ${set} ${set === 1 ? 'file' : 'files'} no item names to ${displayPath(strayDir)} (backdrop import ${displayPath(strayDir)} takes them back)`);
-    if (failed.length) add('library', 'library files', 'warn', `could not move ${failed.length}: ${failed.slice(0, MISSING_SHOWN).join('; ')}`, 'the log and the messages say why');
+    if (failed.length) add('library', 'library files', 'fail', `could not move ${failed.length}: ${failed.slice(0, MISSING_SHOWN).join('; ')}`, 'the log and the messages say why');
   }
 
   // Where NVIDIA's driver is loaded, reversed and smoothed copies try NVENC first (defaultEncoders), which needs the

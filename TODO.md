@@ -1053,18 +1053,18 @@ Categories: risk cleanup contract security
 - [x] **database.md is six schema versions behind.** (p3) [docs] (added 2026-12-12) (done 2026-12-12 09:20) docs/specs/database.md says user_version 9; it is 15. Missing `media.bounce`, `imported_files.ffprobe_version`, the v12 indexes, `plays`, `media.preview_url`, `sync_log`/`ratings.origin`, and most settings keys (`playlist_filter`, `mode_hold`, `notify_*`, the offload switches, `sync.*`).
 - [x] **Web previews are written non-atomically and never pruned.** (p3) [bug] (added 2026-12-12) (done 2026-12-12 09:20) `previewFile` (src/web/server.js) writes `thumbnails/previews/<id>.jpg` with `outputFile`: two requests write it at once and a crash leaves a truncated picture served from then on; purge reads only top-level thumbnail names, so previews of downloaded or removed items stay. Write and rename, one fetch per id, prune in purge.
 - [x] **The rofi integration test fails under load.** (p3) [test] (added 2026-12-12) (done 2026-12-12 09:20) `menu.integration.test.js` failed once in a full run (rofi could not open the Xvfb display `:1`) while other heavy processes ran, and passed alone. Wait for the Xvfb socket before starting rofi, or give the display a free number. Seen again at a load of 26 on 12 CPUs: the typing test got `['hell', 'hello']` for `['hello']` (an input event read mid-word); wait for the input to settle before reading it.
-- [~] **doctor --fix can move the whole library to stray/.** (p2) [risk] (added 2026-12-30) `checkStrays` (`src/commands/DoctorCommand.js:300`)
+- [x] **doctor --fix can move the whole library to stray/.** (p2) [risk] (added 2026-12-30) (done 2026-12-30 00:37) `checkStrays` (`src/commands/DoctorCommand.js:300`)
       matches files to rows by `path.resolve` only. With `paths.media` reached through a symlink or bind mount, or
       changed while the old path still resolves, every file misses its row and `--fix` moves them all; importing
       `stray/` again only finds duplicates. Compare `realpath` (or dev and inode), skip a file whose sha256 matches a
       row, and refuse when strays are a large share of the folder.
-- [~] **doctor --fix moves files under the daemon and the importer.** (p3) [risk] (added 2026-12-30) Unlike `SyncService.follow`, it
+- [x] **doctor --fix moves files under the daemon and the importer.** (p3) [risk] (added 2026-12-30) (done 2026-12-30 00:37) Unlike `SyncService.follow`, it
       refreshes no playlist, so a queued item fails to load and is dropped until a restart; and it takes no import
       lock, while `Importer` copies with the source's mtime, so the 5-minute guard does not cover an import in
       progress. Refresh playlists through DisplayControl and hold `ImportLock` while fixing.
-- [~] **doctor --fix exits 0 when a move fails.** (p3) [bug] (added 2026-12-30) The "could not move N" check is a `warn`
+- [x] **doctor --fix exits 0 when a move fails.** (p3) [bug] (added 2026-12-30) (done 2026-12-30 00:37) The "could not move N" check is a `warn`
       (`DoctorCommand.js:375`), and only `fail` sets the exit code. Make it a `fail` under `--fix`.
-- [~] **retry --hung MONITOR with no daemon clears the hangs, then fails.** (p3) [bug] (added 2026-12-30) `DisplayService.retry`
+- [x] **retry --hung MONITOR with no daemon clears the hangs, then fails.** (p3) [bug] (added 2026-12-30) (done 2026-12-30 00:37) `DisplayService.retry`
       (`src/services/DisplayService.js:322`) calls `clearHangs()` before the "daemon is not running" check for a
       monitor. Check first; the test passes only because the table is empty.
 - [~] **Library dialog: n after a skip opens the page's first item.** (p2) [bug] (added 2026-12-30) After a skip, `changed()`

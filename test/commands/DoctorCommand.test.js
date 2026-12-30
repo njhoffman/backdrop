@@ -126,6 +126,64 @@ describe('DoctorCommand', () => {
     }
   });
 
+  it('matches library files by their real paths, leaves too many strays alone, holds the import lock and tells the playlists', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'backdrop-strays-'));
+    const exitCode = process.exitCode;
+    try {
+      const real = { media: path.join(root, 'media'), trash: path.join(root, 'trash'), inbox: path.join(root, 'inbox') };
+      const old = new Date(Date.now() - 3600_000);
+      const put = (dir, name) => {
+        const file = path.join(dir, name);
+        fs.outputFileSync(file, name);
+        fs.utimesSync(file, old, old);
+        return file;
+      };
+      // The items were added under the real folders; the config now reaches them through a symlink
+      fs.ensureDirSync(real.trash);
+      fs.ensureDirSync(real.inbox);
+      const lost = db.addMedia({ kind: 'image', source: 'pexels', source_id: 1, path: put(real.trash, 'remote-1.jpg'), width: 1920, height: 1080 });
+      db.addRating(lost, 3);
+      for (let n = 2; n < 30; n++) db.addMedia({ kind: 'image', source: 'local', source_id: n, path: put(real.media, `local-${n}.jpg`), width: 1920, height: 1080 });
+      fs.symlinkSync(root, path.join(root, '..', `${path.basename(root)}-link`));
+      const link = path.join(root, '..', `${path.basename(root)}-link`);
+      Object.assign(config.config.paths, { media: path.join(link, 'media'), trash: path.join(link, 'trash'), inbox: path.join(link, 'inbox') });
+      const refreshed = [];
+      const control = { refreshMedia: async media => { refreshed.push(media.path); } };
+      let checks = await doctor({ pathExists: async () => true, control }).run({ fix: true });
+      expect(byName(checks, 'stray files')).to.equal(undefined);
+      expect(byName(checks, 'misplaced files')).to.include({ status: 'ok' });
+      expect(refreshed).to.deep.equal([path.join(real.trash, 'remote-1.jpg')]);
+      expect(fs.readdirSync(real.media)).to.have.length(29);
+
+      // Rows that name another folder altogether: every file looks a stray, and none is moved
+      db.db.prepare("UPDATE media SET path = replace(path, ?, '/elsewhere')").run(root);
+      checks = await doctor({ pathExists: async () => true, control }).run({ fix: true });
+      expect(byName(checks, 'stray files').status).to.equal('fail');
+      expect(byName(checks, 'stray files').detail).to.match(/^29 of the 29 files in the library folders are named by no item, too many to be strays/);
+      expect(fs.readdirSync(real.media)).to.have.length(29);
+      expect(fs.existsSync(path.join(root, 'stray'))).to.equal(false);
+
+      // An import holds the lock: --fix moves nothing and fails
+      const importLock = { acquire: async () => false, release: () => {} };
+      checks = await doctor({ pathExists: async () => true, control, importLock }).run({ fix: true });
+      expect(byName(checks, 'library files')).to.include({ status: 'fail', detail: 'an import is running, so --fix moved nothing' });
+      fs.removeSync(link);
+
+      // A move that cannot be made (its name taken where it goes) fails the run
+      Object.assign(config.config.paths, real);
+      db.db.prepare("UPDATE media SET path = replace(path, '/elsewhere', ?)").run(root);
+      const stuck = db.addMedia({ kind: 'image', source: 'pexels', source_id: 99, path: put(real.trash, 'local-2.jpg'), width: 1920, height: 1080 });
+      db.addRating(stuck, 3);
+      checks = await doctor({ pathExists: async () => true, control }).run({ fix: true });
+      expect(byName(checks, 'library files').status).to.equal('fail');
+      expect(byName(checks, 'library files').detail).to.match(/^could not move 1: #\d+: /);
+      expect(process.exitCode).to.equal(1);
+    } finally {
+      process.exitCode = exitCode;
+      fs.removeSync(root);
+    }
+  });
+
   it('names the items left out for hanging mpv', async () => {
     const id = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/a.mp4', width: 1920, height: 1080 });
     files.add('/m/a.mp4');

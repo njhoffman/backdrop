@@ -319,12 +319,11 @@ export class DisplayService {
       if (!state) throw new Error('The daemon is not running (backdrop start)');
       return this.send(state, { retry: monitor ?? true });
     }
+    // A monitor needs the daemon: checked before any hang is forgotten
+    if (!state && monitor) throw new Error('The daemon is not running (backdrop start)');
     const back = this.database.hungMedia(HANGS_TO_DROP).map(row => row.media_id);
     this.database.clearHangs();
-    if (!state) {
-      if (monitor) throw new Error('The daemon is not running (backdrop start)');
-      return { state: null, hung: back };
-    }
+    if (!state) return { state: null, hung: back };
     // From a daemon before 3.118.0 too: it ignores hung_clear, and its dropped items come back at its restart
     const next = await this.send(state, { hung_clear: true, ...(monitor ? { retry: monitor } : {}) });
     return { state: next, hung: [...new Set([...back, ...(state.dropped ?? [])])].sort((a, b) => a - b) };
