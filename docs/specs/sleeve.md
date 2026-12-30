@@ -170,6 +170,30 @@ Unix socket only, here and through the relay's forwarded socket, and says none w
 too) and adds it to the cover URL it samples (`serverArtUrl`); a hello without one leaves it out, as an older sleeve
 wants.
 
+### The artist's pictures
+
+Since 0.110.0 sleeved serves pictures of the playing track's artist, which musicman keeps (`musicman artists`, its
+`artist_picture_files` view, docs/09-contract.md there): `GET /art/artist?key=<playback.track.key>&kind=portrait|background`,
+with the token as `/art/current` takes it. `background` is a wide picture (width at least 1.5 times the height),
+`portrait` one placed like a cover. sleeved picks one of the artist's pictures of that kind at random and keeps it for
+the whole track; it answers 404 when the key is not the track playing, when there is no musicman database, or when
+the artist has none. The artist is found by name in musicman's database: the track's artist as it is, then the first
+of several (`A, B`, `A & B`, `A feat. B`). An artist musicman never looked up is looked up once through `musicman
+artists pictures NAME --format=json` (a few seconds), which the request waits for, up to 6 s. The pictures live where
+musicman runs (charon); a relay client's pages ask the server's sleeved through the tunnel, as for the cover.
+
+A page shows them where a look asks, each falling back to the cover when sleeved answers 404 or is older:
+
+| Setting | Meaning |
+| --- | --- |
+| `background: artist`, `artist@0.6` | the artist's wide picture in place of the cover: blurred, dimmed and animated by the same `--art-*` settings, over sleeve's own color or at that opacity; the colors behind the text are worked out from it |
+| `lyrics_background: artist`, `artist@0.6` | the same, behind the lyrics alone |
+| `--now-art: artist` (style) | the artist's portrait in the now panel's cover place; `cover` (the default) the album cover |
+
+backdrop sends these only to a sleeved whose hello says 0.110.0 or later (`ARTIST_SINCE`), and offers them in the
+style fields with "needs sleeve 0.110.0" before; an older sleeve refuses `artist` as a background. `palette.source:
+cover` and the automatic preset keep reading the album cover.
+
 Since 0.85.0 sleeved also answers `{ "type": "ping" }` at once with an empty reply, for a client that wants to know a
 connection still works; an older one answers `Unknown command`, which says as much. backdrop's watcher needs none: a
 Unix socket closes with sleeved, and the tunnel's (SleevedTunnel) closes when SSH's keepalive gives up.
