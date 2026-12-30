@@ -72,6 +72,13 @@ describe('sendControl', () => {
     expect(await pendingIds()).to.deep.equal([]);
   });
 
+  it('names the task the daemon is busy with when it does not answer', async () => {
+    await writeState({ handled: [], queue: { task: 'Bounce.js:286', since: new Date(Date.now() - 40_000).toISOString() } });
+    const state = { pid: process.pid, control: 0, handled: [] };
+    const error = await sendControl(dir, state, { durations: true }, { kill: () => {}, id: 'mine', timeout: 150, logfile: '/logs/backdrop.log' }).catch(caught => caught);
+    expect(error.message).to.equal('The daemon did not answer: it is busy with Bounce.js:286 for 40 s; see /logs/backdrop.log');
+  });
+
   it('reports the error of a request the daemon could not apply at once, rather than waiting', async () => {
     await writeState({ handled: [] });
     const state = { pid: process.pid, control: 0, handled: [] };

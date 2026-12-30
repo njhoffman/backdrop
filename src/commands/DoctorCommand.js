@@ -4,7 +4,7 @@ import { readSleevedHello, SLEEVED_PROTOCOL } from '../visualizer/sleeved.js';
 import { SleeveVisualizer, olderVersion } from '../visualizer/SleeveVisualizer.js';
 import path from 'path';
 import { statePath } from '../display/runtimeFiles.js';
-import { readState } from '../display/state.js';
+import { busyWith, readState } from '../display/state.js';
 import { findOrphans } from '../display/children.js';
 import { I3_MODE } from '../display/daemon/Screensaver.js';
 import { withX11 } from '../display/x11.js';
@@ -201,6 +201,8 @@ export class DoctorCommand {
       const behind = this.version && state.version && state.version !== this.version;
       add('daemon', 'daemon', behind ? 'warn' : 'ok', `running (pid ${state.pid}${state.version ? `, ${state.version}` : ''})`,
         behind ? `it runs ${state.version}, the CLI is ${this.version}: backdrop restart` : undefined);
+      const busy = busyWith(state);
+      if (busy) add('daemon', 'daemon queue', 'warn', `${busy}: requests wait behind it`, 'the log names the task; backdrop restart ends it');
       const software = state.visualizer?.software ?? [];
       if (software.length) {
         add('daemon', 'visualizer GPU', 'warn', `${software.join(', ')} ${software.length === 1 ? 'draws' : 'draw'} without the GPU, so sleeve's covers stay still`,

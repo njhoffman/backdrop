@@ -1,6 +1,6 @@
 import fs from 'fs-extra';
 import { controlPath, controlRequestPath } from './runtimeFiles.js';
-import { readState } from './state.js';
+import { busyWith, readState } from './state.js';
 
 const TIMEOUT_MS = 15_000;
 const POLL_MS = 100;
@@ -53,7 +53,8 @@ export async function sendControl(runtimeDir, state, change, { kill = process.ki
     if (failure) throw new Error(failure.error);
     if (Date.now() > deadline) {
       await withdraw();
-      throw new Error(`The daemon did not answer${logfile ? `; see ${logfile}` : ''}`);
+      const busy = busyWith(current);
+      throw new Error(`The daemon did not answer${busy ? `: it is ${busy}` : ''}${logfile ? `; see ${logfile}` : ''}`);
     }
     await sleep(POLL_MS);
     current = await readState(runtimeDir);

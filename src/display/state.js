@@ -30,6 +30,15 @@ export const chosenVisualizer = state => {
   return Boolean(state?.visualizer?.enabled);
 };
 
+// What holds the daemon's queue, from state.json's queue (daemons from 3.118.0): "busy with Bounce.js:286 for 40 s", or
+// null when nothing has run longer than QUEUE_BUSY_MS
+export function busyWith(state, now = Date.now()) {
+  const queue = state?.queue;
+  if (!queue?.task) return null;
+  const seconds = Math.max(0, Math.round((now - Date.parse(queue.since)) / 1000));
+  return `busy with ${queue.task} for ${seconds} s`;
+}
+
 // The running daemon's state ({ pid, started, monitors: [{ name, width, height, x, y, socket }] }), or null. A file
 // left by a daemon that died without removing it (SIGKILL, the OOM killer) names a pid another process may have
 // since: started, its /proc start time, tells them apart, so no CLI command signals that process. A file without it

@@ -292,6 +292,26 @@ describe('Daemon', () => {
       expect(await readState(tempDir)).to.be.null;
     });
 
+    it('writes a task holding the queue past queueBusy into the state, and takes it out once it ends', async () => {
+      const daemon = makeDaemon({ queueBusy: 20 });
+      await daemon.start();
+      let finish;
+      const task = daemon.enqueue(() => new Promise(resolve => { finish = resolve; }), 'Bounce.js:286');
+      const until = async test => { for (let i = 0; i < 100 && !test(await fs.readJson(statePath(tempDir))); i++) await new Promise(resolve => setTimeout(resolve, 10)); };
+      await until(state => state.queue);
+      const { queue } = await fs.readJson(statePath(tempDir));
+      expect(queue.task).to.equal('Bounce.js:286');
+      expect(Date.parse(queue.since)).to.be.a('number').and.not.NaN;
+      finish();
+      await task;
+      await until(state => state.queue === null);
+      expect((await fs.readJson(statePath(tempDir))).queue).to.equal(null);
+      // A quick task never shows
+      await daemon.enqueue(() => {}, 'quick');
+      expect((await fs.readJson(statePath(tempDir))).queue).to.equal(null);
+      await daemon.stop();
+    });
+
     it('writes its start time beside its pid', async () => {
       const { processStart } = await import('../../src/display/children.js');
       const daemon = makeDaemon();

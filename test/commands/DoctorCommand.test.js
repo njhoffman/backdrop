@@ -166,6 +166,9 @@ describe('DoctorCommand', () => {
     expect(byName(checks, 'daemon')).to.include({ status: 'warn', detail: 'running (pid 42, 2.30.0)' });
     expect(byName(checks, 'daemon').hint).to.include('it runs 2.30.0, the CLI is 2.32.0').and.include('backdrop restart');
     expect(byName(checks, 'offload host')).to.equal(undefined);
+    expect(byName(checks, 'daemon queue')).to.equal(undefined);
+    checks = await doctor({ readStateFile: async () => ({ pid: 42, version: '2.32.0', queue: { task: 'Bounce.js:286', since: new Date(Date.now() - 40_000).toISOString() } }) }).run();
+    expect(byName(checks, 'daemon queue')).to.include({ status: 'warn', detail: 'busy with Bounce.js:286 for 40 s: requests wait behind it' });
     checks = await doctor({ readStateFile: async () => ({ pid: 42, version: '2.32.0', offload: { host: 'minerva', version: '2.30.0', stale: true } }) }).run();
     expect(byName(checks, 'offload host')).to.include({ status: 'warn', detail: 'minerva runs backdrop 2.30.0, this daemon 2.32.0' });
 

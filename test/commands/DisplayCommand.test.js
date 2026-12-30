@@ -292,6 +292,10 @@ describe('DisplayCommand', () => {
       await command.status();
       expect(lines).to.include('Visualizer: no compositor runs: the area around the bars shows black (start picom or another compositor)');
       expect((await command.statusJson()).daemon.compositor).to.equal(false);
+      await writeDaemonState(dir, { pid: process.pid, monitors, queue: { task: 'Bounce.js:286', since: new Date(Date.now() - 40_000).toISOString() } });
+      lines.length = 0;
+      await command.status();
+      expect(lines).to.include('Daemon: busy with Bounce.js:286 for 40 s: requests wait behind it');
     });
 
     it('points at unplayable files when eligible media exists but nothing loaded', async () => {

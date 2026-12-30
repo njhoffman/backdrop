@@ -1,5 +1,5 @@
 import { forceLasts } from './EncodesCommand.js';
-import { readState } from '../display/state.js';
+import { busyWith, readState } from '../display/state.js';
 import { readNextFilters } from '../display/nextFilters.js';
 import { getMode, getChosenMode, displayMode, describePlaylistFilter, getPlaylistFilter, getModeHold, getWallpaperPreset, playlistMatch, getScheduled } from '../display/Playlist.js';
 import { DisplayService } from '../services/DisplayService.js';
@@ -267,6 +267,8 @@ export class DisplayCommand {
     const reversing = this.describeIdleWait(state.bounce);
     if (reversing) out.row('Bounce', reversing);
     printRows(offloadRows);
+    const busy = busyWith(state);
+    if (busy) out.row('Daemon', fmt.yellow(`${busy}: requests wait behind it`));
     if (state.visualizer?.error) out.row('Visualizer', fmt.yellow(`off: ${state.visualizer.error}`));
     if (state.visualizer?.enabled && state.visualizer.compositor === false) {
       out.row('Visualizer', fmt.yellow('no compositor runs: the area around the bars shows black (start picom or another compositor)'));

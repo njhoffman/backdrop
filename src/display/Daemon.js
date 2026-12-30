@@ -44,6 +44,8 @@ import { SyncSchedule, SYNC_CHECK_MS } from './daemon/Sync.js';
 
 // A queued task running longer than this is logged with where it was queued from; checked this often
 export const QUEUE_SLOW_MS = 30_000;
+// A task running this long goes into state.json, so a CLI request that times out behind it can name it
+export const QUEUE_BUSY_MS = 5_000;
 const QUEUE_CHECK_MS = 10_000;
 // How often the wall clock is compared with the monotonic one, and the difference that counts as a jump (a suspend,
 // or the time set): Node's timers run on the monotonic clock, which stands still while the machine sleeps
@@ -176,7 +178,7 @@ export class Daemon {
   constructor({
     config, database, logger,
     spawn = spawnProcess, exec = runBounded, connect = MpvClient.connect, kill = process.kill,
-    restartDelay = RESTART_DELAY_MS, giveUpRetry = GIVE_UP_RETRY_MS, firstFileTimeout = FIRST_FILE_TIMEOUT_MS, stopGrace = STOP_GRACE_MS, dimFade = DIM_FADE_MS, wallpaperFadeStep = WALLPAPER_FADE_STEP_MS,
+    restartDelay = RESTART_DELAY_MS, giveUpRetry = GIVE_UP_RETRY_MS, firstFileTimeout = FIRST_FILE_TIMEOUT_MS, stopGrace = STOP_GRACE_MS, queueBusy = QUEUE_BUSY_MS, dimFade = DIM_FADE_MS, wallpaperFadeStep = WALLPAPER_FADE_STEP_MS,
     healthInterval = HEALTH_INTERVAL_MS, purgeInterval = PURGE_INTERVAL_MS, importProgressInterval = IMPORT_PROGRESS_MS,
     monitorInterval = MONITOR_POLL_MS, now = Date.now, monotonic = () => performance.now(), clockInterval = CLOCK_CHECK_MS, readFile, readPower, syncInterval = SYNC_CHECK_MS, runSync = null,
     importer = new Importer({ config, database, logger }),
@@ -249,6 +251,7 @@ export class Daemon {
     this.firstFileTimeout = firstFileTimeout;
     this.dimFade = dimFade;
     this.stopGrace = stopGrace;
+    this.queueBusy = queueBusy;
     this.importer = importer;
     this.importing = Promise.resolve();
     this.healthInterval = healthInterval;
@@ -1616,7 +1619,9 @@ export class Daemon {
       // with its socket and least width, so the CLI loads the span's playlist there, not a monitor's
       span: this.screens.has(SPAN) ? (({ monitor: { x, y, width, height, monitors: names, minWidth }, socketPath }) => ({ x, y, width, height, monitors: names, minWidth, socket: socketPath }))(this.screens.get(SPAN)) : null,
       span_chosen: this.spanChosen(),
-      audio: this.audioRelay.summary(), dropped: [...this.dropped]
+      audio: this.audioRelay.summary(), dropped: [...this.dropped],
+      // The task holding the daemon's queue past QUEUE_BUSY_MS ({ task, since } with an ISO time), else null
+      queue: this.queueTask?.shown ? { task: this.queueTask.label, since: new Date(this.queueTask.since).toISOString() } : null
     });
     await fs.rename(temporary, file);
   }
@@ -1772,8 +1777,17 @@ export class Daemon {
     this.queue = this.queue.then(() => {
       const running = { label, since: this.now() };
       this.queueTask = running;
+      // Past queueBusy the task goes into state.json (queue), and out again once it ends
+      const busy = setTimeout(() => {
+        if (this.queueTask !== running) return;
+        running.shown = true;
+        this.writeState().catch(error => this.logger.warn('Failed to write state', { error: error.message }));
+      }, this.queueBusy);
+      busy.unref?.();
       return Promise.resolve().then(task).finally(() => {
+        clearTimeout(busy);
         if (this.queueTask === running) this.queueTask = null;
+        if (running.shown) this.writeState().catch(error => this.logger.warn('Failed to write state', { error: error.message }));
       });
     }).catch(error => this.logger.error('Daemon request failed', { error: error.message, task: label }));
     return this.queue;

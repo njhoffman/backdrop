@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A request the daemon does not answer in time says what the daemon is busy with ("busy with Bounce.js:286 for
+  40 s"), and so do `backdrop status` and `backdrop doctor` while a task holds the daemon for more than 5 s.
+
 ## [3.117.1] - 2026-12-29
 
 ### Fixed
