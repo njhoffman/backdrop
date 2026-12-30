@@ -631,9 +631,9 @@ describe('visualizer settings', () => {
 
     it('takes a lyrics background (sleeve 0.57.0), and the lyric text\'s and that background\'s style names', () => {
       const sleeve = given => visualizerSettings({ engine: 'sleeve', sleeve: given }).instances[0].sleeve;
-      for (const value of ['none', '#000000', '#10203080', 'cover', 'cover@0.5']) expect(sleeve({ lyrics_background: value }).lyricsBackground).to.equal(value);
+      for (const value of ['none', '#000000', '#10203080', 'cover', 'cover@0.5', 'artist', 'artist@0.5']) expect(sleeve({ lyrics_background: value }).lyricsBackground).to.equal(value);
       expect(sleeve({ lyrics_background: 'transparent' }).lyricsBackground).to.equal('none');
-      for (const value of ['auto', 'cover@2', 'red', 3]) {
+      for (const value of ['auto', 'cover@2', 'artist@1.5', 'red', 3]) {
         expect(() => sleeve({ lyrics_background: value }), String(value)).to.throw('visualizer.sleeve.lyrics_background must be none, #rrggbb');
       }
       const style = { '--lyrics-scale': '1.4', '--lyrics-color': '#ffd8a8', '--lyrics-current-glow': '8px', '--lyrics-background-radius': '24px', '--lyrics-art-blur': '0' };
@@ -997,7 +997,7 @@ describe('visualizer settings', () => {
     });
 
     it('rejects a background sleeve would refuse', () => {
-      for (const value of ['red', '#123', '#1020304', 'cover@2', 'cover@', 'auto@1.5', 'auto@', 7]) {
+      for (const value of ['red', '#123', '#1020304', 'cover@2', 'cover@', 'artist@1.5', 'artists', 'auto@1.5', 'auto@', 7]) {
         expect(() => sleeve({ background: value }), String(value)).to.throw('visualizer.sleeve.background must be');
       }
     });

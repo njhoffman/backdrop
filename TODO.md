@@ -1939,11 +1939,11 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       and lettering from sleeve 0.100.0" (test/visualizer/styleFields.test.js) takes about 0.6 s alone and passed the
       2 s mocha limit once while sleeve's suite ran beside backdrop's. Give it a timeout of its own, or keep what it
       runs (sleeve's style values) out of the test's own time.
-- [~] **The page background picker has no artist looks.** (p3) [feature] (added 2026-12-30) `VEILS` (`src/visualizer/slots.js:39`)
+- [x] **The page background picker has no artist looks.** (p3) [feature] (added 2026-12-30) (done 2026-12-30 00:42) `VEILS` (`src/visualizer/slots.js:39`)
       offers only `cover <look>`, so the menu and web cannot set `background: artist`, and picking a cover look on
       `artist-stage` swaps the artist back to the album cover. Add `artist <look>` entries from sleeve 0.110.0
       (`ARTIST_SINCE`) and keep the artist when a look is picked.
-- [~] **Tests for artist backgrounds in the helpers.** (p3) [test] (added 2026-12-30) `withStrength`/`strengthOf` with `artist@x`,
+- [x] **Tests for artist backgrounds in the helpers.** (p3) [test] (added 2026-12-30) (done 2026-12-30 00:42) `withStrength`/`strengthOf` with `artist@x`,
       `stillBackground`, `staleColors`, and settings refusing `artist@1.5`; and a sleeve page started while
       lightened with a cover behind the lyrics alone, on a sleeve whose version is known.
 

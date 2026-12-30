@@ -57,6 +57,8 @@ describe('visualizer slots', () => {
     expect(veilOf({ background: '#00000011' })).to.equal('#00000011');
     expect(veilOf({ background: 'cover', cover: 'swirl' })).to.equal('cover swirl');
     expect(veilOf({ background: 'cover' })).to.equal('cover');
+    expect(veilOf({ background: 'artist@0.5', cover: 'sharp' })).to.equal('artist sharp');
+    expect(veilOf({ background: 'artist', cover: 'duotone' })).to.equal('artist');
     expect(veilOf({ background: '#123456' })).to.equal('#123456');
   });
 

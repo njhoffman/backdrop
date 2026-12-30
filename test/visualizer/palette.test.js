@@ -269,6 +269,10 @@ describe('visualizer palette', () => {
       expect(withStrength('auto', 7)).to.equal('auto');
       expect(['auto', 'deep@0.4', 'cover', 'cover@0.35', '#000000a0', '#123456', 'none', 'transparent', null].map(strengthOf))
         .to.deep.equal([1, 0.4, 1, 0.35, 0.63, 1, null, null, null]);
+      // The artist's picture as the cover is
+      expect(withStrength('artist', 0.6)).to.equal('artist@0.6');
+      expect(withStrength('artist@0.6', 1)).to.equal('artist');
+      expect(['artist', 'artist@0.35'].map(strengthOf)).to.deep.equal([1, 0.35]);
     });
 
     it('scales only the alpha', () => {

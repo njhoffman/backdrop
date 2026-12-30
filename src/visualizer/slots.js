@@ -34,8 +34,9 @@ export function regionOf(rect) {
 
 // Sleeve's backgrounds as veils, disabled (see-through) first: the sleeve settings each sets. The shades worked out from
 // the wallpaper under them come next (palette.VEIL_KINDS: their tint and strength follow its brightness), then fixed
-// shades, then the cover looks, which draw the album cover behind the page in each of the ways SLEEVE_COVERS has; a
-// fixed look leaves sleeve's own.
+// shades, then the cover looks, which draw the album cover behind the page in each of the ways SLEEVE_COVERS has, then
+// a few of them with a wide picture of the artist in the cover's place (sleeve 0.110.0; the cover without one); a fixed
+// look leaves sleeve's own.
 export const VEILS = {
   disabled: { background: 'transparent' },
   'follows brightness': { background: 'auto', cover: null },
@@ -50,7 +51,8 @@ export const VEILS = {
   'light shade': { background: '#00000066', cover: null },
   dark: { background: '#000000b3', cover: null },
   black: { background: '#000000e6', cover: null },
-  ...Object.fromEntries(Object.keys(SLEEVE_COVERS).map(cover => [`cover ${cover}`, { background: 'cover', cover }]))
+  ...Object.fromEntries(Object.keys(SLEEVE_COVERS).map(cover => [`cover ${cover}`, { background: 'cover', cover }])),
+  ...Object.fromEntries(['blurred', 'sharp', 'swirl', 'flow'].filter(cover => cover in SLEEVE_COVERS).map(cover => [`artist ${cover}`, { background: 'artist', cover }]))
 };
 
 // The veil a sleeve's settings are, by name ('disabled' for none or see-through; 'cover' for the cover in sleeve's own
@@ -62,6 +64,7 @@ export function veilOf(sleeve = {}) {
   if (background === null || background === undefined || background === 'transparent') return 'disabled';
   const base = String(background).replace(/@\d*\.?\d+$/, '');
   if (base === 'cover') return cover ? `cover ${cover}` : 'cover';
+  if (base === 'artist') return cover && VEILS[`artist ${cover}`] ? `artist ${cover}` : 'artist';
   return Object.entries(VEILS).find(([, value]) => value.background === background || value.background === base)?.[0] ?? background;
 }
 

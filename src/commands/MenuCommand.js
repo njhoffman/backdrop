@@ -27,7 +27,7 @@ import { presetChanges, presetOf, readPresets } from '../visualizer/galleryPrese
 import { presetPictures, projectmFolders } from '../visualizer/projectmPresets.js';
 import { projectmPresetPath } from '../visualizer/ProjectmVisualizer.js';
 import { wallpapersOf } from '../display/wallpapers.js';
-import { CONTAINERS_SINCE, TEXT_STYLE_SINCE, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partFallback, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { ARTIST_SINCE, CONTAINERS_SINCE, TEXT_STYLE_SINCE, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partFallback, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
 import { readState } from '../display/state.js';
 import { GLAVA_FEATURES, glavaAtLeast, readGlavaVersion } from '../visualizer/GlavaVisualizer.js';
 import { pageSleeveVersion, readStyleDefaults, sleeveCommand } from '../visualizer/sleeveVersion.js';
@@ -288,6 +288,10 @@ const VEIL_ABOUT = {
   'cover soft-tinted': 'the soft look in one rich tone of the cover\'s dark accent',
   'cover offset': "Sunamu's background with the second copy half a turn behind, for stronger colors where they meet",
   'cover vivid': "Sunamu's background with the colors pushed richer, for pale covers",
+  'artist blurred': 'a wide picture of the artist, blurred, filling the monitor; the cover when there is none',
+  'artist sharp': 'a wide picture of the artist itself, sharp and still; the cover when there is none',
+  'artist swirl': 'two copies of a picture of the artist turning opposite ways; the cover when there is none',
+  'artist flow': 'a blurred picture of the artist warping slowly; the cover when there is none',
   'cover sharp-tinted': "unblurred copies turning evenly in the cover's dark accent: its shapes, faint, in deep fields",
   'cover collage': 'unblurred bright copies: a busy, patterned collage of the cover; better as a screensaver',
   'cover collage-tinted': 'the collage calmed toward one tone of the cover',
@@ -1743,7 +1747,7 @@ export class MenuCommand {
       const look = slot.instance ? instanceLook(section, options, slot.instance) : null;
       const on = slotOn(slot, look);
       const context = { slot, look, on, instances, section, options };
-      if (slot.slot === 'lyrics') await this.readSleeve();
+      if (slot.slot === 'lyrics' || slot.slot === 'veil') await this.readSleeve();
       if (slot.engine === 'glava') await this.readGlava();
       const entries = keyed(slot.slot === 'veil' ? this.veilEntries(context) : [
         { icon: VISUALIZER_ICONS.power, label: on ? 'disable' : 'enable', caption: slot.label, detail: on ? 'enabled' : 'disabled', key: 'e', active: on,
@@ -1783,9 +1787,13 @@ export class MenuCommand {
     // A worked-out veil or cover keeps the strength set; a fixed shade is its own alpha
     const keep = sleeve => (strength !== null && strength !== 1 && !/^#/.test(sleeve.background) && sleeve.background !== 'transparent'
       ? { ...sleeve, background: withStrength(sleeve.background, strength) } : sleeve);
+    // The artist's pictures need sleeve 0.110.0 (an older one shows the cover in their place)
+    const needsArtist = label => label.startsWith('artist ') && !versionAtLeast(this.sleeveVersion, ARTIST_SINCE)
+      ? `needs sleeve ${ARTIST_SINCE.join('.')}.0 or later${this.sleeveVersion ? ` (found ${this.sleeveVersion})` : ''}` : null;
     return [...strengthEntry, ...Object.entries(VEILS).map(([key, value]) => [key, keep(value)]).map(([label, sleeve]) => ({
       icon: VISUALIZER_ICONS.veil, label, active: label === current, key: label === 'disabled' ? 'e' : undefined,
-      about: escapeMarkup(`${label === current ? 'in force: ' : ''}${VEIL_ABOUT[label] ?? `sleeve's ${label} background behind the visualizer`}`),
+      ...(needsArtist(label) ? { disabled: true } : {}),
+      about: escapeMarkup(needsArtist(label) ?? `${label === current ? 'in force: ' : ''}${VEIL_ABOUT[label] ?? `sleeve's ${label} background behind the visualizer`}`),
       run: () => {
         if (label === 'disabled') return look ? this.changeVisualizer(slot.instance, { sleeve, ...(lyricsOn ? {} : { visible: false }) }) : {};
         if (!slot.instance) return this.changeVisualizer(slotName(slot, instances), deepMergeSleeve(slotInstance(slot, { what: 'veil' }), sleeve));

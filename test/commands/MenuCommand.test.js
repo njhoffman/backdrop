@@ -2381,8 +2381,10 @@ describe('MenuCommand', () => {
       expect(veil.entries.map(entry => entry.label)).to.deep.equal(['strength ▸', 'disabled', 'follows brightness', 'muting', 'neutral shade', 'rich tint',
         'complement tint', 'adaptive', 'deep shade', 'gentle shade', 'light shade', 'dark', 'black', 'cover blurred', 'cover flow', 'cover swirl', 'cover sharp',
         'cover slow-swirl', 'cover sunamu', 'cover sunamu-tinted', 'cover soft', 'cover soft-tinted', 'cover offset', 'cover vivid', 'cover sharp-tinted',
-        'cover collage', 'cover collage-tinted', 'cover duotone']);
+        'cover collage', 'cover collage-tinted', 'cover duotone', 'artist blurred', 'artist sharp', 'artist swirl', 'artist flow']);
       expect(veil.entries.find(entry => entry.active)).to.equal(undefined);
+      // The artist's pictures need sleeve 0.110.0; this one is older
+      expect(veil.entries.find(entry => entry.label === 'artist sharp')).to.include({ disabled: true });
       expect(requests).to.deep.equal([
         { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { background: 'neutral', cover: null } } } },
         // The lyrics are on: the page stays, see-through

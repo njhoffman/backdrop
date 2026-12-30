@@ -1572,6 +1572,29 @@ describe('VisualizerManager', () => {
       await manager.stop();
     });
 
+    it('starts a page still while busy when its picture is behind the lyrics alone, on a sleeve that takes the artist', async () => {
+      config.set('visualizer.sleeve', { background: 'artist@0.6', lyrics_background: 'cover' });
+      const manager = sleeveManager({
+        exec: async (file, args) => {
+          if (args[0] === '--version') return '0.110.0\n';
+          if (file === 'xdotool' && windows.has(args[2])) return `${windows.get(args[2])}\n`;
+          if (args[0] === 'ctl') { ctl.push(args.slice(2)); return ''; }
+          throw new Error('exit 1');
+        }
+      });
+      await manager.setLightened(true);
+      await manager.configure();
+      await manager.sync();
+      await new Promise(setImmediate);
+      const started = ctl.find(args => args.includes('--reset'));
+      expect(started.join(' ')).to.include('--background #0a0f1a99').and.include('--lyrics-background #0a0f1a');
+      ctl.length = 0;
+      await manager.setLightened(false);
+      await new Promise(setImmediate);
+      expect(ctl.at(-1).join(' ')).to.include('--background artist@0.6').and.include('--lyrics-background cover');
+      await manager.stop();
+    });
+
     describe('drawn without the GPU', () => {
       const software = 'sleeve shell: drawing without the GPU (gpu_compositing: disabled_software)\n';
       let reported;
