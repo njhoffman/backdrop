@@ -81,6 +81,7 @@ backdrop                                      # The same as backdrop status
 backdrop status --json                        # The same as JSON for scripts
 backdrop retry                                # Start every given-up wallpaper again now
 backdrop retry DP-1                           # Only DP-1
+backdrop retry --hung                         # Play the items dropped for hanging mpv again
 backdrop span                                 # Whether it spans, and how many items are wide enough
 backdrop span on                              # One wallpaper over every monitor
 backdrop span reset                           # Back to display.span

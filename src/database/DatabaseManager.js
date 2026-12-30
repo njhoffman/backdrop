@@ -4,7 +4,7 @@ import fs from 'fs-extra';
 import { randomBytes } from 'crypto';
 import { tagsFor } from '../library/tags.js';
 
-export const SCHEMA_VERSION = 15;
+export const SCHEMA_VERSION = 16;
 export const IMPORT_STATUSES = ['imported', 'duplicate', 'too_small', 'unsupported', 'failed'];
 export const MEDIA_KINDS = ['image', 'video', 'gif'];
 export const MEDIA_STATUSES = ['new', 'kept', 'skipped'];
@@ -196,7 +196,17 @@ const MIGRATIONS = [`
     if (item.speed !== 1) database.logChange('speed', item, { speed: item.speed }, item.updated_at);
     if (item.bounce !== null) database.logChange('bounce', item, { bounce: item.bounce }, item.updated_at);
   }
-}];
+}, `
+  -- Times mpv stopped answering while it played an item, with the file's size and mtime then: past HANGS_TO_DROP the
+  -- daemon leaves the item out until the file changes or backdrop retry --hung
+  CREATE TABLE IF NOT EXISTS hangs (
+    media_id INTEGER PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+    hangs INTEGER NOT NULL,
+    size INTEGER,
+    mtime_ms INTEGER,
+    last_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+  );
+`];
 
 // The item an entry of the sync log names on every machine: SOURCE:SOURCE_ID, or sha256:HASH for a local import (its
 // source id is this machine's own); null for one with neither, which is not synced
@@ -878,6 +888,35 @@ export class DatabaseManager {
       WHERE sr.search_id = ?
       ORDER BY sr.rank
     `).all(searchId).map(parseMedia);
+  }
+
+  // One more time mpv stopped answering on an item whose file is now { size, mtimeMs } (null when unknown): the count
+  // starts again when the file changed since the last one. Returns the count.
+  recordHang(mediaId, { size = null, mtimeMs = null } = {}) {
+    return this.transaction(() => {
+      const row = this.db.prepare('SELECT * FROM hangs WHERE media_id = ?').get(mediaId);
+      const same = row && row.size === size && row.mtime_ms === mtimeMs;
+      const hangs = same ? row.hangs + 1 : 1;
+      this.db.prepare(`
+        INSERT INTO hangs (media_id, hangs, size, mtime_ms, last_at) VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+        ON CONFLICT (media_id) DO UPDATE SET hangs = excluded.hangs, size = excluded.size, mtime_ms = excluded.mtime_ms, last_at = excluded.last_at
+      `).run(mediaId, hangs, size, mtimeMs);
+      return hangs;
+    });
+  }
+
+  // Items mpv hung on at least `least` times: [{ media_id, hangs, size, mtime_ms, last_at, path }], by id
+  hungMedia(least = 1) {
+    return this.db.prepare(`
+      SELECT h.*, m.path FROM hangs h JOIN media m ON m.id = h.media_id WHERE h.hangs >= ? ORDER BY h.media_id
+    `).all(least);
+  }
+
+  // Forgets the hangs of the given items, or of every item; returns how many were forgotten
+  clearHangs(ids = null) {
+    if (ids === null) return Number(this.db.prepare('DELETE FROM hangs').run().changes);
+    const remove = this.db.prepare('DELETE FROM hangs WHERE media_id = ?');
+    return this.transaction(() => ids.reduce((count, id) => count + Number(remove.run(id).changes), 0));
   }
 
   // Persistent key/value state such as the display mode; values are stored as JSON

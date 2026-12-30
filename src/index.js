@@ -219,7 +219,8 @@ class BackdropApp {
       .command('retry')
       .description('Try a wallpaper given up after failing again and again now')
       .argument('[MONITOR]', 'The monitor (default: every one given up)')
-      .action(this.action(monitor => display.retry(monitor)));
+      .option('-H, --hung', 'Play the items dropped for hanging mpv again (alone: only those)')
+      .action(this.action((monitor, options) => display.retry(monitor, options)));
 
     program
       .command('span')

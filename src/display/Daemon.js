@@ -34,7 +34,7 @@ import { sampleMedia } from '../visualizer/palette.js';
 import { ChildRegistry, processStart, reapOrphans } from './children.js';
 import { cpuPercent } from './cpu.js';
 import { readGpuMemory } from './gpu.js';
-import { readState } from './state.js';
+import { HANGS_TO_DROP, readState } from './state.js';
 import { SPAN, spanArea, spanSetting } from './span.js';
 import { settlesWithin } from '../utils/wait.js';
 import { daemonLockPath, statePath, nextFiltersPath } from './runtimeFiles.js';
@@ -78,8 +78,17 @@ const RESTART_WINDOW_MS = 60_000;
 // A monitor given up on is tried again after this, once its trouble may have passed (a driver reset, a file system back)
 const GIVE_UP_RETRY_MS = 10 * 60_000;
 const MAX_RESTARTS = 5;
-// Hangs on one item (mpv no longer answering while it plays) before the item is dropped for the run
-export const HANGS_TO_DROP = 2;
+export { HANGS_TO_DROP };
+
+// A file's size and whole-millisecond mtime, both null when it cannot be read: a hang counts against this copy of it
+function fileStamp(file) {
+  try {
+    const stat = fs.statSync(file);
+    return { size: stat.size, mtimeMs: Math.floor(stat.mtimeMs) };
+  } catch {
+    return { size: null, mtimeMs: null };
+  }
+}
 const RESTART_DELAY_MS = 1000;
 // A started mpv with media to show that has not opened a file by then, or opened one and drew no frame, is killed, so
 // the restart path tries again; after a hotplug one once came up with no picture and never left that state
@@ -286,7 +295,8 @@ export class Daemon {
     this.handledRequests = [];
     // Requests that failed, { id, error }, so their CLIs report the error rather than wait
     this.failedRequests = [];
-    // Hangs per media id this run, and the ids dropped after HANGS_TO_DROP of them (onHung)
+    // Hangs per media id this run, for a database that cannot keep them, and the ids dropped after HANGS_TO_DROP of
+    // them (onHung; loadHangs brings back the ones earlier runs dropped)
     this.hangs = new Map();
     this.dropped = new Set();
     // --image-duration/--video-duration from next or menu (next-filters.json), over display.* until cleared
@@ -412,6 +422,8 @@ export class Daemon {
     } catch (error) {
       this.logger.warn('Failed to close open plays', { error: error.message });
     }
+
+    this.loadHangs();
 
     const { display } = this.config.get();
     const active = await listMonitors(this.exec);
@@ -1425,14 +1437,20 @@ export class Daemon {
   onHung(screen) {
     const { media } = screen;
     if (!media) return;
-    const hangs = (this.hangs.get(media.id) ?? 0) + 1;
+    let hangs;
+    try {
+      hangs = this.database.recordHang(media.id, fileStamp(media.path));
+    } catch (error) {
+      this.logger.warn('Failed to record a hang', { mediaId: media.id, error: error.message });
+      hangs = (this.hangs.get(media.id) ?? 0) + 1;
+    }
     this.hangs.set(media.id, hangs);
     if (hangs < HANGS_TO_DROP || this.dropped.has(media.id)) return;
     this.dropped.add(media.id);
-    this.logger.error('mpv keeps hanging on an item, dropped it until the daemon restarts', {
+    this.logger.error('mpv keeps hanging on an item, dropped it until its file changes or backdrop retry --hung', {
       monitor: screen.monitor.name, mediaId: media.id, path: media.path, filename: screen.filename, hangs
     });
-    notifyError(`Dropped #${media.id} from the wallpaper until the daemon restarts: mpv stopped responding on it ${hangs} times`, { logger: this.logger })
+    notifyError(`Dropped #${media.id} from the wallpaper: mpv stopped responding on it ${hangs} times (backdrop retry --hung plays it again)`, { logger: this.logger })
       .catch(() => {});
     for (const other of this.screens.values()) {
       if (other === screen || !other.client) continue;
@@ -1526,6 +1544,38 @@ export class Daemon {
   }
 
   // `backdrop retry [MONITOR]`: the given-up monitors (or that one) tried now, their restart counts cleared
+  // Items earlier runs dropped for hanging mpv stay out while their file is the one that hung; a changed file is
+  // tried again
+  loadHangs() {
+    try {
+      for (const row of this.database.hungMedia(HANGS_TO_DROP)) {
+        const now = fileStamp(row.path);
+        if (now.size !== row.size || now.mtimeMs !== row.mtime_ms) this.database.clearHangs([row.media_id]);
+        else this.dropped.add(row.media_id);
+      }
+      if (this.dropped.size) this.logger.info('Leaving out items mpv hung on before', { mediaIds: [...this.dropped] });
+    } catch (error) {
+      this.logger.warn('Failed to read the items mpv hung on', { error: error.message });
+    }
+  }
+
+  // `backdrop retry --hung`: the CLI forgot the hangs in the database; the items dropped for them come back into the
+  // playlists
+  async clearHung() {
+    if (!this.dropped.size && !this.hangs.size) return;
+    this.dropped.clear();
+    this.hangs.clear();
+    this.logger.info('Items dropped for hanging mpv are tried again');
+    for (const screen of [...this.screens.values()]) {
+      try {
+        await this.syncScreenPlaylist(screen);
+      } catch (error) {
+        this.logger.warn('Failed to update the playlist', { monitor: screen.monitor.name, error: error.message });
+      }
+    }
+    await this.writeState();
+  }
+
   async retryNow(name = null) {
     const names = name ? [name] : [...this.givenUp.keys()];
     if (name && !this.givenUp.has(name)) {

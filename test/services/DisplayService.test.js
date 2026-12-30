@@ -299,6 +299,24 @@ describe('DisplayService', () => {
       expect(sent).to.deep.equal([{ retry: true }, { retry: 'DP-0' }]);
     });
 
+    it('forgets the items dropped for hanging mpv, with or without a daemon', async () => {
+      const sent = [];
+      const service = make({ sendRequest: async (runtime, current, change) => { sent.push(change); return current; } });
+      const once = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/once.mp4' });
+      const twice = db.addMedia({ kind: 'video', source: 'local', source_id: 2, path: '/m/twice.mp4' });
+      db.recordHang(once);
+      db.recordHang(twice);
+      db.recordHang(twice);
+      expect(await service.retry(null, { hung: true })).to.deep.equal({ state: null, hung: [twice] });
+      expect(db.hungMedia()).to.deep.equal([]);
+      expect(await service.retry('DP-0', { hung: true }).catch(error => error.message)).to.include('not running');
+      // A running daemon forgets its own, and may hold ones dropped this run alone (a daemon before 3.118.0)
+      await writeDaemonState(dir, { pid: process.pid, version: '3.118.0', monitors: [{ name: 'DP-0' }], dropped: [once] });
+      expect((await service.retry(null, { hung: true })).hung).to.deep.equal([once]);
+      await service.retry('DP-0', { hung: true });
+      expect(sent).to.deep.equal([{ hung_clear: true }, { hung_clear: true, retry: 'DP-0' }]);
+    });
+
     it('turns backdrop off and on for one monitor the daemon shows, and carries the monitors off across a restart', async () => {
       const sent = [];
       const service = make({ exec: sinon.stub().rejects(new Error('inactive')), kill: sinon.stub(), timeout: 50,

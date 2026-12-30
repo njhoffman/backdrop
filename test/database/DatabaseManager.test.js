@@ -880,6 +880,27 @@ describe('DatabaseManager', () => {
     });
   });
 
+  describe('hangs', () => {
+    it('counts the hangs on one copy of a file, starting again when the file changed, and forgets them', () => {
+      const a = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/a.mp4' });
+      const b = db.addMedia({ kind: 'video', source: 'local', source_id: 2, path: '/m/b.mp4' });
+      expect(db.recordHang(a, { size: 10, mtimeMs: 5 })).to.equal(1);
+      expect(db.recordHang(a, { size: 10, mtimeMs: 5 })).to.equal(2);
+      expect(db.recordHang(a, { size: 11, mtimeMs: 6 })).to.equal(1);
+      expect(db.recordHang(a, { size: 11, mtimeMs: 6 })).to.equal(2);
+      expect(db.recordHang(b)).to.equal(1);
+      expect(db.hungMedia(2).map(row => [row.media_id, row.hangs, row.size, row.mtime_ms, row.path])).to.deep.equal([[a, 2, 11, 6, '/m/a.mp4']]);
+      expect(db.hungMedia().map(row => row.media_id)).to.deep.equal([a, b]);
+      expect(db.clearHangs([b, 99])).to.equal(1);
+      expect(db.clearHangs()).to.equal(1);
+      expect(db.hungMedia()).to.deep.equal([]);
+      // Removing the item removes its hangs
+      db.recordHang(b);
+      db.db.prepare('DELETE FROM media WHERE id = ?').run(b);
+      expect(db.db.prepare('SELECT COUNT(*) AS n FROM hangs').get().n).to.equal(0);
+    });
+  });
+
   describe('plays', () => {
     it('closes the plays a stopped daemon left open, at the next play or the last sample', () => {
       const a = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/a.mp4' });

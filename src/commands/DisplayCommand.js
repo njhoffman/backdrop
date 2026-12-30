@@ -157,9 +157,18 @@ export class DisplayCommand {
     }
   }
 
-  // `backdrop retry [MONITOR]`
-  async retry(monitor) {
-    const state = await this.service.retry(monitor ?? null);
+  // `backdrop retry [MONITOR] [--hung]`
+  async retry(monitor, options = {}) {
+    let state;
+    if (options.hung) {
+      const result = await this.service.retry(monitor ?? null, { hung: true });
+      state = result.state;
+      if (result.hung.length) out.success(`${result.hung.map(id => `#${id}`).join(', ')} ${result.hung.length === 1 ? 'plays' : 'play'} again`);
+      else out.info('No item was left out for hanging mpv');
+      if (!monitor) return;
+    } else {
+      state = await this.service.retry(monitor ?? null);
+    }
     const tried = (state?.monitors ?? []).filter(item => !monitor || item.name === monitor);
     const still = tried.filter(item => item.given_up);
     const running = tried.filter(item => item.socket && !item.given_up).map(item => item.name);
@@ -269,6 +278,9 @@ export class DisplayCommand {
     printRows(offloadRows);
     const busy = busyWith(state);
     if (busy) out.row('Daemon', fmt.yellow(`${busy}: requests wait behind it`));
+    if (state.dropped?.length) {
+      out.row('Left out', fmt.yellow(`${state.dropped.map(id => `#${id}`).join(', ')}: mpv hung on ${state.dropped.length === 1 ? 'it' : 'them'} ${fmt.dim('(backdrop retry --hung)')}`));
+    }
     if (state.visualizer?.error) out.row('Visualizer', fmt.yellow(`off: ${state.visualizer.error}`));
     if (state.visualizer?.enabled && state.visualizer.compositor === false) {
       out.row('Visualizer', fmt.yellow('no compositor runs: the area around the bars shows black (start picom or another compositor)'));

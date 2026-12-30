@@ -112,13 +112,15 @@ visualizers stay on their monitors. Remembered until reset, which follows displa
   retry: {
     summary: 'Try a wallpaper given up after failing again and again now',
     description: `A monitor whose mpv keeps exiting is given up and tried again by itself after a while; status shows when.
-This tries it now.`,
+This tries it now. An item mpv stopped answering on twice is left out of every playlist, across restarts, until
+its file changes; --hung plays such items again.`,
     arguments: [
       ['MONITOR', 'The monitor to try (default: every one given up)']
     ],
     examples: [
       ['backdrop retry', 'Start every given-up wallpaper again now'],
-      ['backdrop retry DP-1', 'Only DP-1']
+      ['backdrop retry DP-1', 'Only DP-1'],
+      ['backdrop retry --hung', 'Play the items dropped for hanging mpv again']
     ],
     seeAlso: ['backdrop status', 'backdrop doctor']
   },

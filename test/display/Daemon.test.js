@@ -1521,6 +1521,31 @@ describe('Daemon', () => {
       await daemon.stop();
     });
 
+    it('leaves out the items earlier runs dropped for hanging while their file is the same, until retry --hung', async () => {
+      const kept = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/hangs.mp4', width: 2560, height: 1920 });
+      const changed = db.addMedia({ kind: 'video', source: 'local', source_id: 2, path: '/m/changed.mp4', width: 2560, height: 1920 });
+      db.addMedia({ kind: 'video', source: 'local', source_id: 3, path: '/m/fine.mp4', width: 2560, height: 1920 });
+      // The files are missing here: a stamp of nulls is the one they have now, and the changed one had another
+      db.recordHang(kept);
+      db.recordHang(kept);
+      db.recordHang(changed, { size: 5, mtimeMs: 1 });
+      db.recordHang(changed, { size: 5, mtimeMs: 1 });
+      const daemon = makeDaemon();
+      await daemon.start();
+      const loaded = client => client.commands.filter(command => command[0] === 'loadfile').map(command => command[1]).sort();
+      expect([...daemon.dropped]).to.deep.equal([kept]);
+      expect(loaded(clients[0].client)).to.deep.equal(['/m/changed.mp4', '/m/fine.mp4']);
+      expect(db.hungMedia().map(row => row.media_id)).to.deep.equal([kept]);
+      expect((await readState(tempDir)).dropped).to.deep.equal([kept]);
+
+      db.clearHangs();
+      await daemon.controls.applyRequest({ hung_clear: true });
+      expect([...daemon.dropped]).to.deep.equal([]);
+      expect(loaded(clients[0].client)).to.include('/m/hangs.mp4');
+      expect((await readState(tempDir)).dropped).to.deep.equal([]);
+      await daemon.stop();
+    });
+
     it('samples mpv CPU per monitor and charges only intervals an item played through', async () => {
       let clock = 0;
       let ticks = 0;

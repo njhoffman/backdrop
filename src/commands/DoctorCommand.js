@@ -4,7 +4,7 @@ import { readSleevedHello, SLEEVED_PROTOCOL } from '../visualizer/sleeved.js';
 import { SleeveVisualizer, olderVersion } from '../visualizer/SleeveVisualizer.js';
 import path from 'path';
 import { statePath } from '../display/runtimeFiles.js';
-import { busyWith, readState } from '../display/state.js';
+import { HANGS_TO_DROP, busyWith, readState } from '../display/state.js';
 import { findOrphans } from '../display/children.js';
 import { I3_MODE } from '../display/daemon/Screensaver.js';
 import { withX11 } from '../display/x11.js';
@@ -242,6 +242,12 @@ export class DoctorCommand {
     await this.checkBounceCache(add);
     await this.checkEncoder(add);
     await this.checkSmooth(add);
+    const hung = this.database.hungMedia(HANGS_TO_DROP);
+    if (hung.length) {
+      const shown = hung.slice(0, MISSING_SHOWN).map(row => `#${row.media_id}`).join(', ');
+      add('library', 'hung items', 'warn', `${hung.length} ${hung.length === 1 ? 'item is' : 'items are'} left out for hanging mpv (${shown}${hung.length > MISSING_SHOWN ? ', ...' : ''})`,
+        'a changed file is tried again by itself; backdrop retry --hung tries them now, backdrop remove <id> drops one');
+    }
     const items = this.database.findMedia({ downloaded: true }).filter(item => item.path);
     const missing = [];
     for (const item of items) if (!await this.pathExists(item.path)) missing.push(item);

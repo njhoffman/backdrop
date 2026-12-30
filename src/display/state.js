@@ -30,6 +30,10 @@ export const chosenVisualizer = state => {
   return Boolean(state?.visualizer?.enabled);
 };
 
+// Hangs on one item (mpv no longer answering while it plays) before the daemon drops the item, kept in the database
+// until its file changes or backdrop retry --hung
+export const HANGS_TO_DROP = 2;
+
 // What holds the daemon's queue, from state.json's queue (daemons from 3.118.0): "busy with Bounce.js:286 for 40 s", or
 // null when nothing has run longer than QUEUE_BUSY_MS
 export function busyWith(state, now = Date.now()) {

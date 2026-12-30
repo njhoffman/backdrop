@@ -296,6 +296,11 @@ describe('DisplayCommand', () => {
       lines.length = 0;
       await command.status();
       expect(lines).to.include('Daemon: busy with Bounce.js:286 for 40 s: requests wait behind it');
+
+      await writeDaemonState(dir, { pid: process.pid, monitors, dropped: [7, 9] });
+      lines.length = 0;
+      await command.status();
+      expect(lines).to.include('Left out: #7, #9: mpv hung on them (backdrop retry --hung)');
     });
 
     it('points at unplayable files when eligible media exists but nothing loaded', async () => {

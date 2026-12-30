@@ -58,6 +58,15 @@ describe('DoctorCommand', () => {
     expect(id).to.be.a('number');
   });
 
+  it('names the items left out for hanging mpv', async () => {
+    const id = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/a.mp4', width: 1920, height: 1080 });
+    files.add('/m/a.mp4');
+    db.recordHang(id);
+    expect(byName(await doctor().run(), 'hung items')).to.equal(undefined);
+    db.recordHang(id);
+    expect(byName(await doctor().run(), 'hung items')).to.include({ status: 'warn', detail: `1 item is left out for hanging mpv (#${id})` });
+  });
+
   it('fails on a missing required tool and warns on optional ones only when their feature is on', async () => {
     installed.delete('xwinwrap');
     installed.delete('glava');

@@ -127,6 +127,8 @@ export class ControlRequests {
     // `backdrop visualizer preset NAME -m MONITOR` and the menu's load preset with a monitor as target: that monitor's own
     // preset, or with preset null the one for every monitor again
     if (request.monitor_preset) await this.monitorPreset(request.monitor_preset);
+    // `backdrop retry --hung`: the items dropped for hanging mpv play again
+    if (request.hung_clear) await this.daemon.clearHung();
     // `backdrop retry [MONITOR]`: true for every given-up monitor
     if (request.retry === true || typeof request.retry === 'string') await this.daemon.retryNow(request.retry === true ? null : request.retry);
     // `backdrop stop -m MONITOR` and `start -m MONITOR`

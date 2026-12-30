@@ -181,14 +181,17 @@ The same as JSON for scripts
 .RE
 .RE
 .TP
-\fBbackdrop\fR \fBretry\fR [\fIMONITOR\fR]
+\fBbackdrop\fR \fBretry\fR [\fIMONITOR\fR] [switches]
 Try a wallpaper given up after failing again and again now.
 .IP
-A monitor whose mpv keeps exiting is given up and tried again by itself after a while; status shows when. This tries it now.
+A monitor whose mpv keeps exiting is given up and tried again by itself after a while; status shows when. This tries it now. An item mpv stopped answering on twice is left out of every playlist, across restarts, until its file changes; \-\-hung plays such items again.
 .RS
 .TP
 \fIMONITOR\fR
 The monitor to try (default: every one given up)
+.TP
+\fB\-\fR\fIH\fR, \fB\-\-hung\fR
+Play the items dropped for hanging mpv again (alone: only those)
 .PP
 Examples:
 .PP
@@ -204,6 +207,13 @@ Start every given\-up wallpaper again now
 backdrop retry DP\-1
 .fi
 Only DP\-1
+.RE
+.PP
+.RS
+.nf
+backdrop retry \-\-hung
+.fi
+Play the items dropped for hanging mpv again
 .RE
 .RE
 .TP

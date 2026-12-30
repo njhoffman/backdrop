@@ -4,7 +4,7 @@ import { daemonLockPath } from '../display/runtimeFiles.js';
 import { OffloadService } from './OffloadService.js';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
-import { chosenPreset, chosenVisualizer, readState } from '../display/state.js';
+import { HANGS_TO_DROP, chosenPreset, chosenVisualizer, readState } from '../display/state.js';
 import { listMonitors, run } from '../display/Monitors.js';
 import { reapOrphans } from '../display/children.js';
 import { sendControl } from '../display/control.js';
@@ -311,10 +311,23 @@ export class DisplayService {
   }
 
   // `backdrop retry [MONITOR]`: a wallpaper given up after failing again and again, tried now. Returns the new state.
-  async retry(monitor = null) {
+  // hung: the items dropped for hanging mpv are forgotten and play again, with or without a daemon (then only a
+  // MONITOR given is retried as well); returns { state, hung: the ids that come back }
+  async retry(monitor = null, { hung = false } = {}) {
     const state = await readState(this.runtimeDir);
-    if (!state) throw new Error('The daemon is not running (backdrop start)');
-    return this.send(state, { retry: monitor ?? true });
+    if (!hung) {
+      if (!state) throw new Error('The daemon is not running (backdrop start)');
+      return this.send(state, { retry: monitor ?? true });
+    }
+    const back = this.database.hungMedia(HANGS_TO_DROP).map(row => row.media_id);
+    this.database.clearHangs();
+    if (!state) {
+      if (monitor) throw new Error('The daemon is not running (backdrop start)');
+      return { state: null, hung: back };
+    }
+    // From a daemon before 3.118.0 too: it ignores hung_clear, and its dropped items come back at its restart
+    const next = await this.send(state, { hung_clear: true, ...(monitor ? { retry: monitor } : {}) });
+    return { state: next, hung: [...new Set([...back, ...(state.dropped ?? [])])].sort((a, b) => a - b) };
   }
 
   // `backdrop span [on | off | toggle | reset]`: one wallpaper over every monitor, playing only items about as wide as
