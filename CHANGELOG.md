@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.118.0] - 2026-12-29
+
 ### Added
 
 - A request the daemon does not answer in time says what the daemon is busy with ("busy with Bounce.js:286 for
