@@ -121,13 +121,8 @@ class BackdropApp {
     const history = command('HistoryCommand');
     const rescanner = command('RescanCommand');
     const rating = command('RatingCommand');
-    const menu = lazy(async () => {
-      const [{ MenuCommand }, { DisplayCommand }, { RatingCommand }] = await Promise.all([
-        import('./commands/MenuCommand.js'), import('./commands/DisplayCommand.js'), import('./commands/RatingCommand.js')
-      ]);
-      const context = [this.config, this.database, this.logger];
-      return new MenuCommand(...context, { display: new DisplayCommand(...context, { version }), rating: new RatingCommand(...context) });
-    });
+    // Given no display or rating: the menu calls the services, whose results it needs, not the commands that print them
+    const menu = command('MenuCommand');
     const search = command('SearchCommand');
     const download = command('DownloadCommand');
     const list = command('ListCommand');
