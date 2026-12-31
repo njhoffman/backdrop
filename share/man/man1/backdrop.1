@@ -765,7 +765,7 @@ The visualizer menu
 \fBbackdrop\fR \fBrescan\fR [switches]
 Probe library files again.
 .IP
-Fills in missing video frame rates, or with \-\-all checks every file's kind, size, duration and frame rate again.
+Fills in missing video frame rates, or with \-\-all checks every file's kind, size, duration and frame rate again. Then fingerprints items that have none, by which backdrop doctor lists the ones that look the same.
 .RS
 .TP
 \fB\-\-all\fR
@@ -777,7 +777,7 @@ Examples:
 .nf
 backdrop rescan
 .fi
-Probe the videos with no frame rate
+Fill in frame rates and fingerprints that are missing
 .RE
 .PP
 .RS

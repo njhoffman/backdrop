@@ -59,6 +59,15 @@ describe('DoctorCommand', () => {
     expect(id).to.be.a('number');
   });
 
+  it('lists the items that look the same, the larger first, without a warning', async () => {
+    const add = (id, width, height) => db.addMedia({ kind: 'image', source: 'local', source_id: id, path: `/m/${id}.png`, width, height });
+    const hashes = Array(6).fill('0123456789abcdef'.repeat(4)).join('.');
+    for (const item of [add(1, 1920, 1080), add(2, 3840, 2160)]) db.setFingerprint(item, hashes);
+    add(3, 1920, 1080);
+    const check = byName(await doctor().run(), 'near duplicates');
+    expect(check).to.include({ status: 'ok', detail: '1 pair looks the same, the larger first: #2 3840x2160 = #1 1920x1080 (backdrop remove <id> drops one); 1 not compared yet (backdrop rescan)' });
+  });
+
   it('names the newest backup, warns when it is old or missing, and says how to restore one when the database is broken', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-doctor-backup-'));
     try {

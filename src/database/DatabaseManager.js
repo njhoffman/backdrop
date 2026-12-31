@@ -4,7 +4,7 @@ import fs from 'fs-extra';
 import { randomBytes } from 'crypto';
 import { tagsFor } from '../library/tags.js';
 
-export const SCHEMA_VERSION = 17;
+export const SCHEMA_VERSION = 18;
 export const IMPORT_STATUSES = ['imported', 'duplicate', 'too_small', 'unsupported', 'failed'];
 export const MEDIA_KINDS = ['image', 'video', 'gif'];
 export const MEDIA_STATUSES = ['new', 'kept', 'skipped'];
@@ -227,7 +227,15 @@ const MIGRATIONS = [`
     const status = database.statusOf(mediaId);
     if (status !== database.getMedia(mediaId).status) database.setStatus(mediaId, status);
   }
-}];
+}, `
+  -- Difference hashes of each item's picture (src/library/similar.js), for near duplicates; sha256 names the file they
+  -- are of, so a replaced one is hashed again. Empty for a picture too plain to compare
+  CREATE TABLE IF NOT EXISTS fingerprints (
+    media_id INTEGER PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+    hashes TEXT NOT NULL,
+    sha256 TEXT
+  );
+`];
 
 // The item an entry of the sync log names on every machine: SOURCE:SOURCE_ID, or sha256:HASH for a local import (its
 // source id is this machine's own); null for one with neither, which is not synced
@@ -964,6 +972,23 @@ export class DatabaseManager {
   }
 
   // Persistent key/value state such as the display mode; values are stored as JSON
+  setFingerprint(mediaId, hashes, sha256 = null) {
+    this.db.prepare(`INSERT INTO fingerprints (media_id, hashes, sha256) VALUES (?, ?, ?)
+      ON CONFLICT (media_id) DO UPDATE SET hashes = excluded.hashes, sha256 = excluded.sha256`).run(mediaId, hashes, sha256 ?? null);
+  }
+
+  // Items with a file and no fingerprint of it, skipped ones left out
+  withoutFingerprint() {
+    return this.db.prepare(`SELECT m.* FROM media m LEFT JOIN fingerprints f ON f.media_id = m.id AND f.sha256 IS m.sha256
+      WHERE m.path IS NOT NULL AND m.status != 'skipped' AND f.media_id IS NULL ORDER BY m.id`).all().map(parseMedia);
+  }
+
+  // Every item with a file, skipped ones left out, as similarPairs takes them
+  fingerprints() {
+    return this.db.prepare(`SELECT m.id, m.kind, m.width, m.height, m.duration, f.hashes AS fingerprint FROM media m
+      JOIN fingerprints f ON f.media_id = m.id AND f.sha256 IS m.sha256 WHERE m.path IS NOT NULL AND m.status != 'skipped' ORDER BY m.id`).all();
+  }
+
   getSetting(key, defaultValue = null) {
     const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
     return row ? JSON.parse(row.value) : defaultValue;

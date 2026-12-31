@@ -269,9 +269,10 @@ the menu, opens the visualizer menu: load and save presets, each instance's look
   },
   rescan: {
     summary: 'Probe library files again',
-    description: 'Fills in missing video frame rates, or with --all checks every file\'s kind, size, duration and frame rate again.',
+    description: `Fills in missing video frame rates, or with --all checks every file's kind, size, duration and frame rate again.
+Then fingerprints items that have none, by which backdrop doctor lists the ones that look the same.`,
     examples: [
-      ['backdrop rescan', 'Probe the videos with no frame rate'],
+      ['backdrop rescan', 'Fill in frame rates and fingerprints that are missing'],
       ['backdrop rescan --all', 'Check every file again']
     ],
     seeAlso: ['backdrop import']

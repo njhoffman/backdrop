@@ -12,6 +12,7 @@ import { targetResolution, positiveInteger, selectVariant, fits, tooShort } from
 import { out, quietOut, fmt, icon, mark, ProgressBar, formatBytes, formatDuration, formatResolution, formatQueries, displayPath } from '../utils/output.js';
 import { printMedia } from '../utils/mediaView.js';
 import { matchFilters, hasMatchFilters } from '../library/match.js';
+import { storeFingerprint } from '../library/similar.js';
 
 const KINDS = { both: ['image', 'video', 'gif'], images: ['image'], videos: ['video', 'gif'] };
 const EXTENSIONS = { 'video/mp4': '.mp4', 'video/webm': '.webm', 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif' };
@@ -21,7 +22,7 @@ const STALL_MS = 30000;
 
 export class DownloadCommand {
   // quiet: print nothing and leave the exit code (the web interface's downloads)
-  constructor(config, database, logger, { sources, control, monitors, probe = probeMedia, transfer, stallTimeout = STALL_MS, quiet = false } = {}) {
+  constructor(config, database, logger, { sources, control, monitors, probe = probeMedia, transfer, stallTimeout = STALL_MS, quiet = false, fingerprint } = {}) {
     this.quiet = quiet;
     this.out = quiet ? quietOut : out;
     this.stallTimeout = stallTimeout;
@@ -32,6 +33,7 @@ export class DownloadCommand {
     this.control = control ?? new DisplayControl({ config, database });
     this.monitors = monitors;
     this.probe = probe;
+    this.fingerprint = fingerprint;
     this.transfer = transfer ?? this.downloadFile.bind(this);
   }
 
@@ -252,6 +254,13 @@ export class DownloadCommand {
     return summary;
   }
 
+  // The item as it now is, its new file fingerprinted for near duplicates
+  async fingerprinted(id) {
+    const media = this.database.getMedia(id);
+    await storeFingerprint(this.database, media, { make: this.fingerprint, logger: this.logger });
+    return media;
+  }
+
   async downloadItem(media, variant, target, onBytes, signal = null) {
     const extension = EXTENSIONS[variant.mime];
     if (!extension) throw new Error(`Unsupported download format: ${variant.mime}`);
@@ -283,7 +292,7 @@ export class DownloadCommand {
         this.database.updateMedia(media.id, { path: file, sha256, kind: info.kind,
           width: info.width, height: info.height, duration: info.duration, fps: info.fps ?? null, original_name: path.basename(file) });
       });
-      return this.database.getMedia(media.id);
+      return await this.fingerprinted(media.id);
     } catch (error) {
       if (moved) await fs.unlink(file);
       throw error;
@@ -370,7 +379,7 @@ export class DownloadCommand {
       });
       state = 'committed';
       await fs.remove(backup).catch(error => this.logger.warn('Could not remove replaced file', { path: backup, error: error.message }));
-      return this.database.getMedia(media.id);
+      return await this.fingerprinted(media.id);
     } catch (error) {
       if (state === 'replaced') await fs.remove(file);
       if (state === 'set-aside' || state === 'replaced') await fs.move(backup, media.path);

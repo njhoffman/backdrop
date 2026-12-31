@@ -117,7 +117,7 @@ backdrop purge                                # Delete them
 backdrop menu                                 # The menu for the item under the pointer
 backdrop menu --tag clouds                    # Set the filter as next does, then open it
 backdrop menu visualizer                      # The visualizer menu
-backdrop rescan                               # Probe the videos with no frame rate
+backdrop rescan                               # Fill in frame rates and fingerprints that are missing
 backdrop rescan --all                         # Check every file again
 backdrop mode                                 # Toggle between videos and images
 backdrop mode image -m HDMI-0                 # Images on HDMI-0

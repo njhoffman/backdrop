@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The database is backed up: every week by the daemon (`library.backup_days`) and before every schema change, in
   `~/.local/share/backdrop/backups`, the last four of each kept (`library.backup_keep`). `backdrop doctor` checks for one
   and says how to restore it.
+- `backdrop doctor` lists near duplicates: items that are the same picture or video at another size, encoding or shape
+  (16:10 against 16:9, say), the larger first. New items are compared as they arrive; run `backdrop rescan` once for the
+  ones already there (about a second a video). The database moves to schema 18; upgrade both machines.
 
 ### Fixed
 

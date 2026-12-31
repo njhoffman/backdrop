@@ -141,7 +141,7 @@ Categories: risk cleanup contract security
       the existing item has no file and is kept, copy the file in and set its path. Decide: should a file named
       on the command line bring back one still skipped (a folder scan should not)?
       Decided 2026-12-31: a file named on the command line does, with the import rating; a folder scan does not.
-- [~] **Near-duplicate detection.** (p3) [feature] (added 2026-12-31) Only identical bytes count as a duplicate; the same picture at another size, crop or encoding is rated twice.
+- [x] **Near-duplicate detection.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:24) Only identical bytes count as a duplicate; the same picture at another size, crop or encoding is rated twice.
       Store a small perceptual hash (dHash of one downscaled decode; a few frames for videos) at import,
       download and `rescan`, and list close pairs with `backdrop doctor` or a list filter, keeping the larger.
       Never merge or skip by itself. The decode could be shared with the average brightness item above.

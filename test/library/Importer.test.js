@@ -37,7 +37,7 @@ describe('Importer', () => {
       'paths.media': path.join(tempDir, 'library', 'media'),
       'paths.trash': path.join(tempDir, 'library', 'trash')
     });
-    importer = new Importer({ config, database: db, logger: silentLogger, probe: fakeProbe, probeVersion: async () => ffmpeg });
+    importer = new Importer({ config, database: db, logger: silentLogger, probe: fakeProbe, probeVersion: async () => ffmpeg, fingerprint: async media => `f:${path.basename(media.path)}` });
   });
 
   afterEach(async () => {
@@ -73,6 +73,7 @@ describe('Importer', () => {
     expect(media).to.include({ kind: 'image', source: 'local', source_id: '1', original_name: 'Beach Sunset.JPG', width: 2560, height: 1440 });
     expect(media.sha256).to.equal(await hashFile(original));
     expect(await fs.readFile(media.path, 'utf8')).to.equal('image 2560x1440');
+    expect(db.fingerprints()).to.deep.include.members([{ id: media.id, kind: 'image', width: 2560, height: 1440, duration: null, fingerprint: 'f:Beach Sunset.JPG' }]);
     expect(await fs.pathExists(original)).to.be.true;
   });
 
@@ -311,10 +312,10 @@ describe('Importer', () => {
     const file = await write('a.png', 'image 2000x2000');
     const sha256 = await hashFile(file);
     const winner = db.addMedia({ kind: 'image', source: 'local', source_id: 'other', sha256 });
-    // The other import commits between this import's duplicate check and its insert
+    // The other import commits between this import's duplicate checks and its insert
     const realLookup = db.getMediaBySha256.bind(db);
     let lookups = 0;
-    db.getMediaBySha256 = hash => (++lookups === 1 ? null : realLookup(hash));
+    db.getMediaBySha256 = hash => (++lookups <= 2 ? null : realLookup(hash));
 
     const summary = await run();
 

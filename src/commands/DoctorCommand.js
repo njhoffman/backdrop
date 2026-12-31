@@ -23,6 +23,7 @@ import { DisplayControl } from '../display/DisplayControl.js';
 import { ImportLock, importLockPath } from '../library/importLock.js';
 import { out, fmt, displayPath, formatBytes } from '../utils/output.js';
 import { listBackups } from '../database/backup.js';
+import { similarPairs } from '../library/similar.js';
 
 // sleeve versions whose `sleeve shell` windows close themselves within 2 s (fixed in 0.92.1)
 const BROKEN_SHELL = ['0.91.0', '0.92.0'];
@@ -32,6 +33,7 @@ const MAX_SOCKET_PATH = 107;
 // A long xrandr output name, for the socket path estimate
 const LONG_MONITOR_NAME = 'HDMI-A-1-10';
 const MISSING_SHOWN = 3;
+const SIMILAR_SHOWN = 10;
 // A file this new in a library folder may be on its way in (a download moved into place before its row names it)
 const STRAY_AGE_MS = 5 * 60_000;
 // So many files no item names (at least STRAY_GUARD_MIN, and more than this share of the folders' files) say the
@@ -293,6 +295,7 @@ export class DoctorCommand {
       add('library', 'database', 'fail', error.message);
     }
     this.checkBackups(add, broken);
+    if (!broken) this.checkSimilar(add);
     await this.checkAnimatedWebp(add);
     await this.checkBounceCache(add);
     await this.checkEncoder(add);
@@ -313,6 +316,18 @@ export class DoctorCommand {
     const shown = missing.slice(0, MISSING_SHOWN).map(item => `#${item.id}`).join(', ');
     add('library', 'files', 'warn', `${missing.length} of ${items.length} items have no file (${shown}${missing.length > MISSING_SHOWN ? ', ...' : ''})`,
       'backdrop rescan --all lists them; backdrop remove <id> drops one');
+  }
+
+  // Items that look the same (similar.js): said, never a warning, since both may be wanted
+  checkSimilar(add) {
+    const items = this.database.fingerprints();
+    const missing = this.database.withoutFingerprint().length;
+    const rest = missing ? `; ${missing} not compared yet (backdrop rescan)` : '';
+    const pairs = similarPairs(items);
+    if (!pairs.length) return add('library', 'near duplicates', 'ok', `none among ${items.length} items${rest}`);
+    const named = item => `#${item.id} ${item.width}x${item.height}`;
+    const shown = pairs.slice(0, SIMILAR_SHOWN).map(({ larger, smaller }) => `${named(larger)} = ${named(smaller)}`).join(', ');
+    add('library', 'near duplicates', 'ok', `${pairs.length} ${pairs.length === 1 ? 'pair looks' : 'pairs look'} the same, the larger first: ${shown}${pairs.length > SIMILAR_SHOWN ? ', ...' : ''} (backdrop remove <id> drops one)${rest}`);
   }
 
   // The folder of each status: skipped items in the trash, kept ones in the library, new ones in the inbox (local

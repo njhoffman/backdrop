@@ -1,7 +1,7 @@
 # Database
 
 SQLite via the built-in `node:sqlite` module (synchronous). The schema version is stored in
-`PRAGMA user_version` (currently 17); opening a database with a newer version fails rather than guessing.
+`PRAGMA user_version` (currently 18); opening a database with a newer version fails rather than guessing.
 Foreign keys are enforced, and file databases use WAL so the daemon and CLI can share them.
 
 ## Backups
@@ -82,6 +82,16 @@ every playlist until its files change or `backdrop retry --hung`. Added in v16.
 | `hangs` | how many in a row; starts again when the files changed or the last one is over a day old, and is forgotten when the item plays through |
 | `size`, `mtime_ms` | the item's file and its reversed and smoothed copies at the time: sizes summed, the newest mtime |
 | `last_at` | the latest hang (UTC) |
+
+## fingerprints
+
+What near duplicates are found by (`src/library/similar.js`). Added in v18; `backdrop rescan` makes the missing ones.
+
+| Column | Notes |
+| --- | --- |
+| `media_id` | primary key; cascades on media delete |
+| `hashes` | 256-bit difference hashes of one frame, hex, joined by dots: whole, then cropped to 21:9, 16:9, 16:10, 3:2 and 4:3; empty for a picture too plain to compare |
+| `sha256` | the content they were made from; another in `media` means they are out of date |
 
 ## ratings
 

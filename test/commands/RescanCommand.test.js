@@ -8,14 +8,14 @@ import { RescanCommand } from '../../src/commands/RescanCommand.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
 
 describe('RescanCommand', () => {
-  let dir, db, command, probe, control, lines, probed;
+  let dir, db, command, probe, control, lines, probed, fingerprint;
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-rescan-'));
     db = new DatabaseManager(); db.initialize(':memory:');
     probed = {};
     probe = sinon.stub().callsFake(async file => probed[file] ?? null);
     control = { refreshMedia: sinon.stub().resolves(), appendMedia: sinon.stub().resolves({}) };
-    command = new RescanCommand(makeConfig(), db, silentLogger, { probe, control });
+    command = new RescanCommand(makeConfig(), db, silentLogger, { probe, control, fingerprint: fingerprint = sinon.stub().resolves('f') });
     lines = [];
     sinon.stub(console, 'log').callsFake(line => lines.push(line));
     sinon.stub(console, 'error').callsFake(line => lines.push(line));
@@ -40,6 +40,23 @@ describe('RescanCommand', () => {
     expect(lines.join('\n')).to.include(`#${video}  fps ? → 25fps`);
     expect(control.refreshMedia.called).to.be.false;
     expect((await command.rescan()).scanned).to.equal(0);
+  });
+
+  it('fingerprints the items that have none, again once their file is another, and not skipped or missing ones', async () => {
+    const info = { kind: 'image', width: 1920, height: 1080, duration: null, fps: null };
+    const id = await add('a.png', { kind: 'image', sha256: 'one' }, info);
+    db.addRating(await add('b.png', { kind: 'image' }, info), 0);
+    await add('c.png', { kind: 'image' }, info);
+    await fs.remove(path.join(dir, 'c.png'));
+    expect((await command.rescan()).fingerprinted).to.equal(1);
+    expect(lines.at(-1)).to.include('Fingerprinted 1 for near duplicates');
+    expect((await command.rescan()).fingerprinted).to.equal(0);
+    db.updateMedia(id, { sha256: 'two' });
+    expect(db.fingerprints()).to.deep.equal([]);
+    fingerprint.rejects(new Error('cannot decode'));
+    expect((await command.rescan()).fingerprinted).to.equal(0);
+    fingerprint.resolves('f');
+    expect((await command.rescan()).fingerprinted).to.equal(1);
   });
 
   it('with --all corrects kind, size and duration and refreshes playlists for changed sizes', async () => {

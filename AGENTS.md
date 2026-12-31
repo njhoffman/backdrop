@@ -202,6 +202,9 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   in path order, and runs one import at a time across processes (`importLock.js`: the CLI waits, the daemon skips);
   with `library.watch_imports` the daemon's `ImportWatcher` imports again when a folder changes; `probe.js` wraps ffprobe (kind, rotation-corrected size, duration); `match.js` turns `--query`/`--tag`/`--keywords`
   into `findMedia` filters for `pending`, `download`, the lists and `next`.
+- **Near duplicates** (`src/library/similar.js`) - a fingerprint per item (`fingerprints`, v18) made at import, download
+  and `rescan`; `similarPairs` compares them for `doctor`. Copies are found at any size, encoding or centered crop to a
+  common shape; `NEAR` was measured on a real library, so measure again before changing the hash.
 - **Sources** (`src/sources/`) - `Source` defines normalized search/metadata/download variants and rate limits;
   `SourceRegistry` resolves adapters, with `PexelsSource` first. Credentials are checked on API requests only.
   Search/download share monitor-aware selection in `src/library/quality.js`; see `docs/specs/sources.md`.
