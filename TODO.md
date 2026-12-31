@@ -57,7 +57,7 @@ Categories: risk cleanup contract security
       on an import or on the daily purge, or say "until the daemon restarts with a changed file". Also fix the
       comments that still say "until the daemon restarts" (`Daemon.js:1432`, `Playlist.js:190`) and the stray
       `retry` comment above `loadHangs`. Tests: an item back after its size or mtime changes.
-- [ ] **An mpv that dies while starting gets two owners, or a 10-minute black screen.** (p2) [bug] (added 2026-12-31) `handleExit` restarts a screen without checking that its own `startScreen` is still running.
+- [x] **An mpv that dies while starting gets two owners, or a 10-minute black screen.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 15:47) `handleExit` restarts a screen without checking that its own `startScreen` is still running.
       `src/display/Daemon.js:956` (startScreen), `:717` (startWallpaper), `:1487` (handleExit). Dying before its
       socket opens: the old `connect` polls the same path while a second mpv starts there after 1 s, so both
       starts attach to it, load the playlist and record plays twice; if the old connect fails instead, the catch
@@ -67,48 +67,48 @@ Categories: risk cleanup contract security
       or the screen is replaced, clean up only the screen this start made, send a death during a start through
       the restart budget. Tests: exit during `connect`, exit during `observeProperty`, a screen replaced while
       the old connect fails.
-- [ ] **A preset of streams loses every stream after a network outage.** (p2) [bug] (added 2026-12-31) Any load error removes the entry for good, so with the network down each stream goes and the monitor stays black.
+- [~] **A preset of streams loses every stream after a network outage.** (p2) [bug] (added 2026-12-31) Any load error removes the entry for good, so with the network down each stream goes and the monitor stays black.
       `Daemon.js:1432` (onLoadFailed); `syncScreenPlaylist` returns early for streams and the health check does
       not look for an empty playlist, so nothing loads them again. Traced; with real mpv a refused URL gives
       end-file error in 2-4 s. Fix: keep a stream list and reload it after a growing delay, playing the library
       meanwhile. Test: every stream fails, the library plays, the streams return.
-- [ ] **start --wallpaper does nothing for a given-up monitor.** (p2) [bug] (added 2026-12-31) The notification for a given-up monitor recommends it, but `setWallpaper` returns early since the wallpaper is already on.
+- [x] **start --wallpaper does nothing for a given-up monitor.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 15:47) The notification for a given-up monitor recommends it, but `setWallpaper` returns early since the wallpaper is already on.
       `src/display/daemon/ControlRequests.js:173`, the notice at `Daemon.js:1510`; the CLI reports success.
       Reproduced (no spawn). The done item "A given-up monitor cannot come back without a full restart" lists
       this route as working. Fix: with it already on, still start the monitors that have no screen; or name
       `backdrop retry` in the notice. Test: give up, send `{ wallpaper: true }`.
-- [ ] **A hung mpv delays every stop by 15 s.** (p2) [risk] (added 2026-12-31) `stopScreen` waits for `quit` with the client's 15 s timeout before it signals the process group.
+- [x] **A hung mpv delays every stop by 15 s.** (p2) [risk] (added 2026-12-31) (done 2026-12-31 15:47) `stopScreen` waits for `quit` with the client's 15 s timeout before it signals the process group.
       `Daemon.js:1806`. `backdrop stop`, a hotplug, a hiding preset and load shedding all wait; the last three
       hold the daemon queue, so CLI requests time out too. The crash path allows only 5 s, then exits leaving
       that wallpaper running. Reproduced with a socket that never answers (SIGTERM at 15.0 s). Fix: give `quit`
       0.5-1 s, then signal. Test: a client whose `quit` never settles.
-- [ ] **Deleting a cached copy drops the video instead of playing the original.** (p2) [bug] (added 2026-12-31) Playlist entries hold `edl://` URLs; if the bounce or smooth cache is cleaned under the daemon, each such entry fails and is removed.
+- [~] **Deleting a cached copy drops the video instead of playing the original.** (p2) [bug] (added 2026-12-31) Playlist entries hold `edl://` URLs; if the bounce or smooth cache is cleaned under the daemon, each such entry fails and is removed.
       `Daemon.js:1432`, `src/display/Playlist.js:518`. The library file is fine, but the item stays out until
       the playlist is loaded or synced again. The gap between removing a copy and `swap` in `Bounce.prune` and
       `Smooth.prune` can do the same. mpv's failure on an EDL with a missing part reproduced, the drop traced.
       Fix: when a failed EDL entry's `entryPath` exists, put the plain file in its place and queue the copy
       again. Test: end-file error on an EDL whose original exists.
-- [ ] **While spanning, every monitor gets colors from the whole wallpaper.** (p3) [bug] (added 2026-12-31) The sample covers the span, but `stripPixels` is given the real monitor, so the full picture is scaled onto each.
+- [~] **While spanning, every monitor gets colors from the whole wallpaper.** (p3) [bug] (added 2026-12-31) The sample covers the span, but `stripPixels` is given the real monitor, so the full picture is scaled onto each.
       `src/display/daemon/WallpaperColors.js:53-109`, `:129-157`. A half black, half white picture gives both
       monitors `#808080` (reproduced). Affects visualizer colors, the veil and overlay colors; ffmpeg also runs
       once per monitor for the same picture, and `onContrast` (`Daemon.js:1189`) asks for overlays on "span", so
       state.json misses a dim. Fix: pass the shown screen's monitor, sample once per screen, use
       `shownOn(screen)`. Test: the two-tone picture.
-- [ ] **Rating, mode and playlist reloads lose a preset's image duration.** (p3) [bug] (added 2026-12-31) `DisplayControl.imageDuration()` reads only the `next` duration or the config, never the wallpaper preset's.
+- [~] **Rating, mode and playlist reloads lose a preset's image duration.** (p3) [bug] (added 2026-12-31) `DisplayControl.imageDuration()` reads only the `next` duration or the config, never the wallpaper preset's.
       `src/display/DisplayControl.js:358`; keeping an inbox image calls `refreshMedia`
       (`src/services/RatingService.js:146`), which set 300 where the preset asked for 900 (reproduced). Fix:
       resolve it per monitor in the daemon's order: preset, `next`, config. Test: `refreshMedia`, `mode` and
       `playlist` with such a preset.
-- [ ] **Enabling power in a running daemon reads the battery once.** (p3) [bug] (added 2026-12-31) With `power.enabled: false` at start no timer is made, so after turning it on, unplugging does nothing until a restart.
+- [~] **Enabling power in a running daemon reads the battery once.** (p3) [bug] (added 2026-12-31) With `power.enabled: false` at start no timer is made, so after turning it on, unplugging does nothing until a restart.
       `Daemon.js:530`, `:1275`, the power branch of `src/display/daemon/ConfigChanges.js`. Reproduced. Fix: keep
       the timer and set it again in `power.reconfigure()`, which makes `poll_seconds` live too. Test: enable
       live, change the fake reading, expect a hold.
-- [ ] **Time asleep counts as time played.** (p3) [bug] (added 2026-12-31) Play time and the load and idle windows use the wall clock, and `checkClock` corrects only the schedule, dims and tints.
+- [~] **Time asleep counts as time played.** (p3) [bug] (added 2026-12-31) Play time and the load and idle windows use the wall clock, and `checkClock` corrects only the schedule, dims and tints.
       `Daemon.js:1209`, `:1264` (recordPlay), `:1396`, `src/display/IdleGate.js:75`,
       `src/display/LoadGovernor.js`. After an 8 h suspend, history records 28,800 s for one item (reproduced);
       traced: a hang forgotten as a clean play, a speed change ending the video at once, the idle gate opening
       on its first reading. Fix: move these marks forward by the jump in `checkClock`, or use `monotonic`.
-- [ ] **A slow stream can be killed as "drew no frame".** (p3) [risk] (added 2026-12-31) A `path` with no video output 15 s after the start is a kill, and mpv sets `path` before a stream answers.
+- [~] **A slow stream can be killed as "drew no frame".** (p3) [risk] (added 2026-12-31) A `path` with no video output 15 s after the start is a kill, and mpv sets `path` before a stream answers.
       `Daemon.js:1040-1084`. Plausible: seen with a server that never answers, not timed with a real yt-dlp
       lookup. Fix: 60 s for `screen.stream`, or wait for `file-loaded`. Test: a stream not configured at 15 s is
       left alone.
@@ -237,7 +237,7 @@ Categories: risk cleanup contract security
       `X11Watcher.js`), and CI cannot catch a break, so run stacking, placement and hotplug locally. For
       prompts, check its Node range still has 22.13 and Ctrl-C still throws `ExitPromptError`, which `ask()`
       matches by name; add a test running the real package in a pty. Changelogs not read yet.
-- [ ] **The Library browser test can time out under load.** (p3) [test] (added 2026-12-31) `pages.browser.test.js:315` waited 15 s for the first `.tile` in one full run at load 32, then passed three times alone.
+- [~] **The Library browser test can time out under load.** (p3) [test] (added 2026-12-31) `pages.browser.test.js:315` waited 15 s for the first `.tile` in one full run at load 32, then passed three times alone.
       Unexplained: the page's requests are answered by stubs, so 15 s is long even then. Record the page's requests and the
       stream's state on a timeout before raising `STEP_MS`.
 
@@ -450,7 +450,7 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [ ] **Stopping the relay while its pipe restarts leaves the null sink.** (p3) [bug] (added 2026-12-31) `reopen()` is inside `makeSink()` when `stop()` lists the modules to remove, so the sink loads afterwards.
       `src/audio/RelayPipe.js:93`, `:117`. A narrow race, reproduced with a fake pactl. Fix: await a pending
       `reopen()` before `release()`.
-- [ ] **The sync, database and offload specs are behind the code.** (p3) [docs] (added 2026-12-31) database.md lacks `hangs`; sync.md describes the old backfill.
+- [~] **The sync, database and offload specs are behind the code.** (p3) [docs] (added 2026-12-31) database.md lacks `hangs`; sync.md describes the old backfill.
       sync.md: a backfilled rating of the same value is kept since 3.113.1. database.md: also `sync.downloads_recent`. offload.md lists progress under "Not yet" though it
       was done in 3.28.0, and its failure codes lack `refused` and `stopped`. Test: database.md names
       `SCHEMA_VERSION` and every table.

@@ -105,6 +105,9 @@ const FIRST_FILE_TIMEOUT_MS = 15_000;
 // mpv answers nothing while it sets up video, which a slow GPU or decoder probe can stretch to several seconds
 const MPV_COMMAND_TIMEOUT_MS = 15_000;
 const STOP_GRACE_MS = 2000;
+// An mpv being stopped gets this long to take quit before its processes are signalled: a hung one never answers, and
+// hotplugs, presets and the load stop wallpapers inside the daemon's queue
+const QUIT_TIMEOUT_MS = 1000;
 // An mpv that misses this many IPC health checks in a row is killed and restarted
 const HEALTH_INTERVAL_MS = 30_000;
 const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -196,7 +199,7 @@ export class Daemon {
   constructor({
     config, database, logger,
     spawn = spawnProcess, exec = runBounded, connect = MpvClient.connect, kill = process.kill,
-    restartDelay = RESTART_DELAY_MS, giveUpRetry = GIVE_UP_RETRY_MS, firstFileTimeout = FIRST_FILE_TIMEOUT_MS, stopGrace = STOP_GRACE_MS, queueBusy = QUEUE_BUSY_MS, dimFade = DIM_FADE_MS, wallpaperFadeStep = WALLPAPER_FADE_STEP_MS,
+    restartDelay = RESTART_DELAY_MS, giveUpRetry = GIVE_UP_RETRY_MS, firstFileTimeout = FIRST_FILE_TIMEOUT_MS, stopGrace = STOP_GRACE_MS, quitTimeout = QUIT_TIMEOUT_MS, queueBusy = QUEUE_BUSY_MS, dimFade = DIM_FADE_MS, wallpaperFadeStep = WALLPAPER_FADE_STEP_MS,
     healthInterval = HEALTH_INTERVAL_MS, purgeInterval = PURGE_INTERVAL_MS, importProgressInterval = IMPORT_PROGRESS_MS,
     monitorInterval = MONITOR_POLL_MS, now = Date.now, monotonic = () => performance.now(), clockInterval = CLOCK_CHECK_MS, readFile, readPower, syncInterval = SYNC_CHECK_MS, runSync = null,
     importer = new Importer({ config, database, logger }),
@@ -269,6 +272,7 @@ export class Daemon {
     this.firstFileTimeout = firstFileTimeout;
     this.dimFade = dimFade;
     this.stopGrace = stopGrace;
+    this.quitTimeout = quitTimeout;
     this.queueBusy = queueBusy;
     this.importer = importer;
     this.importing = Promise.resolve();
@@ -699,8 +703,8 @@ export class Daemon {
       // Spanning, the span starts again over the new area below; span chosen with nothing wide enough to span, the
       // monitor gets its own, which syncSpan would not start
       if (!this.spanning() && this.showsWallpaperOn(monitor.name) && !await this.startWallpaper(monitor)) {
-        // Left out so the next poll tries again
-        this.monitors.delete(monitor.name);
+        // Left out so the next poll tries again; one given up after its restarts waits for its retry instead
+        if (!this.givenUp.get(monitor.name)?.exhausted) this.monitors.delete(monitor.name);
       }
       changed = true;
     }
@@ -714,21 +718,40 @@ export class Daemon {
   }
 
   // Starts a monitor's wallpaper; a failure is logged and cleaned up. Resolves to whether it started.
+  // The start owns its screen until it is done: an mpv that dies meanwhile is started again from here, within the
+  // restart budget (restartScreen), never by handleExit beside it.
   async startWallpaper(monitor, { onError = null } = {}) {
+    const { name } = monitor;
+    let screen = null;
     try {
-      await this.startScreen(monitor);
+      screen = await this.launchScreen(monitor);
+      await this.readyScreen(screen);
+      clearTimeout(this.retries.get(name));
+      this.retries.delete(name);
+      this.givenUp.delete(name);
       return true;
     } catch (error) {
-      this.logger.error('Failed to start monitor', { monitor: monitor.name, error: error.message });
+      this.logger.error('Failed to start monitor', { monitor: name, error: error.message });
       onError?.(error);
-      const screen = this.screens.get(monitor.name);
+      if (screen && this.screens.get(name) !== screen) {
+        // Stopped or replaced meanwhile: only what this start made is ended, not the screen there now
+        await this.stopScreen(screen);
+        return this.screens.has(name);
+      }
+      // The socket closes a moment before the exit is reported, and xwinwrap may outlive its mpv: dead either way
+      if (screen && !this.stopping && (screen.exited || screen.client?.closed)) {
+        await settlesWithin(screen.gone, this.stopGrace);
+        if (!screen.exited) this.killGroup(screen.child, 'SIGKILL');
+        if (this.stopping || this.screens.get(name) !== screen) return this.screens.has(name);
+        return this.restartScreen(screen, screen.exited?.code ?? null, screen.exited?.signal ?? null);
+      }
       if (screen) {
-        this.screens.delete(monitor.name);
+        this.screens.delete(name);
         await this.stopScreen(screen);
       }
       // Tried again later, like a monitor given up on: the retry of one, a start --wallpaper or the load's restore
       // that failed here left the monitor black until a hotplug
-      if (!this.stopping) this.scheduleRetry(monitor.name);
+      if (!this.stopping) this.scheduleRetry(name);
       return false;
     }
   }
@@ -953,7 +976,8 @@ export class Daemon {
     }
   }
 
-  async startScreen(monitor) {
+  // Spawns a monitor's xwinwrap and mpv as its screen, not ready yet (readyScreen)
+  async launchScreen(monitor) {
     const socketPath = path.join(this.runtimeDir, `${monitor.name}.sock`);
     if (Buffer.byteLength(socketPath) > MAX_SOCKET_PATH) {
       throw new Error(`Socket path is longer than ${MAX_SOCKET_PATH} bytes, shorten paths.runtime: ${socketPath}`);
@@ -969,14 +993,41 @@ export class Daemon {
     const screen = {
       monitor, socketPath, child, output, client: null, restarts: previous?.restarts ?? [], failing: Promise.resolve(),
       // Starts in a row that opened a file and drew no frame (checkFirstFrame), carried across restarts
-      blankStarts: previous?.blankStarts ?? 0
+      blankStarts: previous?.blankStarts ?? 0,
+      // Until the start is done, what ends it early: the process gone, or the screen stopped
+      starting: new AbortController(), exited: null
     };
+    screen.gone = new Promise(resolve => child.once('exit', resolve));
     this.screens.set(monitor.name, screen);
 
-    child.on('error', error => this.logger.error('Failed to launch xwinwrap', { monitor: monitor.name, error: error.message }));
+    child.on('error', error => {
+      this.logger.error('Failed to launch xwinwrap', { monitor: monitor.name, error: error.message });
+      screen.starting?.abort(error);
+    });
     child.on('exit', (code, signal) => this.handleExit(screen, code, signal));
+    return screen;
+  }
 
-    screen.client = await this.connect(socketPath, { attempts: 50, delay: 100, timeout: MPV_COMMAND_TIMEOUT_MS });
+  // Connects to a launched screen's mpv and loads its playlist; rejects as soon as the screen's start is ended
+  async readyScreen(screen) {
+    const { signal } = screen.starting;
+    const ended = new Promise((resolve, reject) => {
+      if (signal.aborted) reject(signal.reason);
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    });
+    await Promise.race([this.setUpScreen(screen, signal), ended]);
+    screen.starting = null;
+  }
+
+  async setUpScreen(screen, signal) {
+    const { monitor, socketPath } = screen;
+    const client = await this.connect(socketPath, { attempts: 50, delay: 100, timeout: MPV_COMMAND_TIMEOUT_MS, signal });
+    // Connected after the start was ended: to the mpv started in its place, on the same socket path
+    if (signal.aborted) {
+      client.close();
+      throw signal.reason;
+    }
+    screen.client = client;
     screen.client.on('error', error => this.logger.warn('mpv socket error', { monitor: monitor.name, error: error.message }));
     // Each guarded: a database busy past its timeout, say, is logged for this load, not a crash of the daemon
     screen.client.on('property-change', event => {
@@ -1004,7 +1055,7 @@ export class Daemon {
     await this.placeWallpaper(screen);
 
     const count = await this.loadScreenPlaylist(screen);
-    if (count) this.watchFirstFile(screen);
+    if (count && !signal.aborted) this.watchFirstFile(screen);
   }
 
   // Moves a screen's window back to the root when xwinwrap put it inside another program's window. xwinwrap
@@ -1489,6 +1540,7 @@ export class Daemon {
     screen.client?.close();
     this.wallpaperFade.stop(screen);
     clearTimeout(screen.firstFileTimer);
+    screen.exited = { code, signal };
     if (this.stopping || this.screens.get(screen.monitor.name) !== screen) {
       return;
     }
@@ -1496,7 +1548,25 @@ export class Daemon {
     // process group, so a restart does not leave an mpv decoding and holding GPU memory. One the daemon ended was
     // signalled as a group already.
     if (screen.child?.pid && !screen.groupKilled) this.killGroup(screen.child, 'SIGKILL');
+    // Still starting: startWallpaper, which waits on it, starts it again
+    if (screen.starting) {
+      screen.starting.abort(new Error('mpv exited while starting'));
+      return;
+    }
 
+    if (!await this.restartScreen(screen, code, signal)) {
+      await this.writeState().catch(error => this.logger.warn('Failed to write state', { error: error.message }));
+      return;
+    }
+    // Keeps the visualizer above the new wallpaper window (every monitor's, under the span)
+    if (screen.monitor.name === SPAN) this.visualizers.restackAll();
+    else this.visualizers.restack(screen.monitor.name);
+    await this.writeState();
+  }
+
+  // Starts a dead screen's monitor again after restartDelay, within MAX_RESTARTS a minute; past that it is given up until
+  // its retry. Resolves to whether its wallpaper runs.
+  async restartScreen(screen, code, signal) {
     const now = Date.now();
     screen.restarts = screen.restarts.filter(time => now - time < RESTART_WINDOW_MS);
     if (screen.restarts.length >= MAX_RESTARTS) {
@@ -1505,11 +1575,12 @@ export class Daemon {
       });
       // Out of screens, so state.json names no dead socket and `start --wallpaper` or the retry can start it again
       this.screens.delete(screen.monitor.name);
-      this.writeState().catch(error => this.logger.warn('Failed to write state', { error: error.message }));
-      this.scheduleRetry(screen.monitor.name);
+      this.scheduleRetry(screen.monitor.name, { exhausted: true });
       const minutes = Math.round(this.giveUpRetry / 60_000);
-      await notifyError(`The wallpaper on ${screen.monitor.name} keeps failing and was given up; it is tried again in ${minutes} minute${minutes === 1 ? '' : 's'}, or with backdrop start --wallpaper`, { logger: this.logger });
-      return;
+      // Not waited for: this may run in the daemon's queue
+      notifyError(`The wallpaper on ${screen.monitor.name} keeps failing and was given up; it is tried again in ${minutes} minute${minutes === 1 ? '' : 's'}, or with backdrop retry`, { logger: this.logger })
+        .catch(() => {});
+      return false;
     }
     screen.restarts.push(now);
 
@@ -1517,25 +1588,20 @@ export class Daemon {
     await sleep(this.restartDelay);
     // Hotplug may have removed or replaced the monitor during the delay
     if (this.stopping || this.screens.get(screen.monitor.name) !== screen) {
-      return;
+      return this.screens.has(screen.monitor.name);
     }
     // A restart that fails is stopped and tried again later (startWallpaper), not left half started with no client
-    if (!await this.startWallpaper(screen.monitor)) {
-      await this.writeState().catch(error => this.logger.warn('Failed to write state', { error: error.message }));
-      return;
-    }
+    if (!await this.startWallpaper(screen.monitor)) return false;
     this.logger.info('mpv restarted', { monitor: screen.monitor.name });
-    // Keeps the visualizer above the new wallpaper window (every monitor's, under the span)
-    if (screen.monitor.name === SPAN) this.visualizers.restackAll();
-    else this.visualizers.restack(screen.monitor.name);
-    await this.writeState();
+    return true;
   }
 
   // Tries a given-up monitor again later, through the daemon's queue, unless it came back meanwhile
-  scheduleRetry(name) {
+  // exhausted: its restarts are used up, so a monitor check does not try it before then either
+  scheduleRetry(name, { exhausted = false } = {}) {
     clearTimeout(this.retries.get(name));
     const at = Date.now();
-    this.givenUp.set(name, { at, retryAt: at + this.giveUpRetry });
+    this.givenUp.set(name, { at, retryAt: at + this.giveUpRetry, exhausted });
     const timer = setTimeout(() => {
       this.retries.delete(name);
       this.enqueue(() => this.retryMonitor(name));
@@ -1803,7 +1869,14 @@ export class Daemon {
     return notifyLoad(`backdrop ${version} ${what}`, { logger: this.logger });
   }
 
-  async stopScreen(screen) {
+  // Ends a screen's processes, once however many ask
+  stopScreen(screen) {
+    screen.ending ??= this.endScreen(screen);
+    return screen.ending;
+  }
+
+  async endScreen(screen) {
+    screen.starting?.abort(new Error('stopped while starting'));
     this.recordPlay(screen, null);
     const { child, client, socketPath, monitor, firstFileTimer } = screen;
     clearTimeout(firstFileTimer);
@@ -1812,11 +1885,8 @@ export class Daemon {
       ? Promise.resolve()
       : new Promise(resolve => child.once('exit', resolve));
 
-    try {
-      await client?.command('quit');
-    } catch {
-      // mpv may already be gone
-    }
+    // mpv may already be gone
+    if (client) await settlesWithin(client.command('quit').catch(() => {}), this.quitTimeout);
     client?.close();
 
     // xwinwrap does not always exit with its child, so signal the whole process group
@@ -1825,7 +1895,8 @@ export class Daemon {
       this.killGroup(child, 'SIGKILL');
     }
 
-    await fs.remove(socketPath);
+    // Not the socket of an mpv started in its place meanwhile
+    if ((this.screens.get(monitor.name) ?? screen) === screen) await fs.remove(socketPath);
     // The playlist file daemons before 2.42.0 wrote for loadlist
     await fs.remove(path.join(this.runtimeDir, `${monitor.name}.m3u`));
   }

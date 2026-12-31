@@ -21,9 +21,11 @@ export class MpvClient extends EventEmitter {
     return !this.socket;
   }
 
-  static async connect(socketPath, { attempts = 1, delay = 200, timeout } = {}) {
+  // signal: an AbortSignal that ends the attempts, since another mpv may listen on the same path later
+  static async connect(socketPath, { attempts = 1, delay = 200, timeout, signal } = {}) {
     let lastError;
     for (let attempt = 0; attempt < attempts; attempt++) {
+      if (signal?.aborted) throw signal.reason;
       const client = new MpvClient(socketPath, { timeout });
       try {
         await client.open();

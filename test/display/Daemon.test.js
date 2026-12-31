@@ -11,7 +11,7 @@ import { childrenPath, processStart } from '../../src/display/children.js';
 import { Daemon, MOTION_SCRIPT, buildCommand, defaultGpuApi, defaultHwdec, readState, statePath, nextFiltersPath, controlPath, controlRequestPath, isProcessRunning, itemStamp, queuedFrom, QUEUE_SLOW_MS } from '../../src/display/Daemon.js';
 import { lastMediaKey, setMode } from '../../src/display/Playlist.js';
 import { reversedPath } from '../../src/library/reverse.js';
-import { FakeMpvClient, FakeChild, makeConfig, silentLogger, LISTMONITORS_TWO, writeDaemonState } from '../helpers/fakes.js';
+import { FakeMpvClient, FakeChild, makeConfig, silentLogger, LISTMONITORS_ONE, LISTMONITORS_TWO, writeDaemonState } from '../helpers/fakes.js';
 import { lifecycleNotifications, notifications } from '../helpers/setup.js';
 
 // Above Linux's maximum pid_max, so it can never be a live process
@@ -1097,6 +1097,125 @@ describe('Daemon', () => {
       expect(daemon.screens.size).to.equal(1);
       for (let waited = 0; daemon.screens.size < 2 && waited < 2000; waited += 10) await new Promise(resolve => setTimeout(resolve, 10));
       expect(daemon.screens.size).to.equal(2);
+      await daemon.stop();
+    });
+
+    const until = async (done, timeout = 2000) => {
+      for (let waited = 0; !done() && waited < timeout; waited += 5) await new Promise(resolve => setTimeout(resolve, 5));
+    };
+    const loads = client => client.commands.filter(args => args[0] === 'loadfile').length;
+
+    it('leaves one owner when mpv dies before its socket opens, though both wait on the same path', async () => {
+      layout = LISTMONITORS_ONE;
+      db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/1.mp4', width: 3840, height: 2160, status: 'kept' });
+      const daemon = makeDaemon();
+      await daemon.start();
+      // As MpvClient.connect, without its signal: polls the path until some mpv listens there
+      let listening = false;
+      daemon.connect = async socketPath => {
+        while (!listening) await new Promise(resolve => setTimeout(resolve, 2));
+        const client = new FakeMpvClient();
+        clients.push({ socketPath, client });
+        return client;
+      };
+      clients.length = 0;
+      spawned[0].child.exit(1);
+      await launches(spawned, 2);
+      spawned[1].child.exit(1);
+      await launches(spawned, 3);
+      listening = true;
+      await until(() => clients.length === 2 && daemon.screens.get('DP-3').starting === null);
+      await tick();
+      const open = clients.filter(({ client }) => !client.closed);
+      expect(open).to.have.length(1);
+      expect(daemon.screens.get('DP-3').client).to.equal(open[0].client);
+      expect(clients.filter(({ client }) => loads(client))).to.deep.equal(open);
+      await daemon.stop();
+    });
+
+    it('starts mpv again within the budget when it dies after the connect, rather than waiting for the retry', async () => {
+      layout = LISTMONITORS_ONE;
+      const daemon = makeDaemon({ giveUpRetry: 600_000 });
+      await daemon.start();
+      let dying = true;
+      daemon.connect = async socketPath => {
+        const client = new FakeMpvClient();
+        clients.push({ socketPath, client });
+        if (dying) {
+          dying = false;
+          const { child } = spawned.at(-1);
+          // The socket closes first, the exit is reported a moment later
+          client.observeProperty = async () => {
+            client.closed = true;
+            setTimeout(() => child.exit(1), 5);
+            throw new Error('mpv connection closed');
+          };
+        }
+        return client;
+      };
+      spawned[0].child.exit(1);
+      await launches(spawned, 3);
+      await until(() => daemon.screens.get('DP-3')?.starting === null);
+      expect(spawned).to.have.length(3);
+      expect(daemon.givenUp.size).to.equal(0);
+      expect(daemon.screens.get('DP-3').restarts).to.have.length(2);
+      await daemon.stop();
+    });
+
+    it('gives a monitor up after its restarts when every mpv dies while starting', async () => {
+      layout = LISTMONITORS_ONE;
+      const daemon = makeDaemon({ giveUpRetry: 600_000 });
+      await daemon.start();
+      daemon.connect = () => new Promise(() => {});
+      spawned[0].child.exit(1);
+      for (let count = 2; count <= 6; count++) {
+        await launches(spawned, count);
+        await tick();
+        spawned[count - 1].child.exit(1);
+      }
+      await until(() => daemon.givenUp.has('DP-3'));
+      expect(spawned).to.have.length(6);
+      expect(daemon.givenUp.get('DP-3').exhausted).to.equal(true);
+      // A monitor check keeps to the retry time instead of five more restarts each time
+      await daemon.checkMonitors();
+      expect(spawned).to.have.length(6);
+      await daemon.stop();
+    });
+
+    it('ends only its own mpv when a start fails after its screen was replaced', async () => {
+      layout = LISTMONITORS_ONE;
+      const daemon = makeDaemon({ giveUpRetry: 600_000 });
+      await daemon.start();
+      const monitor = daemon.monitors.get('DP-3');
+      await daemon.controls.stopWallpapers();
+      let fail;
+      daemon.connect = () => new Promise((resolve, reject) => { fail = reject; });
+      const starting = daemon.startWallpaper(monitor);
+      await until(() => fail);
+      const there = { monitor, child: new FakeChild(5000), client: new FakeMpvClient(), socketPath: path.join(tempDir, 'DP-3.sock') };
+      daemon.screens.set('DP-3', there);
+      await fs.writeFile(there.socketPath, '');
+      fail(new Error('Cannot connect to mpv'));
+      expect(await starting).to.equal(true);
+      expect(daemon.screens.get('DP-3')).to.equal(there);
+      expect(kills.some(([pid]) => pid === -5000)).to.equal(false);
+      expect(fs.existsSync(there.socketPath)).to.equal(true);
+      expect(daemon.givenUp.size).to.equal(0);
+      await daemon.stop();
+    });
+
+    it('starts a given-up monitor on start --wallpaper with the wallpaper already on', async () => {
+      const daemon = makeDaemon({ giveUpRetry: 600_000 });
+      await daemon.start();
+      connectError = new Error('Cannot connect to mpv');
+      spawned[0].child.exit(1);
+      await until(() => daemon.givenUp.size);
+      connectError = null;
+      await fs.writeJson(controlRequestPath(tempDir, 'a'), { pid: process.pid, wallpaper: true });
+      await daemon.applyControl();
+      expect(daemon.screens.size).to.equal(2);
+      expect(daemon.givenUp.size).to.equal(0);
+      expect(daemon.retries.size).to.equal(0);
       await daemon.stop();
     });
 
@@ -2525,6 +2644,14 @@ describe('Daemon', () => {
       await daemon.stop();
 
       expect(kills).to.deep.include([-1000, 'SIGKILL']);
+    });
+
+    it('signals an mpv that does not answer quit after a moment, not after the command timeout', async () => {
+      const daemon = makeDaemon({ quitTimeout: 20 });
+      await daemon.start();
+      for (const { client } of clients) client.command = () => new Promise(() => {});
+      expect(await settlesWithin(daemon.stop(), 1000)).to.equal(true);
+      expect(kills.filter(([, signal]) => signal === 'SIGTERM').map(([pid]) => pid)).to.have.members([-1000, -1001]);
     });
 
     it('does not restart processes that exit during shutdown', async () => {

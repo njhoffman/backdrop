@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A wallpaper whose mpv dies while it starts is started again within the usual limit, instead of ending up with two
+  owners (plays recorded twice) or a black monitor for 10 minutes. `backdrop start --wallpaper` also tries monitors that
+  were given up on, as its notification says.
+- `backdrop stop`, unplugging a monitor and pausing for the load no longer wait 15 seconds for an mpv that hangs.
+
 ## [3.120.1] - 2026-12-31
 
 ### Fixed

@@ -170,7 +170,12 @@ export class ControlRequests {
   // `backdrop start/stop --wallpaper`: wallpapers on every active monitor, or none. Running visualizers are
   // placed above the new wallpaper windows.
   async setWallpaper(on) {
-    if (on === this.daemon.wallpaper || this.daemon.stopping) return;
+    if (this.daemon.stopping) return;
+    if (on === this.daemon.wallpaper) {
+      // On already: the monitors given up on are tried now
+      if (on && this.daemon.showsWallpaper && this.daemon.givenUp?.size) await this.daemon.retryNow();
+      return;
+    }
     this.daemon.wallpaper = on;
     if (!on) await this.stopWallpapers();
     // Held off for the system load or by the preset: the wallpaper starts when that ends
