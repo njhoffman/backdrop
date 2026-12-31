@@ -51,7 +51,7 @@ export class Health {
       this.daemon.logger.debug('Cannot read mpv CPU time', { monitor: screen.monitor.name, error: error.message });
       return;
     }
-    const at = this.daemon.now();
+    const at = this.daemon.monotonic();
     const last = screen.sample;
     screen.sample = { pid, cpu, at, media: screen.media };
     if (last?.pid === pid && at > last.at && cpu >= last.cpu) {

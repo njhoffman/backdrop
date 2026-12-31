@@ -27,7 +27,7 @@ export class Bounce {
       kind: 'bounce',
       settings: () => this.settings.display,
       ...(loadavg ? { loadavg } : {}), ...(cpus ? { cpus } : {}),
-      now: () => (this.daemon.now ?? Date.now)()
+      now: () => this.daemon.monotonic(), wall: () => this.daemon.now()
     });
     // Items waiting to be reversed, by id, oldest first
     this.queue = new Map();
@@ -163,7 +163,7 @@ export class Bounce {
     this.encoding = id;
     this.remote = this.offloading;
     this.running = (async () => {
-      const started = this.daemon.now();
+      const started = this.daemon.monotonic();
       const target = await this.daemon.reverseAnywhere(media, reversedPath(media, this.settings.paths.bounce), { signal: controller.signal, local: !this.remote });
       if (target === UNAVAILABLE) {
         // The other machine went away: queued again at the front, for this machine's gates to start
@@ -188,7 +188,7 @@ export class Bounce {
         return;
       }
       try {
-        recordEncode(this.daemon.database, new Date(this.daemon.now()), (this.daemon.now() - started) / 1000);
+        recordEncode(this.daemon.database, new Date(this.daemon.now()), (this.daemon.monotonic() - started) / 1000);
       } catch (error) {
         this.daemon.logger.warn('Failed to count the encode', { error: error.message });
       }
@@ -314,7 +314,7 @@ export class Bounce {
     const untilEnd = Math.max(0, ((screen.bouncing ? 2 : 1) * media.duration - position) / speed);
     const nextLength = (playsBounce(playUrl(media, this.settings, [screen.monitor])) ? 2 : 1) * media.duration / speed;
     const timeout = this.daemon.videoDuration?.() ?? 0;
-    const played = (this.daemon.now() - (screen.loadedAt ?? this.daemon.now())) / 1000 + untilEnd;
+    const played = (this.daemon.monotonic() - (screen.loadedAt ?? this.daemon.monotonic())) / 1000 + untilEnd;
     if (timeout && timeout - played < nextLength) return;
     const timer = setTimeout(() => {
       this.daemon.enqueue(() => this.switchNow(screen, mediaId));

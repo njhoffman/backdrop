@@ -163,7 +163,6 @@ export class ConfigChanges {
       settings.power = next.power;
       this.daemon.logger.info('Power settings changed', next.power);
       await this.daemon.power.reconfigure();
-      this.daemon.logger.info('power.poll_seconds takes effect at the next start');
     }
     // Read by the CLI only, which loads the file on every run, or by the daemon each time it uses them (offload:
     // RemoteEncoder reads its settings for each job and host check); kept current for anything else that asks

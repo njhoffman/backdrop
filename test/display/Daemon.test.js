@@ -433,6 +433,36 @@ describe('Daemon', () => {
       await daemon.stop();
     });
 
+    it('gives each monitor the colors of its part of a spanning wallpaper, sampled once', async () => {
+      db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/wide.mp4', width: 7680, height: 2160, status: 'kept' });
+      setSpan(db, true);
+      layout = 'Screen 0: x\nDP-1 connected primary 1920x1080+0+0\nDP-2 connected 1920x1080+1920+0\n';
+      // Black on the left half, white on the right
+      const pixels = Buffer.alloc(64 * 18 * 3);
+      for (let index = 0; index < 64 * 18; index++) if (index % 64 >= 32) pixels.fill(255, index * 3, index * 3 + 3);
+      const areas = [];
+      const daemon = makeDaemon({ samplePalette: async (media, area) => { areas.push(area.name); return { width: 64, height: 18, pixels, dim: 0 }; } });
+      await daemon.start();
+      const recolored = [];
+      Object.assign(daemon.visualizers, { recolor: async name => { recolored.push(name); } });
+      const screen = daemon.screens.get('span');
+      screen.media = db.getMediaByPath('/m/wide.mp4');
+      await Promise.all(['DP-1', 'DP-2'].map(name => daemon.sampleScreen(name)));
+      expect(areas).to.deep.equal(['span']);
+      expect(recolored).to.deep.equal(['DP-1', 'DP-2']);
+      const behind = ['DP-1', 'DP-2'].map(name => daemon.monitors.get(name)).map(monitor => daemon.wallpaperColors.overlayColors(monitor, monitor).background);
+      expect(behind).to.deep.equal(['#000000', '#ffffff']);
+      expect(daemon.autoPreset.wallpaperOn('DP-2')).to.not.equal(null);
+      // An overlay on either monitor has its colors written again for a new dim
+      daemon.visualizers.overlaysOn = name => (name === 'DP-2' ? [{ window: 1 }] : []);
+      const written = sinon.stub(daemon, 'writeState').resolves();
+      daemon.onContrast(screen, -20);
+      expect(written.callCount).to.equal(1);
+      written.restore();
+      daemon.visualizers.overlaysOn = () => [];
+      await daemon.stop();
+    });
+
     it('gives a monitor that changes its own wallpaper while span waits for something wide enough', async () => {
       db.addMedia({ kind: 'video', source: 'local', source_id: 'flat', path: '/m/flat.mp4', width: 1080, height: 1080 });
       setSpan(db, true);
@@ -2848,6 +2878,63 @@ describe('Daemon', () => {
   });
 
   describe('clock jumps', () => {
+    it('counts no time asleep as time played, and forgets no hang for it', async () => {
+      let wall = Date.parse('2026-12-12T23:00:00');
+      let mono = 1000;
+      const a = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/a.mp4', duration: 300 });
+      const daemon = makeDaemon({ now: () => wall, monotonic: () => mono, clockInterval: 0 });
+      await daemon.start();
+      const passed = sinon.stub(daemon, 'passedHang');
+      const screen = daemon.screens.get('DP-1');
+      await daemon.onFileLoaded(screen, '/m/a.mp4');
+      // 20 s awake around eight hours asleep
+      wall += 8 * 3600_000 + 20_000; mono += 20_000;
+      expect(daemon.playedFor(screen)).to.equal(20);
+      await daemon.onFileLoaded(screen, '/m/b.mp4');
+      expect(db.recentPlays().find(play => play.media_id === a || play.mediaId === a).seconds).to.equal(20);
+      expect(passed.called).to.equal(false);
+      await daemon.stop();
+    });
+
+    it('opens no idle gate for time asleep, and tells since when in the time of day', async () => {
+      let wall = 1_000_000_000;
+      let mono = 1000;
+      config.set('display.bounce_idle_load', 0.5);
+      config.set('display.bounce_idle_minutes', 10);
+      const daemon = makeDaemon({ now: () => wall, monotonic: () => mono, loadavg: () => [0, 0, 0], cpus: 4 });
+      const { gate } = daemon.bounce;
+      expect(gate.check()).to.equal(false);
+      wall += 8 * 3600_000 + 60_000; mono += 60_000;
+      expect(gate.check()).to.equal(false);
+      expect(gate.summary().low_since).to.equal(wall - 60_000);
+      wall += 9 * 60_000; mono += 9 * 60_000;
+      expect(gate.check()).to.equal(true);
+    });
+
+    it('reads the battery from then on when power is turned on, at the interval set now', async () => {
+      let battery = false;
+      config.set('power.enabled', false);
+      const daemon = makeDaemon({ readPower: () => battery });
+      await daemon.start();
+      expect(daemon.powerTimer).to.equal(null);
+      const next = structuredClone(config.get());
+      Object.assign(next.power, { enabled: true, poll_seconds: 45 });
+      const intervals = sinon.spy(global, 'setInterval');
+      await daemon.applySettings(next);
+      const [poll] = intervals.args.filter(([, ms]) => ms === 45_000);
+      intervals.restore();
+      battery = true;
+      poll[0]();
+      await tick();
+      await daemon.queue;
+      expect(daemon.power.holdsImages).to.equal(true);
+      const off = structuredClone(config.get());
+      off.power.enabled = false;
+      await daemon.applySettings(off);
+      expect(daemon.powerTimer).to.equal(null);
+      await daemon.stop();
+    });
+
     it('follows the schedule, night dim, automatic preset and tints again when the wall clock jumps, as after a suspend', async () => {
       let wall = Date.parse('2026-12-12T23:00:00');
       let mono = 1000;

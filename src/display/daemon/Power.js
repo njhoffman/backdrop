@@ -86,8 +86,9 @@ export class Power {
     await this.announce();
   }
 
-  // A saved change to the section
+  // A saved change to the section: read now, and every power.poll_seconds from now on
   async reconfigure() {
+    this.daemon.pollPower?.();
     const battery = this.enabled && this.read();
     this.battery = battery;
     this.since = battery ? (this.since ?? new Date(this.daemon.now()).toISOString()) : null;

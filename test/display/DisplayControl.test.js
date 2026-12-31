@@ -452,6 +452,23 @@ describe('DisplayControl', () => {
         expect(clientFor('DP-1').commands).to.deep.equal([['get_property', 'playlist'], ['loadfile', '/m/v.mp4', 'append-play']]);
       });
 
+      it('keeps a preset\'s image duration, monitor by monitor, when a rating, the mode or the playlist loads again', async () => {
+        const id = db.addMedia({ kind: 'image', source: 'local', source_id: 1, path: '/m/i.png', width: 4000, height: 4000 });
+        setWallpaperPreset(db, { mode: 'image', filter: null, image_duration: 900 }, process.pid, { 'HDMI-1': { mode: 'image', filter: null, image_duration: null } });
+        const shown = () => ['DP-1', 'HDMI-1'].map(name => clientFor(name).properties['image-display-duration']);
+        const expected = [900, control.config.get().display.image_duration];
+        await control.mode('image');
+        expect(shown()).to.deep.equal(expected);
+        for (const name of ['DP-1', 'HDMI-1']) {
+          Object.assign(clientFor(name).properties, { 'image-display-duration': null, playlist: [{ filename: '/m/i.png', current: true }], path: '/m/i.png' });
+        }
+        await control.refreshMedia({ id, path: '/m/i.png' });
+        expect(shown()).to.deep.equal(expected);
+        for (const name of ['DP-1', 'HDMI-1']) clientFor(name).properties['image-display-duration'] = null;
+        await control.playlist(null);
+        expect(shown()).to.deep.equal(expected);
+      });
+
       it('counts a monitor as the library\'s while none of its preset\'s streams plays', () => {
         setWallpaperPreset(db, { mode: 'video', streams: [{ url: 'https://a.example/live' }], filter: null });
         const monitor = { name: 'DP-1', width: 1920, height: 1080 };

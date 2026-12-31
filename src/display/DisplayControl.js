@@ -340,7 +340,7 @@ export class DisplayControl {
         await loadPlaylist(client, {
           database: this.database, config: this.config.get(), mode: this.monitorMode(monitor),
           monitor, lastMediaId: current?.id,
-          imageDuration: await this.imageDuration(),
+          imageDuration: await this.imageDuration(monitor),
           exclude: state?.dropped
         });
       });
@@ -356,9 +356,11 @@ export class DisplayControl {
     return Boolean(preset?.streams?.length && this.monitorMode(monitor) === 'video');
   }
 
-  // The image duration next or the menu set, or undefined for display.image_duration
-  async imageDuration() {
-    return (await readNextFilters(this.config.get().paths.runtime)).image_duration;
+  // How long a monitor shows each image, as the daemon has it: its wallpaper preset's, else what next or the menu set, or
+  // undefined for display.image_duration
+  async imageDuration(monitor) {
+    const preset = getWallpaperPreset(this.database, { monitor })?.image_duration;
+    return preset ?? (await readNextFilters(this.config.get().paths.runtime)).image_duration;
   }
 
   // Sets the mode ('video', 'image' or 'toggle') and reloads every monitor if the daemon is running
@@ -379,7 +381,7 @@ export class DisplayControl {
       const shown = this.monitorMode(monitor);
       if (hold && shown === before.get(monitor.name)) continue;
       if (this.playsStreams(monitor)) continue;
-      const imageDuration = await this.imageDuration();
+      const imageDuration = await this.imageDuration(monitor);
       counts[monitor.name] = await this.withClient(monitor, client => loadPlaylist(client, {
         database: this.database,
         config: this.config.get(),
@@ -406,7 +408,7 @@ export class DisplayControl {
       // A stream preset holds the monitor: the filter applies once it ends
       if (this.playsStreams(monitor)) continue;
       const { fallback } = playlistMatch(this.database, mode, monitor, { allowUpscale, exclude: state?.dropped });
-      const imageDuration = await this.imageDuration();
+      const imageDuration = await this.imageDuration(monitor);
       const count = await this.withClient(monitor, async client => {
         const current = this.database.getMediaByPath(entryPath(await client.getProperty('path').catch(() => null)));
         return loadPlaylist(client, {

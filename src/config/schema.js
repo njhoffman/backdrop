@@ -231,7 +231,7 @@ const SECTIONS = {
     enabled: field(boolean, { kind: 'boolean', help: 'Go easy on the battery: follow /sys/class/power_supply and lighten the display while on it' }),
     images: field(boolean, { kind: 'boolean', help: 'Images only while on battery' }),
     visualizer_off: field(boolean, { kind: 'boolean', help: 'Stop the visualizer while on battery' }),
-    poll_seconds: field(integer(5, 3600), { kind: 'integer', min: 5, max: 3600, help: 'How often the battery is read, in seconds (from the next start)' })
+    poll_seconds: field(integer(5, 3600), { kind: 'integer', min: 5, max: 3600, help: 'How often the battery is read, in seconds' })
   },
   load: {
     enabled: field(boolean, { kind: 'boolean', help: 'Lighten the display while the system load is high' }),

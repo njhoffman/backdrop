@@ -88,22 +88,22 @@ Categories: risk cleanup contract security
       `Smooth.prune` can do the same. mpv's failure on an EDL with a missing part reproduced, the drop traced.
       Fix: when a failed EDL entry's `entryPath` exists, put the plain file in its place and queue the copy
       again. Test: end-file error on an EDL whose original exists.
-- [~] **While spanning, every monitor gets colors from the whole wallpaper.** (p3) [bug] (added 2026-12-31) The sample covers the span, but `stripPixels` is given the real monitor, so the full picture is scaled onto each.
+- [x] **While spanning, every monitor gets colors from the whole wallpaper.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 15:53) The sample covers the span, but `stripPixels` is given the real monitor, so the full picture is scaled onto each.
       `src/display/daemon/WallpaperColors.js:53-109`, `:129-157`. A half black, half white picture gives both
       monitors `#808080` (reproduced). Affects visualizer colors, the veil and overlay colors; ffmpeg also runs
       once per monitor for the same picture, and `onContrast` (`Daemon.js:1189`) asks for overlays on "span", so
       state.json misses a dim. Fix: pass the shown screen's monitor, sample once per screen, use
       `shownOn(screen)`. Test: the two-tone picture.
-- [~] **Rating, mode and playlist reloads lose a preset's image duration.** (p3) [bug] (added 2026-12-31) `DisplayControl.imageDuration()` reads only the `next` duration or the config, never the wallpaper preset's.
+- [x] **Rating, mode and playlist reloads lose a preset's image duration.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 15:53) `DisplayControl.imageDuration()` reads only the `next` duration or the config, never the wallpaper preset's.
       `src/display/DisplayControl.js:358`; keeping an inbox image calls `refreshMedia`
       (`src/services/RatingService.js:146`), which set 300 where the preset asked for 900 (reproduced). Fix:
       resolve it per monitor in the daemon's order: preset, `next`, config. Test: `refreshMedia`, `mode` and
       `playlist` with such a preset.
-- [~] **Enabling power in a running daemon reads the battery once.** (p3) [bug] (added 2026-12-31) With `power.enabled: false` at start no timer is made, so after turning it on, unplugging does nothing until a restart.
+- [x] **Enabling power in a running daemon reads the battery once.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 15:53) With `power.enabled: false` at start no timer is made, so after turning it on, unplugging does nothing until a restart.
       `Daemon.js:530`, `:1275`, the power branch of `src/display/daemon/ConfigChanges.js`. Reproduced. Fix: keep
       the timer and set it again in `power.reconfigure()`, which makes `poll_seconds` live too. Test: enable
       live, change the fake reading, expect a hold.
-- [~] **Time asleep counts as time played.** (p3) [bug] (added 2026-12-31) Play time and the load and idle windows use the wall clock, and `checkClock` corrects only the schedule, dims and tints.
+- [x] **Time asleep counts as time played.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 15:53) Play time and the load and idle windows use the wall clock, and `checkClock` corrects only the schedule, dims and tints.
       `Daemon.js:1209`, `:1264` (recordPlay), `:1396`, `src/display/IdleGate.js:75`,
       `src/display/LoadGovernor.js`. After an 8 h suspend, history records 28,800 s for one item (reproduced);
       traced: a hang forgotten as a clean play, a speed change ending the video at once, the idle gate opening
@@ -237,9 +237,10 @@ Categories: risk cleanup contract security
       `X11Watcher.js`), and CI cannot catch a break, so run stacking, placement and hotplug locally. For
       prompts, check its Node range still has 22.13 and Ctrl-C still throws `ExitPromptError`, which `ask()`
       matches by name; add a test running the real package in a pty. Changelogs not read yet.
-- [~] **The Library browser test can time out under load.** (p3) [test] (added 2026-12-31) `pages.browser.test.js:315` waited 15 s for the first `.tile` in one full run at load 32, then passed three times alone.
-      Unexplained: the page's requests are answered by stubs, so 15 s is long even then. Record the page's requests and the
-      stream's state on a timeout before raising `STEP_MS`.
+- [ ] **The Library browser test can time out under load.** (p3) [test] (added 2026-12-31) `pages.browser.test.js:315` waited 15 s for the first `.tile` in one full run at load 32, then passed three times alone.
+      Unexplained: the page's requests are answered by stubs, so 15 s is long even then. Since 3.120.2 a wait that times
+      out lists the page's requests, its state, the event streams and the load (`withEvidence`): read that when it next
+      fails, before raising `STEP_MS`. Not seen in 16 runs, four at a time at load 14 (2026-12-31).
 
 ## 9. Music visualizer
 

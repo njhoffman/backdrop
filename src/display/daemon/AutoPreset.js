@@ -272,12 +272,18 @@ export class AutoPreset {
     return this.wallpaperOn(null);
   }
 
+  // The sampled pixels of the screen showing a monitor (the span's, over them all)
+  pixelsOn(name) {
+    const { samples } = this.daemon;
+    return samples.get(this.daemon.screenOn?.(name)?.monitor.name ?? name)?.sample?.pixels;
+  }
+
   // A monitor's wallpaper, else the first sampled
   wallpaperOn(monitor) {
-    const own = monitor ? this.daemon.samples.get(monitor)?.sample?.pixels : null;
+    const own = monitor ? this.pixelsOn(monitor) : null;
     if (own) return imageStats(own);
     for (const name of this.daemon.monitors.keys()) {
-      const pixels = this.daemon.samples.get(name)?.sample?.pixels;
+      const pixels = this.pixelsOn(name);
       if (pixels) return imageStats(pixels);
     }
     return null;

@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A stream whose server is slow to answer is no longer killed after 15 seconds as having drawn nothing.
 - Deleting the reversed or smoothed copies under a running daemon no longer drops those videos from the playlist: the
   original plays in their place and the copy is made again.
+- With one wallpaper spanning the monitors, each monitor's visualizer, veil and overlay colors come from its own part of the
+  picture rather than from all of it.
+- A visualizer preset's image duration survives a rating, a mode change and a playlist change.
+- Turning `power.enabled` on in a running daemon keeps reading the battery, and `power.poll_seconds` applies at once.
+- Time the machine slept no longer counts as time played in `backdrop history`, toward a video's duration, or toward the
+  waits for a low load.
 
 ## [3.120.1] - 2026-12-31
 

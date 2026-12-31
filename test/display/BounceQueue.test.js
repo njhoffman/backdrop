@@ -27,7 +27,7 @@ describe('Bounce (daemon)', () => {
     // Each encode waits for the test: finish(true) writes the copy, finish(false) fails it
     daemon = {
       config, database: db, logger: silentLogger, stopping: false, screens: new Map(), load: { level: 'normal' },
-      now: () => Date.now(), videoDuration: () => 600,
+      now: () => Date.now(), monotonic: () => daemon.now(), videoDuration: () => 600,
       enqueue: task => task(),
       // Every cached copy plays unless a test says otherwise
       probeCopy: async () => ({ codec: 'h264', pixFmt: 'yuv420p', frames: 10 }),

@@ -32,7 +32,7 @@ describe('Smooth (daemon)', () => {
     swapped = [];
     daemon = {
       config, database: db, logger: silentLogger, stopping: false, screens: new Map(), monitors: new Map([['DP-1', { name: 'DP-1', width: 1920, height: 1080 }]]),
-      load: { level: 'normal' }, now: () => Date.now(),
+      load: { level: 'normal' }, now: () => Date.now(), monotonic: () => daemon.now(),
       enqueue: task => task(),
       probeCopy: async () => ({ codec: 'h264', pixFmt: 'yuv420p', frames: 10 }),
       bounce: { pending: new Set(), swap: async ids => { if (ids) swapped.push([...ids]); } },

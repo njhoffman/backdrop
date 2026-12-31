@@ -130,6 +130,10 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   colors look screens up through it), `shownOn(screen)` the monitors a screen shows, and `syncSpan()` (control request
   `span`, config change, monitor change, each health check) starts or ends it. Only items `spanFits` play there; with
   none in the mode shown, or one monitor, it waits with a wallpaper per monitor.
+- **Starting and streams** - `startWallpaper` owns its screen (`launchScreen`, `readyScreen`, `screen.starting`) until the
+  start is done: an mpv that dies meanwhile goes through `restartScreen` from there, never from `handleExit` beside it. A
+  preset's streams that fail wait in `daemon/StreamRetry.js` (`screen.streams`, `streams_away` in `state.json` while the
+  library stands in). Play times and waits count by `daemon.monotonic`, which a suspend stops; `now` is the time of day.
 - **Bounce** (`src/display/bounce.js`, `daemon/Bounce.js`, `src/library/reverse.js`) - `display.video_loop: bounce` or
   `media.bounce` (schema v10, `backdrop bounce`) plays a video and its reversed copy as one `edl://` entry; mpv
   reports that URL as the path, so compare mpv filenames with library paths through `entryPath`, and load items

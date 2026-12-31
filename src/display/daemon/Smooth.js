@@ -41,7 +41,7 @@ export class Smooth {
       kind: 'smooth',
       settings: () => this.settings.display,
       ...(loadavg ? { loadavg } : {}), ...(cpus ? { cpus } : {}),
-      now: () => (this.daemon.now ?? Date.now)()
+      now: () => this.daemon.monotonic(), wall: () => this.daemon.now()
     });
     // Items waiting, by id, in order
     this.queue = new Map();

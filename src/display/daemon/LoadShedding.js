@@ -11,7 +11,7 @@ export class LoadShedding {
     this.daemon = daemon;
     this.governor = new LoadGovernor({
       settings: () => daemon.config.get().load,
-      now: () => daemon.now(),
+      now: () => daemon.monotonic(),
       ...(loadavg ? { loadavg } : {}),
       ...(cpus ? { cpus } : {})
     });

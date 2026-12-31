@@ -24,13 +24,15 @@ const GATES = {
 // matters: RIFE on the CPU adds about two to the load by itself, so one threshold would let a job close the gate it
 // opened, and open it again minutes later. <kind>_idle_load null leaves the gate open.
 export class IdleGate {
-  constructor({ kind, settings, loadavg = os.loadavg, cpus = os.availableParallelism(), now = Date.now }) {
+  // now: the clock the wait counts by, which stands still in a suspend; wall: the time of day, for summary
+  constructor({ kind, settings, loadavg = os.loadavg, cpus = os.availableParallelism(), now = Date.now, wall = now }) {
     if (!GATES[kind]) throw new Error(`Unknown idle gate: ${kind}`);
     this.kind = kind;
     this.settings = settings;
     this.loadavg = loadavg;
     this.cpus = Math.max(1, cpus);
     this.now = now;
+    this.wall = wall;
     this.open = false;
     // Since when the 5-minute average has been under the idle threshold, while closed
     this.lowSince = null;
@@ -85,6 +87,7 @@ export class IdleGate {
   // the thresholds (per CPU)
   summary() {
     const { idle, minutes, stop } = this.limits;
-    return { open: this.open, low_since: this.lowSince, load: this.load, cpus: this.cpus, idle_load: idle, idle_minutes: minutes, stop_load: stop };
+    const lowSince = this.lowSince === null ? null : Math.round(this.wall() - (this.now() - this.lowSince));
+    return { open: this.open, low_since: lowSince, load: this.load, cpus: this.cpus, idle_load: idle, idle_minutes: minutes, stop_load: stop };
   }
 }

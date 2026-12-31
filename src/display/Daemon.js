@@ -202,7 +202,9 @@ export class Daemon {
     spawn = spawnProcess, exec = runBounded, connect = MpvClient.connect, kill = process.kill,
     restartDelay = RESTART_DELAY_MS, giveUpRetry = GIVE_UP_RETRY_MS, firstFileTimeout = FIRST_FILE_TIMEOUT_MS, stopGrace = STOP_GRACE_MS, quitTimeout = QUIT_TIMEOUT_MS, queueBusy = QUEUE_BUSY_MS, dimFade = DIM_FADE_MS, wallpaperFadeStep = WALLPAPER_FADE_STEP_MS,
     healthInterval = HEALTH_INTERVAL_MS, purgeInterval = PURGE_INTERVAL_MS, importProgressInterval = IMPORT_PROGRESS_MS,
-    monitorInterval = MONITOR_POLL_MS, now = Date.now, monotonic = () => performance.now(), clockInterval = CLOCK_CHECK_MS, readFile, readPower, syncInterval = SYNC_CHECK_MS, runSync = null,
+    monitorInterval = MONITOR_POLL_MS, now = Date.now,
+    // Time awake, which play times and waits count by (a suspend is not time played); a test's clock stands for both
+    monotonic = now === Date.now ? () => performance.now() : now, clockInterval = CLOCK_CHECK_MS, readFile, readPower, syncInterval = SYNC_CHECK_MS, runSync = null,
     importer = new Importer({ config, database, logger }),
     purge = () => purgeTrash({ config, database, logger }),
     thumbnail = media => thumbnailFor(media, config.get().paths.thumbnails, { logger, nice: true }),
@@ -535,7 +537,7 @@ export class Daemon {
     this.outputWatcher?.start();
     this.every(this.monitorInterval, () => this.pollMonitors());
     this.every(this.loadInterval, () => this.enqueue(() => this.load.check()));
-    this.every(this.powerInterval(), () => this.enqueue(() => this.power.check()));
+    this.pollPower();
     this.every(IDLE_CHECK_MS, () => this.enqueue(() => this.screensaver.checkIdle()));
     this.every(QUEUE_CHECK_MS, () => this.checkQueue());
     this.checkClock();
@@ -842,9 +844,18 @@ export class Daemon {
 
   // A tick's failure is logged rather than left to reach crash()
   every(interval, fn) {
-    if (interval > 0) {
-      this.timers.push(setInterval(() => this.guard('Timed task failed', fn), interval).unref());
-    }
+    if (!(interval > 0)) return null;
+    const timer = setInterval(() => this.guard('Timed task failed', fn), interval).unref();
+    this.timers.push(timer);
+    return timer;
+  }
+
+  // The battery's timer, set again when the power section changes
+  pollPower() {
+    if (this.stopping) return;
+    clearInterval(this.powerTimer);
+    this.timers = this.timers.filter(timer => timer !== this.powerTimer);
+    this.powerTimer = this.every(this.powerInterval(), () => this.enqueue(() => this.power.check()));
   }
 
   // The timers for wall-clock times (display.schedule, display.night_dim, the automatic preset's time rules, the
@@ -1267,7 +1278,7 @@ export class Daemon {
       });
     }
     // Overlay colors are read from the state, so it is written again with the new background
-    if (this.visualizers.overlaysOn?.(screen.monitor.name).length) {
+    if (this.shownOn(screen).some(name => this.visualizers.overlaysOn?.(name).length)) {
       this.writeState().catch(error => this.logger.warn('Failed to write state', { error: error.message }));
     }
   }
@@ -1287,7 +1298,7 @@ export class Daemon {
     const media = this.database.getMediaByPath(filePath);
     // The item before played through to the next one
     const before = screen.play;
-    if (before?.mediaId && this.now() - before.at >= CLEAN_PLAY_MS) this.passedHang(before.mediaId);
+    if (before?.mediaId && this.monotonic() - before.at >= CLEAN_PLAY_MS) this.passedHang(before.mediaId);
     screen.media = media;
     this.recordPlay(screen, media);
     // A bouncing video plays as its file and the reversed copy together (src/display/bounce.js)
@@ -1295,7 +1306,7 @@ export class Daemon {
     screen.filename = filename;
     // A switch to the bounce at the end of a pass (daemon/Bounce.js) goes on counting from the replaced entry's load
     const carried = this.bounce.carried(screen, media);
-    screen.loadedAt = carried ?? this.now();
+    screen.loadedAt = carried ?? this.monotonic();
     // A new item takes its contrast at once, ending a fade of the music dim
     screen.fade = null;
     // Up from black when the last item faded out (display.fade_ms), alongside the rest of the load
@@ -1312,7 +1323,7 @@ export class Daemon {
       this.logger.warn('Failed to reshuffle playlist', { monitor: screen.monitor.name, error: error.message });
     }
     if (stale()) return;
-    await this.applyLimits(screen, media, carried === null ? {} : { elapsed: (this.now() - carried) / 1000, position: 0 });
+    await this.applyLimits(screen, media, carried === null ? {} : { elapsed: (this.monotonic() - carried) / 1000, position: 0 });
     if (stale()) return;
     if (!media) {
       this.logger.warn('Playing file not in library', { monitor: screen.monitor.name, path: filePath });
@@ -1344,12 +1355,18 @@ export class Daemon {
   // A failed write only warns: history is not worth a load.
   recordPlay(screen, media) {
     try {
-      if (screen.play) this.database.endPlay(screen.play.id, (this.now() - screen.play.at) / 1000);
-      screen.play = media ? { id: this.database.startPlay(media.id, screen.monitor.name), mediaId: media.id, at: this.now() } : null;
+      if (screen.play) this.database.endPlay(screen.play.id, (this.monotonic() - screen.play.at) / 1000);
+      screen.play = media ? { id: this.database.startPlay(media.id, screen.monitor.name), mediaId: media.id, at: this.monotonic() } : null;
     } catch (error) {
       screen.play = null;
       this.logger.warn('Failed to record a play', { monitor: screen.monitor.name, error: error.message });
     }
+  }
+
+  // Seconds the screen's item has played, not counting a suspend
+  playedFor(screen) {
+    const at = this.monotonic();
+    return (at - (screen.loadedAt ?? at)) / 1000;
   }
 
   // How often the battery is read (power.poll_seconds), 0 with the power section off
@@ -1391,7 +1408,7 @@ export class Daemon {
   // There is no library item, so nothing is rated, dimmed, bounced or smoothed.
   async onStreamLoaded(screen, stream, filename, stale = () => false) {
     this.recordPlay(screen, null);
-    Object.assign(screen, { media: null, stream, bouncing: false, filename, loadedAt: this.now(), fade: null });
+    Object.assign(screen, { media: null, stream, bouncing: false, filename, loadedAt: this.monotonic(), fade: null });
     // Up from black as for a library item: next/prev fade out before switching, and mpv keeps the brightness
     this.wallpaperFade.loaded(screen).catch(error => this.logger.warn('Wallpaper fade failed', { monitor: screen.monitor.name, error: error.message }));
     try {
@@ -1474,7 +1491,7 @@ export class Daemon {
       const position = await screen.client.getProperty('time-pos');
       // A load may have replaced the item while time-pos was read
       if (screen.media?.id !== media.id) return;
-      await this.applyLimits(screen, screen.media, { elapsed: (this.now() - (screen.loadedAt ?? this.now())) / 1000, position });
+      await this.applyLimits(screen, screen.media, { elapsed: this.playedFor(screen), position });
     } catch (error) {
       this.logger.warn('Failed to recount the video duration', { monitor: screen.monitor.name, error: error.message });
     }
@@ -2009,7 +2026,7 @@ export class Daemon {
   // label: what the task is, for the log when it runs too long; by default the file and line that queued it
   enqueue(task, label = queuedFrom(new Error().stack)) {
     this.queue = this.queue.then(() => {
-      const running = { label, since: this.now() };
+      const running = { label, since: this.now(), at: this.monotonic() };
       this.queueTask = running;
       // Past queueBusy the task goes into state.json (queue), and out again once it ends
       const busy = setTimeout(() => {
@@ -2031,7 +2048,7 @@ export class Daemon {
   checkQueue() {
     const running = this.queueTask;
     if (!running || running.warned) return;
-    const ms = this.now() - running.since;
+    const ms = this.monotonic() - running.at;
     if (ms < QUEUE_SLOW_MS) return;
     running.warned = true;
     this.logger.warn('A daemon task has not finished: every request after it waits', { task: running.label, seconds: Math.round(ms / 1000) });

@@ -239,7 +239,7 @@ export class ControlRequests {
       if (screen.stream) {
         // A stream's limit counts from where it plays now; one already past the new duration ends at once
         try {
-          const elapsed = (this.daemon.now() - (screen.loadedAt ?? this.daemon.now())) / 1000;
+          const elapsed = this.daemon.playedFor(screen);
           const position = await screen.client.getProperty('time-pos').catch(() => 0);
           const duration = this.videoDuration(screen.monitor.name);
           for (const [name, value] of Object.entries(streamLimits(screen.stream, duration && Math.max(duration - elapsed, 0.001), position))) {
@@ -248,7 +248,7 @@ export class ControlRequests {
         } catch (error) {
           this.daemon.logger.warn('Failed to set stream duration', { monitor: screen.monitor.name, error: error.message });
         }
-      } else if (screen.media) await this.daemon.applyLimits(screen, screen.media, { elapsed: (this.daemon.now() - (screen.loadedAt ?? this.daemon.now())) / 1000 });
+      } else if (screen.media) await this.daemon.applyLimits(screen, screen.media, { elapsed: this.daemon.playedFor(screen) });
     }
   }
 
