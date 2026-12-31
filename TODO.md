@@ -186,7 +186,7 @@ Categories: risk cleanup contract security
 - [x] **History page keys.** (p3) [feature] (added 2026-12-30) (done 2026-12-30 00:40) The History tiles have rating and Play again buttons but no keys;
       1/2/3/s on the focused tile and u, as on Now playing (`onKeys`). A browser test for its buttons too.
 - [x] **A misplaced comment in LibraryService.** (p3) [cleanup] (added 2026-12-30) (done 2026-12-30 00:40) The comment above `remove` describes `play()`.
-- [ ] **The menu gets the printing commands instead of the services.** (p2) [bug] (added 2026-12-31) `index.js` builds `MenuCommand` with `DisplayCommand` and `RatingCommand`, so turning a monitor off fails and playlist picks report an error.
+- [x] **The menu gets the printing commands instead of the services.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 14:39) `index.js` builds `MenuCommand` with `DisplayCommand` and `RatingCommand`, so turning a monitor off fails and playlist picks report an error.
       `src/index.js:124-130`; `MenuCommand` expects `DisplayService` and `RatingService` (its defaults,
       `src/commands/MenuCommand.js:1054`). `b` in the monitor picker (`:1508`) and "turn off here" (`:1622`) say
       "this.display.setMonitorOff is not a function"; a playlist tag applies, then notifies "Cannot destructure
@@ -237,6 +237,9 @@ Categories: risk cleanup contract security
       `X11Watcher.js`), and CI cannot catch a break, so run stacking, placement and hotplug locally. For
       prompts, check its Node range still has 22.13 and Ctrl-C still throws `ExitPromptError`, which `ask()`
       matches by name; add a test running the real package in a pty. Changelogs not read yet.
+- [ ] **The Library browser test can time out under load.** (p3) [test] (added 2026-12-31) `pages.browser.test.js:315` waited 15 s for the first `.tile` in one full run at load 32, then passed three times alone.
+      Unexplained: the page's requests are answered by stubs, so 15 s is long even then. Record the page's requests and the
+      stream's state on a timeout before raising `STEP_MS`.
 
 ## 9. Music visualizer
 
@@ -313,7 +316,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 
 ## 10. Web interface
 
-- [ ] **Search page: picking results by hand never enables Download.** (p2) [bug] (added 2026-12-31) The change event arrives as `running` in `updateButtons(running)`, and an Event is truthy, so the button stays disabled.
+- [x] **Search page: picking results by hand never enables Download.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 14:39) The change event arrives as `running` in `updateButtons(running)`, and an Event is truthy, so the button stays disabled.
       `share/web/search.js:34`, `:44`. Only "Select all waiting" enables it, and unticking one box disables it
       again: everything or nothing, since the page was added. Reproduced in Chrome. Fix: `() =>
       updateButtons()`. Test: `pages.browser.test.js:430` checks only the button's text; assert it is enabled,
@@ -336,10 +339,10 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       Library dialog. Reproduced for three. Fix: on an error draw again from the last snapshot. The Library page
       likewise changes `page` before its load succeeds, so a failed Next leaves the address on page 2 and the
       next press skips a page.
-- [ ] **Search page: a slow earlier search replaces the newer results.** (p3) [bug] (added 2026-12-31) `search()` has no request counter, unlike the Library and History pages; `poll()`'s re-read has the same gap.
+- [x] **Search page: a slow earlier search replaces the newer results.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 14:39) `search()` has no request counter, unlike the Library and History pages; `poll()`'s re-read has the same gap.
       `share/web/search.js:51`, `:91`. Reproduced: Download would then fetch from the wrong list. Fix: one
       ticket for both.
-- [ ] **Search page: picks made during a download are lost when it ends.** (p3) [bug] (added 2026-12-31) `poll()` ends with `render()`, which rebuilds every tile unticked.
+- [x] **Search page: picks made during a download are lost when it ends.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 14:39) `poll()` ends with `render()`, which rebuilds every tile unticked.
       `share/web/search.js:91`. Reproduced. Fix: keep the picked ids still waiting. One change and one browser
       test with the two search items above.
 - [ ] **The event stream can send an older snapshot last.** (p3) [risk] (added 2026-12-31) Each debounce starts its own `snapshot()` with nothing ordering them, and one mpv can take 5 s to answer.
@@ -387,7 +390,7 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [x] **The relay's restart delay survives a stop.** (p3) [bug] (added 2026-12-30) (done 2026-12-30 00:44) `RelayPipe.start()` resets `restarts` and
       `lastError` but not `delay`, so after a relay that flapped to `maxDelay` is held off and started again, its
       first failure waits the whole `maxDelay`. Reset it there. Also a test that `audio_hold` ends a running relay.
-- [ ] **Importing a file here overrides the other machine's rating.** (p1) [bug] (added 2026-12-31) An import logs `default_import_rating` as an ordinary rating stamped now, so it beats an earlier skip or 3 on both machines.
+- [x] **Importing a file here overrides the other machine's rating.** (p1) [bug] (added 2026-12-31) (done 2026-12-31 14:39) An import logs `default_import_rating` as an ordinary rating stamped now, so it beats an earlier skip or 3 on both machines.
       `src/library/Importer.js:308`, `addRating` in `src/database/DatabaseManager.js:638`, `src/sync/log.js:88`.
       Reproduced: A skips a wallpaper, B imports the same file later, and it is kept at 2 on both, its file
       moved out of A's trash; a 3 becomes a 2. sync.md says the import applies the waiting entries;
@@ -433,7 +436,7 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       `src/sync/log.js:172`, `changeTime` in `DatabaseManager.js:357`; bounce too. A 0.5 then B 0.75 ends with A
       0.75 and B 0.5 (reproduced). Fix: compare across every key that resolves to the row. Test: both
       attributes, both orders.
-- [ ] **Sorting by rating uses the row id, not the latest rating.** (p3) [bug] (added 2026-12-31) `MEDIA_ORDERS.rating` was missed when the filters moved to `LATEST_RATING` on 2026-12-12.
+- [x] **Sorting by rating uses the row id, not the latest rating.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 14:39) `MEDIA_ORDERS.rating` was missed when the filters moved to `LATEST_RATING` on 2026-12-12.
       `src/database/DatabaseManager.js:18`; the Library page's sort and which videos Smooth takes first. An
       older rating arriving by sync sorts a 3 below a 2 (reproduced). Fix: use `LATEST_RATING`, defined above
       it. Test: `findMedia({ order: 'rating' })`.
@@ -447,9 +450,8 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [ ] **Stopping the relay while its pipe restarts leaves the null sink.** (p3) [bug] (added 2026-12-31) `reopen()` is inside `makeSink()` when `stop()` lists the modules to remove, so the sink loads afterwards.
       `src/audio/RelayPipe.js:93`, `:117`. A narrow race, reproduced with a fake pactl. Fix: await a pending
       `reopen()` before `release()`.
-- [ ] **The sync, database and offload specs are behind the code.** (p3) [docs] (added 2026-12-31) database.md says schema 15 (it is 16) and lacks `hangs`; sync.md describes the old backfill and rating order.
-      sync.md: a backfilled rating of the same value is kept since 3.113.1, and the status order is by origin
-      before id. database.md: also `sync.downloads_recent`. offload.md lists progress under "Not yet" though it
+- [ ] **The sync, database and offload specs are behind the code.** (p3) [docs] (added 2026-12-31) database.md lacks `hangs`; sync.md describes the old backfill.
+      sync.md: a backfilled rating of the same value is kept since 3.113.1. database.md: also `sync.downloads_recent`. offload.md lists progress under "Not yet" though it
       was done in 3.28.0, and its failure codes lack `refused` and `stopped`. Test: database.md names
       `SCHEMA_VERSION` and every table.
 

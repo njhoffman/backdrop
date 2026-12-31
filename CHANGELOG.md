@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.120.1] - 2026-12-31
+
+### Fixed
+
+- Importing a file no longer overrides the rating it was given on the other machine: a wallpaper skipped or rated there
+  keeps that on both. The rating an import gives by itself now counts only until somebody rates the item. Imports made
+  before this version stay as they are. Upgrade both machines; the database moves to schema 17.
+- The rofi menu turns backdrop off and on again on one monitor (b in the monitor picker, "turn off here"), picks a
+  playlist tag without an error message, and shows the playlist warnings of a rating.
+- The web Search page downloads results picked by hand (only "Select all waiting" enabled the button), keeps what is
+  picked while a download runs, and no longer lets a slow earlier search replace a newer one's results.
+- Sorting the library by rating uses each item's latest rating, also when an older one arrives from the other machine.
+
 ## [3.120.0] - 2026-12-30
 
 ### Added
