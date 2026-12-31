@@ -1,7 +1,7 @@
 # Database
 
 SQLite via the built-in `node:sqlite` module (synchronous). The schema version is stored in
-`PRAGMA user_version` (currently 15); opening a database with a newer version fails rather than guessing.
+`PRAGMA user_version` (currently 17); opening a database with a newer version fails rather than guessing.
 Foreign keys are enforced, and file databases use WAL so the daemon and CLI can share them.
 
 ## media
@@ -61,7 +61,8 @@ closes those a daemon that died left open (`closeOpenPlays`). The newest 5000 ar
 
 ## ratings
 
-Full history; the item's status follows its latest rating by `created_at`, then `id` (`statusOf`).
+Full history; the item's status follows its latest rating (`statusOf`): one a person gave before an import's own, then by
+`created_at`, `origin` and `id` (`LATEST_RATING`).
 
 | Column | Notes |
 | --- | --- |
@@ -73,6 +74,7 @@ Full history; the item's status follows its latest rating by `created_at`, then 
 | `final` | 1 when undo must skip the rating: purge sets it on every rating of a purged item, `undo --discard` on one rating. Added in v9 |
 | `created_at` | when it was given (UTC); a rating from the other machine keeps its own time |
 | `origin` | `host:seq` of the sync log entry that carries it, unique (see sync_log). Added in v15 |
+| `is_default` | 1 for the rating an import gives by itself, which counts only while nobody has rated the item. Added in v17 |
 
 Adding a rating sets the item's status in the same transaction. Undo deletes the most recent rating
 across all items and restores the status from the previous rating, or `new` if none is left.

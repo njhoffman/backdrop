@@ -4,10 +4,15 @@ import fs from 'fs-extra';
 import { randomBytes } from 'crypto';
 import { tagsFor } from '../library/tags.js';
 
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 export const IMPORT_STATUSES = ['imported', 'duplicate', 'too_small', 'unsupported', 'failed'];
 export const MEDIA_KINDS = ['image', 'video', 'gif'];
 export const MEDIA_STATUSES = ['new', 'kept', 'skipped'];
+
+// The order that makes a rating an item's latest: one a person gave before the default an import gives, whatever their
+// times; then its time, then its origin (host, then seq), which both machines hold alike, so a tie in one second decides
+// the same on each; the row id last, for ratings from before sync
+const LATEST_RATING = "is_default, created_at DESC, substr(origin, 1, instr(origin, ':') - 1) DESC, CAST(substr(origin, instr(origin, ':') + 1) AS INTEGER) DESC, id DESC";
 
 // findMedia's orders; items with nothing to sort by (unrated, never sampled playing) come last, newest first
 export const MEDIA_ORDERS = {
@@ -15,7 +20,7 @@ export const MEDIA_ORDERS = {
   newest: 'm.id DESC',
   oldest: 'm.id',
   largest: 'COALESCE(m.width, 0) * COALESCE(m.height, 0) DESC, m.id DESC',
-  rating: '(SELECT rating FROM ratings WHERE media_id = m.id ORDER BY id DESC LIMIT 1) DESC NULLS LAST, m.id DESC',
+  rating: `(SELECT rating FROM ratings WHERE media_id = m.id ORDER BY ${LATEST_RATING} LIMIT 1) DESC NULLS LAST, m.id DESC`,
   played: 'COALESCE((SELECT MAX(started_at) FROM plays WHERE media_id = m.id), (SELECT strftime(\'%Y-%m-%dT%H:%M:%SZ\', updated_at) FROM playback_stats WHERE media_id = m.id)) DESC NULLS LAST, m.id DESC',
   cost: '(SELECT cpu_seconds / seconds FROM playback_stats WHERE media_id = m.id AND seconds > 0) DESC NULLS LAST, m.id DESC'
 };
@@ -206,7 +211,22 @@ const MIGRATIONS = [`
     mtime_ms INTEGER,
     last_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
   );
-`];
+`, database => {
+  // The rating an import gives by itself (library.default_import_rating) counts only while nobody has rated the item.
+  // Imports from before this are not marked: nothing tells them from ratings a person gave.
+  const columns = database.db.prepare('PRAGMA table_info(ratings)').all().map(column => column.name);
+  if (!columns.includes('is_default')) database.db.exec('ALTER TABLE ratings ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0');
+  // Ones a newer machine sent before this one had the column; the next sync moves the files to their new status's folder
+  const sent = database.db.prepare(`
+    SELECT r.id, r.media_id FROM ratings r JOIN sync_log l ON r.origin = l.host || ':' || l.seq
+    WHERE l.kind = 'rating' AND json_extract(l.payload, '$.default') = 1
+  `).all();
+  for (const { id, media_id: mediaId } of sent) {
+    database.db.prepare('UPDATE ratings SET is_default = 1 WHERE id = ?').run(id);
+    const status = database.statusOf(mediaId);
+    if (status !== database.getMedia(mediaId).status) database.setStatus(mediaId, status);
+  }
+}];
 
 // The item an entry of the sync log names on every machine: SOURCE:SOURCE_ID, or sha256:HASH for a local import (its
 // source id is this machine's own); null for one with neither, which is not synced
@@ -219,19 +239,16 @@ export function syncItem(media) {
 // The source fields another machine needs to make a row for an item it lacks
 export const SYNCED_MEDIA_FIELDS = ['kind', 'source', 'source_id', 'width', 'height', 'duration', 'sha256', 'tags', 'variants', 'author', 'page_url', 'preview_url', 'original_name'];
 
-export function ratingPayload(rating, media, { backfill = false } = {}) {
+export function ratingPayload(rating, media, { backfill = false, isDefault = false } = {}) {
   return {
     rating: rating.rating, orientation: rating.orientation ?? null, resolution: rating.resolution ?? null,
     media: Object.fromEntries(SYNCED_MEDIA_FIELDS.filter(field => media[field] !== undefined).map(field => [field, media[field]])),
-    ...(backfill ? { backfill: true } : {})
+    ...(backfill ? { backfill: true } : {}),
+    ...(isDefault ? { default: true } : {})
   };
 }
 
 // Now, as SQLite's CURRENT_TIMESTAMP writes it (UTC, to the second)
-// The order that makes a rating an item's latest: its time, then its origin (host, then seq), which both machines
-// hold alike, so a tie in one second decides the same on each; the row id last, for ratings from before sync
-const LATEST_RATING = "created_at DESC, substr(origin, 1, instr(origin, ':') - 1) DESC, CAST(substr(origin, instr(origin, ':') + 1) AS INTEGER) DESC, id DESC";
-
 export function sqlNow(date = new Date()) {
   return date.toISOString().replace('T', ' ').slice(0, 19);
 }
@@ -635,8 +652,9 @@ export class DatabaseManager {
     return Boolean(this.db.prepare('SELECT 1 FROM media WHERE bounce = 1 LIMIT 1').get());
   }
 
-  // rating 0 skips the item, 1-3 keeps it; status follows the latest rating
-  addRating(mediaId, rating, resolution = null, { previousPath = null, ratedPath = null } = {}) {
+  // rating 0 skips the item, 1-3 keeps it; status follows the latest rating. isDefault: an import gave it, not a
+  // person, so any other rating of the item here or on the other machine goes before it (LATEST_RATING)
+  addRating(mediaId, rating, resolution = null, { previousPath = null, ratedPath = null, isDefault = false } = {}) {
     if (!Number.isInteger(rating) || rating < 0 || rating > 3) {
       throw new Error('Rating must be an integer from 0 to 3');
     }
@@ -647,24 +665,24 @@ export class DatabaseManager {
     return this.transaction(() => {
       const createdAt = this.changeTime(this.getMedia(mediaId));
       const fields = { rating, orientation: orientationOf(resolution), resolution };
-      const origin = this.logChange('rating', this.getMedia(mediaId), ratingPayload(fields, this.getMedia(mediaId)), createdAt);
+      const origin = this.logChange('rating', this.getMedia(mediaId), ratingPayload(fields, this.getMedia(mediaId), { isDefault }), createdAt);
       const result = this.db.prepare(`
-        INSERT INTO ratings (media_id, rating, orientation, resolution, previous_path, rated_path, created_at, origin)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(mediaId, rating, fields.orientation, resolution, previousPath, ratedPath, createdAt, origin);
+        INSERT INTO ratings (media_id, rating, orientation, resolution, previous_path, rated_path, created_at, origin, is_default)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(mediaId, rating, fields.orientation, resolution, previousPath, ratedPath, createdAt, origin, isDefault ? 1 : 0);
 
       this.setStatus(mediaId, this.statusOf(mediaId));
       return Number(result.lastInsertRowid);
     });
   }
 
-  // The rating that decides an item's status: its latest by created_at (then id), wherever it was made, as statusOf
+  // The rating that decides an item's status: its latest (LATEST_RATING), wherever it was made, as statusOf
   // takes it; except leaves one rating out (the one undo takes back)
   getLatestRating(mediaId, { except = null } = {}) {
     return this.db.prepare(`SELECT * FROM ratings WHERE media_id = ? AND id IS NOT ? ORDER BY ${LATEST_RATING} LIMIT 1`).get(mediaId, except) ?? null;
   }
 
-  // The status an item's ratings give: its latest by created_at (then id), wherever it was made; new with none.
+  // The status an item's ratings give: its latest (LATEST_RATING), wherever it was made; new with none.
   // except: as it would be without that rating
   statusOf(mediaId, { except = null } = {}) {
     const latest = this.getLatestRating(mediaId, { except });

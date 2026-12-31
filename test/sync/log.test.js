@@ -1,6 +1,11 @@
 import { expect } from 'chai';
+import fs from 'fs-extra';
+import os from 'os';
+import path from 'path';
 import { DatabaseManager, syncItem } from '../../src/database/DatabaseManager.js';
 import { SYNC_KINDS, applyEntries, applyPending, compactSeen, entriesAfter, seenVector, validEntry } from '../../src/sync/log.js';
+import { Importer } from '../../src/library/Importer.js';
+import { makeConfig, silentLogger } from '../helpers/fakes.js';
 
 // Two machines' databases, and an exchange both ways as `backdrop sync` makes it
 function machine() {
@@ -89,6 +94,10 @@ describe('sync log', () => {
     expect(minerva.findMedia({ minRating: 3 }).map(media => media.id)).to.deep.equal([a]);
     expect(minerva.getDetailedStats().ratings.map(row => [row.rating, row.count])).to.deep.equal([[3, 1]]);
     expect(charon.findMedia({ minRating: 3 }).map(media => media.id)).to.deep.equal([b]);
+    // The rating order takes the latest too, not the last row
+    const two = minerva.addMedia(pexels(10, { path: '/m/10.mp4' }));
+    minerva.addRating(two, 2);
+    expect(minerva.findMedia({ order: 'rating' }).map(media => media.id)).to.deep.equal([a, two]);
   });
 
   it('keeps the latest speed and bounce, and logs no change it was sent', () => {
@@ -120,6 +129,63 @@ describe('sync log', () => {
     expect(pending.applied).to.equal(1);
     expect(pending.touched).to.deep.equal([{ id: imported, path: '/i/local-9.jpg', status: 'new' }]);
     expect(charon.getMedia(imported).status).to.equal('skipped');
+  });
+
+  describe('with the same file imported on both machines', () => {
+    let dir;
+    const age = database => {
+      for (const table of ['ratings', 'sync_log']) database.db.prepare(`UPDATE ${table} SET created_at = '2000-01-01 00:00:00'`).run();
+    };
+    const importInto = async (database, name) => {
+      const file = path.join(dir, name, 'source', 'wall.jpg');
+      await fs.outputFile(file, 'the same picture');
+      const config = makeConfig({ 'paths.media': path.join(dir, name, 'media'), 'paths.trash': path.join(dir, name, 'trash') });
+      const importer = new Importer({ config, database, logger: silentLogger, probeVersion: async () => '8',
+        probe: async () => ({ kind: 'image', width: 3840, height: 2160, duration: null }) });
+      return (await importer.importFile(file)).mediaId;
+    };
+
+    beforeEach(async () => { dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-sync-import-')); });
+    afterEach(() => fs.remove(dir));
+
+    for (const [rating, status] of [[0, 'skipped'], [3, 'kept'], [1, 'kept']]) {
+      it(`keeps a ${rating} given on one when the other imports it later`, async () => {
+        const a = await importInto(minerva, 'minerva');
+        expect(minerva.getMedia(a).status).to.equal('kept');
+        minerva.addRating(a, rating);
+        age(minerva);
+        exchange(minerva, charon);
+        const b = await importInto(charon, 'charon');
+        applyPending(charon);
+        exchange(minerva, charon);
+        for (const [database, id] of [[minerva, a], [charon, b]]) {
+          expect(database.getLatestRating(id).rating).to.equal(rating);
+          expect(database.getMedia(id).status).to.equal(status);
+          expect(database.latestRatings().get(id)).to.equal(rating);
+        }
+      });
+
+      it(`takes a ${rating} given on one over the other's earlier import`, async () => {
+        const b = await importInto(charon, 'charon');
+        age(charon);
+        const a = await importInto(minerva, 'minerva');
+        minerva.addRating(a, rating);
+        exchange(minerva, charon);
+        for (const [database, id] of [[minerva, a], [charon, b]]) {
+          expect(database.getLatestRating(id).rating).to.equal(rating);
+          expect(database.getMedia(id).status).to.equal(status);
+        }
+      });
+    }
+
+    it('goes back to the import\'s rating when the one given is undone', async () => {
+      const a = await importInto(minerva, 'minerva');
+      minerva.addRating(a, 0);
+      expect(minerva.getMedia(a).status).to.equal('skipped');
+      minerva.undoLastRating();
+      expect(minerva.getLatestRating(a)).to.include({ rating: 2, is_default: 1 });
+      expect(minerva.getMedia(a).status).to.equal('kept');
+    });
   });
 
   it('keeps every rating both machines gave before they first synced, so the latest decides alike on both', () => {

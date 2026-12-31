@@ -232,6 +232,30 @@ describe('DatabaseManager', () => {
     });
   });
 
+  it('marks the import ratings a newer machine sent as defaults on upgrade to v17, and corrects the status', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'backdrop-db-v16-'));
+    const dbPath = path.join(dir, 'v16.db');
+    const first = new DatabaseManager(); first.initialize(dbPath);
+    const id = first.addMedia(video());
+    const older = first.addMedia(video({ source_id: 124, path: '/m/124.mp4' }));
+    first.addRating(id, 0);
+    first.addRating(older, 2);
+    // The other machine's import, a second later, as v16 stored it: an ordinary rating, which won
+    first.db.prepare("INSERT INTO sync_log (host, seq, kind, item, payload, created_at) VALUES ('peer', 1, 'rating', 'pexels:123', ?, '2999-01-01 00:00:00')")
+      .run(JSON.stringify({ rating: 2, default: true }));
+    first.db.prepare("INSERT INTO ratings (media_id, rating, orientation, created_at, origin, final) VALUES (?, 2, 'landscape', '2999-01-01 00:00:00', 'peer:1', 1)").run(id);
+    first.setStatus(id, 'kept');
+    first.db.exec('ALTER TABLE ratings DROP COLUMN is_default; PRAGMA user_version = 16');
+    first.close();
+
+    const second = new DatabaseManager(); second.initialize(dbPath);
+    expect(second.getMedia(id).status).to.equal('skipped');
+    expect(second.getLatestRating(id)).to.include({ rating: 0, is_default: 0 });
+    expect(second.getLatestRating(older)).to.include({ rating: 2, is_default: 0 });
+    second.close();
+    await fs.remove(dir);
+  });
+
   describe('ordering and paging media', () => {
     it('orders by rating, last played and playback cost, unrated and unplayed last, and pages with a count', () => {
       const ids = [1, 2, 3, 4].map(n => db.addMedia({ kind: 'video', source: 'local', source_id: n, path: `/m/${n}.mp4`, width: n * 1000, height: 1000 }));

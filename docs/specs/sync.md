@@ -27,7 +27,12 @@ before they synced.
 ## Merging
 
 - **Ratings** merge as a set: a rating from the other machine is added (`final`, so undo here never takes it back).
-  An item's status comes from its latest rating by `created_at`, then id, wherever it was made.
+  An item's status comes from its latest rating, wherever it was made: by `created_at`, then origin (see Time).
+- **An import's own rating** (`library.default_import_rating`) comes after every rating a person gave, whatever their
+  times: its entry has `default: true` in the payload and its row `is_default = 1`. Importing here a file skipped or
+  rated on the other machine therefore keeps that rating on both. A machine on a schema before v17 stores such an entry
+  as an ordinary rating, and its upgrade marks it from the log. Imports from before v17 are not marked, since nothing
+  tells them from ratings a person gave.
 - **Undo** removes the rating its `origin` names, wherever that rating was made, and the status follows.
 - **Speed and bounce**: the latest `created_at` wins (the host id breaks a tie).
 - **Time**: a change made here is stamped no earlier than a second past the newest change to its item already in the

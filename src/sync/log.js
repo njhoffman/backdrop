@@ -163,9 +163,9 @@ function applyRating(database, media, entry, origin) {
   // Every rating is kept, also one both machines gave before they first synced: leaving out one of the same value
   // whatever its time made the latest differ between the machines
   database.db.prepare(`
-    INSERT OR IGNORE INTO ratings (media_id, rating, orientation, resolution, created_at, origin, final)
-    VALUES (?, ?, ?, ?, ?, ?, 1)
-  `).run(media.id, rating, orientation === 'portrait' ? 'portrait' : 'landscape', resolution, entry.created_at, origin);
+    INSERT OR IGNORE INTO ratings (media_id, rating, orientation, resolution, created_at, origin, final, is_default)
+    VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+  `).run(media.id, rating, orientation === 'portrait' ? 'portrait' : 'landscape', resolution, entry.created_at, origin, entry.payload.default === true ? 1 : 0);
 }
 
 // Speed and bounce: the latest change wins, by created_at and then host

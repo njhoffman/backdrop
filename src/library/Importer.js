@@ -305,7 +305,7 @@ export class Importer {
           fps: info.fps ?? null,
           sha256
         });
-        this.database.addRating(mediaId, library.default_import_rating, resolution);
+        this.database.addRating(mediaId, library.default_import_rating, resolution, { isDefault: true });
         return mediaId;
       });
     } catch (error) {
