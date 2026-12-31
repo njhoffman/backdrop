@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.121.0] - 2026-12-31
+
 ### Added
 
 - The database is backed up: every week by the daemon (`library.backup_days`) and before every schema change, in
