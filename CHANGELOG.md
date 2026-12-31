@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.120.2] - 2026-12-31
+
 ### Fixed
 
 - A wallpaper whose mpv dies while it starts is started again within the usual limit, instead of ending up with two

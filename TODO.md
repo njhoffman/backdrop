@@ -237,6 +237,10 @@ Categories: risk cleanup contract security
       `X11Watcher.js`), and CI cannot catch a break, so run stacking, placement and hotplug locally. For
       prompts, check its Node range still has 22.13 and Ctrl-C still throws `ExitPromptError`, which `ask()`
       matches by name; add a test running the real package in a pty. Changelogs not read yet.
+- [ ] **The kept-rofi customize test can time out beside other suites.** (p3) [test] (added 2026-12-31) `menu.integration.test.js:569` passed its 30 s limit once with three parts of the suite running at once.
+      Alone it takes 2-3 s and passed 3 of 3, then again in a full rerun of its part. Its own waits (20 s for the window,
+      15 s per key) add up to more than the limit, so mocha's timeout hides which one was stuck: give the whole test one
+      deadline below 30 s that names the step.
 - [ ] **The Library browser test can time out under load.** (p3) [test] (added 2026-12-31) `pages.browser.test.js:315` waited 15 s for the first `.tile` in one full run at load 32, then passed three times alone.
       Unexplained: the page's requests are answered by stubs, so 15 s is long even then. Since 3.120.2 a wait that times
       out lists the page's requests, its state, the event streams and the load (`withEvidence`): read that when it next

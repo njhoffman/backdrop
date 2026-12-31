@@ -626,7 +626,9 @@ loads them in place of the library (`loadStreams`); each plays once at its speed
 from where it starts (`streamLimits`, `end` from mpv's `time-pos`, since a live stream does not start at zero), and
 state.json names it in the monitor's `stream`. A stream is no library item: nothing is rated, dimmed, bounced or
 smoothed, imports do not join it and an eligibility change leaves it. The load's image hold plays the library's
-images meanwhile. The screensaver's own presets name `3 star videos` (what `screensaver.sources: [rated_videos]` once
+images meanwhile. A stream that fails to load is tried again after 30 s, doubling to 10 minutes until it opens; with none
+playing the library stands in (`streams_away` in state.json) until a stream's host takes a connection
+(`daemon/StreamRetry.js`). The screensaver's own presets name `3 star videos` (what `screensaver.sources: [rated_videos]` once
 planned); `screensaver.sources` and `screensaver.streams` are gone, and a config still setting them is told what
 replaced them. A saved change to `display.wallpapers` resolves the name
 again. The menu's wallpaper pick is a live change of the whole look (`@look`, which instance names cannot be, taking
