@@ -5,7 +5,7 @@ manager that displays everything through mpv IPC sockets. Section 1 covers bugs 
 surveying the current code; the remaining sections are the planned redesign, roughly in
 dependency order.
 
-Reviewed: 2026-12-30
+Reviewed: 2026-12-31
 
 Categories: risk cleanup contract security
 
@@ -57,6 +57,65 @@ Categories: risk cleanup contract security
       on an import or on the daily purge, or say "until the daemon restarts with a changed file". Also fix the
       comments that still say "until the daemon restarts" (`Daemon.js:1432`, `Playlist.js:190`) and the stray
       `retry` comment above `loadHangs`. Tests: an item back after its size or mtime changes.
+- [ ] **An mpv that dies while starting gets two owners, or a 10-minute black screen.** (p2) [bug] (added 2026-12-31) `handleExit` restarts a screen without checking that its own `startScreen` is still running.
+      `src/display/Daemon.js:956` (startScreen), `:717` (startWallpaper), `:1487` (handleExit). Dying before its
+      socket opens: the old `connect` polls the same path while a second mpv starts there after 1 s, so both
+      starts attach to it, load the playlist and record plays twice; if the old connect fails instead, the catch
+      stops `this.screens.get(name)`, the new healthy screen. Dying after the connect: the catch drops the
+      screen and waits 10 minutes, skipping the five-restart budget. Both reproduced with fakes (2026-12-31).
+      Perhaps related to the hotplug item above, without evidence. Fix: abort the connect when the child exits
+      or the screen is replaced, clean up only the screen this start made, send a death during a start through
+      the restart budget. Tests: exit during `connect`, exit during `observeProperty`, a screen replaced while
+      the old connect fails.
+- [ ] **A preset of streams loses every stream after a network outage.** (p2) [bug] (added 2026-12-31) Any load error removes the entry for good, so with the network down each stream goes and the monitor stays black.
+      `Daemon.js:1432` (onLoadFailed); `syncScreenPlaylist` returns early for streams and the health check does
+      not look for an empty playlist, so nothing loads them again. Traced; with real mpv a refused URL gives
+      end-file error in 2-4 s. Fix: keep a stream list and reload it after a growing delay, playing the library
+      meanwhile. Test: every stream fails, the library plays, the streams return.
+- [ ] **start --wallpaper does nothing for a given-up monitor.** (p2) [bug] (added 2026-12-31) The notification for a given-up monitor recommends it, but `setWallpaper` returns early since the wallpaper is already on.
+      `src/display/daemon/ControlRequests.js:173`, the notice at `Daemon.js:1510`; the CLI reports success.
+      Reproduced (no spawn). The done item "A given-up monitor cannot come back without a full restart" lists
+      this route as working. Fix: with it already on, still start the monitors that have no screen; or name
+      `backdrop retry` in the notice. Test: give up, send `{ wallpaper: true }`.
+- [ ] **A hung mpv delays every stop by 15 s.** (p2) [risk] (added 2026-12-31) `stopScreen` waits for `quit` with the client's 15 s timeout before it signals the process group.
+      `Daemon.js:1806`. `backdrop stop`, a hotplug, a hiding preset and load shedding all wait; the last three
+      hold the daemon queue, so CLI requests time out too. The crash path allows only 5 s, then exits leaving
+      that wallpaper running. Reproduced with a socket that never answers (SIGTERM at 15.0 s). Fix: give `quit`
+      0.5-1 s, then signal. Test: a client whose `quit` never settles.
+- [ ] **Deleting a cached copy drops the video instead of playing the original.** (p2) [bug] (added 2026-12-31) Playlist entries hold `edl://` URLs; if the bounce or smooth cache is cleaned under the daemon, each such entry fails and is removed.
+      `Daemon.js:1432`, `src/display/Playlist.js:518`. The library file is fine, but the item stays out until
+      the playlist is loaded or synced again. The gap between removing a copy and `swap` in `Bounce.prune` and
+      `Smooth.prune` can do the same. mpv's failure on an EDL with a missing part reproduced, the drop traced.
+      Fix: when a failed EDL entry's `entryPath` exists, put the plain file in its place and queue the copy
+      again. Test: end-file error on an EDL whose original exists.
+- [ ] **While spanning, every monitor gets colors from the whole wallpaper.** (p3) [bug] (added 2026-12-31) The sample covers the span, but `stripPixels` is given the real monitor, so the full picture is scaled onto each.
+      `src/display/daemon/WallpaperColors.js:53-109`, `:129-157`. A half black, half white picture gives both
+      monitors `#808080` (reproduced). Affects visualizer colors, the veil and overlay colors; ffmpeg also runs
+      once per monitor for the same picture, and `onContrast` (`Daemon.js:1189`) asks for overlays on "span", so
+      state.json misses a dim. Fix: pass the shown screen's monitor, sample once per screen, use
+      `shownOn(screen)`. Test: the two-tone picture.
+- [ ] **Rating, mode and playlist reloads lose a preset's image duration.** (p3) [bug] (added 2026-12-31) `DisplayControl.imageDuration()` reads only the `next` duration or the config, never the wallpaper preset's.
+      `src/display/DisplayControl.js:358`; keeping an inbox image calls `refreshMedia`
+      (`src/services/RatingService.js:146`), which set 300 where the preset asked for 900 (reproduced). Fix:
+      resolve it per monitor in the daemon's order: preset, `next`, config. Test: `refreshMedia`, `mode` and
+      `playlist` with such a preset.
+- [ ] **Enabling power in a running daemon reads the battery once.** (p3) [bug] (added 2026-12-31) With `power.enabled: false` at start no timer is made, so after turning it on, unplugging does nothing until a restart.
+      `Daemon.js:530`, `:1275`, the power branch of `src/display/daemon/ConfigChanges.js`. Reproduced. Fix: keep
+      the timer and set it again in `power.reconfigure()`, which makes `poll_seconds` live too. Test: enable
+      live, change the fake reading, expect a hold.
+- [ ] **Time asleep counts as time played.** (p3) [bug] (added 2026-12-31) Play time and the load and idle windows use the wall clock, and `checkClock` corrects only the schedule, dims and tints.
+      `Daemon.js:1209`, `:1264` (recordPlay), `:1396`, `src/display/IdleGate.js:75`,
+      `src/display/LoadGovernor.js`. After an 8 h suspend, history records 28,800 s for one item (reproduced);
+      traced: a hang forgotten as a clean play, a speed change ending the video at once, the idle gate opening
+      on its first reading. Fix: move these marks forward by the jump in `checkClock`, or use `monotonic`.
+- [ ] **A slow stream can be killed as "drew no frame".** (p3) [risk] (added 2026-12-31) A `path` with no video output 15 s after the start is a kill, and mpv sets `path` before a stream answers.
+      `Daemon.js:1040-1084`. Plausible: seen with a server that never answers, not timed with a real yt-dlp
+      lookup. Fix: 60 s for `screen.stream`, or wait for `file-loaded`. Test: a stream not configured at 15 s is
+      left alone.
+- [ ] **After a duration change the item playing cuts instead of fading.** (p3) [bug] (added 2026-12-31) `applyLimits` gets `elapsed` but no position, so the fade is timed from the start of the item.
+      `Daemon.js:1404`, `ControlRequests.applyDurations`, `Playlist.js` `plannedPlay`; needs `display.fade_ms`.
+      40 s into a 60 s play the fade was set 60 s ahead, not 20 (reproduced). Fix: subtract `elapsed` when no
+      position is given. Test: that case.
 
 ## 4. Media sources
 
@@ -76,6 +135,20 @@ Categories: risk cleanup contract security
       `stripPixels` already does regions); and how to drive the terminal: rewriting `picom.conf` opacity rules means a
       picom reload per change, while `alacritty msg config window.opacity=N` or setting `_NET_WM_WINDOW_OPACITY` (which picom
       honors) changes it live without touching the file.
+- [ ] **A purged local import cannot be brought back by importing it again.** (p3) [bug] (added 2026-12-31) The item keeps its sha256, so the import only records a duplicate.
+      `src/library/Importer.js:253`. When the other machine later keeps it, it is kept here with no file, and
+      `fetchKept` leaves local items out. Reproduced; the same for source items was fixed 2026-12-12. Fix: when
+      the existing item has no file and is kept, copy the file in and set its path. Decide: should a file named
+      on the command line bring back one still skipped (a folder scan should not)?
+- [ ] **Near-duplicate detection.** (p3) [feature] (added 2026-12-31) Only identical bytes count as a duplicate; the same picture at another size, crop or encoding is rated twice.
+      Store a small perceptual hash (dHash of one downscaled decode; a few frames for videos) at import,
+      download and `rescan`, and list close pairs with `backdrop doctor` or a list filter, keeping the larger.
+      Never merge or skip by itself. The decode could be shared with the average brightness item above.
+- [ ] **Automatic database backups.** (p2) [feature] (added 2026-12-31) Ratings exist only in `backdrop.db`, and doctor says "restore the database from a backup" though backdrop makes none.
+      The two copies beside the live database were made by hand (`pre-sync-20261212`, `pre-move-20261226`), and
+      sync covers ratings, not imports, tags or history. `VACUUM INTO` a dated file before a schema migration
+      and weekly from the daemon, the last few kept, checked by doctor. Do "A rating made after restoring a
+      backup never reaches the peer" (section 11) with it.
 
 ## 7. Screensaver
 
@@ -113,6 +186,57 @@ Categories: risk cleanup contract security
 - [x] **History page keys.** (p3) [feature] (added 2026-12-30) (done 2026-12-30 00:40) The History tiles have rating and Play again buttons but no keys;
       1/2/3/s on the focused tile and u, as on Now playing (`onKeys`). A browser test for its buttons too.
 - [x] **A misplaced comment in LibraryService.** (p3) [cleanup] (added 2026-12-30) (done 2026-12-30 00:40) The comment above `remove` describes `play()`.
+- [ ] **The menu gets the printing commands instead of the services.** (p2) [bug] (added 2026-12-31) `index.js` builds `MenuCommand` with `DisplayCommand` and `RatingCommand`, so turning a monitor off fails and playlist picks report an error.
+      `src/index.js:124-130`; `MenuCommand` expects `DisplayService` and `RatingService` (its defaults,
+      `src/commands/MenuCommand.js:1054`). `b` in the monitor picker (`:1508`) and "turn off here" (`:1622`) say
+      "this.display.setMonitorOff is not a function"; a playlist tag applies, then notifies "Cannot destructure
+      property 'monitors'"; playlist warnings after a rating are lost. Reproduced with a fake rofi. Fix: pass
+      the services, sharing one `DisplayControl`. Test: build the menu through index.js's wiring; the unit tests
+      stub these methods and pass.
+- [ ] **mode fails when the target monitor is off or hidden.** (p2) [bug] (added 2026-12-31) After `stop -m B`, `backdrop mode image -m B` exits 1 with "The wallpaper is off while the preset hides it".
+      `src/services/DisplayService.js:493` looks only at `hiddenWallpapers` for a monitor named with `-m`,
+      missing one that is off, and one hidden or off under the pointer; `switchTo` throws before the mode is
+      stored. `next -m B` gives the same wrong reason (`src/display/DisplayControl.js:125`). Reproduced for
+      `-m`. Fix: resolve the monitor first, take `socket: null` as not showing, set the mode and reload the
+      others; give `wallpaperOff` a case naming `backdrop start -m NAME`.
+- [ ] **restart can stop the daemon and then refuse to start it.** (p2) [bug] (added 2026-12-31) `start` checks the visualizer section only when parts are named, which is after `restartDaemon` has sent SIGTERM.
+      `src/services/DisplayService.js:170-191`, `:93`. With a mistake in the section and the running parts
+      differing from the config (visualizer turned on live with `enabled: false`), restart leaves no wallpaper;
+      `just install` runs it. Reproduced with fakes; the systemd path is not affected. Fix: check before `stop`,
+      or start without the visualizer and warn. Test: no signal is sent.
+- [ ] **CI skips the real-daemon tests without saying so.** (p2) [test] (added 2026-12-31) hotplug, placement, stacking and milkglass need `xwinwrap`, which the workflow does not install, and the run stays green.
+      `.github/workflows/test.yml` names only the stacking test as local, and installs Xephyr for a hotplug test
+      that cannot run. The apt step is `continue-on-error`, so a failed mirror also drops the mpv and rofi tests
+      silently. Fix: build xwinwrap in the job (cached), install zsh and sqlite3 by name, and a
+      `BACKDROP_REQUIRE=mpv,rofi,hotplug,placement` list that turns a skip into a failure. The skip conditions
+      are traced; no CI log was read.
+- [ ] **stop says "Not running" while a daemon is starting.** (p3) [bug] (added 2026-12-31) `start` reads `daemon.lock` and says "Still starting"; `stop` does not, exits 0, and the daemon comes up anyway.
+      `src/services/DisplayService.js:129`. Reproduced with a held lock and no state.json. Fix: end the lock's
+      holder and wait, once SIGTERM is known to be handled at every point of `Daemon.start`. Test: a held lock
+      without state.
+- [ ] **The load-preset menu highlights the wrong preset after the first try.** (p3) [bug] (added 2026-12-31) Trying one inserts a `keep` row above the list, but the remembered raw index is restored.
+      `src/commands/MenuCommand.js:1269`, `:2925-2960`. After picking `bars` the highlight is on `subtle`, so
+      Enter to keep it tries `subtle`. Reproduced. Fix: set `menu.selected` from the preset's index plus the
+      offset. Test: the entry selected after the first try.
+- [ ] **Completion does not offer preset names.** (p3) [contract] (added 2026-12-31) `completion --help` says it completes presets, but `visualizer preset <Tab>` offers nothing, nor `retry <Tab>` monitors.
+      `src/utils/helpText.js:414`, `src/utils/helpTopics.js:19-60`, `src/index.js:219`; the generated bash has
+      `2) COMPREPLY=()` for `visualizer`. `auto`, `prefer` and `projectm` lack their words too. Fix: a `presets`
+      helper in `complete-values` with descriptions, the second operand chosen by the action word, monitors for
+      `retry`. Test both shells, with summaries and pages for new fixed words.
+- [ ] **doctor misses the programs that the relay, sync and offload need.** (p3) [bug] (added 2026-12-31) With `audio_relay` on only `playerctl` is checked; `pacat`, `parec`, `ssh` and `rsync` never are, `pactl` only for the visualizer.
+      `src/commands/DoctorCommand.js:44-60`. The done item about flagging a missing pacat or parec shows only as
+      "relay down" while a daemon runs as client. Fix: add them to `TOOLS` with matching `wanted` conditions.
+      Test each condition.
+- [ ] **config.md is behind the config.** (p3) [docs] (added 2026-12-31) It puts the inbox under `$XDG_CACHE_HOME` (under data since 2.67.0) and leaves out whole sections.
+      `docs/specs/config.md:253`: no `audio_relay`, `power`, `offload.accept`/`send`, `display.span`,
+      `schedule`, `rating_weights`, `notify_actions` or `wallpapers`, no `thumbnails`, `bounce` or `smooth`
+      path, and "Saving" says the file is written in two places only. json.md has no row for `copies --json` or
+      `audio --json`; the man page's paths lack `worker`. Test: every default and path appears.
+- [ ] **Dependency updates.** (p3) [chore] (added 2026-12-31) axios 1.23, x11 4.5 and playwright-core 1.66 together; @inquirer/prompts 10 (two majors) on its own.
+      x11 is the exposed one (`terminate`, `close`, `sync`, `fixes` in `src/display/x11.js` and
+      `X11Watcher.js`), and CI cannot catch a break, so run stacking, placement and hotplug locally. For
+      prompts, check its Node range still has 22.13 and Ctrl-C still throws `ExitPromptError`, which `ask()`
+      matches by name; add a test running the real package in a pty. Changelogs not read yet.
 
 ## 9. Music visualizer
 
@@ -156,6 +280,83 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [x] **Tests for artist backgrounds in the helpers.** (p3) [test] (added 2026-12-30) (done 2026-12-30 00:42) `withStrength`/`strengthOf` with `artist@x`,
       `stillBackground`, `staleColors`, and settings refusing `artist@1.5`; and a sleeve page started while
       lightened with a cover behind the lyrics alone, on a sleeve whose version is known.
+- [ ] **Commands to GLava wait behind a running color fade.** (p2) [bug] (added 2026-12-31) `sendCommands` chains on `entry.writing`, which holds the whole fade, sleeps included: up to 30 s for a tint or wallpaper change.
+      `src/visualizer/VisualizerManager.js:1416`, `:1669`. A preset or menu change, a move after a monitor
+      change and the lower frame rate under load all wait, when the colors stay the same (new ones cut the fade
+      short). Reproduced: a reload during a 3 s fade was written after 2.99 s. Fix: let queued commands out
+      between fade steps, in order. Test: a reload during a fade goes out within a step.
+- [ ] **A sleeved restart mid-song switches the look away from lyrics and back.** (p2) [bug] (added 2026-12-31) Closing the connection reports "no lyrics" for the same track, so the song grace does not hold the look.
+      `src/display/daemon/NowPlaying.js:151-178`, `AutoPreset.js:75`. The "loading" message after the reconnect
+      is ignored since the song is not new. Reproduced with a fake follower: lyrics-veil, radials, lyrics-veil.
+      Unchecked: that a real sleeved sends a loading lookup after its restart. Fix: lyrics and words unknown
+      (null) on close. Test: that sequence changes no preset.
+- [ ] **visualizer check ignores projectm.command.** (p3) [bug] (added 2026-12-31) With milkglass outside PATH and its path configured, it says neither program is installed and runs nothing.
+      `src/visualizer/check.js:42`, `:79`, `:88`; the engine honors it (`ProjectmVisualizer.js:212`).
+      Reproduced. Fix: resolve the command per instance, as `sleeveCommand(section)` does. Test: a command given
+      by path, neither name on PATH.
+- [ ] **Preset screenshots are taken while covers are held still.** (p3) [bug] (added 2026-12-31) `blocker()` checks `suspended` but not `lightened`, so a cover look can be saved as a flat dark picture.
+      `src/visualizer/PresetShots.js:72`. Reproduced that nothing blocks it; the picture itself is not seen.
+      Fix: block while `lightened` when the look has a sleeve cover background. Test beside "suspended for the
+      load".
+- [ ] **A raw color #define with a wallpaper-colored preset warns on every recolor.** (p3) [bug] (added 2026-12-31) The define wins and `pipe` is null, but the instance still counts as piping colors, and `pipeColors` throws.
+      `rawColorDefine` in `src/visualizer/settings.js` covers only `source: cycle`;
+      `src/visualizer/palette.js:464`. Throw reproduced, the repeated "Visualizer colors failed" traced. Fix:
+      cover every source, and return null from `colorsFor` without a pipe.
+- [ ] **After a failed GLava reload, resetting a live setting can send nothing.** (p3) [bug] (added 2026-12-31) A change made through a binding never updates `confirmed`, so a later `reload_failed` rewinds `held` past it.
+      `src/visualizer/GlavaVisualizer.js:624`, `:823-834`. Amplify 200 to 250, a bad define, back to 200 sends
+      `[]` (reproduced in the adapter; unchecked that GLava keeps the 250). Fix: record binding-only changes in
+      `confirmed`, or in the last pending entry.
+- [ ] **noteSoftware can run a visualizer sync outside the daemon queue.** (p3) [risk] (added 2026-12-31) sleeve's stderr handling calls `applyLightened()` directly, which can `sync()` during a queued preset switch.
+      `src/visualizer/VisualizerManager.js:665-678`. Traced, no double start produced. The audio and
+      sleeved-hello callbacks go through `this.enqueue` for this reason. Fix: the same here. Test: the call goes
+      through the injected `enqueue`.
+
+## 10. Web interface
+
+- [ ] **Search page: picking results by hand never enables Download.** (p2) [bug] (added 2026-12-31) The change event arrives as `running` in `updateButtons(running)`, and an Event is truthy, so the button stays disabled.
+      `share/web/search.js:34`, `:44`. Only "Select all waiting" enables it, and unticking one box disables it
+      again: everything or nothing, since the page was added. Reproduced in Chrome. Fix: `() =>
+      updateButtons()`. Test: `pages.browser.test.js:430` checks only the button's text; assert it is enabled,
+      click it and check the ids.
+- [ ] **Config page: Reset on one setting discards every other unsaved edit.** (p2) [bug] (added 2026-12-31) The reset handler renders the whole form again from the answer, without a message.
+      `share/web/config.js:147`. Reproduced: an edited `library.trash_days` went back when `display.order` was
+      reset. Fix: put the pending values back after the render, or replace only that row; a `beforeunload`
+      warning while edits are pending fits here too.
+- [ ] **Visualizer page: a card does not follow your own change.** (p2) [bug] (added 2026-12-31) `render()` skips the card holding the focused select or radio, which is the one just used.
+      `share/web/visualizer.js:84`. "From the wallpaper" leaves the pick list hidden; bars to radial leaves the
+      bars title and fields until a later snapshot. Reproduced. Fix: always render the card whose own change was
+      answered, skip it only for other snapshots, and redraw on `focusout`. Test: the source radio and the
+      module select.
+- [ ] **Config page: YAML settings cannot be cleared or set to null.** (p3) [bug] (added 2026-12-31) An empty box or `null` becomes `[]`, which is refused for mappings and nullable settings.
+      `src/services/ConfigService.js:101`. `night_dim` with both inputs, `rating_weights` and `wallpapers` with
+      an empty box (reproduced). Only Reset works, which cannot override a shared value for one host. Fix: null
+      for nullable fields, `{}` for mappings.
+- [ ] **A refused change leaves the control showing the refused value.** (p3) [bug] (added 2026-12-31) `act()` only shows a toast, and the server sends a snapshot only after a success.
+      `share/web/common.js`; the Now page's switches, speed, dim and bounce, the Visualizer controls and the
+      Library dialog. Reproduced for three. Fix: on an error draw again from the last snapshot. The Library page
+      likewise changes `page` before its load succeeds, so a failed Next leaves the address on page 2 and the
+      next press skips a page.
+- [ ] **Search page: a slow earlier search replaces the newer results.** (p3) [bug] (added 2026-12-31) `search()` has no request counter, unlike the Library and History pages; `poll()`'s re-read has the same gap.
+      `share/web/search.js:51`, `:91`. Reproduced: Download would then fetch from the wrong list. Fix: one
+      ticket for both.
+- [ ] **Search page: picks made during a download are lost when it ends.** (p3) [bug] (added 2026-12-31) `poll()` ends with `render()`, which rebuilds every tile unticked.
+      `share/web/search.js:91`. Reproduced. Fix: keep the picked ids still waiting. One change and one browser
+      test with the two search items above.
+- [ ] **The event stream can send an older snapshot last.** (p3) [risk] (added 2026-12-31) Each debounce starts its own `snapshot()` with nothing ordering them, and one mpv can take 5 s to answer.
+      `src/web/events.js:72`, `:114`. Reproduced with a slow first snapshot; the page keeps the old item until
+      the next change. Fix: one snapshot at a time with a "run again" flag, which also stops them piling up.
+      Test: `events.test.js` with a delayed first one.
+- [ ] **Event stream snapshots use an outdated config.** (p3) [bug] (added 2026-12-31) `refreshConfig()` runs only for `/api/` requests, and an open Now page makes none.
+      `src/web/server.js:77`, `:311`. After a hand edit to `video_loop` the snapshot still said `loop`
+      (reproduced); default durations, eligible counts and config warnings go the same way. Fix: await it in the
+      hub's snapshot callback. Test: change the file, then `hub.changed()`.
+- [ ] **Keyboard focus and error messages get lost when pages redraw.** (p3) [bug] (added 2026-12-31) The preset gallery and History tiles are rebuilt on each snapshot, so focus drops to the body whenever a wallpaper advances.
+      `renderGallery` in `share/web/visualizer.js`, `renderPlays` in `share/web/history.js`. The toast also sits
+      outside the Library's modal dialog, dimmed under its backdrop. Reproduced. Fix: update elements by key or
+      put the focus back; make the toast a `popover`.
+- [ ] **Open tabs reconnect after backdrop web restarts.** (p3) [feature] (added 2026-12-31) Every upgrade makes a new token; `web --open` stores it, but the tabs already open keep theirs until reloaded.
+      `share/web/common.js:10` reads the token once. On a `storage` event for it, or a 401 when the stored one
+      differs, take the stored one and reopen the stream. Test: two pages in one browser context.
 
 ## 11. Two machines
 
@@ -186,6 +387,71 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [x] **The relay's restart delay survives a stop.** (p3) [bug] (added 2026-12-30) (done 2026-12-30 00:44) `RelayPipe.start()` resets `restarts` and
       `lastError` but not `delay`, so after a relay that flapped to `maxDelay` is held off and started again, its
       first failure waits the whole `maxDelay`. Reset it there. Also a test that `audio_hold` ends a running relay.
+- [ ] **Importing a file here overrides the other machine's rating.** (p1) [bug] (added 2026-12-31) An import logs `default_import_rating` as an ordinary rating stamped now, so it beats an earlier skip or 3 on both machines.
+      `src/library/Importer.js:308`, `addRating` in `src/database/DatabaseManager.js:638`, `src/sync/log.js:88`.
+      Reproduced: A skips a wallpaper, B imports the same file later, and it is kept at 2 on both, its file
+      moved out of A's trash; a 3 becomes a 2. sync.md says the import applies the waiting entries;
+      `test/sync/log.test.js:112` passes only because it uses `addMedia` with no rating. Fix: mark it a default
+      in the payload and rank it below any rating a person gave, or leave it out of the log and skip it when the
+      log has ratings for that sha256. Decide: defaults backfilled by schema v15 cannot be told apart for
+      certain. Test through the real `Importer`, both orders, for a skip and a 3.
+- [ ] **A sync that moves a file but cannot save its path orphans the item.** (p2) [bug] (added 2026-12-31) `follow()` moves, then calls `updateMedia`; if that throws, the row names the old path for good.
+      `src/services/SyncService.js:254`. Reproduced with "database is locked"; the next sync tries the old path
+      and fails again. `RatingService.moveAndCommit` moves the file back. Fix: share that, and adopt a file
+      already at the target when the source is gone.
+- [ ] **A failing offload upload is retried in a tight loop.** (p2) [bug] (added 2026-12-31) An rsync error outside the connection codes keeps the host and puts the job back at the front, which starts at once.
+      `src/offload/RemoteEncoder.js:215`, `src/display/daemon/Bounce.js:168`, `Smooth.js:287`. rsync's 11 (disk
+      full there) gave 66 uploads in 0.5 s with a fake (Bounce run, Smooth read); it also blocks every other
+      encode. Keep the deliberate retry for a source moved mid-upload (23, 24). Fix: requeue at once only when
+      the path changed, else drop the host until its next check or give up after 2-3.
+- [ ] **A silent sync client blocks all syncing on the peer.** (p2) [risk] (added 2026-12-31) `serve()` holds `sync.lock` and waits for the client with no time limit.
+      `src/services/SyncService.js:111-140`. A laptop suspended there leaves a live process holding the lock:
+      the peer's own syncs return busy and clients hear "a sync is running there". Lock reproduced; how soon
+      sshd notices is unchecked. Fix: `EXCHANGE_TIMEOUT_MS` on both reads. Test: a client that sends only its
+      hello.
+- [ ] **Sync downloads the same unusable items in full every night.** (p2) [bug] (added 2026-12-31) A kept item whose file fails the size check is tried again after 24 h, for ever.
+      `DOWNLOAD_RETRY_MS` in `src/services/SyncService.js:25`, the check at
+      `src/commands/DownloadCommand.js:266`. Minerva's log has #537, #587, #744 and #833 (Pexels videos listed
+      as 2560x1440) fetched and refused each night from 2026-12-27 to 12-30. Fix: remember the variant refused
+      for its real size and skip it until the monitors or `allow_upscale` change; try the next larger variant;
+      show such items in `sync status`. Find out why the listed and probed sizes differ.
+- [ ] **Sync holds kept downloads back without telling anyone.** (p2) [feature] (added 2026-12-31) Below `sync.min_free_gb` kept items wait, and only the log says so, every 5 minutes.
+      `downloadAllowance` in `src/services/SyncService.js:78`. On minerva it lasted from 2026-12-12 to 12-27:
+      4,154 identical warnings and nothing in `sync status` or doctor. Fix: put the reason and the number
+      waiting into `sync-status.json`, show them in `sync status` and doctor (which has no sync check; add a
+      failed or old last sync), notify once, and log only when it starts and ends.
+- [ ] **One rate limit holds back kept items nobody tried for a day.** (p3) [bug] (added 2026-12-31) A 429 ends the run at the first item, but `fetchKept` marks the whole batch as failed for 24 h.
+      `src/services/SyncService.js:300`, `DownloadCommand.js:223`. 1 tried, 5 held (reproduced); an internet
+      outage does the same (traced). Fix: mark only items the summary names as refused, short or without a
+      variant; a short wait for a 429 or a connection error.
+- [ ] **A rating made after restoring a backup never reaches the peer.** (p3) [bug] (added 2026-12-31) It reuses a sequence number the peer already holds for another change, so the peer takes it as seen.
+      `logChange` in `src/database/DatabaseManager.js:367`, `src/sync/log.js:14`. 3.113.1 helps only once a sync
+      has returned the old entries. Reproduced: the two stay different with no error. Fix: when the peer's
+      `seen` for this host is above our own highest, take a new `sync.host` and renumber the entries that
+      collide. Test: restore a copy, rate, sync twice.
+- [ ] **Speeds can swap between machines for a file imported on one.** (p3) [bug] (added 2026-12-31) `sha256:HASH` here and `pexels:N` there are the same item, but "latest wins" compares only equal keys.
+      `src/sync/log.js:172`, `changeTime` in `DatabaseManager.js:357`; bounce too. A 0.5 then B 0.75 ends with A
+      0.75 and B 0.5 (reproduced). Fix: compare across every key that resolves to the row. Test: both
+      attributes, both orders.
+- [ ] **Sorting by rating uses the row id, not the latest rating.** (p3) [bug] (added 2026-12-31) `MEDIA_ORDERS.rating` was missed when the filters moved to `LATEST_RATING` on 2026-12-12.
+      `src/database/DatabaseManager.js:18`; the Library page's sort and which videos Smooth takes first. An
+      older rating arriving by sync sorts a 3 below a 2 (reproduced). Fix: use `LATEST_RATING`, defined above
+      it. Test: `findMedia({ order: 'rating' })`.
+- [ ] **A finished offload copy is encoded again when only its download failed.** (p3) [perf] (added 2026-12-31) The worker has deleted the source by then and never looks for an existing `out/` file.
+      `src/offload/RemoteEncoder.js:237`, `src/offload/worker.js:188-213`. The retry uploads and encodes again,
+      hours for RIFE, while the copy sits there for a day. Traced. Fix: a small record beside each finished
+      copy, checked before the upload. Test: the same job twice encodes once.
+- [ ] **Reconfiguring the audio relay can leave the lyrics on a dead tunnel.** (p3) [bug] (added 2026-12-31) If the tunnel becomes ready while `stop()` is ending the pipe, the pages get the route and nobody takes it back.
+      `src/display/daemon/AudioRelay.js:102`. A narrow race, reproduced with `onReady` fired from a fake
+      `stop()`. Fix: ignore `onReady` once stopping, or `useSleeved(null)` again after the stop.
+- [ ] **Stopping the relay while its pipe restarts leaves the null sink.** (p3) [bug] (added 2026-12-31) `reopen()` is inside `makeSink()` when `stop()` lists the modules to remove, so the sink loads afterwards.
+      `src/audio/RelayPipe.js:93`, `:117`. A narrow race, reproduced with a fake pactl. Fix: await a pending
+      `reopen()` before `release()`.
+- [ ] **The sync, database and offload specs are behind the code.** (p3) [docs] (added 2026-12-31) database.md says schema 15 (it is 16) and lacks `hangs`; sync.md describes the old backfill and rating order.
+      sync.md: a backfilled rating of the same value is kept since 3.113.1, and the status order is by origin
+      before id. database.md: also `sync.downloads_recent`. offload.md lists progress under "Not yet" though it
+      was done in 3.28.0, and its failure codes lack `refused` and `stopped`. Test: database.md names
+      `SCHEMA_VERSION` and every table.
 
 ## 13. Deep scan (2026-12-12, second pass)
 
