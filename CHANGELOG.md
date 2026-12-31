@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `backdrop restart` checks the visualizer section before it stops the daemon, instead of leaving no wallpaper when the
   section has a mistake.
 - After a duration change the item playing fades out at its new end (`display.fade_ms`) instead of cutting.
+- Web pages: a link followed right after opening the address `backdrop web` printed no longer lands on a page that says
+  it has no token.
 
 ## [3.120.2] - 2026-12-31
 

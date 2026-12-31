@@ -7,22 +7,14 @@ import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { FLASH_SINCE, FORK_SINCE, FORK_THEME, forkView, LAYOUT_SINCE, MenuCommand, minimalView, panelView, rofiFork } from '../../src/commands/MenuCommand.js';
 import { makeConfig, silentLogger, writeDaemonState } from '../helpers/fakes.js';
+import { canRun } from '../helpers/require.js';
 
 // The menus drawn by real rofi on a virtual X server: rofi's theme parser and key bindings, which the unit
 // tests (fake views) cannot see. rofi reports a bad -theme-str on stderr ("Failed to parse -theme-str"),
 // shows an error window and exits 65, so every run asserts a clean stderr. A screenshot of each menu is
 // kept in the test's directory and named in the failure, since layout problems only show in pixels.
 
-function hasCommand(name) {
-  try {
-    execFileSync('which', [name], { stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-const available = ['Xvfb', 'rofi', 'xdotool', 'import'].every(hasCommand);
+const available = canRun('rofi', ['Xvfb', 'rofi', 'xdotool', 'import']);
 // The rofi fork's row features (details, previews, steps, breadcrumbs), for forkView
 const build = available ? rofiFork(execFileSync('rofi', ['-version'], { encoding: 'utf8' })) : 0;
 const forked = build >= FORK_SINCE;
@@ -592,29 +584,36 @@ async function startXvfb(attempts = 3) {
           control: async () => ({ monitors, visualizer })
         });
         let finished = false;
+        // One deadline for every wait, inside the test's 30 s, so the step that is stuck fails by its name
+        const deadline = Date.now() + 25000;
+        const until = async (step, check) => {
+          while (!check()) {
+            if (Date.now() >= deadline) throw new Error(`stuck ${step}: ${draws} menus drawn, ${runs.length} rofi started, window ${rofiWindow() || 'none'}, load ${os.loadavg()[0].toFixed(1)}`);
+            await sleep(50);
+          }
+        };
         const opened = command.open({ page: 'visualizer' }).finally(() => { finished = true; });
-        for (let waited = 0; !draws && waited < 20000; waited += 50) await sleep(50);
+        await until('before the first menu was drawn', () => draws);
         // The keys and the menus they lead to: customize, back to the visualizer menu, and out of it
         const drawsAfter = [];
         for (const key of ['c', 'Escape', 'Escape']) {
           const before = draws;
-          const deadline = Date.now() + 15000;
-          for (let waited = 0; !rofiWindow() && waited < 20000; waited += 50) await sleep(50);
+          await until(`waiting for rofi's window before ${key}`, rofiWindow);
           await sleep(300);
-          while (draws === before && !finished && Date.now() < deadline) {
+          while (draws === before && !finished) {
+            if (Date.now() >= deadline) await until(`on ${key}, which the menu did not answer`, () => false);
             const shot = path.join(dir, `menus-${screenshots.length}.png`);
             execFileSync('import', ['-window', 'root', shot], { env, timeout: 5000 });
             screenshots.push(shot);
             xdotool(['key', key]);
             for (let waited = 0; draws === before && !finished && waited < 2000; waited += 50) await sleep(50);
           }
-          if (draws === before && !finished) throw new Error(`the menu did not answer ${key}`);
           drawsAfter.push(finished ? 'closed' : draws);
         }
+        await until('closing the menu', () => finished);
         await opened;
         expect(drawsAfter).to.deep.equal([2, 3, 'closed']);
-        for (let waited = 0; rofiWindow() && waited < 5000; waited += 50) await sleep(50);
-        expect(rofiWindow()).to.equal('');
+        await until('waiting for rofi\'s window to go', () => !rofiWindow());
         expect(await fs.pathExists(socketPath)).to.be.false;
         // The visualizer menu, customize, the visualizer menu again: at most one rofi each, fewer where the shapes match
         expect(runs.length).to.be.within(1, 3);

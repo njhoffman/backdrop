@@ -4,12 +4,15 @@
 // This run's token: the address `backdrop web` printed carries it once, and it is kept in localStorage (only this
 // origin, this port, reads it), so a page opened in another tab has it too. It leaves the address bar at once. A token
 // given in the address is kept only once the server took it: the pages load without one, so any site could open
-// one with ?token=junk, which would otherwise replace the good token (and its refusal then remove it).
+// one with ?token=junk, which would otherwise replace the good token (and its refusal then remove it). Until then
+// sessionStorage has it, for this tab alone: a link followed before the first answer opens a page that needs it too.
 const TOKEN_KEY = 'backdrop-token';
 const given = new URLSearchParams(location.search).get('token');
-const token = given ?? localStorage.getItem(TOKEN_KEY) ?? '';
-let tokenKept = !given;
+const waiting = given ?? sessionStorage.getItem(TOKEN_KEY);
+const token = waiting ?? localStorage.getItem(TOKEN_KEY) ?? '';
+let tokenKept = waiting === null;
 if (given) {
+  sessionStorage.setItem(TOKEN_KEY, given);
   const params = new URLSearchParams(location.search);
   params.delete('token');
   const rest = params.toString();
@@ -22,6 +25,7 @@ function keepToken() {
   if (tokenKept) return;
   tokenKept = true;
   localStorage.setItem(TOKEN_KEY, token);
+  sessionStorage.removeItem(TOKEN_KEY);
 }
 
 function accepted(response) {
@@ -37,6 +41,7 @@ export function withToken(url) {
 function refused(response) {
   if (response.status !== 401) return;
   // Only the token this page used: a refused address token leaves the kept one alone
+  if (sessionStorage.getItem(TOKEN_KEY) === token) sessionStorage.removeItem(TOKEN_KEY);
   if (localStorage.getItem(TOKEN_KEY) === token) localStorage.removeItem(TOKEN_KEY);
   toast('This page has no token for this run of backdrop web: open the address it printed', true);
 }

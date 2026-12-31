@@ -9,6 +9,7 @@ import { styleFields } from '../../src/visualizer/styleFields.js';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { WebServer } from '../../src/web/server.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
+import { canRun } from '../helpers/require.js';
 
 // The real pages and their scripts in headless Chrome, against a server with stand-in services, so a script error, a
 // blocked request (the content security policy) or a page that draws nothing fails here. Skipped when no Chrome or
@@ -118,7 +119,7 @@ const { DISPLAY: _display, WAYLAND_DISPLAY: _wayland, XAUTHORITY: _authority, ..
 
 const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'top-left', lyrics_align: 'left', lyrics_background: '#000000a0', style: {} } };
 
-(executablePath && chromium ? describe : describe.skip)('web pages in a browser', function () {
+(canRun('browser', [], { 'Chrome or Chromium': executablePath, 'playwright-core': chromium }) ? describe : describe.skip)('web pages in a browser', function () {
   this.timeout(60000);
   const token = 'browser-test-token-0123456789';
   const monitor = { name: 'DP-1', width: 1920, height: 1080 };
@@ -257,6 +258,14 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     expect(failure).to.match(/Timeout 300ms exceeded/);
     expect(failure).to.match(/page after \d+ ms: complete, 1 tiles, toast: none; \d event streams; load /);
     expect(failure).to.match(/GET \/api\/media: 200 in \d+ ms/);
+    await within('closing a page', page.close());
+  });
+
+  it('has the token on a page opened while the first one still waits for the server to take it', async () => {
+    const answer = display.status;
+    display.status = async (...args) => { await new Promise(resolve => setTimeout(resolve, 700)); return answer(...args); };
+    const page = await open('/library');
+    await page.waitForSelector('.tile');
     await within('closing a page', page.close());
   });
 
