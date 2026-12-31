@@ -8,15 +8,9 @@ import {
   visibleRegion, sampleMedia, stripPixels, mainColors, sleeveClusters, pickColors, ensureContrast, contrastRatio, shownAverage, veilBackground, veilKind, veilStrength, coverPaletteColors, scaleVeil, DEFAULT_VEIL, VEIL_KINDS, withStrength, strengthOf, lyricColors, wallpaperLyrics,
   paletteColors, toHsl, fromHsl, turnHue
 } from '../../src/visualizer/palette.js';
+import { canRun } from '../helpers/require.js';
 
-const hasFfmpeg = (() => {
-  try {
-    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const hasFfmpeg = canRun('ffmpeg', ['ffmpeg', 'ffprobe']);
 
 // A sample whose rows are given colors, top to bottom, each row band equally tall
 function bandedSample(width, height, bands) {

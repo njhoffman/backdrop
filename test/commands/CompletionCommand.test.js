@@ -9,11 +9,12 @@ import sinon from 'sinon';
 import { CompletionCommand } from '../../src/commands/CompletionCommand.js';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { makeConfig } from '../helpers/fakes.js';
+import { canRun } from '../helpers/require.js';
 
 const capture = fileURLToPath(new URL('../helpers/zsh-capture.zsh', import.meta.url));
-const hasZsh = spawnSync('zsh', ['-fc', 'zmodload zsh/zpty'], { encoding: 'utf8' }).status === 0;
+const hasZsh = canRun('zsh', [], { 'zsh with zsh/zpty': spawnSync('zsh', ['-fc', 'zmodload zsh/zpty'], { encoding: 'utf8' }).status === 0 });
 const hasBash = spawnSync('bash', ['-c', 'compgen -W x'], { encoding: 'utf8' }).status === 0;
-const hasSqlite = spawnSync('sqlite3', ['-version'], { encoding: 'utf8' }).status === 0;
+const hasSqlite = canRun('sqlite', ['sqlite3']);
 const hasJq = spawnSync('jq', ['--version'], { encoding: 'utf8' }).status === 0;
 // A running daemon's state: its overlays (and other entries) have names too, which are no monitors. The scripts read the
 // monitors with jq, else through `backdrop complete-values monitors`, which these tests cannot reach without an install.
@@ -157,7 +158,8 @@ describe('CompletionCommand', () => {
     });
   });
 
-  (hasBash ? describe : describe.skip)('in bash', () => {
+  (hasBash ? describe : describe.skip)('in bash', function () {
+    this.timeout(20000);
     let script;
     beforeEach(async () => {
       script = path.join(dir, 'backdrop.bash');

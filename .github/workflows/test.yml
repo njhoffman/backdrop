@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     # A hung apt once held a job for over 20 minutes; a run takes about 2
     timeout-minutes: 15
+    env:
+      XWINWRAP: ec32e9b72539de7e1553a4f70345166107b431f7
     strategy:
       fail-fast: false
       matrix:
@@ -22,13 +24,32 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
-      # For the integration tests, which skip themselves without these, so a stalled mirror costs only those.
-      # xwinwrap and GLava are not packaged, so the stacking test stays local.
+      # For the integration tests, which skip themselves without these. BACKDROP_REQUIRE below fails the ones that should
+      # run here and cannot, so a stalled mirror still leaves every other test's result.
       - name: Install integration test tools
         timeout-minutes: 5
         continue-on-error: true
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends mpv ffmpeg xvfb xserver-xephyr rofi xdotool imagemagick
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends mpv ffmpeg xvfb xserver-xephyr rofi xdotool imagemagick x11-xserver-utils zsh sqlite3 gcc libc6-dev libx11-dev libxext-dev libxrender-dev
+      # Not packaged: built from a fixed commit, and kept between runs
+      - uses: actions/cache@v6
+        id: xwinwrap
+        continue-on-error: true
+        with:
+          path: ~/xwinwrap
+          key: xwinwrap-${{ runner.os }}-${{ runner.arch }}-${{ env.XWINWRAP }}
+      - name: Build xwinwrap
+        if: steps.xwinwrap.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          mkdir -p ~/xwinwrap
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/r00tdaemon/xwinwrap/$XWINWRAP/xwinwrap.c" -o /tmp/xwinwrap.c
+          gcc -O2 /tmp/xwinwrap.c -lX11 -lXext -lXrender -o ~/xwinwrap/xwinwrap
+      - run: sudo install ~/xwinwrap/xwinwrap /usr/local/bin/xwinwrap
+        continue-on-error: true
       - run: npm ci
+      # Not here: milkglass and GLava, which are built from the user's own repositories
       - run: npm run test:brief
+        env:
+          BACKDROP_REQUIRE: mpv,rofi,hotplug,placement,stacking,browser,zsh,sqlite,ffmpeg

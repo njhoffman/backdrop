@@ -8,6 +8,7 @@ import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { Daemon } from '../../src/display/Daemon.js';
 import { withX11 } from '../../src/display/x11.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
+import { canRun } from '../helpers/require.js';
 
 // Where the wallpaper window ends up on a virtual X server with a real xwinwrap and mpv. Without a virtual root,
 // xwinwrap parents its window into a viewable window the size of the screen: a maximized terminal on minerva
@@ -16,16 +17,7 @@ import { makeConfig, silentLogger } from '../helpers/fakes.js';
 
 const CLIENT = fileURLToPath(new URL('../fixtures/standin-client.mjs', import.meta.url));
 
-function hasCommand(name) {
-  try {
-    execFileSync('which', [name], { stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-const available = ['Xvfb', 'xwinwrap', 'mpv', 'ffmpeg', 'xrandr'].every(hasCommand);
+const available = canRun('placement', ['Xvfb', 'xwinwrap', 'mpv', 'ffmpeg', 'xrandr']);
 
 function startXvfb() {
   return new Promise((resolve, reject) => {

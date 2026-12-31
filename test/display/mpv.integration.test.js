@@ -14,15 +14,7 @@ import { loadPlaylist, syncPlaylist, lastMediaKey, removeFailedEntry, replaceEnt
 import { makeConfig, silentLogger, writeDaemonState } from '../helpers/fakes.js';
 import { startMpv } from '../helpers/mpv.js';
 import { bounceUrl } from '../../src/display/bounce.js';
-
-function hasCommand(name) {
-  try {
-    execFileSync('which', [name], { stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-}
+import { canRun } from '../helpers/require.js';
 
 function makeVideo(file, size) {
   execFileSync('ffmpeg', [
@@ -44,6 +36,8 @@ async function waitFor(check, timeout = 15000) {
   throw new Error('Timed out waiting for mpv');
 }
 
+const available = canRun('mpv', ['mpv', 'ffmpeg', 'setpriv']);
+
 // Runs a headless mpv (no window, no audio) to check the IPC commands backdrop sends
 describe('mpv integration', function () {
   this.timeout(30000);
@@ -54,9 +48,7 @@ describe('mpv integration', function () {
   let db;
 
   before(function () {
-    if (!hasCommand('mpv') || !hasCommand('ffmpeg')) {
-      this.skip();
-    }
+    if (!available) this.skip();
   });
 
   beforeEach(async () => {
@@ -395,9 +387,7 @@ describe('the test mpv helper', function () {
   this.timeout(15000);
 
   before(function () {
-    if (!hasCommand('mpv') || !hasCommand('setpriv')) {
-      this.skip();
-    }
+    if (!available) this.skip();
   });
 
   it('ends its mpv when the test process is killed outright, which no exit handler hears', async () => {

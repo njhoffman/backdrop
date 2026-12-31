@@ -204,7 +204,7 @@ Categories: risk cleanup contract security
       differing from the config (visualizer turned on live with `enabled: false`), restart leaves no wallpaper;
       `just install` runs it. Reproduced with fakes; the systemd path is not affected. Fix: check before `stop`,
       or start without the visualizer and warn. Test: no signal is sent.
-- [~] **CI skips the real-daemon tests without saying so.** (p2) [test] (added 2026-12-31) hotplug, placement, stacking and milkglass need `xwinwrap`, which the workflow does not install, and the run stays green.
+- [x] **CI skips the real-daemon tests without saying so.** (p2) [test] (added 2026-12-31) (done 2026-12-31 16:12) hotplug, placement, stacking and milkglass need `xwinwrap`, which the workflow does not install, and the run stays green.
       `.github/workflows/test.yml` names only the stacking test as local, and installs Xephyr for a hotplug test
       that cannot run. The apt step is `continue-on-error`, so a failed mirror also drops the mpv and rofi tests
       silently. Fix: build xwinwrap in the job (cached), install zsh and sqlite3 by name, and a

@@ -9,6 +9,7 @@ import { Daemon, controlPath, readState } from '../../src/display/Daemon.js';
 import { withX11 } from '../../src/display/x11.js';
 import { configureX11Watch } from '../../src/display/X11Watcher.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
+import { canRun } from '../helpers/require.js';
 
 // The daemon's stacking on a virtual X server: a real daemon runs xwinwrap and mpv, and the visualizer is a
 // stand-in window (test/fixtures/standin-visualizer.mjs) that lowers itself after it maps, as GLava does.
@@ -19,16 +20,7 @@ import { makeConfig, silentLogger } from '../helpers/fakes.js';
 const STANDIN = fileURLToPath(new URL('../fixtures/standin-visualizer.mjs', import.meta.url));
 const OVERLAY = fileURLToPath(new URL('../fixtures/standin-overlay.mjs', import.meta.url));
 
-function hasCommand(name) {
-  try {
-    execFileSync('which', [name], { stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-const available = ['Xvfb', 'xwinwrap', 'mpv', 'ffmpeg', 'xdotool', 'xrandr'].every(hasCommand);
+const available = canRun('stacking', ['Xvfb', 'xwinwrap', 'mpv', 'ffmpeg', 'xdotool', 'xrandr']);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const STACK_BELOW = 1;
 

@@ -32,7 +32,8 @@ and is skipped when mpv or ffmpeg is missing. `test/commands/menu.integration.te
 (add and remove cannot be simulated there), and `test/display/stacking.integration.test.js` runs
 a real daemon there with a stand-in visualizer window (Daemon's `createVisualizer` option), since GLava opens no
 window under Xvfb; `test/display/placement.integration.test.js` starts one over a screen-sized stand-in window, which
-xwinwrap parents into, to check the daemon moves the wallpaper back to the root. `test/web/pages.browser.test.js` loads every web page in headless Chrome through `playwright-core` (a devDependency
+xwinwrap parents into, to check the daemon moves the wallpaper back to the root. Which of these can run is decided by `canRun(group, commands)` (`test/helpers/require.js`); `BACKDROP_REQUIRE=mpv,rofi,...` makes a group that cannot run fail a test, as CI
+does for all but milkglass and GLava. `test/web/pages.browser.test.js` loads every web page in headless Chrome through `playwright-core` (a devDependency
 that downloads no browser) against stand-in services, failing on any script error, failed request or content security
 policy violation; it is skipped without Chrome or Chromium installed. Its Chrome gets a missing D-Bus address, since a desktop bus slow to answer stalls `newPage()`, which has no timeout. `test/sources/pexels.live.test.js` calls the real Pexels API only with `BACKDROP_LIVE_TESTS=1` and
 `PEXELS_API` set (three requests); routine runs skip it.

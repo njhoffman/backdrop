@@ -8,6 +8,7 @@ import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { Daemon } from '../../src/display/Daemon.js';
 import { withX11 } from '../../src/display/x11.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
+import { canRun } from '../helpers/require.js';
 
 // The installed milkglass run by a real daemon over a real wallpaper, on a virtual X server (drawn in software): its
 // window goes above the wallpaper, it takes commands and its events reach the daemon, and it ends with the daemon.
@@ -24,9 +25,9 @@ function output(file, ...args) {
 const atoms = createRequire(import.meta.url)('x11/lib/stdatoms');
 const ownAtoms = new Set(Object.keys(atoms));
 
-const found = ['Xvfb', 'xwinwrap', 'mpv', 'ffmpeg', 'xdotool', 'xrandr', 'milkglass'].every(name => output('which', name));
 // From 0.3 it takes the commands sent here
-const available = found && /^milkglass (0\.([3-9]|\d\d)|[1-9])/.test(output('milkglass', '--version'));
+const available = canRun('milkglass', ['Xvfb', 'xwinwrap', 'mpv', 'ffmpeg', 'xdotool', 'xrandr'],
+  { 'milkglass 0.3': /^milkglass (0\.([3-9]|\d\d)|[1-9])/.test(output('milkglass', '--version')) });
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // A preset of its own, so nothing in ~/.projectM is needed

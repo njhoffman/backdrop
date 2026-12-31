@@ -6,6 +6,7 @@ import path from 'path';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { Daemon, readState } from '../../src/display/Daemon.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
+import { canRun } from '../helpers/require.js';
 
 // A layout change on a real X server: a real daemon polls the real xrandr and restarts the wallpaper of a
 // monitor whose resolution changed. Xephyr (nested in an Xvfb, so nothing shows on the desktop) can change its
@@ -13,16 +14,7 @@ import { makeConfig, silentLogger } from '../helpers/fakes.js';
 // ignored, and `--delmonitor` crashes Xephyr), so attaching and removing monitors stay with the fake xrandr
 // in Daemon.test.js and a check on real hardware.
 
-function hasCommand(name) {
-  try {
-    execFileSync('which', [name], { stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-const available = ['Xvfb', 'Xephyr', 'xwinwrap', 'mpv', 'ffmpeg', 'xrandr'].every(hasCommand);
+const available = canRun('hotplug', ['Xvfb', 'Xephyr', 'xwinwrap', 'mpv', 'ffmpeg', 'xrandr']);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // An X server started with -displayfd, resolving to { display, stop } once it accepts clients
