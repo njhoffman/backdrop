@@ -21,8 +21,8 @@ has no shared id; an item with neither is not logged. Each entry has its `create
 
 A rating keeps the entry that made it in `ratings.origin` (`host:seq`). The migration logs every rating there was
 (marked `backfill`) and every speed and bounce set, so the first exchange carries the whole history. A backfilled
-rating that arrives for an item already holding a rating of the same value is not added again: both machines rated it
-before they synced.
+rating is added like any other, also to an item already holding one of the same value: 3.113.0 left those out, which
+could leave the machines with different statuses, and since 3.113.1 a sync adds the rows it had left out.
 
 ## Merging
 

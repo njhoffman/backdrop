@@ -23,7 +23,8 @@ Agreed 2026-11-15. A laptop (charon) has its reversed (bounce) and smoothed copi
    size?, target? } }`. `key` is the copy's key (`copyKey`: a sha256, or `<sha256>@<speed>.reversed`), so copies
    keep their names everywhere.
 3. The worker answers JSON lines: `waiting` (another job holds `worker.lock`), `started`, then `done { file }` or
-   `failed { code, error }` (`protocol`, `invalid`, `input`, `unsupported`, `encode`, `rife-timeout`).
+   `failed { code, error }` (`protocol`, `invalid`, `input`, `unsupported`, `encode`, `rife-timeout`, and `refused` and
+   `stopped`, see Seeing and switching it).
 4. rsync fetches `<dir>/out/<file>` with `--remove-source-files` to `<target>.remote.tmp`, renamed into place. A
    smoothed copy's size record is written here.
 
@@ -75,8 +76,6 @@ The client's `state.json` has `offload_status: { send, paused, checked_at, hosts
 asked answered (`available`, `accepting`, `smooth`, `version`, `jobs`, `reason`); the check writes the state again.
 
 ## Not yet
-
-- Progress in the job records (RIFE's chunk n of m, ffmpeg's percentage).
 
 - The worker fetching Pexels sources itself, which would save the upload when away from home.
 - More than one job at a time, or several hosts at once.

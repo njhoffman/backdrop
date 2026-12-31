@@ -29,6 +29,14 @@ describe('DatabaseManager', () => {
   });
 
   describe('initialization', () => {
+    it('has its schema version and every table in docs/specs/database.md', () => {
+      const spec = fs.readFileSync(new URL('../../docs/specs/database.md', import.meta.url), 'utf8');
+      expect(spec).to.include(`(currently ${SCHEMA_VERSION})`);
+      const headings = spec.split('\n').filter(line => line.startsWith('## ')).flatMap(line => line.slice(3).split(', '));
+      const tables = db.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map(table => table.name);
+      expect(tables.filter(table => !headings.includes(table))).to.deep.equal([]);
+    });
+
     it('creates the schema and records its version', () => {
       const tables = db.db.prepare(`
         SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'

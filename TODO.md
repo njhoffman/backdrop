@@ -451,7 +451,7 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [ ] **Stopping the relay while its pipe restarts leaves the null sink.** (p3) [bug] (added 2026-12-31) `reopen()` is inside `makeSink()` when `stop()` lists the modules to remove, so the sink loads afterwards.
       `src/audio/RelayPipe.js:93`, `:117`. A narrow race, reproduced with a fake pactl. Fix: await a pending
       `reopen()` before `release()`.
-- [~] **The sync, database and offload specs are behind the code.** (p3) [docs] (added 2026-12-31) database.md lacks `hangs`; sync.md describes the old backfill.
+- [x] **The sync, database and offload specs are behind the code.** (p3) [docs] (added 2026-12-31) (done 2026-12-31 15:54) database.md lacks `hangs`; sync.md describes the old backfill.
       sync.md: a backfilled rating of the same value is kept since 3.113.1. database.md: also `sync.downloads_recent`. offload.md lists progress under "Not yet" though it
       was done in 3.28.0, and its failure codes lack `refused` and `stopped`. Test: database.md names
       `SCHEMA_VERSION` and every table.

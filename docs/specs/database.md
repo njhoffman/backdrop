@@ -59,6 +59,18 @@ Each item a monitor showed, for `backdrop history`: `media_id` (cascades), `moni
 `seconds`, how long it stayed, `NULL` while it plays. The daemon writes them (`startPlay`, `endPlay`); a start
 closes those a daemon that died left open (`closeOpenPlays`). The newest 5000 are kept. Added in v13.
 
+## hangs
+
+Items mpv stopped answering on while it played them. At two hangs (`HANGS_TO_DROP`) the daemon leaves the item out of
+every playlist until its files change or `backdrop retry --hung`. Added in v16.
+
+| Column | Notes |
+| --- | --- |
+| `media_id` | primary key; cascades on media delete |
+| `hangs` | how many in a row; starts again when the files changed or the last one is over a day old, and is forgotten when the item plays through |
+| `size`, `mtime_ms` | the item's file and its reversed and smoothed copies at the time: sizes summed, the newest mtime |
+| `last_at` | the latest hang (UTC) |
+
 ## ratings
 
 Full history; the item's status follows its latest rating (`statusOf`): one a person gave before an import's own, then by
@@ -122,6 +134,7 @@ JSON values by key:
 | `last_media:<mode>:<monitor>` | the item a monitor showed last in a mode, where its playlist resumes |
 | `playlist_filter`, `schedule_filter` | the filter `backdrop playlist` set, and the `display.schedule` rule in force |
 | `wallpaper_preset` | the wallpaper preset playing in place of the library, or null |
+| `audio.hold` | the audio relay role `backdrop audio hold` keeps |
 | `span` | whether `backdrop span` is on, over `display.span` |
 | `visualizer_auto`, `visualizer_prefer` | the automatic preset on or off, and what it follows |
 | `offload_accept`, `offload_send`, `offload_paused` | the `backdrop offload` switches over the config |
@@ -129,6 +142,7 @@ JSON values by key:
 | `notify_id:<name>`, `notify_waiter:<name>` | the notification a later one replaces, and its waiter |
 | `source_rate_limit:<source>` | a source's rate limit as its last response gave it |
 | `sync.host` | this database's id for rating sync, made once |
+| `sync.downloads_recent` | when each of the last hour's downloads of kept items ran, for `sync.downloads_per_hour` |
 | `sync.download_failed` | kept items whose download failed, by id, with when; tried again after a day |
 
 ## Transactions
