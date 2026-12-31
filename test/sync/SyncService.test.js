@@ -62,6 +62,47 @@ describe('SyncService', () => {
   const roomy = async () => ({ bavail: 1e9, bsize: 4096 });
   const service = (options = {}) => new SyncService({ ...minerva, logger: silentLogger, hostname: 'minerva', spawn: sshTo(charon.service, options.calls), statfs: roomy, ...options });
 
+  // minerva is restored from a backup, rates again (reusing numbers charon holds), and either side starts the syncs
+  for (const [role, start] of [['client', 'minerva'], ['server', 'charon']]) {
+    it(`brings both databases together after one was restored from a backup, as the ${role}`, async () => {
+      const item = id => ({ kind: 'image', source: 'pexels', source_id: String(id) });
+      for (const id of [1, 2, 3, 4]) for (const each of [minerva, charon]) each.database.addMedia(item(id));
+      const peers = () => ({
+        minerva: () => new SyncService({ ...minerva, logger: silentLogger, hostname: 'minerva', spawn: sshTo(charon.service), statfs: roomy }),
+        charon: () => new SyncService({ ...charon, logger: silentLogger, hostname: 'charon', statfs: roomy,
+          spawn: sshTo(new SyncService({ ...minerva, logger: silentLogger, hostname: 'minerva' })) })
+      });
+      const sync = () => peers()[start]().run({ download: false });
+      const rate = (id, value) => minerva.database.addRating(minerva.database.getMediaBySource('pexels', String(id)).id, value);
+      rate(1, 3);
+      await sync();
+      await sync();
+      const backup = path.join(minerva.dir, 'backup.db');
+      minerva.database.db.prepare('VACUUM INTO ?').run(backup);
+      rate(2, 3);
+      rate(3, 3);
+      await sync();
+      // Restored: 2 and 3 are lost here, and new ratings take their numbers and one more
+      minerva.database.close();
+      minerva.database = new DatabaseManager();
+      minerva.database.initialize(backup);
+      rate(4, 1);
+      rate(4, 2);
+      rate(4, 3);
+      minerva.database.undoLastRating();
+      await sync();
+      await sync();
+      const ratings = each => [1, 2, 3, 4].map(id => {
+        const media = each.database.getMediaBySource('pexels', String(id));
+        return each.database.getLatestRating(media.id)?.rating ?? null;
+      });
+      expect(ratings(minerva)).to.deep.equal([3, 3, 3, 2]);
+      expect(ratings(charon)).to.deep.equal([3, 3, 3, 2]);
+      const again = await sync();
+      expect([again.received, again.sent]).to.deep.equal([0, 0]);
+    });
+  }
+
   it('exchanges both ways over the peer\'s backdrop sync --serve, moving files to where their status puts them', async () => {
     // Both have the item, in the inbox; charon skips it, minerva keeps another
     const file = path.join(minerva.dir, 'inbox', 'remote-1.mp4');

@@ -23,6 +23,50 @@ export function entriesAfter(database, seen = {}) {
   return hosts.flatMap(host => after.all(host, Number(seen[host]) || 0)).map(row => ({ ...row, payload: JSON.parse(row.payload) }));
 }
 
+// How far this database's own entries went out: { host, seq }. Written before they are sent, so a peer never holds one
+// past it, unless this database was restored from a backup and the peer has what was made after that backup.
+const SENT_SETTING = 'sync.sent';
+
+const highestOwn = (host, entries) => entries.reduce((highest, entry) => (entry.host === host ? Math.max(highest, entry.seq) : highest), 0);
+
+// peerSeen: the other machine's seen; entries: what is about to go to it
+export function markSent(database, peerSeen = {}, entries = []) {
+  const host = database.syncHost();
+  const sent = database.getSetting(SENT_SETTING);
+  const seq = Math.max(sent?.host === host ? sent.seq : 0, Number(peerSeen?.[host]) || 0, highestOwn(host, entries));
+  if (sent?.host !== host || sent.seq !== seq) database.setSetting(SENT_SETTING, { host, seq });
+}
+
+// After a restore from a backup, changes made here took numbers the peer already holds for others, and it would take
+// them as seen. They move to a new host id, which the peer has seen nothing of; the old id's lost entries then come
+// back from the peer. Returns the old host id when that happened, else null: a database from before SENT_SETTING, or
+// one restored with nothing changed since, needs nothing.
+// An entry made before the backup and first sent after it comes back under its old number too: the item's history
+// then has that change twice, with one time, which decides nothing.
+export function renumberRestored(database, peerSeen = {}) {
+  const host = database.syncHost();
+  const sent = database.getSetting(SENT_SETTING);
+  if (sent?.host !== host || !((Number(peerSeen?.[host]) || 0) > sent.seq)) return null;
+  return database.transaction(() => {
+    const rows = database.db.prepare('SELECT seq FROM sync_log WHERE host = ? AND seq > ? ORDER BY seq').all(host, sent.seq);
+    if (!rows.length) return null;
+    database.deleteSetting('sync.host');
+    const fresh = database.syncHost();
+    const move = database.db.prepare('UPDATE sync_log SET host = ?, seq = ? WHERE host = ? AND seq = ?');
+    const origin = database.db.prepare('UPDATE ratings SET origin = ? WHERE origin = ?');
+    const undo = database.db.prepare("UPDATE sync_log SET payload = json_set(payload, '$.origin', ?) WHERE kind = 'undo' AND json_extract(payload, '$.origin') = ?");
+    rows.forEach(({ seq }, index) => {
+      const [from, to] = [`${host}:${seq}`, `${fresh}:${index + 1}`];
+      move.run(fresh, index + 1, host, seq);
+      origin.run(to, from);
+      undo.run(to, from);
+    });
+    database.db.prepare("UPDATE sequences SET value = ? WHERE name = 'sync'").run(rows.length);
+    database.setSetting(SENT_SETTING, { host: fresh, seq: 0 });
+    return host;
+  });
+}
+
 // The other machine has seen these entries (its hello's seen), so no machine needs their item's source fields to make
 // a row any more: a rating entry keeps what names the item (source, id, kind, size, hash) and drops the bulk
 // (variants, tags, attribution: most of an entry). Entries not applied here keep everything. Returns how many shrank.

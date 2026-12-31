@@ -328,6 +328,8 @@ export class ConfigManager {
         min_width: 1024,
         min_height: 768,
         trash_days: 30,
+        backup_days: 7,
+        backup_keep: 4,
         min_duration: 5
       },
       display: {

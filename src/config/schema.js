@@ -182,6 +182,8 @@ const SECTIONS = {
     min_width: field(integer(0), { kind: 'integer', min: 0, help: 'Narrowest media kept, in pixels (either orientation)' }),
     min_height: field(integer(0), { kind: 'integer', min: 0, help: 'Lowest media kept, in pixels (either orientation)' }),
     trash_days: field(integer(0), { kind: 'integer', min: 0, help: 'Days skipped files stay in the trash; 0 keeps them' }),
+    backup_days: field(integer(0), { kind: 'integer', min: 0, help: 'Days between the daemon\'s backups of the database; 0 makes none (a schema change still does)' }),
+    backup_keep: field(integer(1), { kind: 'integer', min: 1, help: 'Backups of the database kept, of the daemon\'s and of those before a schema change each' }),
     min_duration: field(value => seconds(value, { allowZero: true }), {
       kind: 'duration', allowZero: true, help: 'Shortest video searches save and downloads fetch; 0 for any length. Imports are not checked'
     })

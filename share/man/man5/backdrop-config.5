@@ -132,6 +132,12 @@ Lowest media kept, in pixels (either orientation)
 \fBlibrary.trash_days\fR (integer, default \fB30\fR)
 Days skipped files stay in the trash; 0 keeps them
 .TP
+\fBlibrary.backup_days\fR (integer, default \fB7\fR)
+Days between the daemon's backups of the database; 0 makes none (a schema change still does)
+.TP
+\fBlibrary.backup_keep\fR (integer, default \fB4\fR)
+Backups of the database kept, of the daemon's and of those before a schema change each
+.TP
 \fBlibrary.min_duration\fR (duration, default \fB5\fR)
 Shortest video searches save and downloads fetch; 0 for any length. Imports are not checked
 .SH MENU

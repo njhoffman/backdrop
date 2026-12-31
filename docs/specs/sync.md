@@ -64,6 +64,14 @@ source that have no file, after the exchange: at most 10 a sync and `sync.downlo
 kept first, so a first sync's hundreds trickle in over the turns, and none while the disk holding the inbox has less
 free than `sync.min_free_gb` (10). One that fails (no variant big enough here, a dead link) waits a day. One sync runs at a time per machine (`sync.lock` in the runtime dir).
 
+### After a restore from a backup
+
+`sync.sent` holds the highest of a database's own numbers it has sent, written before each send. A peer that has seen
+more has changes made after the backup this database was restored from. Changes made since the restore then share
+numbers with those, so they move to a new host id (`renumberRestored` in `src/sync/log.js`), and the old id's entries
+past `sync.sent` come from the peer, in the same sync or the next. A change made before the backup and first synced
+after it is then held under both ids: twice in the history, with one time.
+
 ## When
 
 With `sync.peer` set, the daemon runs `backdrop sync --quiet` as a child: within `CHECK_MS` (15 s) of a change made

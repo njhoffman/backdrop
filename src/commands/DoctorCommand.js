@@ -22,6 +22,7 @@ import { wantsJson } from '../utils/mediaView.js';
 import { DisplayControl } from '../display/DisplayControl.js';
 import { ImportLock, importLockPath } from '../library/importLock.js';
 import { out, fmt, displayPath, formatBytes } from '../utils/output.js';
+import { listBackups } from '../database/backup.js';
 
 // sleeve versions whose `sleeve shell` windows close themselves within 2 s (fixed in 0.92.1)
 const BROKEN_SHELL = ['0.91.0', '0.92.0'];
@@ -263,14 +264,35 @@ export class DoctorCommand {
     }
   }
 
+  // The newest backup of the database, and how to put it back
+  checkBackups(add, broken) {
+    const { dbPath } = this.database;
+    if (!dbPath || dbPath === ':memory:') return;
+    const [newest] = listBackups(dbPath);
+    const { backup_days: days } = this.config.get().library;
+    const restore = newest && `backdrop stop && rm -f ${displayPath(dbPath)}-wal ${displayPath(dbPath)}-shm && cp ${displayPath(newest.path)} ${displayPath(dbPath)}`;
+    if (broken) {
+      if (newest) add('library', 'database backup', 'ok', `the newest is from ${new Date(newest.at).toLocaleString()}`, `to restore it: ${restore}`);
+      else add('library', 'database backup', 'fail', 'there is none to restore');
+      return;
+    }
+    const age = newest ? Math.floor((Date.now() - newest.at) / (24 * 3600_000)) : null;
+    const said = newest ? `the newest is ${age} ${age === 1 ? 'day' : 'days'} old (${displayPath(newest.path)})` : 'none yet';
+    if (days && (age === null || age > days * 2)) add('library', 'database backup', 'warn', said, `the daemon makes one every ${days} days (library.backup_days) while it runs`);
+    else add('library', 'database backup', 'ok', days || newest ? said : 'off (library.backup_days: 0)');
+  }
+
   async checkLibrary(add) {
+    let broken = true;
     try {
       const result = Object.values(this.database.db.prepare('PRAGMA quick_check').get() ?? {})[0];
-      if (result === 'ok') add('library', 'database', 'ok', 'integrity check passed');
-      else add('library', 'database', 'fail', `integrity check: ${result}`, 'restore the database from a backup');
+      broken = result !== 'ok';
+      if (!broken) add('library', 'database', 'ok', 'integrity check passed');
+      else add('library', 'database', 'fail', `integrity check: ${result}`, 'restore the database from a backup, see database backup below');
     } catch (error) {
       add('library', 'database', 'fail', error.message);
     }
+    this.checkBackups(add, broken);
     await this.checkAnimatedWebp(add);
     await this.checkBounceCache(add);
     await this.checkEncoder(add);

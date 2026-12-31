@@ -91,6 +91,8 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
 - **DatabaseManager** (`src/database/DatabaseManager.js`) - synchronous `node:sqlite`. Tables: `media`,
   `media_tags` (derived by `src/library/tags.js`), `ratings`, `searches`, `search_results`, `sequences`. Schema version in `PRAGMA user_version`. Status
   (`new`/`kept`/`skipped`) is derived from the latest rating inside the same transaction.
+- **Backups** (`src/database/backup.js`) - `initialize` copies the database before a migration and `Daemon.runPurge` every
+  `library.backup_days`; tests' daemons pass `backup: () => null`.
 - **Logger** (`src/utils/Logger.js`) - Winston, file plus errors to console.
 - **Notifications** (`src/utils/notify.js`) - `notify-send` per monitor; tests swap the exec through
   `configureNotify` in `test/helpers/setup.js`, so nothing is sent.

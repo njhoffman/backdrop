@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The database is backed up: every week by the daemon (`library.backup_days`) and before every schema change, in
+  `~/.local/share/backdrop/backups`, the last four of each kept (`library.backup_keep`). `backdrop doctor` checks for one
+  and says how to restore it.
+
 ### Fixed
 
 - `backdrop mode` works when the monitor it is for is off or hidden (named with `-m` or under the pointer): the mode is
@@ -18,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it has no token.
 - A local file purged from the trash can come back: importing it again gives the item its file once it is kept (on the
   other machine, say), and `backdrop import FILE` brings back one still skipped, rated as an import.
+- After restoring the database from a backup, ratings made since reach the other machine, and the ones made after the
+  backup come back from it.
 
 ## [3.120.2] - 2026-12-31
 

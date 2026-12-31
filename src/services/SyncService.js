@@ -5,7 +5,7 @@ import { spawn as spawnProcess } from 'child_process';
 import fs from 'fs-extra';
 import { FileLock } from '../utils/fileLock.js';
 import { syncLockPath, syncStatusPath } from '../display/runtimeFiles.js';
-import { applyEntries, applyPending, compactSeen, entriesAfter, seenVector } from '../sync/log.js';
+import { applyEntries, applyPending, compactSeen, entriesAfter, markSent, renumberRestored, seenVector } from '../sync/log.js';
 import { syncItem } from '../database/DatabaseManager.js';
 
 // Rating sync with another machine (docs/specs/sync.md): `backdrop sync` runs the client, `backdrop sync --serve` the
@@ -107,6 +107,12 @@ export class SyncService {
     return { type: 'hello', protocol: SYNC_PROTOCOL, host: this.database.syncHost(), name: this.hostname, seen: seenVector(this.database) };
   }
 
+  renumber(peerSeen) {
+    const restored = renumberRestored(this.database, peerSeen);
+    if (restored) this.logger.warn('This database was restored from a backup: its changes since go out under a new sync id', { was: restored, now: this.database.syncHost() });
+    return restored;
+  }
+
   // The other end, on stdin and stdout: answers the client's hello with what it lacks, then applies what it sends
   async serve(input = process.stdin, output = process.stdout) {
     const reader = lineReader(input);
@@ -122,7 +128,10 @@ export class SyncService {
         writeLine(output, { type: 'error', error: 'a sync is running there' });
         return { applied: 0 };
       }
-      writeLine(output, { ...this.hello(), entries: entriesAfter(this.database, hello.seen ?? {}) });
+      this.renumber(hello.seen);
+      const outgoing = entriesAfter(this.database, hello.seen ?? {});
+      markSent(this.database, hello.seen, outgoing);
+      writeLine(output, { ...this.hello(), entries: outgoing });
       const message = await reader.next();
       const entries = message?.type === 'entries' && Array.isArray(message.entries) ? message.entries : [];
       // Stored first, and confirmed at once: the files and playlists follow after, however many there are, so a long
@@ -190,8 +199,11 @@ export class SyncService {
       if (hello?.type === 'error') throw await failed(hello.error);
       if (hello?.type !== 'hello' || hello.protocol !== SYNC_PROTOCOL) throw await failed(hello ? `protocol ${hello.protocol} there, ${SYNC_PROTOCOL} here` : 'no answer');
       if (hello.host === this.database.syncHost()) throw await failed('it is this database');
-      received = applyEntries(this.database, hello.entries ?? []);
+      // The peer answered a hello from before the renumbering: this database's old entries come whole at the next sync
+      const restored = this.renumber(hello.seen);
+      received = applyEntries(this.database, (hello.entries ?? []).filter(entry => !restored || entry?.host !== restored));
       const outgoing = entriesAfter(this.database, hello.seen ?? {});
+      markSent(this.database, hello.seen, outgoing);
       writeLine(child.stdin, { type: 'entries', entries: outgoing });
       const done = await reader.next();
       if (done?.type !== 'done') throw await failed('it did not confirm');

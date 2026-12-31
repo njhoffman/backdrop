@@ -5,6 +5,7 @@ import path from 'path';
 import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { DoctorCommand } from '../../src/commands/DoctorCommand.js';
+import { makeBackup } from '../../src/database/backup.js';
 import { ANIMATED_WEBP } from '../../src/library/probe.js';
 import { fakeSha, makeConfig, silentLogger } from '../helpers/fakes.js';
 
@@ -56,6 +57,27 @@ describe('DoctorCommand', () => {
     expect(lines.at(-1)).to.equal('Everything checks out');
     expect(process.exitCode).to.equal(undefined);
     expect(id).to.be.a('number');
+  });
+
+  it('names the newest backup, warns when it is old or missing, and says how to restore one when the database is broken', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-doctor-backup-'));
+    try {
+      db.dbPath = path.join(dir, 'backdrop.db');
+      expect(byName(await doctor().run(), 'database backup')).to.include({ status: 'warn', detail: 'none yet' });
+      const old = makeBackup(db.db, db.dbPath, { now: Date.now() - 20 * 24 * 3600_000 });
+      expect(byName(await doctor().run(), 'database backup')).to.include({ status: 'warn' });
+      const made = makeBackup(db.db, db.dbPath);
+      expect(byName(await doctor().run(), 'database backup')).to.include({ status: 'ok', detail: `the newest is 0 days old (${made})` });
+
+      const raw = db.db;
+      db.db = { prepare: sql => (sql.includes('quick_check') ? { get: () => ({ quick_check: 'row 3 missing' }) } : raw.prepare(sql)) };
+      const checks = await doctor().run();
+      db.db = raw;
+      expect(byName(checks, 'database').status).to.equal('fail');
+      expect(byName(checks, 'database backup').hint).to.include(`cp ${made} ${db.dbPath}`).and.not.include(old);
+    } finally {
+      await fs.remove(dir);
+    }
   });
 
   it('reports a relay client whose pipe or lyrics tunnel is down, and a held role', async () => {

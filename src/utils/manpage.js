@@ -97,6 +97,7 @@ const EXAMPLES = [
 const FILES = [
   ['$XDG_CONFIG_HOME/backdrop/config.yaml', 'The configuration (default ~/.config); see backdrop-config(5).'],
   ['$XDG_DATA_HOME/backdrop/backdrop.db', 'The library database: items, ratings, searches, tags (default ~/.local/share).'],
+  ['$XDG_DATA_HOME/backdrop/backups', 'Copies of the database, made by the daemon and before a schema change; backdrop doctor says how to restore one.'],
   ['$XDG_DATA_HOME/backdrop/backdrop.log', 'The log, JSON lines.'],
   ['$XDG_DATA_HOME/backdrop/media, trash, inbox', 'Kept items, skipped ones until library.trash_days have passed, and unrated downloads.'],
   ['$XDG_CACHE_HOME/backdrop/thumbnails, bounce, smooth', 'Thumbnails, reversed copies for bounce and smoothed copies of slowed videos (default ~/.cache).'],

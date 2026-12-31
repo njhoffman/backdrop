@@ -15,6 +15,7 @@ import { bounceUrl } from '../../src/display/bounce.js';
 import sinon from 'sinon';
 import { FakeMpvClient, FakeChild, makeConfig, silentLogger, LISTMONITORS_ONE, LISTMONITORS_TWO, writeDaemonState } from '../helpers/fakes.js';
 import { lifecycleNotifications, notifications } from '../helpers/setup.js';
+import { listBackups } from '../../src/database/backup.js';
 
 // Above Linux's maximum pid_max, so it can never be a live process
 const DEAD_PID = 4194305;
@@ -65,6 +66,7 @@ describe('Daemon', () => {
       stopGrace: 20,
       importer: { importDirs: async () => ({ imported: [] }) },
       purge: async () => { purges++; },
+      backup: () => null,
       healthInterval: 0,
       // Tests that sample CPU pass their own /proc reader
       readFile: async () => { throw new Error('no /proc in tests'); },
@@ -2886,6 +2888,18 @@ describe('Daemon', () => {
 
       await daemon.stop();
       expect(await fs.pathExists(childrenPath(tempDir))).to.equal(false);
+    });
+
+    it('backs the database up when it starts, by its own default, and goes on when that fails', async () => {
+      db.dbPath = path.join(tempDir, 'data', 'backdrop.db');
+      const errors = [];
+      const daemon = makeDaemon({ backup: undefined, logger: { ...silentLogger, error: (message, meta) => errors.push([message, meta.error]) } });
+      await daemon.start();
+      expect(listBackups(db.dbPath)).to.have.length(1);
+      daemon.backup = () => { throw new Error('disk full'); };
+      await daemon.runPurge();
+      expect(errors).to.deep.equal([['Database backup failed', 'disk full']]);
+      await daemon.stop();
     });
 
     it('stops everything and exits 1 on an uncaught error', async () => {

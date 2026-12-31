@@ -145,7 +145,7 @@ Categories: risk cleanup contract security
       Store a small perceptual hash (dHash of one downscaled decode; a few frames for videos) at import,
       download and `rescan`, and list close pairs with `backdrop doctor` or a list filter, keeping the larger.
       Never merge or skip by itself. The decode could be shared with the average brightness item above.
-- [~] **Automatic database backups.** (p2) [feature] (added 2026-12-31) Ratings exist only in `backdrop.db`, and doctor says "restore the database from a backup" though backdrop makes none.
+- [x] **Automatic database backups.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 16:17) Ratings exist only in `backdrop.db`, and doctor says "restore the database from a backup" though backdrop makes none.
       The two copies beside the live database were made by hand (`pre-sync-20261212`, `pre-move-20261226`), and
       sync covers ratings, not imports, tags or history. `VACUUM INTO` a dated file before a schema migration
       and weekly from the daemon, the last few kept, checked by doctor. Do "A rating made after restoring a
@@ -435,7 +435,7 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       `src/services/SyncService.js:300`, `DownloadCommand.js:223`. 1 tried, 5 held (reproduced); an internet
       outage does the same (traced). Fix: mark only items the summary names as refused, short or without a
       variant; a short wait for a 429 or a connection error.
-- [ ] **A rating made after restoring a backup never reaches the peer.** (p3) [bug] (added 2026-12-31) It reuses a sequence number the peer already holds for another change, so the peer takes it as seen.
+- [x] **A rating made after restoring a backup never reaches the peer.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 16:17) It reuses a sequence number the peer already holds for another change, so the peer takes it as seen.
       `logChange` in `src/database/DatabaseManager.js:367`, `src/sync/log.js:14`. 3.113.1 helps only once a sync
       has returned the old entries. Reproduced: the two stay different with no error. Fix: when the peer's
       `seen` for this host is above our own highest, take a new `sync.host` and renumber the entries that

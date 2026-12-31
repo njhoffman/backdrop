@@ -13,6 +13,7 @@ import {
 } from './Playlist.js';
 import { Importer } from '../library/Importer.js';
 import { purgeTrash } from '../library/purge.js';
+import { backupIfDue } from '../database/backup.js';
 import { thumbnailFor } from '../library/thumbnail.js';
 import { CHECK_MS as OFFLOAD_CHECK_MS, OffloadUnavailable, RemoteEncoder } from '../offload/RemoteEncoder.js';
 import { offloadSwitches } from '../offload/switches.js';
@@ -207,6 +208,7 @@ export class Daemon {
     monotonic = now === Date.now ? () => performance.now() : now, clockInterval = CLOCK_CHECK_MS, readFile, readPower, syncInterval = SYNC_CHECK_MS, runSync = null,
     importer = new Importer({ config, database, logger }),
     purge = () => purgeTrash({ config, database, logger }),
+    backup = () => backupIfDue(database, { days: config.get().library.backup_days, keep: config.get().library.backup_keep }),
     thumbnail = media => thumbnailFor(media, config.get().paths.thumbnails, { logger, nice: true }),
     // A bouncing video's reversed copy (src/library/reverse.js); resolves to its path, or null
     reverse = (media, { signal, dir } = {}) => reverseVideo(media, dir ?? config.get().paths.bounce, { logger, signal, encoders: defaultEncoders() }),
@@ -297,6 +299,7 @@ export class Daemon {
     this.softwareWarned = new Set();
     this.reconciling = null;
     this.purge = purge;
+    this.backup = backup;
     this.thumbnail = thumbnail;
     this.reverse = reverse;
     this.smoothVideo = smoothen;
@@ -894,6 +897,12 @@ export class Daemon {
       await this.purge();
     } catch (error) {
       this.logger.error('Trash purge failed', { error: error.message });
+    }
+    try {
+      const made = this.backup();
+      if (made) this.logger.info('Database backed up', { path: made });
+    } catch (error) {
+      this.logger.error('Database backup failed', { error: error.message });
     }
     await this.recheckHangs();
   }

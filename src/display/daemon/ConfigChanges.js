@@ -12,7 +12,7 @@ export const CONFIG_REWATCH_MS = 60_000;
 export const LIVE_SETTINGS = {
   'display.order': 'taken', 'display.rating_weights': 'taken', 'display.notify': 'taken', 'display.notify_actions': 'taken', 'display.fade_ms': 'taken',
   'display.image_motion': 'motion', 'display.image_motion_zoom': 'motion', 'display.night_dim': 'night',
-  'library.trash_days': 'taken', 'library.default_import_rating': 'taken',
+  'library.trash_days': 'taken', 'library.backup_days': 'taken', 'library.backup_keep': 'taken', 'library.default_import_rating': 'taken',
   // Read by search and download, not the daemon
   'library.min_duration': 'taken',
   'display.image_duration': 'durations', 'display.video_duration': 'durations', 'display.video_loop': 'bounce', 'display.bounce_cache_gb': 'bounce', 'display.bounce_idle_load': 'bounce', 'display.bounce_idle_minutes': 'bounce', 'display.bounce_stop_load': 'bounce',

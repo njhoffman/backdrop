@@ -4,6 +4,18 @@ SQLite via the built-in `node:sqlite` module (synchronous). The schema version i
 `PRAGMA user_version` (currently 17); opening a database with a newer version fails rather than guessing.
 Foreign keys are enforced, and file databases use WAL so the daemon and CLI can share them.
 
+## Backups
+
+`backups/` beside the database holds copies made with `VACUUM INTO` and checked before they count
+(`src/database/backup.js`): `backdrop-YYYYMMDD-HHMMSS.db`, one every `library.backup_days` from the daemon's daily run,
+and `...-vN.db`, the schema `N` database before a migration. The newest `library.backup_keep` of each kind stay. A
+migration whose backup fails goes on, with a warning in the log. They are on the same disk, so they cover a bad
+migration, a corrupt file or a mistake, not a lost disk.
+
+To restore one (`backdrop doctor` prints this with the paths when the database fails its check): `backdrop stop`, remove
+`backdrop.db-wal` and `backdrop.db-shm`, copy the backup over `backdrop.db`, `backdrop start`. With rating sync, the
+next syncs bring back the changes made after the backup (`docs/specs/sync.md`).
+
 ## media
 
 One row per item, from any source.
@@ -143,6 +155,7 @@ JSON values by key:
 | `notify_id:<name>`, `notify_waiter:<name>` | the notification a later one replaces, and its waiter |
 | `source_rate_limit:<source>` | a source's rate limit as its last response gave it |
 | `sync.host` | this database's id for rating sync, made once |
+| `sync.sent` | `{ host, seq }`: how far this database's own changes went out, which shows a restore from a backup |
 | `sync.downloads_recent` | when each of the last hour's downloads of kept items ran, for `sync.downloads_per_hour` |
 | `sync.download_failed` | kept items whose download failed, by id, with when; tried again after a day |
 

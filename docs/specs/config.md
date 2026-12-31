@@ -15,7 +15,7 @@ Durations (`display.image_duration`, `display.video_duration`) take the times th
 The daemon applies a saved file without a restart (`Daemon.applyConfigChange`): it loads and checks the whole
 file again, keeps every running setting on a mistake (with a notification), restarts the visualizer when its
 section changed (only `opacity`, `palette.pick`, `palette.min_contrast` or `palette.cycle` apply to the running instances without
-one), and applies the rest by kind: `display.order`, `notify`, `library.trash_days`, `min_duration` and
+one), and applies the rest by kind: `display.order`, `notify`, `library.trash_days`, `backup_days`, `backup_keep`, `min_duration` and
 `default_import_rating` are read where used; `image_duration` and `video_duration` also change what plays now;
 `video_loop` swaps playlist entries for the next play and `bounce_cache_gb` prunes the copies, the `smooth` settings (with `smooth_cache_gb`) prune and queue smoothed copies;
 `allow_upscale` and `library.min_width`/`min_height` reload each monitor's playlist; `display.monitors`
@@ -41,6 +41,8 @@ library:
   min_width: 1024          # nothing smaller is imported; long side vs the larger value,
   min_height: 768          #   short side vs the smaller, so portrait media qualifies too
   trash_days: 30           # skipped files are purged from trash after this many days; 0 disables
+  backup_days: 7           # the daemon copies the database to backups/ beside it this often; 0 disables
+  backup_keep: 4           # copies kept, of the daemon's and of those made before a schema change each
   min_duration: 5          # shortest video a search saves and a download fetches (checked again on the file);
                            #   0 for any length. Imports are not checked
 

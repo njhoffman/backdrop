@@ -27,6 +27,7 @@ export const MEDIA_ORDERS = {
 
 // mpv accepts playback speeds in this range
 import { MIN_SPEED, MAX_SPEED } from './limits.js';
+import { makeBackup } from './backup.js';
 
 // Columns callers may write through addMedia/updateMedia; id, status and timestamps are managed here
 const MEDIA_FIELDS = [
@@ -293,9 +294,11 @@ export class DatabaseManager {
     this.db = null;
     this.dbPath = null;
     this.transactionDepth = 0;
+    // What the start did about a backup before a migration: { path } or { error }, for the log
+    this.migrationBackup = null;
   }
 
-  initialize(dbPath) {
+  initialize(dbPath, { backupKeep } = {}) {
     this.dbPath = dbPath;
 
     try {
@@ -312,9 +315,22 @@ export class DatabaseManager {
         this.db.exec('PRAGMA journal_mode = WAL');
       }
 
+      this.backupBeforeMigrating(backupKeep);
       this.migrate();
     } catch (error) {
       throw new Error(`Failed to initialize database: ${error.message}`);
+    }
+  }
+
+  // A failed one (a full disk) does not stop the migration, which is transactional: backdrop would not run at all
+  backupBeforeMigrating(keep) {
+    const { user_version: version } = this.db.prepare('PRAGMA user_version').get();
+    if (this.dbPath === ':memory:' || version === 0 || version >= SCHEMA_VERSION) return;
+    try {
+      const made = makeBackup(this.db, this.dbPath, { version, keep });
+      if (made) this.migrationBackup = { path: made };
+    } catch (error) {
+      this.migrationBackup = { error: error.message };
     }
   }
 
