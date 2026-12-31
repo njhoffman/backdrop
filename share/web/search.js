@@ -4,6 +4,8 @@
 import { $, act, formatTime, get, post, toast, watchState, withToken } from './common.js';
 
 let results = [];
+// The newest search: an earlier one's answer that comes later is dropped
+let latest = 0;
 // While a download runs, its progress is read every second
 let polling = null;
 
@@ -19,7 +21,8 @@ function meta(item) {
 // Only a result still waiting can be picked: one downloaded or skipped before is shown, not offered again
 const waiting = item => !item.downloaded && item.status === 'new';
 
-function render() {
+// keep: ids left ticked, for those still waiting
+function render(keep = []) {
   const template = $('#result');
   $('#results').replaceChildren(...results.map(item => {
     const tile = template.content.firstElementChild.cloneNode(true);
@@ -31,7 +34,8 @@ function render() {
     const pick = tile.querySelector('.pick');
     pick.value = String(item.id);
     pick.disabled = !waiting(item);
-    pick.addEventListener('change', updateButtons);
+    pick.checked = !pick.disabled && keep.includes(item.id);
+    pick.addEventListener('change', () => updateButtons());
     return tile;
   }));
   updateButtons();
@@ -54,8 +58,9 @@ async function search(event) {
   const body = { kind: form.elements.kind.value, query: form.elements.query.value.trim(), max_pages: Number(form.elements.max_pages.value) };
   if (form.elements.orientation.value) body.orientation = form.elements.orientation.value;
   if (!body.query) return;
+  const ticket = ++latest;
   const result = await act(() => post('/api/search', body), $('#results'));
-  if (!result) return;
+  if (!result || ticket !== latest) return;
   const { summary } = result;
   results = result.results;
   render();
@@ -109,9 +114,11 @@ async function poll() {
   const id = $('#summary').dataset.search;
   if (job && id) {
     const again = await act(() => get(`/api/search/${id}`));
-    if (again) {
+    // Unless another search's results came meanwhile
+    if (again && $('#summary').dataset.search === id) {
       results = again.results;
-      render();
+      // Picked for the next batch while this one ran
+      render(picked());
     }
   }
 }
@@ -128,6 +135,8 @@ function download() {
   act(async () => {
     const { job } = await post('/api/downloads', { ids });
     showProgress(job);
+    // Ticks from here on are for the next batch
+    for (const box of document.querySelectorAll('#results .pick:checked')) if (ids.includes(Number(box.value))) box.checked = false;
     toast(`Downloading ${ids.length}`);
     watchDownload();
   });

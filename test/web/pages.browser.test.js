@@ -94,7 +94,7 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
   this.timeout(60000);
   const token = 'browser-test-token-0123456789';
   const monitor = { name: 'DP-1', width: 1920, height: 1080 };
-  let dir, db, config, server, browser, launching, base, display, visualizer, library, id, errors;
+  let dir, db, config, server, browser, launching, base, display, visualizer, library, search, id, errors;
 
   before(async () => {
     launching = chromium.launch({
@@ -186,7 +186,7 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     server = new WebServer({
       config, database: db, logger: silentLogger, display, library, visualizer, settings, stats, doctor, token, version: '9.9.9',
       thumbnail: async () => null,
-      search: {
+      search: search = {
         search: sinon.stub().resolves({ summary: { searchId: 1, added: 1, updated: 0, filtered: 0, fetched: 1, pages: 1 },
           results: [{ id: 9, kind: 'video', width: 1920, height: 1080, duration: 12, author: 'A', status: 'new', downloaded: false, preview: null }] }),
         results: sinon.stub().returns([]),
@@ -342,6 +342,48 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     await history.waitForFunction(() => document.querySelector('.toast')?.textContent.endsWith('kept 3/3'));
     expect(library.rate.lastCall.args).to.deep.equal([String(id + 1), 3]);
     await within('closing a page', history.close());
+  });
+
+  it('downloads the search results picked, keeps the next picks, and drops a slower earlier search', async () => {
+    const result = (id, more = {}) => ({ id, kind: 'video', width: 1920, height: 1080, duration: 12, author: 'A', status: 'new', downloaded: false, preview: null, ...more });
+    const answer = (searchId, ...results) => ({ summary: { searchId, added: results.length, updated: 0, filtered: 0, fetched: results.length, pages: 1 }, results });
+    let answerSlow;
+    search.search = sinon.stub().callsFake(({ query }) => (query === 'slow' ? new Promise(resolve => { answerSlow = () => resolve(answer(1, result(1))); }) : Promise.resolve(answer(2, result(7), result(8), result(9)))));
+    const page = await open('/search');
+    const names = () => page.$$eval('#results .result-name', tiles => tiles.map(tile => tile.textContent));
+    const find = async query => {
+      await page.fill('[name="query"]', query);
+      await page.click('#search button[type="submit"]');
+    };
+    await find('slow');
+    await page.waitForFunction(() => document.querySelector('#results').classList.contains('busy'));
+    await find('fast');
+    await page.waitForSelector('#results .pick');
+    const answered = page.waitForResponse(response => response.url().endsWith('/api/search'));
+    answerSlow();
+    await (await answered).finished();
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 50)));
+    expect(await names()).to.deep.equal(['#7', '#8', '#9']);
+
+    // One result picked by hand is enough
+    expect(await page.isDisabled('#download')).to.equal(true);
+    await page.check('#results .pick[value="8"]');
+    expect(await page.isDisabled('#download')).to.equal(false);
+    expect(await page.isDisabled('#select-all')).to.equal(false);
+    search.status.returns({ job: { running: true, total: 1, done: 0 } });
+    search.results.returns([result(7), result(8, { downloaded: true }), result(9)]);
+    await page.click('#download');
+    await page.waitForFunction(() => !document.querySelector('#results .pick[value="8"]').checked);
+    expect(search.startDownload.lastCall.args).to.deep.equal([[8]]);
+    // Picked for the next batch while it runs: still picked once it ends
+    await page.check('#results .pick[value="9"]');
+    expect(await page.isDisabled('#download')).to.equal(true);
+    search.status.returns({ job: { running: false, total: 1, done: 1, summary: { downloaded: [8], duplicates: [], errors: [] } } });
+    await page.waitForFunction(() => document.querySelector('#results .pick[value="8"]').disabled);
+    expect(await page.$$eval('#results .pick:checked', boxes => boxes.map(box => box.value))).to.deep.equal(['9']);
+    expect(await page.isDisabled('#download')).to.equal(false);
+    expect(errors).to.deep.equal([]);
+    await within('closing a page', page.close());
   });
 
   it('draws the Library, Visualizer, Config and Status pages', async () => {
