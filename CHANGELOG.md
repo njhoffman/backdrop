@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - After a duration change the item playing fades out at its new end (`display.fade_ms`) instead of cutting.
 - Web pages: a link followed right after opening the address `backdrop web` printed no longer lands on a page that says
   it has no token.
+- A local file purged from the trash can come back: importing it again gives the item its file once it is kept (on the
+  other machine, say), and `backdrop import FILE` brings back one still skipped, rated as an import.
 
 ## [3.120.2] - 2026-12-31
 

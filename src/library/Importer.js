@@ -26,7 +26,7 @@ function isInside(file, dir) {
 export const RETRIED_STATUSES = ['unsupported', 'too_small', 'failed'];
 
 function emptySummary() {
-  return { locked: false, scanned: 0, unchanged: 0, recent: 0, imported: [], duplicates: 0, tooSmall: 0, unsupported: 0, failed: 0 };
+  return { locked: false, scanned: 0, unchanged: 0, recent: 0, imported: [], restored: [], duplicates: 0, tooSmall: 0, unsupported: 0, failed: 0 };
 }
 
 // Copies approved local media into the library as local-<n>.<ext>, kept with the default rating.
@@ -40,6 +40,8 @@ export class Importer {
     this.probeVersion = probeVersion;
     // The FFmpeg version of the run in progress (null when ffprobe does not say), recorded with each file
     this.version = null;
+    // The files of the run in progress that were given by name rather than found in a folder
+    this.named = new Set();
     this.lock = lock ?? new ImportLock(importLockPath(config));
   }
 
@@ -48,6 +50,7 @@ export class Importer {
   async findFiles(dirs) {
     const { media, trash } = this.config.get().paths;
     const files = [];
+    this.named.clear();
 
     for (const dir of dirs) {
       let stat;
@@ -59,7 +62,10 @@ export class Importer {
       }
       // One file given (backdrop import ~/Downloads/clip.mp4)
       if (!stat.isDirectory()) {
-        if (stat.isFile() && MEDIA_EXTENSIONS.includes(path.extname(dir).toLowerCase()) && !isInside(dir, media) && !isInside(dir, trash)) files.push(dir);
+        if (stat.isFile() && MEDIA_EXTENSIONS.includes(path.extname(dir).toLowerCase()) && !isInside(dir, media) && !isInside(dir, trash)) {
+          files.push(dir);
+          this.named.add(dir);
+        }
         else this.logger.warn('Not a media file to import', { file: dir });
         continue;
       }
@@ -170,13 +176,14 @@ export class Importer {
       if (outcome.status === 'unchanged') summary.unchanged++;
       else if (outcome.status === 'recent') summary.recent++;
       else if (outcome.status === 'imported') summary.imported.push(outcome.mediaId);
+      else if (outcome.status === 'restored') summary.restored.push(outcome.mediaId);
       else if (outcome.status === 'duplicate') summary.duplicates++;
       else if (outcome.status === 'too_small') summary.tooSmall++;
       else if (outcome.status === 'unsupported') summary.unsupported++;
       else summary.failed++;
     }
 
-    this.logger.info('Import finished', { ...summary, imported: summary.imported.length });
+    this.logger.info('Import finished', { ...summary, imported: summary.imported.length, restored: summary.restored.length });
     return summary;
   }
 
@@ -204,13 +211,19 @@ export class Importer {
     return false;
   }
 
+  // An item whose file was purged from the trash and which is wanted again: kept since, on the other machine say, or
+  // named on the command line, which asks for it whatever its rating. A folder scan leaves a skipped one skipped.
+  lacksFile(media, file) {
+    return Boolean(media && !media.path && !media.duplicate_of && (media.status === 'kept' || this.named.has(file)));
+  }
+
   // The part that can run for several files at once: reads only, writes nothing. An unchanged file checked again
   // keeps its recorded hash, which cannot have changed with its size and mtime.
   async prepare(file, { settle = 0, retry = false } = {}) {
     const stat = await fs.stat(file);
     const known = this.database.getImportedFile(file);
     const same = known && known.size === stat.size && known.mtime_ms === Math.trunc(stat.mtimeMs);
-    if (same && !this.recheck(known, { retry })) {
+    if (same && !this.recheck(known, { retry }) && !this.lacksFile(this.database.getMedia(known.media_id), file)) {
       return { stat, unchanged: known };
     }
     // ctime also moves when a copy that keeps the original mtime (cp -p) sets it at the end
@@ -251,6 +264,10 @@ export class Importer {
 
     try {
       const existing = this.database.getMediaBySha256(sha256);
+      if (existing && this.lacksFile(existing, file)) {
+        await this.restore(existing, file, resolution);
+        return { ...record({ status: 'imported', sha256, media_id: existing.id }), status: 'restored' };
+      }
       if (existing) {
         return record({ status: 'duplicate', sha256, media_id: existing.id });
       }
@@ -273,11 +290,25 @@ export class Importer {
     }
   }
 
-  async addToLibrary(file, sha256, info, resolution) {
-    const { paths, library } = this.config.get();
-    const number = this.database.nextSequence(LOCAL_SOURCE);
-    const extension = path.extname(file).toLowerCase();
-    const target = path.join(paths.media, `${LOCAL_SOURCE}-${number}${extension}`);
+  // Gives an item its file back under the name it had. One still skipped was named by the user: it gets the import's
+  // rating as one of theirs, since a default one would not go before the skip.
+  async restore(media, file, resolution) {
+    const target = await this.copyIn(file, `${media.source}-${media.source_id}`);
+    try {
+      this.database.transaction(() => {
+        this.database.updateMedia(media.id, { path: target });
+        if (media.status !== 'kept') this.database.addRating(media.id, this.config.get().library.default_import_rating, resolution);
+      });
+    } catch (error) {
+      await fs.remove(target);
+      throw error;
+    }
+  }
+
+  // Copies a file into the library as name with the file's extension; returns its path there
+  async copyIn(file, name) {
+    const { paths } = this.config.get();
+    const target = path.join(paths.media, `${name}${path.extname(file).toLowerCase()}`);
     const partial = `${target}.partial`;
 
     await fs.ensureDir(paths.media);
@@ -290,6 +321,13 @@ export class Importer {
       await fs.remove(partial).catch(() => {});
       throw error;
     }
+    return target;
+  }
+
+  async addToLibrary(file, sha256, info, resolution) {
+    const { library } = this.config.get();
+    const number = this.database.nextSequence(LOCAL_SOURCE);
+    const target = await this.copyIn(file, `${LOCAL_SOURCE}-${number}`);
 
     try {
       return this.database.transaction(() => {

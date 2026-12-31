@@ -106,7 +106,8 @@ return it credit the original, so the original lists every query that found eith
 One row per source file the importer has looked at: `source_path` (primary key), `size`, `mtime_ms`,
 `sha256`, `media_id` (set null if the media is deleted), `status` (`imported`, `duplicate`, `too_small`,
 `unsupported`, `failed`), `detail`, `checked_at`, and `ffprobe_version` (v11), so an unsupported file is probed again
-after an FFmpeg upgrade. A file is re-examined only when its size or mtime changes. v12 indexes `search_results` and
+after an FFmpeg upgrade. A file is re-examined only when its size or mtime changes, or
+its item lost its file to the trash purge and is kept again (or the file is named to `backdrop import`). v12 indexes `search_results` and
 `imported_files` by `media_id`.
 
 ## sync_log

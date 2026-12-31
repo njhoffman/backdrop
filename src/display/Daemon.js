@@ -965,7 +965,7 @@ export class Daemon {
           }
         }
       });
-      const { imported } = summary;
+      const imported = [...summary.imported, ...(summary.restored ?? [])];
       if (!imported.length || this.stopping) {
         return summary;
       }

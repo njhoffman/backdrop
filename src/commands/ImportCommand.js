@@ -7,6 +7,7 @@ import { out, fmt, ProgressBar, displayPath } from '../utils/output.js';
 // Evaluated per call so colors follow the current output settings
 const OUTCOME_LABELS = {
   imported: () => fmt.green('imported'),
+  restored: () => fmt.green('restored'),
   duplicate: () => fmt.gray('duplicate'),
   too_small: () => fmt.yellow('too small'),
   unsupported: () => fmt.yellow('unsupported'),
@@ -67,6 +68,7 @@ export class ImportCommand {
     out.print([
       `Scanned ${summary.scanned}`,
       `imported ${summary.imported.length}`,
+      ...(summary.restored?.length ? [`restored ${summary.restored.length}`] : []),
       `unchanged ${summary.unchanged}`,
       `duplicates ${summary.duplicates}`,
       `below ${minWidth}x${minHeight} ${summary.tooSmall}`,
@@ -74,7 +76,7 @@ export class ImportCommand {
       `failed ${summary.failed}`
     ].join(', '));
 
-    const counts = await this.control.appendMedia(summary.imported);
+    const counts = await this.control.appendMedia([...summary.imported, ...(summary.restored ?? [])]);
     for (const [name, count] of Object.entries(counts)) {
       out.detail(`${name}: added ${count} to the playlist`);
     }

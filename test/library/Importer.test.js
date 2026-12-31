@@ -218,6 +218,44 @@ describe('Importer', () => {
     expect(await fs.readdir(config.getPath('media'))).to.deep.equal(['local-1.png']);
   });
 
+  describe('an item whose file was purged', () => {
+    let file, id;
+    beforeEach(async () => {
+      file = await write('a.jpg', 'image 2560x1440');
+      [id] = (await run()).imported;
+      db.addRating(id, 0, null);
+      await fs.remove(db.getMedia(id).path);
+      db.updateMedia(id, { path: null });
+      db.finalizeRatings(id);
+    });
+
+    it('gets its file back from a folder scan once it is kept again, keeping its rating', async () => {
+      expect((await run()).unchanged).to.equal(1);
+      expect(db.getMedia(id)).to.include({ path: null, status: 'skipped' });
+      db.addRating(id, 3, null);
+      const summary = await run();
+      expect(summary.restored).to.deep.equal([id]);
+      expect(db.getMedia(id)).to.include({ path: path.join(tempDir, 'library', 'media', 'local-1.jpg'), status: 'kept' });
+      expect(await fs.readFile(db.getMedia(id).path, 'utf8')).to.equal('image 2560x1440');
+      expect(db.getLatestRating(id).rating).to.equal(3);
+      // The next pass has nothing to do, and an imported copy elsewhere is a duplicate again
+      expect((await run()).unchanged).to.equal(1);
+      await write('copy.jpg', 'image 2560x1440');
+      expect((await run()).duplicates).to.equal(1);
+    });
+
+    it('comes back still skipped when its file, or a copy, is named, with the import rating', async () => {
+      const copy = path.join(tempDir, 'elsewhere.jpg');
+      await fs.copy(file, copy);
+      await write('b.jpg', 'image 2560x1440');
+      expect((await run()).duplicates).to.equal(1);
+      const summary = await importer.importDirs([copy]);
+      expect(summary.restored).to.deep.equal([id]);
+      expect(db.getMedia(id).status).to.equal('kept');
+      expect(db.getLatestRating(id).rating).to.equal(config.get().library.default_import_rating);
+    });
+  });
+
   it('records files ffprobe cannot read as unsupported', async () => {
     await write('broken.jpg', 'garbage');
     const summary = await run();

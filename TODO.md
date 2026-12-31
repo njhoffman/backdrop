@@ -135,11 +135,12 @@ Categories: risk cleanup contract security
       `stripPixels` already does regions); and how to drive the terminal: rewriting `picom.conf` opacity rules means a
       picom reload per change, while `alacritty msg config window.opacity=N` or setting `_NET_WM_WINDOW_OPACITY` (which picom
       honors) changes it live without touching the file.
-- [~] **A purged local import cannot be brought back by importing it again.** (p3) [bug] (added 2026-12-31) The item keeps its sha256, so the import only records a duplicate.
+- [x] **A purged local import cannot be brought back by importing it again.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 16:14) The item keeps its sha256, so the import only records a duplicate.
       `src/library/Importer.js:253`. When the other machine later keeps it, it is kept here with no file, and
       `fetchKept` leaves local items out. Reproduced; the same for source items was fixed 2026-12-12. Fix: when
       the existing item has no file and is kept, copy the file in and set its path. Decide: should a file named
       on the command line bring back one still skipped (a folder scan should not)?
+      Decided 2026-12-31: a file named on the command line does, with the import rating; a folder scan does not.
 - [~] **Near-duplicate detection.** (p3) [feature] (added 2026-12-31) Only identical bytes count as a duplicate; the same picture at another size, crop or encoding is rated twice.
       Store a small perceptual hash (dHash of one downscaled decode; a few frames for videos) at import,
       download and `rescan`, and list close pairs with `backdrop doctor` or a list filter, keeping the larger.
