@@ -9,7 +9,7 @@ import { MpvClient } from './MpvClient.js';
 import { listMonitors, selectMonitors, missingMonitors, geometry, runBounded } from './Monitors.js';
 import {
   getMode, displayMode, lastMediaKey, loadPlaylist, syncPlaylist, appendToPlaylist, modeOfKind, removeFailedEntry, contrastFor, reshuffleOnWrap, ratingWeights, weightOf,
-  playbackLimits, plannedPlay, dropEntries, replaceEntry, playlistMatch, describePlaylistFilter, loadStreams, streamFor, streamLimits
+  playbackLimits, plannedPlay, positionAfter, dropEntries, replaceEntry, playlistMatch, describePlaylistFilter, loadStreams, streamFor, streamLimits
 } from './Playlist.js';
 import { Importer } from '../library/Importer.js';
 import { purgeTrash } from '../library/purge.js';
@@ -1509,7 +1509,7 @@ export class Daemon {
         await screen.client.setProperty(name, value);
       }
       // The fade out is timed from what is left to play
-      this.wallpaperFade.schedule(screen, plannedPlay(played, limits, { imageDuration: this.imageDuration(screen.monitor.name), position: position ?? 0 }));
+      this.wallpaperFade.schedule(screen, plannedPlay(played, limits, { imageDuration: this.imageDuration(screen.monitor.name), position: position ?? positionAfter(played, elapsed) }));
     } catch (error) {
       this.logger.warn('Failed to set video duration', { monitor: screen.monitor.name, error: error.message });
     }

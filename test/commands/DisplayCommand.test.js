@@ -633,7 +633,7 @@ describe('DisplayCommand', () => {
       const switchTo = sinon.stub().callsFake(async (name, change) => (
         { monitor: monitors[1], path: '/m/1.mp4', media: db.getMedia(id), rating: null, result: await change() }
       ));
-      command.control = { state: async () => ({}), switchTo,
+      command.control = { state: async () => ({ monitors }), targetMonitor: async () => ({ ...monitors[1], socket: '/run/DP-2.sock' }), switchTo,
         mode: async () => ({ mode: 'video', running: true, counts: { 'DP-1': 1, 'DP-2': 0 } }) };
 
       await command.mode('video', { monitor: 'DP-2', line: true });

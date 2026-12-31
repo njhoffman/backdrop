@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `backdrop mode` works when the monitor it is for is off or hidden (named with `-m` or under the pointer): the mode is
+  stored and the other monitors change. Commands for a monitor turned off say so, and how to turn it on.
+- `backdrop restart` checks the visualizer section before it stops the daemon, instead of leaving no wallpaper when the
+  section has a mistake.
+- After a duration change the item playing fades out at its new end (`display.fade_ms`) instead of cutting.
+
 ## [3.120.2] - 2026-12-31
 
 ### Fixed

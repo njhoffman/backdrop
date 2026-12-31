@@ -120,18 +120,19 @@ export class DisplayControl {
     return displayMode(this.database, monitor, { allowUpscale: this.config.get().display.allow_upscale });
   }
 
-  // Why the wallpaper is off, as an error marked wallpaperOff
-  async wallpaperOff(state) {
+  // Why the wallpaper is off on a monitor, as an error marked wallpaperOff
+  async wallpaperOff(monitor, state) {
     state ??= await this.state({ required: false });
     const error = new Error(state?.wallpaper === false
       ? 'The wallpaper is off; turn it on with `backdrop start --wallpaper`'
-      : state?.load?.level === 'off' ? 'The wallpaper is off until the system load falls' : 'The wallpaper is off while the preset hides it');
+      : state?.monitors_off?.includes(monitor.name) ? `backdrop is off on ${monitor.name}; turn it on with \`backdrop start -m ${monitor.name}\``
+        : state?.load?.level === 'off' ? 'The wallpaper is off until the system load falls' : 'The wallpaper is off while the preset hides it');
     error.wallpaperOff = true;
     return error;
   }
 
   async withClient(monitor, fn) {
-    if (!monitor.socket) throw await this.wallpaperOff();
+    if (!monitor.socket) throw await this.wallpaperOff(monitor);
     let client;
     try {
       client = await this.connect(monitor.socket);
@@ -142,7 +143,7 @@ export class DisplayControl {
         if (wait) await new Promise(resolve => setTimeout(resolve, wait));
         const state = await this.state({ required: false });
         const now = state?.monitors?.find(item => item.name === monitor.name);
-        if (state && now && !now.socket) throw await this.wallpaperOff(state);
+        if (state && now && !now.socket) throw await this.wallpaperOff(monitor, state);
       }
       throw error;
     }

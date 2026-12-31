@@ -178,10 +178,12 @@ export class DisplayService {
     const monitorPresets = sameMapping(assigned, section.monitor_presets ?? {}) ? undefined : assigned;
     const monitorsOff = state.monitors_off ?? [];
     if (await this.unitActive(DAEMON_UNIT)) return this.restartUnit(state, { wallpaper, visualizer, preset, section, monitorPresets, monitorsOff });
-    await this.stop({});
-    // Without parts the start gives the wallpaper and visualizer.enabled; others are named. The preset in force goes to
+    // Without parts the start gives the wallpaper and visualizer.enabled; others are named, and a start naming the
+    // visualizer refuses a mistake in its section: found before the stop, which would leave no daemon at all. The preset in force goes to
     // the new daemon's command line, which starts on it: no request after the start that a slow switch could outlast.
     const same = wallpaper && visualizer === Boolean(section.enabled);
+    if (!same && visualizer) visualizerSettings(section);
+    await this.stop({});
     await this.start({
       ...(same ? {} : { wallpaper, visualizer }), ...(visualizer && preset !== (section.preset ?? null) ? { preset } : {}),
       ...(monitorPresets ? { monitorPresets } : {}), ...(monitorsOff.length ? { monitorsOff } : {})
@@ -487,14 +489,13 @@ export class DisplayService {
     return this.control.bounce(value, options.monitor, { expect: options.expect });
   }
 
-  // Sets the mode (video, image or toggle). With the wallpaper showing, every monitor reloads and the result has what
-  // the target monitor now plays; otherwise only the mode changes, the wallpaper starting in it when turned on.
+  // Sets the mode (video, image or toggle). Every monitor showing its wallpaper reloads, and the result has what the
+  // target monitor now plays; one showing none (off, hidden by its preset, the load) starts in the mode when it does.
   // Returns { mode, held, counts, running, playing }, playing being null when nothing reloaded.
   async mode(requested, options = {}) {
     const running = await this.control.state({ required: false });
-    const shows = running && running.wallpaper !== false && running.load?.level !== 'off' && !running.visualizer?.hidesWallpaper
-      && !(running.visualizer?.hiddenWallpapers ?? []).includes(options.monitor ?? '');
-    const playing = shows ? await this.control.switchTo(options.monitor, () => this.control.mode(requested)) : null;
+    const target = running?.monitors?.length ? await this.control.targetMonitor(options.monitor) : null;
+    const playing = target?.socket ? await this.control.switchTo(target.name, () => this.control.mode(requested)) : null;
     const { mode, held, counts } = playing?.result ?? await this.control.mode(requested);
     if (playing) await this.announce(playing);
     return { mode, held, counts, running: Boolean(running), playing };

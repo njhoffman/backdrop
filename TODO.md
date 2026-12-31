@@ -112,7 +112,7 @@ Categories: risk cleanup contract security
       `Daemon.js:1040-1084`. Plausible: seen with a server that never answers, not timed with a real yt-dlp
       lookup. Fix: 60 s for `screen.stream`, or wait for `file-loaded`. Test: a stream not configured at 15 s is
       left alone.
-- [ ] **After a duration change the item playing cuts instead of fading.** (p3) [bug] (added 2026-12-31) `applyLimits` gets `elapsed` but no position, so the fade is timed from the start of the item.
+- [x] **After a duration change the item playing cuts instead of fading.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 16:10) `applyLimits` gets `elapsed` but no position, so the fade is timed from the start of the item.
       `Daemon.js:1404`, `ControlRequests.applyDurations`, `Playlist.js` `plannedPlay`; needs `display.fade_ms`.
       40 s into a 60 s play the fade was set 60 s ahead, not 20 (reproduced). Fix: subtract `elapsed` when no
       position is given. Test: that case.
@@ -135,16 +135,16 @@ Categories: risk cleanup contract security
       `stripPixels` already does regions); and how to drive the terminal: rewriting `picom.conf` opacity rules means a
       picom reload per change, while `alacritty msg config window.opacity=N` or setting `_NET_WM_WINDOW_OPACITY` (which picom
       honors) changes it live without touching the file.
-- [ ] **A purged local import cannot be brought back by importing it again.** (p3) [bug] (added 2026-12-31) The item keeps its sha256, so the import only records a duplicate.
+- [~] **A purged local import cannot be brought back by importing it again.** (p3) [bug] (added 2026-12-31) The item keeps its sha256, so the import only records a duplicate.
       `src/library/Importer.js:253`. When the other machine later keeps it, it is kept here with no file, and
       `fetchKept` leaves local items out. Reproduced; the same for source items was fixed 2026-12-12. Fix: when
       the existing item has no file and is kept, copy the file in and set its path. Decide: should a file named
       on the command line bring back one still skipped (a folder scan should not)?
-- [ ] **Near-duplicate detection.** (p3) [feature] (added 2026-12-31) Only identical bytes count as a duplicate; the same picture at another size, crop or encoding is rated twice.
+- [~] **Near-duplicate detection.** (p3) [feature] (added 2026-12-31) Only identical bytes count as a duplicate; the same picture at another size, crop or encoding is rated twice.
       Store a small perceptual hash (dHash of one downscaled decode; a few frames for videos) at import,
       download and `rescan`, and list close pairs with `backdrop doctor` or a list filter, keeping the larger.
       Never merge or skip by itself. The decode could be shared with the average brightness item above.
-- [ ] **Automatic database backups.** (p2) [feature] (added 2026-12-31) Ratings exist only in `backdrop.db`, and doctor says "restore the database from a backup" though backdrop makes none.
+- [~] **Automatic database backups.** (p2) [feature] (added 2026-12-31) Ratings exist only in `backdrop.db`, and doctor says "restore the database from a backup" though backdrop makes none.
       The two copies beside the live database were made by hand (`pre-sync-20261212`, `pre-move-20261226`), and
       sync covers ratings, not imports, tags or history. `VACUUM INTO` a dated file before a schema migration
       and weekly from the daemon, the last few kept, checked by doctor. Do "A rating made after restoring a
@@ -193,18 +193,18 @@ Categories: risk cleanup contract security
       property 'monitors'"; playlist warnings after a rating are lost. Reproduced with a fake rofi. Fix: pass
       the services, sharing one `DisplayControl`. Test: build the menu through index.js's wiring; the unit tests
       stub these methods and pass.
-- [ ] **mode fails when the target monitor is off or hidden.** (p2) [bug] (added 2026-12-31) After `stop -m B`, `backdrop mode image -m B` exits 1 with "The wallpaper is off while the preset hides it".
+- [x] **mode fails when the target monitor is off or hidden.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 16:10) After `stop -m B`, `backdrop mode image -m B` exits 1 with "The wallpaper is off while the preset hides it".
       `src/services/DisplayService.js:493` looks only at `hiddenWallpapers` for a monitor named with `-m`,
       missing one that is off, and one hidden or off under the pointer; `switchTo` throws before the mode is
       stored. `next -m B` gives the same wrong reason (`src/display/DisplayControl.js:125`). Reproduced for
       `-m`. Fix: resolve the monitor first, take `socket: null` as not showing, set the mode and reload the
       others; give `wallpaperOff` a case naming `backdrop start -m NAME`.
-- [ ] **restart can stop the daemon and then refuse to start it.** (p2) [bug] (added 2026-12-31) `start` checks the visualizer section only when parts are named, which is after `restartDaemon` has sent SIGTERM.
+- [x] **restart can stop the daemon and then refuse to start it.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 16:10) `start` checks the visualizer section only when parts are named, which is after `restartDaemon` has sent SIGTERM.
       `src/services/DisplayService.js:170-191`, `:93`. With a mistake in the section and the running parts
       differing from the config (visualizer turned on live with `enabled: false`), restart leaves no wallpaper;
       `just install` runs it. Reproduced with fakes; the systemd path is not affected. Fix: check before `stop`,
       or start without the visualizer and warn. Test: no signal is sent.
-- [ ] **CI skips the real-daemon tests without saying so.** (p2) [test] (added 2026-12-31) hotplug, placement, stacking and milkglass need `xwinwrap`, which the workflow does not install, and the run stays green.
+- [~] **CI skips the real-daemon tests without saying so.** (p2) [test] (added 2026-12-31) hotplug, placement, stacking and milkglass need `xwinwrap`, which the workflow does not install, and the run stays green.
       `.github/workflows/test.yml` names only the stacking test as local, and installs Xephyr for a hotplug test
       that cannot run. The apt step is `continue-on-error`, so a failed mirror also drops the mpv and rofi tests
       silently. Fix: build xwinwrap in the job (cached), install zsh and sqlite3 by name, and a
@@ -237,11 +237,11 @@ Categories: risk cleanup contract security
       `X11Watcher.js`), and CI cannot catch a break, so run stacking, placement and hotplug locally. For
       prompts, check its Node range still has 22.13 and Ctrl-C still throws `ExitPromptError`, which `ask()`
       matches by name; add a test running the real package in a pty. Changelogs not read yet.
-- [ ] **The kept-rofi customize test can time out beside other suites.** (p3) [test] (added 2026-12-31) `menu.integration.test.js:569` passed its 30 s limit once with three parts of the suite running at once.
+- [~] **The kept-rofi customize test can time out beside other suites.** (p3) [test] (added 2026-12-31) `menu.integration.test.js:569` passed its 30 s limit once with three parts of the suite running at once.
       Alone it takes 2-3 s and passed 3 of 3, then again in a full rerun of its part. Its own waits (20 s for the window,
       15 s per key) add up to more than the limit, so mocha's timeout hides which one was stuck: give the whole test one
       deadline below 30 s that names the step.
-- [ ] **The Library browser test can time out under load.** (p3) [test] (added 2026-12-31) `pages.browser.test.js:315` waited 15 s for the first `.tile` in one full run at load 32, then passed three times alone.
+- [~] **The Library browser test can time out under load.** (p3) [test] (added 2026-12-31) `pages.browser.test.js:315` waited 15 s for the first `.tile` in one full run at load 32, then passed three times alone.
       Unexplained: the page's requests are answered by stubs, so 15 s is long even then. Since 3.120.2 a wait that times
       out lists the page's requests, its state, the event streams and the load (`withEvidence`): read that when it next
       fails, before raising `STEP_MS`. Not seen in 16 runs, four at a time at load 14 (2026-12-31).

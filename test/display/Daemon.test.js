@@ -2524,6 +2524,30 @@ describe('Daemon', () => {
       await daemon.stop();
     });
 
+    it('times the fade out from what is left when a duration changes mid-play', async () => {
+      let mono = 1000;
+      config.set('display.fade_ms', 1000);
+      const image = db.addMedia({ kind: 'image', source: 'local', source_id: 1, path: '/m/i.png', width: 4000, height: 4000 });
+      const long = db.addMedia({ kind: 'video', source: 'local', source_id: 2, path: '/m/long.mp4', duration: 600 });
+      const short = db.addMedia({ kind: 'video', source: 'local', source_id: 3, path: '/m/short.mp4', duration: 25 });
+      const daemon = makeDaemon({ now: () => mono, monotonic: () => mono });
+      await daemon.start();
+      const screen = daemon.screens.get('DP-1');
+      const schedule = sinon.stub(daemon.wallpaperFade, 'schedule');
+      const left = [];
+      for (const id of [image, long, short]) {
+        await daemon.onFileLoaded(screen, db.getMedia(id).path);
+        mono += 40_000;
+        await fs.writeJson(nextFiltersPath(tempDir), { pid: process.pid, image_duration: 60, video_duration: 60 });
+        schedule.resetHistory();
+        await daemon.controls.applyDurations();
+        left.push(schedule.args.find(([to]) => to === screen)[1]);
+      }
+      // 40 s into each: the image and the long video end at 60 s, the short one with its second loop at 50 s
+      expect(left).to.deep.equal([20, 20, 10]);
+      await daemon.stop();
+    });
+
     it('counts the video duration again from where a video plays when its speed changes', async () => {
       let time = 1_000_000;
       config.set('display.video_duration', 120);

@@ -7,7 +7,7 @@ import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { DisplayService } from '../../src/services/DisplayService.js';
 import { readState } from '../../src/display/Daemon.js';
-import { makeConfig, silentLogger, writeDaemonState } from '../helpers/fakes.js';
+import { FakeMpvClient, makeConfig, silentLogger, writeDaemonState } from '../helpers/fakes.js';
 
 // The service returns what changed and never prints; DisplayCommand.test.js covers the same steps through the CLI
 describe('DisplayService', () => {
@@ -98,8 +98,10 @@ describe('DisplayService', () => {
   it('switches the mode, returning what the target plays only when the wallpaper shows', async () => {
     const playing = { monitor, path: '/m/1.mp4', media: null, rating: null };
     const service = make();
+    let socket = '/run/DP-1.sock';
     service.control = {
-      state: async () => ({ wallpaper: true }),
+      state: async () => ({ monitors: [monitor] }),
+      targetMonitor: async () => ({ ...monitor, socket }),
       switchTo: sinon.stub().callsFake(async (name, change) => ({ ...playing, result: await change() })),
       mode: async () => ({ mode: 'image', counts: { 'DP-1': 3 } })
     };
@@ -107,10 +109,29 @@ describe('DisplayService', () => {
     expect(result).to.include({ mode: 'image', running: true });
     expect(result.playing).to.include({ path: '/m/1.mp4' });
 
-    service.control.state = async () => ({ wallpaper: false });
+    socket = null;
     expect(await service.mode('video')).to.include({ running: true, playing: null });
     service.control.state = async () => null;
     expect(await service.mode('video')).to.include({ running: false, playing: null });
+  });
+
+  it('stores the mode and reloads the other monitors when the target is off or hidden, named or under the pointer', async () => {
+    db.addMedia({ kind: 'image', source: 'local', source_id: 1, path: '/m/i.png', width: 4000, height: 4000 });
+    const client = new FakeMpvClient();
+    const service = make();
+    service.control.connect = async () => client;
+    service.control.exec = async () => 'X=2000\nY=10\n';
+    await writeDaemonState(dir, { pid: process.pid, monitors_off: ['B'], monitors: [
+      { name: 'A', width: 1920, height: 1080, x: 0, y: 0, socket: path.join(dir, 'A.sock') },
+      { name: 'B', width: 1920, height: 1080, x: 1920, y: 0, socket: null }
+    ] });
+    for (const options of [{ monitor: 'B' }, {}]) {
+      db.setSetting('mode', 'video');
+      expect(await service.mode('image', options)).to.deep.include({ mode: 'image', running: true, playing: null, counts: { A: 1 } });
+      expect(db.getSetting('mode')).to.equal('image');
+    }
+    expect(await service.mode('image', { monitor: 'C' }).catch(error => error.message)).to.include('Monitor C is not managed');
+    expect(await service.control.next('B').catch(error => error.message)).to.equal('backdrop is off on B; turn it on with `backdrop start -m B`');
   });
 
   it('plays the next and previous items, returning them with the options in effect', async () => {
@@ -149,6 +170,20 @@ describe('DisplayService', () => {
       expect(service.kill.firstCall.args).to.deep.equal([process.ppid, 'SIGTERM']);
       expect(spawned).to.deep.equal([['web']]);
       expect(result.web).to.deep.equal({ from: null });
+    });
+
+    it('refuses a mistake in the visualizer section before it stops anything, when the start would name the visualizer', async () => {
+      config.set('visualizer.enabled', false);
+      config.set('visualizer.instances', { main: { engine: 'no-such-engine' } });
+      const kill = sinon.stub();
+      const service = make({ exec: sinon.stub().rejects(new Error('inactive')), kill, timeout: 50 });
+      service.start = sinon.stub();
+      await writeDaemonState(dir, { pid: process.pid, version: '2.94.0', wallpaper: true, visualizer: { enabled: true, preset: null } });
+      const error = await service.restart().catch(caught => caught);
+      expect(error).to.be.an('error');
+      expect(error.message).to.include('no-such-engine');
+      expect(kill.args.filter(([, signal]) => signal !== 0)).to.deep.equal([]);
+      expect(service.start.called).to.equal(false);
     });
 
     it('restarts a daemon in the screensaver on the preset the screensaver took over', async () => {
