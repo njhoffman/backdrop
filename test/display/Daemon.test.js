@@ -11,6 +11,8 @@ import { childrenPath, processStart } from '../../src/display/children.js';
 import { Daemon, MOTION_SCRIPT, buildCommand, defaultGpuApi, defaultHwdec, readState, statePath, nextFiltersPath, controlPath, controlRequestPath, isProcessRunning, itemStamp, queuedFrom, QUEUE_SLOW_MS } from '../../src/display/Daemon.js';
 import { lastMediaKey, setMode } from '../../src/display/Playlist.js';
 import { reversedPath } from '../../src/library/reverse.js';
+import { bounceUrl } from '../../src/display/bounce.js';
+import sinon from 'sinon';
 import { FakeMpvClient, FakeChild, makeConfig, silentLogger, LISTMONITORS_ONE, LISTMONITORS_TWO, writeDaemonState } from '../helpers/fakes.js';
 import { lifecycleNotifications, notifications } from '../helpers/setup.js';
 
@@ -406,7 +408,7 @@ describe('Daemon', () => {
       expect(spawned).to.have.length(1);
       expect(spawned[0].args).to.include('3640x1920+0+0');
       const state = await readState(tempDir);
-      expect(state.span).to.deep.equal({ x: 0, y: 0, width: 3640, height: 1920, monitors: ['DP-1', 'HDMI-1'], minWidth: 2560, socket: path.join(tempDir, 'span.sock') });
+      expect(state.span).to.deep.equal({ x: 0, y: 0, width: 3640, height: 1920, monitors: ['DP-1', 'HDMI-1'], minWidth: 2560, socket: path.join(tempDir, 'span.sock'), streams_away: false });
       expect(state.monitors.map(monitor => monitor.socket)).to.deep.equal([path.join(tempDir, 'span.sock'), path.join(tempDir, 'span.sock')]);
       // Only the wide item: the 4:3 one is far narrower than the monitors together
       const loaded = clients[0].client.commands.filter(call => call[0] === 'loadfile').map(call => call[1]);
@@ -917,6 +919,120 @@ describe('Daemon', () => {
       expect(client.commands.filter(args => args[0] === 'loadfile').at(-1)[1]).to.equal('/m/v.mp4');
       await load(0, '/m/v.mp4');
       expect(screen.stream).to.equal(null);
+    });
+
+    describe('with streams that fail', () => {
+      const A = 'https://a.example/live';
+      const B = 'https://b.example/live';
+      let answers;
+      const entries = () => clients[0].client.properties.playlist.map(entry => entry.filename);
+      const until = async done => {
+        for (let waited = 0; !done() && waited < 2000; waited += 5) await new Promise(resolve => setTimeout(resolve, 5));
+      };
+      // As mpv: a replace leaves only that entry
+      const replacing = client => {
+        const command = client.command.bind(client);
+        client.command = (...args) => {
+          if (args[0] === 'loadfile' && args[2] === 'replace') client.properties.playlist = [{ filename: args[1], current: true }];
+          return command(...args);
+        };
+      };
+      const fail = async url => {
+        const { client } = clients[0];
+        client.emit('end-file', { reason: 'error', file_error: 'loading failed', playlist_entry_id: client.entries().find(entry => entry.filename === url).id });
+        await daemon.screens.get('DP-1').failing;
+        await daemon.queue;
+      };
+
+      beforeEach(async () => {
+        answers = false;
+        db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/v.mp4', width: 3840, height: 2160, status: 'kept' });
+        config.set('display.wallpapers', { rain: { streams: [A, B], shuffle: false } });
+        Object.assign(daemon.streamRetry, { delay: 10, maxDelay: 20, reachable: async () => answers });
+        replacing(clients[0].client);
+        await daemon.wallpaperPresets.follow('rain');
+      });
+
+      it('plays the library once none is left, and the streams again when a host answers', async () => {
+        expect(entries()).to.deep.equal([A, B]);
+        await fail(A);
+        expect(entries()).to.deep.equal([B]);
+        expect(daemon.showsStreams(daemon.screens.get('DP-1'))).to.equal(true);
+        await fail(B);
+        expect(entries()).to.deep.equal(['/m/v.mp4']);
+        const shown = async () => (await readState(tempDir)).monitors.find(monitor => monitor.name === 'DP-1');
+        expect((await shown()).streams_away).to.equal(true);
+        // The host still down: the library is left alone
+        await new Promise(resolve => setTimeout(resolve, 60));
+        expect(entries()).to.deep.equal(['/m/v.mp4']);
+        answers = true;
+        await until(() => entries()[0] === A);
+        await daemon.queue;
+        expect(entries()).to.deep.equal([A, B]);
+        expect((await shown()).streams_away).to.equal(false);
+      });
+
+      it('brings back one that failed beside the ones still playing', async () => {
+        await fail(A);
+        await until(() => entries().includes(A));
+        expect(entries()).to.deep.equal([B, A]);
+      });
+
+      it('waits longer each time the same stream fails, and starts over once it opens', async () => {
+        const screen = daemon.screens.get('DP-1');
+        daemon.streamRetry.delay = 60_000;
+        daemon.streamRetry.maxDelay = 600_000;
+        const waits = [];
+        const real = global.setTimeout;
+        const stub = sinon.stub(global, 'setTimeout').callsFake((fn, ms, ...rest) => {
+          if (ms < 60_000) return real(fn, ms, ...rest);
+          waits.push(ms);
+          return { unref() {} };
+        });
+        const stream = { url: A };
+        for (let count = 0; count < 5; count++) {
+          daemon.streamRetry.failed(screen, stream, 1);
+          screen.streams.timer = null;
+        }
+        daemon.streamRetry.opened(screen, A);
+        daemon.streamRetry.failed(screen, stream, 1);
+        stub.restore();
+        screen.streams.timer = null;
+        expect(waits).to.deep.equal([60_000, 120_000, 240_000, 480_000, 600_000, 60_000]);
+      });
+
+      it('forgets them when the preset ends', async () => {
+        await fail(A);
+        await fail(B);
+        answers = true;
+        await daemon.wallpaperPresets.follow(null);
+        await new Promise(resolve => setTimeout(resolve, 40));
+        expect(entries()).to.deep.equal(['/m/v.mp4']);
+      });
+    });
+
+    it('plays the original when a copy in its place fails to load, and makes the copy again', async () => {
+      const file = path.join(tempDir, 'v.mp4');
+      await fs.writeFile(file, '');
+      const id = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: file, width: 3840, height: 2160, duration: 5, status: 'kept' });
+      const { client } = clients[0];
+      const url = bounceUrl(file, '/cache/gone.mp4');
+      client.properties.playlist = [{ filename: '/m/a.mp4', current: true }, { filename: url }, { filename: '/m/b.mp4' }];
+      const wanted = [];
+      daemon.bounce.want = media => wanted.push(media.id);
+      const failed = async name => {
+        client.emit('end-file', { reason: 'error', playlist_entry_id: client.entries().find(entry => entry.filename === name).id });
+        await daemon.screens.get('DP-1').failing;
+      };
+      await failed(url);
+      expect(client.properties.playlist.map(entry => entry.filename)).to.deep.equal(['/m/a.mp4', file, '/m/b.mp4']);
+      expect(wanted).to.deep.equal([id]);
+      // The file itself failing goes, as does a copy whose original is gone too
+      await failed(file);
+      client.properties.playlist.push({ filename: url });
+      await fs.remove(file);
+      await failed(url);
+      expect(client.properties.playlist.map(entry => entry.filename)).to.deep.equal(['/m/a.mp4', '/m/b.mp4']);
     });
 
     it('makes the menu previews of the loaded item and the next entry in the background, for the panel style only', async () => {
@@ -1454,6 +1570,35 @@ describe('Daemon', () => {
           expect(mpvKills(2)).to.have.length(0);
           expect(notifications).to.have.length(1);
           expect(notifications[0].at(-1)).to.equal("The wallpaper on DP-1 shows nothing: mpv opened a file but drew no frame, twice; see backdrop's log");
+          await daemon.stop();
+        });
+
+        it('waits for a stream from when it opens, however long its server takes to answer', async () => {
+          const url = 'https://a.example/live';
+          const daemon = makeDaemon({
+            firstFileTimeout: 20,
+            connect: async socketPath => {
+              const client = new FakeMpvClient({ 'vo-configured': !socketPath.endsWith('DP-1.sock') });
+              clients.push({ socketPath, client });
+              const observe = client.observeProperty.bind(client);
+              client.observeProperty = async (id, name) => {
+                await observe(id, name);
+                if (name === 'path') client.emit('property-change', { name: 'path', data: url });
+              };
+              return client;
+            }
+          });
+          daemon.wallpaperPresetOn = () => ({ name: 'rain', mode: 'video', filter: null, streams: [{ url, title: null, speed: 1 }], shuffle: false });
+          await daemon.start();
+          const screen = daemon.screens.get('DP-1');
+          for (let waited = 0; !screen.awaitingStream && waited < 2000; waited += 5) await new Promise(resolve => setTimeout(resolve, 5));
+          await new Promise(resolve => setTimeout(resolve, 30));
+          expect(screen.firstFrame).to.equal(undefined);
+          expect(mpvKills(0)).to.have.length(0);
+          // Open and still nothing drawn: started again like any other
+          screen.client.emit('file-loaded', {});
+          await settled(daemon);
+          expect(mpvKills(0)).to.have.length(1);
           await daemon.stop();
         });
 

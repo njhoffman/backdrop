@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   owners (plays recorded twice) or a black monitor for 10 minutes. `backdrop start --wallpaper` also tries monitors that
   were given up on, as its notification says.
 - `backdrop stop`, unplugging a monitor and pausing for the load no longer wait 15 seconds for an mpv that hangs.
+- A wallpaper preset of streams survives a network outage: streams that fail are tried again after a growing delay (30
+  seconds to 10 minutes), and with none playing the library does until a stream's server answers.
+- A stream whose server is slow to answer is no longer killed after 15 seconds as having drawn nothing.
+- Deleting the reversed or smoothed copies under a running daemon no longer drops those videos from the playlist: the
+  original plays in their place and the copy is made again.
 
 ## [3.120.1] - 2026-12-31
 

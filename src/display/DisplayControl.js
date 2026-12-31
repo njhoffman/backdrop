@@ -348,8 +348,10 @@ export class DisplayControl {
   }
 
   // Whether a wallpaper preset of streams holds monitor (as the daemon's playingStreams): its playlist is the streams,
-  // which no reload or append of library items may replace
+  // which no reload or append of library items may replace, unless none of them plays and the library stands in
+  // (streams_away)
   playsStreams(monitor) {
+    if (monitor.streams_away) return false;
     const preset = getWallpaperPreset(this.database, { monitor });
     return Boolean(preset?.streams?.length && this.monitorMode(monitor) === 'video');
   }

@@ -452,6 +452,13 @@ describe('DisplayControl', () => {
         expect(clientFor('DP-1').commands).to.deep.equal([['get_property', 'playlist'], ['loadfile', '/m/v.mp4', 'append-play']]);
       });
 
+      it('counts a monitor as the library\'s while none of its preset\'s streams plays', () => {
+        setWallpaperPreset(db, { mode: 'video', streams: [{ url: 'https://a.example/live' }], filter: null });
+        const monitor = { name: 'DP-1', width: 1920, height: 1080 };
+        expect(control.playsStreams(monitor)).to.equal(true);
+        expect(control.playsStreams({ ...monitor, streams_away: true })).to.equal(false);
+      });
+
       it('leaves a monitor that a preset of streams holds: neither an append, a mode change nor a filter replaces them', async () => {
         const id = db.addMedia({ kind: 'video', source: 'local', source_id: 1, path: '/m/v.mp4', width: 4000, height: 4000 });
         db.addMedia({ kind: 'image', source: 'local', source_id: 2, path: '/m/i.png', width: 4000, height: 4000 });

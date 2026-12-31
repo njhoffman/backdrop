@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import { spawn, execFileSync } from 'child_process';
 import fs from 'fs-extra';
+import http from 'http';
 import path from 'path';
 import os from 'os';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
@@ -9,9 +10,10 @@ import { MpvClient } from '../../src/display/MpvClient.js';
 import { DisplayControl } from '../../src/display/DisplayControl.js';
 import { RatingCommand } from '../../src/commands/RatingCommand.js';
 import { Daemon, MOTION_SCRIPT } from '../../src/display/Daemon.js';
-import { loadPlaylist, syncPlaylist, lastMediaKey, removeFailedEntry, queueMatching, reshuffleOnWrap } from '../../src/display/Playlist.js';
+import { loadPlaylist, syncPlaylist, lastMediaKey, removeFailedEntry, replaceEntry, queueMatching, reshuffleOnWrap } from '../../src/display/Playlist.js';
 import { makeConfig, silentLogger, writeDaemonState } from '../helpers/fakes.js';
 import { startMpv } from '../helpers/mpv.js';
+import { bounceUrl } from '../../src/display/bounce.js';
 
 function hasCommand(name) {
   try {
@@ -181,6 +183,42 @@ describe('mpv integration', function () {
     expect(removed.map(entry => entry.filename)).to.have.members(missing);
     expect((await client.getProperty('playlist'))[0].filename).to.equal(file);
     expect(await waitFor(() => client.getProperty('path'))).to.equal(file);
+  });
+
+  it('plays the original in place of the only entry when its reversed copy is gone', async () => {
+    const file = path.join(tempDir, 'a.mp4');
+    makeVideo(file, '320x180');
+    let replaced = null;
+    client.on('end-file', event => {
+      if (event.reason === 'error') replaced ??= replaceEntry(client, event.playlist_entry_id, { kind: 'video', path: file }, null);
+    });
+    await client.command('loadfile', bounceUrl(file, path.join(tempDir, 'gone.mp4')), 'replace');
+    expect(await waitFor(async () => replaced && await replaced)).to.equal(true);
+    expect((await client.getProperty('playlist')).map(entry => entry.filename)).to.deep.equal([file]);
+    await waitFor(async () => (await client.getProperty('path')) === file && (await client.getProperty('time-pos')) >= 0);
+  });
+
+  it('names a stream before its server answers, and says file-loaded only once it opened', async () => {
+    const file = path.join(tempDir, 'a.mp4');
+    makeVideo(file, '320x180');
+    let answer;
+    const server = http.createServer((request, response) => {
+      answer = () => { response.writeHead(200, { 'Content-Type': 'video/mp4' }); fs.createReadStream(file).pipe(response); };
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const url = `http://127.0.0.1:${server.address().port}/live.mp4`;
+      let opened = false;
+      client.on('file-loaded', () => { opened = true; });
+      await client.command('loadfile', url, 'replace');
+      await waitFor(async () => answer && (await client.getProperty('path')) === url);
+      expect(opened).to.equal(false);
+      answer();
+      await waitFor(async () => opened);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
   });
 
   it('marks the switched-to entry current as soon as next or a removal returns, and moves random picks next', async () => {

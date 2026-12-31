@@ -9,7 +9,7 @@ import { MpvClient } from './MpvClient.js';
 import { listMonitors, selectMonitors, missingMonitors, geometry, runBounded } from './Monitors.js';
 import {
   getMode, displayMode, lastMediaKey, loadPlaylist, syncPlaylist, appendToPlaylist, modeOfKind, removeFailedEntry, contrastFor, reshuffleOnWrap, ratingWeights, weightOf,
-  playbackLimits, plannedPlay, dropEntries, playlistMatch, describePlaylistFilter, loadStreams, streamFor, streamLimits
+  playbackLimits, plannedPlay, dropEntries, replaceEntry, playlistMatch, describePlaylistFilter, loadStreams, streamFor, streamLimits
 } from './Playlist.js';
 import { Importer } from '../library/Importer.js';
 import { purgeTrash } from '../library/purge.js';
@@ -19,10 +19,11 @@ import { offloadSwitches } from '../offload/switches.js';
 import { NVIDIA_DRIVER, defaultEncoders, probeVideo, reversedPath, reverseVideo } from '../library/reverse.js';
 import { smoothedPath, smoothedReversedPath, smoothVideo } from '../library/smooth.js';
 import { canReadKernelLog, followKernelLog } from './kernelLog.js';
-import { entryPath, playsBounce } from './bounce.js';
+import { entryPath, isBounceUrl, playsBounce } from './bounce.js';
 import { Bounce, UNAVAILABLE } from './daemon/Bounce.js';
 import { WallpaperFade, FADE_STEP_MS as WALLPAPER_FADE_STEP_MS } from './daemon/WallpaperFade.js';
 import { Smooth } from './daemon/Smooth.js';
+import { StreamRetry } from './daemon/StreamRetry.js';
 import { presetsOf } from '../visualizer/settings.js';
 import { WallpaperPresets, lookOn } from './daemon/WallpaperPresets.js';
 import { Schedule } from './daemon/Schedule.js';
@@ -240,6 +241,8 @@ export class Daemon {
     // The automatic preset's inputs (src/display/daemon/AutoPreset.js), for tests: { followLyrics, coverUrl, sampleArt }
     autoPresetOptions = {},
     monitorFallback = MONITOR_FALLBACK_MS,
+    // The failed streams' delays and reachability check (daemon/StreamRetry.js), for tests
+    streamRetry = {},
     // Runs a function with an X connection (src/display/x11.js), for the wallpaper window's placement
     x11 = withX11
   }) {
@@ -340,6 +343,7 @@ export class Daemon {
     this.bounce = new Bounce(this, { loadavg, cpus });
     this.wallpaperFade = new WallpaperFade(this, { step: wallpaperFadeStep });
     this.smoothing = new Smooth(this, { loadavg, cpus });
+    this.streamRetry = new StreamRetry(this, streamRetry);
     // One connection to sleeved for everything here that follows it (sleeved.js): the screensaver, NowPlaying and the
     // sleeve pages
     this.sleevedHub = new SleevedHub({ logger });
@@ -958,7 +962,7 @@ export class Daemon {
       // Each screen on its own: one restarting or still starting (no open client) misses the items until its
       // playlist loads again, which reads the library, and the others still get them
       for (const screen of this.screens.values()) {
-        if (!screen.client || screen.client.closed || this.playingStreams(this.screenMode(screen.monitor), screen.monitor)) continue;
+        if (!screen.client || screen.client.closed || this.showsStreams(screen)) continue;
         try {
           const added = await appendToPlaylist(screen.client, {
             database: this.database, config: this.config.get(), mode: this.screenMode(screen.monitor), monitor: screen.monitor, mediaIds: imported,
@@ -1041,6 +1045,8 @@ export class Daemon {
         this.guard('Failed to follow a speed change', () => this.onSpeed(screen, event.data));
       }
     });
+    screen.client.on('start-file', () => { screen.opened = false; });
+    screen.client.on('file-loaded', () => this.onOpened(screen));
     screen.client.on('end-file', event => {
       if (event.reason === 'error') {
         // Serialized so concurrent failures do not remove entries by stale indexes
@@ -1092,7 +1098,14 @@ export class Daemon {
     if (!this.firstFileTimeout) return;
     clearTimeout(screen.firstFileTimer);
     screen.firstFileTimer = setTimeout(() => {
+      screen.firstFileTimer = null;
       if (!this.watching(screen)) return;
+      // mpv names a stream before its server answers: its picture is waited for from when it opens (onOpened), and one
+      // that never opens ends in an error (onLoadFailed)
+      if (screen.stream && !screen.opened) {
+        screen.awaitingStream = true;
+        return;
+      }
       if (screen.filename) {
         screen.firstFrame = this.checkFirstFrame(screen);
         return;
@@ -1103,6 +1116,16 @@ export class Daemon {
       this.killGroup(screen.child, 'SIGKILL');
     }, this.firstFileTimeout);
     screen.firstFileTimer.unref?.();
+  }
+
+  // mpv opened the file or stream it had named (file-loaded)
+  onOpened(screen) {
+    screen.opened = true;
+    if (screen.stream) this.streamRetry.opened(screen, screen.stream.url);
+    if (screen.awaitingStream || (screen.stream && screen.firstFileTimer)) {
+      screen.awaitingStream = false;
+      this.watchFirstFile(screen);
+    }
   }
 
   // Whether a screen is still the running one of its monitor, for a check that comes back later
@@ -1135,10 +1158,12 @@ export class Daemon {
   }
 
   // The monitor's eligible items as mpv's playlist, resuming the last one shown when it is still eligible
-  async loadScreenPlaylist(screen) {
+  // library: the library though the preset has streams, while none of them plays
+  async loadScreenPlaylist(screen, { library = false } = {}) {
     const mode = this.screenMode(screen.monitor);
+    if (!library) this.streamRetry.reset(screen);
     // A wallpaper preset of streams plays them in place of the library, while the monitor shows video
-    const streams = this.playingStreams(mode, screen.monitor);
+    const streams = library ? null : this.playingStreams(mode, screen.monitor);
     if (streams) {
       const count = await loadStreams(screen.client, { streams: streams.streams, shuffle: streams.shuffle });
       screen.playlistFallback = null;
@@ -1179,12 +1204,17 @@ export class Daemon {
     return preset?.streams?.length && mode === 'video' ? preset : null;
   }
 
+  // Whether a screen's playlist is a preset's streams now, not the library standing in for them (daemon/StreamRetry.js)
+  showsStreams(screen) {
+    return !this.streamRetry.away(screen) && Boolean(this.playingStreams(this.screenMode(screen.monitor), screen.monitor));
+  }
+
   // After an eligibility change: the playlist follows what is eligible now, keeping the item on screen
   // playing when it still is (syncPlaylist)
   async syncScreenPlaylist(screen) {
     const mode = this.screenMode(screen.monitor);
     // Streams are no library items, so what is eligible does not change them
-    if (this.playingStreams(mode, screen.monitor)) return;
+    if (this.showsStreams(screen)) return;
     const { removed, added, count } = await syncPlaylist(screen.client, {
       database: this.database, config: this.config.get(), mode, monitor: screen.monitor, exclude: this.dropped
     });
@@ -1482,8 +1512,16 @@ export class Daemon {
 
   async onLoadFailed(screen, event) {
     try {
+      const entry = (await screen.client.getProperty('playlist')).find(item => item.id === event.playlist_entry_id);
+      if (entry && isBounceUrl(entry.filename) && await this.playOriginal(screen, entry, event)) return;
       const removed = await removeFailedEntry(screen.client, event.playlist_entry_id);
       if (!removed) return;
+      const stream = streamFor(this.wallpaperPresetOn(screen.monitor.name)?.streams, removed.filename);
+      if (stream) {
+        this.logger.warn('A stream did not load, trying it again later', { monitor: screen.monitor.name, url: stream.url, error: event.file_error });
+        this.streamRetry.failed(screen, stream, removed.remaining);
+        return;
+      }
       this.logger.warn('Dropped unplayable file from playlist', {
         monitor: screen.monitor.name, path: removed.filename, error: event.file_error
       });
@@ -1493,6 +1531,19 @@ export class Daemon {
     } catch (error) {
       this.logger.warn('Failed to drop unplayable file', { monitor: screen.monitor.name, error: error.message });
     }
+  }
+
+  // An entry playing a reversed or smoothed copy failed, as when the copies were deleted under the daemon: the library's
+  // own file takes its place and the copy is made again. Resolves to whether it did.
+  async playOriginal(screen, entry, event) {
+    const media = this.database.getMediaByPath(entryPath(entry.filename));
+    if (!media || !await fs.pathExists(media.path) || !await replaceEntry(screen.client, entry.id, media, screen.monitor)) return false;
+    this.logger.warn('A copy did not load, playing the original in its place', {
+      monitor: screen.monitor.name, mediaId: media.id, path: media.path, error: event.file_error
+    });
+    this.bounce.want(media);
+    if (this.smoothing.enabled) this.smoothing.want(media, { first: true });
+    return true;
   }
 
   // An item played through: a hang it had short of a drop is forgotten
@@ -1539,6 +1590,7 @@ export class Daemon {
     this.recordPlay(screen, null);
     screen.client?.close();
     this.wallpaperFade.stop(screen);
+    this.streamRetry.reset(screen);
     clearTimeout(screen.firstFileTimer);
     screen.exited = { code, signal };
     if (this.stopping || this.screens.get(screen.monitor.name) !== screen) {
@@ -1762,6 +1814,8 @@ export class Daemon {
         gpuMemory,
         // The wallpaper preset's stream playing, { url, title, speed }, in place of a library item
         stream,
+        // Whether the library plays because none of the preset's streams does
+        streams_away: this.streamRetry.away(this.screenOn(monitor.name) ?? {}),
         // Whether backdrop is off here (`backdrop stop -m`)
         off: this.monitorsOff.has(monitor.name),
         // The wallpaper given up after failing again and again, and when it is tried again (ISO times), or null
@@ -1791,7 +1845,7 @@ export class Daemon {
       // The span's area and monitors while one wallpaper covers them all (backdrop span), else null,
       // whether it is asked for (it waits for a second monitor or something wide enough)
       // with its socket and least width, so the CLI loads the span's playlist there, not a monitor's
-      span: this.screens.has(SPAN) ? (({ monitor: { x, y, width, height, monitors: names, minWidth }, socketPath }) => ({ x, y, width, height, monitors: names, minWidth, socket: socketPath }))(this.screens.get(SPAN)) : null,
+      span: this.screens.has(SPAN) ? (({ monitor: { x, y, width, height, monitors: names, minWidth }, socketPath }) => ({ x, y, width, height, monitors: names, minWidth, socket: socketPath, streams_away: this.streamRetry.away(this.screens.get(SPAN)) }))(this.screens.get(SPAN)) : null,
       span_chosen: this.spanChosen(),
       audio: this.audioRelay.summary(), dropped: [...this.dropped],
       // The task holding the daemon's queue past QUEUE_BUSY_MS ({ task, since } with an ISO time), else null
@@ -1881,6 +1935,7 @@ export class Daemon {
     const { child, client, socketPath, monitor, firstFileTimer } = screen;
     clearTimeout(firstFileTimer);
     this.wallpaperFade.stop(screen);
+    this.streamRetry.reset(screen);
     const exited = child.exitCode !== null || child.signalCode !== null
       ? Promise.resolve()
       : new Promise(resolve => child.once('exit', resolve));

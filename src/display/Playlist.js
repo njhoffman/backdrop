@@ -496,7 +496,8 @@ export async function loadStreams(client, { streams, shuffle = true, random = Ma
   const ordered = shuffle ? shuffleItems(streams, random) : streams;
   const [first, ...rest] = ordered;
   await client.command('loadfile', first.url, 'replace');
-  for (const item of rest) await client.command('loadfile', item.url, 'append');
+  // append-play: a first one that fails before the rest arrive leaves mpv idle
+  for (const item of rest) await client.command('loadfile', item.url, 'append-play');
   return ordered.length;
 }
 
@@ -535,6 +536,16 @@ export async function removeEntry(client, entryId, attempts = 3) {
     return { entry: playlist[index], remaining: playlist.length - 1 };
   }
   return null;
+}
+
+// Puts an item's own file in the place of entry entryId (its reversed or smoothed copy failed to load), playing it if that
+// left mpv with nothing to play. Resolves to whether the entry was still there.
+export async function replaceEntry(client, entryId, media, monitor) {
+  const index = await entryIndex(client, entryId, -1);
+  if (index === -1) return false;
+  await loadMedia(client, media, 'insert-at-play', monitor, { index });
+  await removeEntry(client, entryId);
+  return true;
 }
 
 // Where entry entryId is now: at guess when mpv says so (one id read), else found in the whole playlist; -1 when gone

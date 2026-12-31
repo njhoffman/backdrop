@@ -67,7 +67,7 @@ Categories: risk cleanup contract security
       or the screen is replaced, clean up only the screen this start made, send a death during a start through
       the restart budget. Tests: exit during `connect`, exit during `observeProperty`, a screen replaced while
       the old connect fails.
-- [~] **A preset of streams loses every stream after a network outage.** (p2) [bug] (added 2026-12-31) Any load error removes the entry for good, so with the network down each stream goes and the monitor stays black.
+- [x] **A preset of streams loses every stream after a network outage.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 15:50) Any load error removes the entry for good, so with the network down each stream goes and the monitor stays black.
       `Daemon.js:1432` (onLoadFailed); `syncScreenPlaylist` returns early for streams and the health check does
       not look for an empty playlist, so nothing loads them again. Traced; with real mpv a refused URL gives
       end-file error in 2-4 s. Fix: keep a stream list and reload it after a growing delay, playing the library
@@ -82,7 +82,7 @@ Categories: risk cleanup contract security
       hold the daemon queue, so CLI requests time out too. The crash path allows only 5 s, then exits leaving
       that wallpaper running. Reproduced with a socket that never answers (SIGTERM at 15.0 s). Fix: give `quit`
       0.5-1 s, then signal. Test: a client whose `quit` never settles.
-- [~] **Deleting a cached copy drops the video instead of playing the original.** (p2) [bug] (added 2026-12-31) Playlist entries hold `edl://` URLs; if the bounce or smooth cache is cleaned under the daemon, each such entry fails and is removed.
+- [x] **Deleting a cached copy drops the video instead of playing the original.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 15:50) Playlist entries hold `edl://` URLs; if the bounce or smooth cache is cleaned under the daemon, each such entry fails and is removed.
       `Daemon.js:1432`, `src/display/Playlist.js:518`. The library file is fine, but the item stays out until
       the playlist is loaded or synced again. The gap between removing a copy and `swap` in `Bounce.prune` and
       `Smooth.prune` can do the same. mpv's failure on an EDL with a missing part reproduced, the drop traced.
@@ -108,7 +108,7 @@ Categories: risk cleanup contract security
       `src/display/LoadGovernor.js`. After an 8 h suspend, history records 28,800 s for one item (reproduced);
       traced: a hang forgotten as a clean play, a speed change ending the video at once, the idle gate opening
       on its first reading. Fix: move these marks forward by the jump in `checkClock`, or use `monotonic`.
-- [~] **A slow stream can be killed as "drew no frame".** (p3) [risk] (added 2026-12-31) A `path` with no video output 15 s after the start is a kill, and mpv sets `path` before a stream answers.
+- [x] **A slow stream can be killed as "drew no frame".** (p3) [risk] (added 2026-12-31) (done 2026-12-31 15:50) A `path` with no video output 15 s after the start is a kill, and mpv sets `path` before a stream answers.
       `Daemon.js:1040-1084`. Plausible: seen with a server that never answers, not timed with a real yt-dlp
       lookup. Fix: 60 s for `screen.stream`, or wait for `file-loaded`. Test: a stream not configured at 15 s is
       left alone.

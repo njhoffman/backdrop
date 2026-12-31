@@ -658,7 +658,7 @@ describe('Playlist', () => {
       const client = new FakeMpvClient();
       expect(await loadStreams(client, { streams, shuffle: false })).to.equal(2);
       expect(client.commands.filter(args => args[0] === 'loadfile')).to.deep.equal([
-        ['loadfile', 'https://a.example/1', 'replace'], ['loadfile', 'https://a.example/2', 'append']
+        ['loadfile', 'https://a.example/1', 'replace'], ['loadfile', 'https://a.example/2', 'append-play']
       ]);
       expect(client.properties).to.include({ 'loop-file': 'no', end: 'none' });
     });

@@ -34,7 +34,7 @@ export class FakeMpvClient extends EventEmitter {
       const [entry] = playlist.splice(args[0], 1);
       playlist.splice(args[1] > args[0] ? args[1] - 1 : args[1], 0, entry);
     } else if (name === 'playlist-clear') playlist.splice(0, playlist.length, ...playlist.filter(entry => entry.current));
-    else if (name === 'loadfile' && args[1] === 'insert-at') playlist.splice(args[2], 0, { filename: args[0], id: this.nextEntryId++ });
+    else if (name === 'loadfile' && /^insert-at/.test(args[1] ?? '')) playlist.splice(args[2], 0, { filename: args[0], id: this.nextEntryId++ });
     else if (name === 'loadfile' && /^append/.test(args[1] ?? '')) playlist.push({ filename: args[0], id: this.nextEntryId++ });
   }
 
