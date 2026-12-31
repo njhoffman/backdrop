@@ -44,6 +44,34 @@ function within(step, promise, ms = STEP_MS) {
   return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
 }
 
+// Waits on a page carry what it was doing when they time out: its requests with their status and time (or pending), what
+// the document says, the event streams open and the load, since a stall has not come back when the test runs alone
+function withEvidence(page, streams) {
+  const requests = new Map();
+  const started = Date.now();
+  page.on('request', request => requests.set(request, { at: Date.now() - started, state: 'pending' }));
+  const ended = (request, state) => {
+    const entry = requests.get(request);
+    if (entry) Object.assign(entry, { state, took: Date.now() - started - entry.at });
+  };
+  page.on('response', response => { if (requests.has(response.request())) requests.get(response.request()).state = `${response.status()}, body pending`; });
+  page.on('requestfinished', async request => ended(request, (await request.response().catch(() => null))?.status() ?? 'finished'));
+  page.on('requestfailed', request => ended(request, request.failure()?.errorText ?? 'failed'));
+  const evidence = async () => {
+    const lines = [...requests].map(([request, { at, state, took }]) => (
+      `  ${at} ms ${request.method()} ${new URL(request.url()).pathname}: ${state}${took === undefined ? '' : ` in ${took} ms`}`));
+    const document = await Promise.race([
+      page.evaluate(() => `${document.readyState}, ${document.querySelectorAll('.tile, .card').length} tiles, toast: ${document.querySelector('.toast')?.textContent || 'none'}`),
+      new Promise(resolve => setTimeout(resolve, 1000, 'no answer in 1 s'))
+    ]).catch(error => error.message);
+    return `page after ${Date.now() - started} ms: ${document}; ${streams()} event streams; load ${os.loadavg()[0].toFixed(1)}\n${lines.join('\n')}`;
+  };
+  for (const name of ['waitForSelector', 'waitForFunction']) {
+    const wait = page[name].bind(page);
+    page[name] = (...args) => wait(...args).catch(async error => { throw new Error(`${error.message}\n${await evidence()}`, { cause: error }); });
+  }
+}
+
 // Starting Chrome may take longer on a loaded machine, but must leave the hook (60 s) time to say so
 const LAUNCH_MS = 45000;
 
@@ -208,6 +236,7 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
   async function open(pathname) {
     const page = await within('opening a page', browser.newPage());
     page.setDefaultTimeout(STEP_MS);
+    withEvidence(page, () => server.hub.streams.size);
     errors = [];
     // Failed requests by URL; the stand-in has no thumbnails, so those 404s are expected
     page.on('response', response => {
@@ -221,6 +250,15 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     if (pathname !== '/') await page.goto(`${base}${pathname}`);
     return page;
   }
+
+  it('says what a page was doing when a wait on it times out', async () => {
+    const page = await open('/library');
+    const failure = await page.waitForSelector('.never', { timeout: 300 }).then(() => null, error => error.message);
+    expect(failure).to.match(/Timeout 300ms exceeded/);
+    expect(failure).to.match(/page after \d+ ms: complete, 1 tiles, toast: none; \d event streams; load /);
+    expect(failure).to.match(/GET \/api\/media: 200 in \d+ ms/);
+    await within('closing a page', page.close());
+  });
 
   it('draws Now playing from the event stream and sends next', async () => {
     const page = await open('/');
