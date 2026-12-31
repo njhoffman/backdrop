@@ -53,6 +53,8 @@ export class RelayPipe {
     this.children = [];
     this.running = false;
     this.timer = null;
+    // The restart under way (reopen), which stop waits for
+    this.reopening = null;
     this.delay = firstDelay;
     this.startedAt = null;
     this.restarts = 0;
@@ -95,6 +97,9 @@ export class RelayPipe {
     this.running = false;
     this.end();
     this.changed();
+    // A restart may be making the sink right now: removed only once it is there, or it would stay behind
+    await this.reopening;
+    if (this.running) return;
     await this.release();
   }
 
@@ -163,7 +168,8 @@ export class RelayPipe {
       this.logger.warn('Audio relay ended, starting it again', { host: this.host, which, code, delay: this.delay });
       this.timer = setTimeout(() => {
         this.timer = null;
-        if (this.running && !this.children.length) this.reopen();
+        if (!this.running || this.children.length) return;
+        this.reopening = this.reopen().finally(() => { this.reopening = null; });
       }, this.delay);
       this.delay = Math.min(this.delay * 2, this.maxDelay);
     };

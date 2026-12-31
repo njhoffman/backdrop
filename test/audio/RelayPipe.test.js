@@ -190,6 +190,25 @@ describe('RelayPipe', () => {
     await relay.stop();
   });
 
+  it('leaves no sink behind when it is stopped while a restart is making one', async () => {
+    let made = null;
+    const relay = new RelayPipe({ host: 'charon', spawn, firstDelay: 100, now: () => clock.now, logger: { info() {}, debug() {}, warn() {} },
+      exec: async (file, args) => {
+        if (args[0] === 'load-module' && children.length) await new Promise(resolve => { made = resolve; });
+        return exec(file, args);
+      } });
+    await relay.start('a');
+    modules = '';
+    children[1].child.emit('exit', 1);
+    await clock.tickAsync(100);
+    const stopped = relay.stop();
+    await clock.tickAsync(1);
+    made();
+    await stopped;
+    expect(modules).to.equal('');
+    expect(children).to.have.length(2);
+  });
+
   it('stops the pipe and removes the sink, starting nothing after', async () => {
     const relay = pipe();
     await relay.start('a');

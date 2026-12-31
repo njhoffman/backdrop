@@ -455,13 +455,25 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [ ] **Reconfiguring the audio relay can leave the lyrics on a dead tunnel.** (p3) [bug] (added 2026-12-31) If the tunnel becomes ready while `stop()` is ending the pipe, the pages get the route and nobody takes it back.
       `src/display/daemon/AudioRelay.js:102`. A narrow race, reproduced with `onReady` fired from a fake
       `stop()`. Fix: ignore `onReady` once stopping, or `useSleeved(null)` again after the stop.
-- [ ] **Stopping the relay while its pipe restarts leaves the null sink.** (p3) [bug] (added 2026-12-31) `reopen()` is inside `makeSink()` when `stop()` lists the modules to remove, so the sink loads afterwards.
+- [x] **Stopping the relay while its pipe restarts leaves the null sink.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 17:59) `reopen()` is inside `makeSink()` when `stop()` lists the modules to remove, so the sink loads afterwards.
       `src/audio/RelayPipe.js:93`, `:117`. A narrow race, reproduced with a fake pactl. Fix: await a pending
       `reopen()` before `release()`.
 - [x] **The sync, database and offload specs are behind the code.** (p3) [docs] (added 2026-12-31) (done 2026-12-31 15:54) database.md lacks `hangs`; sync.md describes the old backfill.
       sync.md: a backfilled rating of the same value is kept since 3.113.1. database.md: also `sync.downloads_recent`. offload.md lists progress under "Not yet" though it
       was done in 3.28.0, and its failure codes lack `refused` and `stopped`. Test: database.md names
       `SCHEMA_VERSION` and every table.
+
+## Visualizer menu and galleries
+
+- [ ] **Command that takes the preset screenshots.** (p2) [feature] (added 2026-12-31) `backdrop visualizer shots [--missing | --all | NAME...] -m MONITOR`: steps the presets on a monitor with nothing over it, takes each one's picture, and puts back what was there. 8 presets have none.
+- [ ] **Info label with the selected presets.** (p2) [feature] (added 2026-12-31) Bottom right, one line each for the backdrop preset, the visualizer gallery look and the lyrics look; off, on change, or always. Off by default.
+- [ ] **Lyrics gallery.** (p2) [feature] (added 2026-12-31) Looks for the lyric text alone (font, colors, glow, word effects, backing), over any preset: from the built-in lyrics presets, and saved ones.
+- [ ] **Randomize for presets, the visualizer gallery and the lyrics gallery.** (p2) [feature] (added 2026-12-31) A random button in each, and a setting that picks a new one by itself: off, every song, or every N minutes.
+- [ ] **Song panel menu: grouped, evenly sized buttons, and no more "now".** (p2) [ux] (added 2026-12-31) The now panel becomes the song panel, "now X" the current value, "own" default.
+- [ ] **A setting's choices keep its description in view.** (p2) [ux] (added 2026-12-31) The pick and step menus say only "sets X to Y".
+- [ ] **Every setting and preset has a clear, short description.** (p2) [ux] (added 2026-12-31) The preset list shows dated tuning notes; those belong in the details window. A test finds a button without one.
+- [ ] **More visualizer regions, in a sensible order.** (p2) [ux] (added 2026-12-31) Edges, halves, thirds, corners and center, grouped as they lie on the screen.
+- [ ] **Shift+I opens a details window in the menu.** (p2) [feature] (added 2026-12-31) Aligned and colored: the preset or gallery look highlighted, else what plays on the monitor; `v` shows or hides settings at their defaults.
 
 ## 13. Deep scan (2026-12-12, second pass)
 
