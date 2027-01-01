@@ -325,11 +325,11 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       `src/visualizer/GlavaVisualizer.js:624`, `:823-834`. Amplify 200 to 250, a bad define, back to 200 sends
       `[]` (reproduced in the adapter; unchecked that GLava keeps the 250). Fix: record binding-only changes in
       `confirmed`, or in the last pending entry.
-- [ ] **A live GLava request sent while a reload fails is forgotten.** (p3) [bug] (added 2026-12-31) GLava keeps it, but the adapter goes back to the settings before the reload, so setting it back sends nothing.
+- [x] **A live GLava request sent while a reload fails is forgotten.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 20:19) GLava keeps it, but the adapter goes back to the settings before the reload, so setting it back sends nothing.
       `reloadFailed` in `src/visualizer/GlavaVisualizer.js`: `LIVE_REQUESTS` and the channel are compared with
       `this.instance`, which is rewound; glava keeps "the live requests applied since" (`glava.c`, reload_failed).
       From reading both, not reproduced. Fix: keep the live requests through a failure as piped values are.
-- [ ] **noteSoftware can run a visualizer sync outside the daemon queue.** (p3) [risk] (added 2026-12-31) sleeve's stderr handling calls `applyLightened()` directly, which can `sync()` during a queued preset switch.
+- [x] **noteSoftware can run a visualizer sync outside the daemon queue.** (p3) [risk] (added 2026-12-31) (done 2026-12-31 20:19) sleeve's stderr handling calls `applyLightened()` directly, which can `sync()` during a queued preset switch.
       `src/visualizer/VisualizerManager.js:665-678`. Traced, no double start produced. The audio and
       sleeved-hello callbacks go through `this.enqueue` for this reason. Fix: the same here. Test: the call goes
       through the injected `enqueue`.
@@ -365,7 +365,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [x] **Search page: picks made during a download are lost when it ends.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 14:39) `poll()` ends with `render()`, which rebuilds every tile unticked.
       `share/web/search.js:91`. Reproduced. Fix: keep the picked ids still waiting. One change and one browser
       test with the two search items above.
-- [ ] **The event stream can send an older snapshot last.** (p3) [risk] (added 2026-12-31) Each debounce starts its own `snapshot()` with nothing ordering them, and one mpv can take 5 s to answer.
+- [x] **The event stream can send an older snapshot last.** (p3) [risk] (added 2026-12-31) (done 2026-12-31 20:19) Each debounce starts its own `snapshot()` with nothing ordering them, and one mpv can take 5 s to answer.
       `src/web/events.js:72`, `:114`. Reproduced with a slow first snapshot; the page keeps the old item until
       the next change. Fix: one snapshot at a time with a "run again" flag, which also stops them piling up.
       Test: `events.test.js` with a delayed first one.
@@ -377,13 +377,13 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       `renderGallery` in `share/web/visualizer.js`, `renderPlays` in `share/web/history.js`. The toast also sits
       outside the Library's modal dialog, dimmed under its backdrop. Reproduced. Fix: update elements by key or
       put the focus back; make the toast a `popover`.
-- [ ] **Open tabs reconnect after backdrop web restarts.** (p3) [feature] (added 2026-12-31) Every upgrade makes a new token; `web --open` stores it, but the tabs already open keep theirs until reloaded.
+- [x] **Open tabs reconnect after backdrop web restarts.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 20:19) Every upgrade makes a new token; `web --open` stores it, but the tabs already open keep theirs until reloaded.
       `share/web/common.js:10` reads the token once. On a `storage` event for it, or a 401 when the stored one
       differs, take the stored one and reopen the stream. Test: two pages in one browser context.
 
 ## 11. Two machines
 
-- [ ] **An offloaded job has no overall deadline.** (p3) [risk] (added 2026-12-12) `RemoteEncoder.work` waits on the heartbeat only; a worker that hangs after sending `done` keeps the SSH session and the encode slot forever. End the session a while after `done`.
+- [x] **An offloaded job has no overall deadline.** (p3) [risk] (added 2026-12-12) (done 2026-12-31 20:19) `RemoteEncoder.work` waits on the heartbeat only; a worker that hangs after sending `done` keeps the SSH session and the encode slot forever. End the session a while after `done`.
 
 minerva (the always-on desktop, NVIDIA) is the source of truth; charon (the laptop) offloads encodes to it and syncs
 ratings with it. Media is not synced: either machine can fetch and encode again. Agreed 2026-11-15.
@@ -460,7 +460,7 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       `src/database/DatabaseManager.js:18`; the Library page's sort and which videos Smooth takes first. An
       older rating arriving by sync sorts a 3 below a 2 (reproduced). Fix: use `LATEST_RATING`, defined above
       it. Test: `findMedia({ order: 'rating' })`.
-- [ ] **A finished offload copy is encoded again when only its download failed.** (p3) [perf] (added 2026-12-31) The worker has deleted the source by then and never looks for an existing `out/` file.
+- [x] **A finished offload copy is encoded again when only its download failed.** (p3) [perf] (added 2026-12-31) (done 2026-12-31 20:19) The worker has deleted the source by then and never looks for an existing `out/` file.
       `src/offload/RemoteEncoder.js:237`, `src/offload/worker.js:188-213`. The retry uploads and encodes again,
       hours for RIFE, while the copy sits there for a day. Traced. Fix: a small record beside each finished
       copy, checked before the upload. Test: the same job twice encodes once.

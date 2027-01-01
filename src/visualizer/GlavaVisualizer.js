@@ -632,6 +632,8 @@ export class GlavaVisualizer {
       // What GLava runs, as far as its reload events have said: a start is the first, the reloads sent since wait
       this.confirmed = { held: this.held, instance: this.instance };
       this.pendingReloads = [];
+      // The live requests and channel sent since, which GLava keeps through a reload that fails (requestLines)
+      this.sentLive = {};
       this.startDefines = this.held;
     }
     return Object.entries(values).flatMap(([name, value]) => ['-D', `${name}=${value}`]);
@@ -784,6 +786,7 @@ export class GlavaVisualizer {
     lines.push(...requests.reload);
     if ([...lines, ...live].some(line => Buffer.byteLength(line) > (this.has('longLines') ? GLAVA_LONG_LINE_MAX : GLAVA_PIPE_LINE_MAX))) return null;
     this.held = held;
+    if (this.sentLive) Object.assign(this.sentLive, requests.sent);
     // GLava keeps a piped value through a reload that fails, so what reloadFailed goes back to has it too
     const keepPiped = (entry, item = entry.instance) => ({ ...entry, held: { ...entry.held, ...piped }, instance: item });
     if (Object.keys(piped).length) {
@@ -803,30 +806,36 @@ export class GlavaVisualizer {
 
   // The changed requests and channel between two settings as pipe lines: { live, reload } (LIVE_REQUESTS, then
   // RELOAD_REQUESTS for the next #reload), or null when one needs a restart. The channel is setchannel's (from 1.13 an
-  // instance shows its own, setsChannel); a typed option dropped goes back to glava's default (TYPED_DEFAULTS).
+  // instance shows its own, setsChannel); a typed option dropped goes back to glava's default (TYPED_DEFAULTS). Live ones
+  // are compared with what was last sent (sentLive), which a failed reload leaves in place; sent is what these add to it.
   requestLines(before, next) {
     const has = feature => this.has(feature);
     const old = requestsByName([...(before.requests ?? []), ...typedRequests(before, has)]);
     const now = requestsByName([...(next.requests ?? []), ...typedRequests(next, has)]);
     if (!old || !now) return null;
+    const { setchannel: sentChannel, ...sentLive } = this.sentLive ?? {};
+    Object.assign(old, sentLive);
     const typed = requestsByName(typedRequests(before, has));
     for (const name of Object.keys(old)) {
       if (name in now) continue;
-      if (!(name in typed)) return null;
+      if (!(name in typed) && !(name in sentLive && name in TYPED_DEFAULTS)) return null;
       now[name] = TYPED_DEFAULTS[name];
     }
-    const lines = { live: [], reload: [] };
+    const lines = { live: [], reload: [], sent: {} };
     for (const [name, args] of Object.entries(now)) {
       if (old[name] === args) continue;
       const line = `#request ${name}${args ? ` ${args}` : ''}`;
-      if (LIVE_REQUESTS.includes(name)) lines.live.push(line);
-      else if (RELOAD_REQUESTS.includes(name)) lines.reload.push(line);
+      if (LIVE_REQUESTS.includes(name)) {
+        lines.live.push(line);
+        lines.sent[name] = args;
+      } else if (RELOAD_REQUESTS.includes(name)) lines.reload.push(line);
       else return null;
     }
     const channel = item => (item.channel && item.channel !== 'both' ? item.channel : 'both');
-    if (channel(before) !== channel(next)) {
+    if ((sentChannel ?? channel(before)) !== channel(next)) {
       if (!this.setsChannel) return null;
       lines.live.push(`#request setchannel ${channel(next)}`);
+      lines.sent.setchannel = channel(next);
     }
     return lines;
   }
@@ -863,9 +872,9 @@ export class GlavaVisualizer {
   checkCommand(monitor, geometry, env = process.env) {
     if (!this.has('check')) return null;
     // A check starts no GLava of its own instance, so what the running one holds stays as it was
-    const { held, confirmed, pendingReloads, started, startDefines } = this;
+    const { held, confirmed, pendingReloads, sentLive, started, startDefines } = this;
     const command = this.command(monitor, geometry, env);
-    Object.assign(this, { held, confirmed, pendingReloads, started, startDefines });
+    Object.assign(this, { held, confirmed, pendingReloads, sentLive, started, startDefines });
     // --strict (1.22): a -D that matches no #define of the module fails the check, as a mistyped setting
     return { ...command, args: ['--check', ...(this.has('strictCheck') ? ['--strict'] : []),
       ...command.args.filter(arg => arg !== '--print-window' && !arg.startsWith('--status-fd='))] };

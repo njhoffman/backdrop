@@ -20,6 +20,13 @@ const SSH_FAILED = 255;
 // rsync's exits for a lost connection: ssh's 255, a protocol stream error (12), and timeouts (30, 35)
 const CONNECTION_LOST = new Set([SSH_FAILED, 12, 30, 35]);
 
+// How long the SSH session may go on after the worker said the job is over, before it is ended here
+export const DONE_GRACE_MS = 30_000;
+// Copies made on a host whose download failed, in the folder they are for: { name: { host, file, job, at } }. The next
+// attempt fetches one instead of sending the source and encoding again. The host keeps it a day (worker.js STALE_MS).
+const FINISHED_FILE = 'offload-finished.json';
+const FINISHED_MS = 24 * 60 * 60 * 1000;
+
 // The host cannot be reached or does not answer as a worker: the job goes back to the queue, to run here
 export class OffloadUnavailable extends Error {}
 
@@ -52,7 +59,8 @@ export function jobFor(kind, media, { size = null, target = null } = {}) {
 export class RemoteEncoder {
   // version: this backdrop's, compared with each host's hello so a host left on another one is reported
   // sending: whether this machine sends jobs at all now (the send switch, src/offload/switches.js)
-  constructor({ config, logger, spawn = spawnProcess, now = Date.now, ssh = 'ssh', rsync = 'rsync', probe = probeVideo, version = null, sending = () => true }) {
+  constructor({ config, logger, spawn = spawnProcess, now = Date.now, ssh = 'ssh', rsync = 'rsync', probe = probeVideo, version = null, sending = () => true, doneGrace = DONE_GRACE_MS }) {
+    this.doneGrace = doneGrace;
     this.sending = sending;
     // What the last check heard from each host it asked: [{ name, available, accepting, smooth, version, jobs, reason }]
     this.seen = [];
@@ -202,6 +210,34 @@ export class RemoteEncoder {
     return made;
   }
 
+  // The file on host of a copy for target made by this same job and never fetched, or null
+  async finishedCopy(host, job, target) {
+    const entry = (await this.readFinished(target))[path.basename(target)];
+    return entry?.host === host.name && JSON.stringify(entry.job) === JSON.stringify(job) ? entry.file : null;
+  }
+
+  async readFinished(target) {
+    const all = await fs.readJson(path.join(path.dirname(target), FINISHED_FILE)).catch(() => null);
+    return Object.fromEntries(Object.entries(all ?? {}).filter(([, entry]) => this.now() - entry?.at < FINISHED_MS));
+  }
+
+  // Records the copy waiting on a host for target, or (null) that none does
+  async noteFinished(target, entry) {
+    const all = await this.readFinished(target);
+    const name = path.basename(target);
+    if (!entry && !(name in all)) return;
+    if (entry) all[name] = { ...entry, at: this.now() };
+    else delete all[name];
+    const file = path.join(path.dirname(target), FINISHED_FILE);
+    try {
+      if (!Object.keys(all).length) return void await fs.remove(file);
+      await fs.writeJson(`${file}.tmp`, all);
+      await fs.rename(`${file}.tmp`, file);
+    } catch (error) {
+      this.logger.warn('Offload record not written', { file, error: error.message });
+    }
+  }
+
   async run(job, media, target, { signal } = {}) {
     const host = this.host;
     if (!host) throw new OffloadUnavailable('no offload host');
@@ -209,6 +245,14 @@ export class RemoteEncoder {
     const remote = (folder, name) => `${host.name}:${path.posix.join(host.dir, folder, name)}`;
     const rsync = [this.rsync, ['--times', '--partial', '--mkpath', '--protect-args', '-e', `${this.ssh} ${SSH_OPTIONS.join(' ')}`]];
     const started = this.now();
+    const fetched = { host, job, media, target, started, signal, rsync, remote };
+    const waiting = await this.finishedCopy(host, job, target);
+    if (waiting) {
+      const made = await this.fetch({ ...fetched, file: waiting });
+      if (made || signal?.aborted) return made;
+      // Gone from the host, or not playable: made again
+      await this.noteFinished(target, null);
+    }
 
     const upload = await this.exec(rsync[0], [...rsync[1], '--', media.path, remote('in', inputName(job))], { signal });
     if (signal?.aborted) return null;
@@ -236,9 +280,16 @@ export class RemoteEncoder {
       return null;
     }
 
+    await this.noteFinished(target, { host: host.name, file: outcome.file, job });
+    return this.fetch({ ...fetched, file: outcome.file });
+  }
+
+  // Brings a copy the host made into place at target; null when it could not be had, its record kept (run) unless the
+  // host has it no more
+  async fetch({ host, job, media, target, started, signal, rsync, remote, file }) {
     // Fetched beside the copy under a temporary name (cleared by the queues' removeStale* on start), then renamed
     const partial = `${target}.remote.tmp`;
-    const download = await this.exec(rsync[0], [...rsync[1], '--remove-source-files', '--', remote('out', outcome.file), partial], { signal });
+    const download = await this.exec(rsync[0], [...rsync[1], '--remove-source-files', '--', remote('out', file), partial], { signal });
     if (signal?.aborted || download.code !== 0) {
       await fs.remove(partial).catch(() => {});
       if (signal?.aborted) return null;
@@ -248,9 +299,11 @@ export class RemoteEncoder {
         this.lost(host, `download failed: ${error}`);
         throw new OffloadUnavailable(`download from ${host.name} failed`);
       }
-      this.logger.warn('Offload copy could not be fetched', { host: host.name, file: outcome.file, error });
+      this.logger.warn('Offload copy could not be fetched', { host: host.name, file, error });
       return null;
     }
+    // The host deletes what it has sent
+    await this.noteFinished(target, null);
     // A host on an older version does not check what it makes, so a copy is probed here before it replaces anything
     let problem;
     try {
@@ -278,6 +331,7 @@ export class RemoteEncoder {
       const child = this.spawn(this.ssh, [...SSH_OPTIONS, host.name, '--', remoteCommand(command, { memoryMax })], { stdio: ['pipe', 'pipe', 'pipe'] });
       let result = null;
       let started = false;
+      let ending = null;
       let stderr = '';
       const write = line => {
         if (child.stdin?.writable) child.stdin.write(`${JSON.stringify(line)}\n`);
@@ -307,10 +361,17 @@ export class RemoteEncoder {
         if (result) {
           clearInterval(beat);
           child.stdin?.end();
+          // A worker or session that hangs after it would hold this encode's slot for good
+          ending ??= setTimeout(() => {
+            this.logger.warn('Offload session did not end after its job, ending it', { host: host.name });
+            stop();
+            finish(null);
+          }, this.doneGrace);
         }
       });
       const finish = code => {
         clearInterval(beat);
+        clearTimeout(ending);
         signal?.removeEventListener('abort', stop);
         lines?.close();
         if (result) return resolve(result);

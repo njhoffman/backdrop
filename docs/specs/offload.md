@@ -47,6 +47,10 @@ one slot. When a job finds the host gone (upload or ssh fails before the worker 
 the next check and the job goes back to the front of the queue, for this machine's gates to start here. A job the
 host could not make (`failed`) is not retried here: smoothing locally would mean hours on a laptop.
 
+A copy made on the host whose download failed is recorded in `offload-finished.json` beside the copies here (host, file
+and the job, for the day the host keeps it): the same job's next attempt on that host fetches it before anything is sent.
+A session still open `DONE_GRACE_MS` (30 s) after the worker said `done` or `failed` is ended here.
+
 ## Seeing and switching it
 
 Agreed 2026-12-04. `backdrop offload` (`OffloadCommand`, `src/services/OffloadService.js`) shows and switches both

@@ -9,7 +9,7 @@
 const TOKEN_KEY = 'backdrop-token';
 const given = new URLSearchParams(location.search).get('token');
 const waiting = given ?? sessionStorage.getItem(TOKEN_KEY);
-const token = waiting ?? localStorage.getItem(TOKEN_KEY) ?? '';
+let token = waiting ?? localStorage.getItem(TOKEN_KEY) ?? '';
 let tokenKept = waiting === null;
 if (given) {
   sessionStorage.setItem(TOKEN_KEY, given);
@@ -32,6 +32,28 @@ function accepted(response) {
   if (response.ok) keepToken();
 }
 
+// Another run of `backdrop web` has another token, which the tab it opened keeps for every tab: one already open takes
+// it from there, when its own is refused or as soon as it is kept (the storage event), and opens its stream again. Not
+// a tab given a token in its address that the server has not taken.
+const onToken = new Set();
+function takeKeptToken(kept = localStorage.getItem(TOKEN_KEY)) {
+  if (!tokenKept || !kept || kept === token) return false;
+  token = kept;
+  for (const listener of onToken) listener();
+  return true;
+}
+window.addEventListener('storage', event => {
+  if (event.key === TOKEN_KEY) takeKeptToken(event.newValue);
+});
+
+// A request with the token; one refused goes again once when another tab has the token of a newer run by now
+async function send(url, options = {}) {
+  const used = token;
+  const ask = () => fetch(url, { ...options, headers: { ...options.headers, 'x-backdrop-token': token } });
+  const response = await ask();
+  return response.status === 401 && (token !== used || takeKeptToken()) ? ask() : response;
+}
+
 // A picture or stream address with the token, for what cannot send the header (img, EventSource)
 export function withToken(url) {
   return `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
@@ -49,9 +71,9 @@ function refused(response) {
 export const $ = selector => document.querySelector(selector);
 
 export async function request(method, url, body) {
-  const response = await fetch(url, {
+  const response = await send(url, {
     method,
-    headers: { 'content-type': 'application/json', 'x-backdrop-token': token },
+    headers: { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
   const result = await response.json().catch(() => ({}));
@@ -66,7 +88,7 @@ export const post = (url, body = {}) => request('POST', url, body);
 export const patch = (url, body) => request('PATCH', url, body);
 
 export async function get(url) {
-  const response = await fetch(url, { headers: { 'x-backdrop-token': token } });
+  const response = await send(url);
   const result = await response.json().catch(() => ({}));
   refused(response);
   accepted(response);
@@ -185,6 +207,11 @@ export function watchState(render) {
       });
     });
   };
+  onToken.add(() => {
+    events?.close();
+    events = null;
+    open();
+  });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return open();
     events?.close();

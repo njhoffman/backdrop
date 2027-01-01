@@ -1639,6 +1639,23 @@ describe('VisualizerManager', () => {
         await manager.stop();
       });
 
+      it('follows it in the daemon\'s queue, so never beside a preset switch', async () => {
+        const queued = [];
+        let holding = false;
+        const manager = await started({ enqueue: fn => (holding ? new Promise(resolve => queued.push(() => resolve(fn()))) : fn()) });
+        holding = true;
+        spawned[0].child.stderr.emit('data', software);
+        await pause(20);
+        expect(manager.summary().software).to.deep.equal(['DP-3/main']);
+        expect(queued).to.have.length(1);
+        expect(ctl).to.deep.equal([]);
+        await queued[0]();
+        await tick();
+        expect(ctl).to.deep.equal([['--instance', 'DP-3-main', '--background', '#0a0f1a']]);
+        holding = false;
+        await manager.stop();
+      });
+
       it('ignores a page that has the GPU soon after its start, or is gone by then', async () => {
         const manager = await started({ softwareDelay: 30 });
         spawned[0].child.stderr.emit('data', software);

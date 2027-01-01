@@ -104,6 +104,42 @@ describe('EventHub', () => {
     expect(page.events).to.deep.equal([{ count: 1 }, { count: 2 }]);
   });
 
+  it('never sends a page an older snapshot after a newer one, and makes one at a time', async () => {
+    const waiting = [];
+    let most = 0;
+    hub.snapshot = () => new Promise(resolve => {
+      const number = ++count;
+      waiting.push(() => resolve({ count: number }));
+      most = Math.max(most, waiting.length);
+    });
+    const page = new FakeResponse();
+    // Its own first snapshot is slow (1); a change makes the next (2), which comes first
+    const added = hub.add(page);
+    hub.changed();
+    await until(() => waiting.length === 2);
+    waiting.splice(1, 1)[0]();
+    await until(() => page.events.length === 1);
+    waiting.splice(0, 1)[0]();
+    await added;
+    expect(page.events).to.deep.equal([{ count: 2 }]);
+    // Changes while one is made are one more after it
+    most = 0;
+    hub.changed();
+    await until(() => waiting.length === 1);
+    for (let change = 0; change < 3; change++) {
+      hub.changed();
+      await wait(15);
+    }
+    expect(most).to.equal(1);
+    waiting.shift()();
+    await until(() => waiting.length === 1);
+    waiting.shift()();
+    await until(() => page.events.length === 3);
+    await wait(15);
+    expect(page.events).to.deep.equal([{ count: 2 }, { count: 3 }, { count: 4 }]);
+    expect(waiting).to.have.length(0);
+  });
+
   it('follows the mpv sockets state.json lists, sending on their property changes', async () => {
     await writeState(['/run/a.sock', '/run/down.sock']);
     await hub.start();

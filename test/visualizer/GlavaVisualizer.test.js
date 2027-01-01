@@ -624,6 +624,39 @@ describe('GlavaVisualizer', () => {
         }
       });
 
+      it('knows the live requests GLava kept through a reload that failed', async () => {
+        const visualizer = fork('1.49.0', { defines: { SPIN: 1 }, requests: ['setidle 5'] });
+        visualizer.command(monitor, geometry, env);
+        const change = async (spin, idle, more = {}) => {
+          const next = instanceOf({ defines: { SPIN: spin }, requests: [`setidle ${idle}`], ...more });
+          const lines = await visualizer.reloadLines(next);
+          visualizer.instance = next;
+          return lines;
+        };
+        await change('bad', 5);
+        expect(await change('bad', 9, { channel: 'left' })).to.deep.equal(['#request setidle 9', '#request setchannel left']);
+        visualizer.reloadFailed();
+        expect(await change(1, 5)).to.deep.equal(['#request setidle 5', '#request setchannel both']);
+        expect(await change(1, 5)).to.deep.equal([]);
+      });
+
+      it('goes back to glava\'s default once for a typed option it kept through a reload that failed', async () => {
+        const visualizer = fork('1.49.0', { defines: { SPIN: 1 } });
+        visualizer.command(monitor, geometry, env);
+        const change = async (spin, autogain) => {
+          const next = instanceOf({ defines: { SPIN: spin }, ...(autogain === undefined ? {} : { autogain: { level: autogain } }) });
+          const lines = await visualizer.reloadLines(next);
+          visualizer.instance = next;
+          return lines;
+        };
+        await change('bad');
+        const on = await change('bad', 0.5);
+        expect(on.every(line => line.startsWith('#request setautogain')) && on.length > 0).to.equal(true);
+        visualizer.reloadFailed();
+        expect(await change(1)).to.include('#request setautogain 0');
+        expect(await change(1)).to.deep.equal([]);
+      });
+
       it('asks glava 1.29 for its reload events, and goes back to what GLava runs when one fails', async () => {
         await fs.outputFile(path.join(shaders, 'radial.glsl'), '#define C_RADIUS 128\n');
         // Its events from 1.22 (followsStatus), reload undo from 1.29

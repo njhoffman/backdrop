@@ -238,12 +238,67 @@ describe('RemoteEncoder', () => {
     await remote.reverse(media, target).catch(caught => { error = caught; });
     expect(error).to.be.instanceOf(OffloadUnavailable);
     expect(await fs.pathExists(`${target}.remote.tmp`)).to.equal(false);
+    await fs.remove(path.join(dir, 'bounce'));
 
     remote = new RemoteEncoder({ config, logger, probe: playable, spawn: host({ job: child => answer(child, { event: 'failed', code: 'encode', error: 'no encoder' }) }).spawn });
     await remote.check();
     expect(await remote.reverse(media, target)).to.equal(null);
     expect(remote.available).to.equal(true);
     expect(logs.find(([, message]) => message === 'Offload job failed')[2]).to.include({ code: 'encode', error: 'no encoder' });
+  });
+
+  it('fetches a finished copy whose download failed rather than sending and encoding it again, also after a restart', async () => {
+    config.set('offload.hosts', ['minerva']);
+    const target = path.join(dir, 'bounce', `${media.sha256}.mp4`);
+    const record = path.join(dir, 'bounce', 'offload-finished.json');
+    let downloads = [];
+    const made = host();
+    const spawn = (file, args, options) => {
+      if (file === 'ssh' || !args.includes('--remove-source-files') || !downloads.length) return made.spawn(file, args, options);
+      const code = downloads.shift();
+      return fakeSpawn(child => child.exit(code)).spawn(file, args, options);
+    };
+    const attempt = async (item = media) => {
+      const remote = new RemoteEncoder({ config, logger, probe: playable, spawn });
+      await remote.check();
+      made.calls.length = 0;
+      const result = await remote.reverse(item, target).catch(error => error);
+      return { result, steps: made.calls.map(call => (call.file === 'ssh' ? 'work' : call.args.includes('--remove-source-files') ? 'download' : 'upload')) };
+    };
+    downloads = [12];
+    expect((await attempt()).result).to.be.instanceOf(OffloadUnavailable);
+    expect((await fs.readJson(record))[path.basename(target)]).to.include({ host: 'minerva', file: `${fakeSha(7)}.mp4` });
+    // The connection gone again keeps it; then one download is all it takes
+    downloads = [12];
+    expect((await attempt()).result).to.be.instanceOf(OffloadUnavailable);
+    expect(await attempt()).to.deep.equal({ result: target, steps: ['download'] });
+    expect(await fs.pathExists(record)).to.equal(false);
+
+    // No longer on the host (rsync 23): made again
+    downloads = [12];
+    await attempt();
+    downloads = [23];
+    expect(await attempt()).to.deep.equal({ result: target, steps: ['upload', 'work', 'download'] });
+    // Nor is it taken for another job's (the speed changed), or after the day the host keeps it
+    downloads = [12];
+    await attempt();
+    expect((await attempt({ ...media, speed: 0.5 })).steps).to.deep.equal(['upload', 'work', 'download']);
+    downloads = [12];
+    await attempt();
+    const entries = await fs.readJson(record);
+    entries[path.basename(target)].at -= 25 * 60 * 60 * 1000;
+    await fs.writeJson(record, entries);
+    expect((await attempt()).steps).to.deep.equal(['upload', 'work', 'download']);
+  });
+
+  it('ends a session that goes on after its job is done, and takes the copy', async () => {
+    const { spawn, calls } = host({ job: child => { answer(child, { event: 'done', file: `${fakeSha(7)}.mp4` }); return 'hang'; } });
+    const remote = new RemoteEncoder({ config, logger, probe: playable, spawn, doneGrace: 20 });
+    await remote.check();
+    const target = path.join(dir, 'bounce', 'copy.mp4');
+    expect(await remote.reverse(media, target)).to.equal(target);
+    expect(calls.find(call => call.file === 'ssh' && call.args.at(-1).includes('systemd-run')).child.killed).to.equal('SIGTERM');
+    expect(logs.some(([, message]) => message.startsWith('Offload session did not end'))).to.equal(true);
   });
 
   it('records what each host answered, with its jobs, and skips a host that takes no jobs', async () => {

@@ -32,6 +32,12 @@ export class EventHub {
     this.watcher = null;
     this.beat = null;
     this.syncing = Promise.resolve();
+    // Snapshots are numbered as they are begun, so a page is never sent one begun before the one it has
+    this.begun = 0;
+    this.latest = new WeakMap();
+    // The broadcast under way, and whether something changed since it began
+    this.sending = null;
+    this.again = false;
   }
 
   async start() {
@@ -73,8 +79,23 @@ export class EventHub {
     if (state) this.syncing = this.syncing.then(() => this.syncSockets());
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
-      this.syncing.then(() => this.send([...this.streams]));
+      this.syncing.then(() => this.broadcast());
     }, this.settle);
+  }
+
+  // A snapshot to every page, one at a time: changes meanwhile (an mpv can take seconds to answer) make one more after it
+  broadcast() {
+    if (this.sending) {
+      this.again = true;
+      return this.sending;
+    }
+    this.sending = (async () => {
+      do {
+        this.again = false;
+        await this.send([...this.streams]);
+      } while (this.again);
+    })().finally(() => { this.sending = null; });
+    return this.sending;
   }
 
   // Observes the sockets state.json lists and lets go of the rest
@@ -109,6 +130,7 @@ export class EventHub {
 
   async send(streams) {
     if (!streams.length) return;
+    const number = ++this.begun;
     let data;
     try {
       data = JSON.stringify(await this.snapshot());
@@ -116,7 +138,11 @@ export class EventHub {
       this.logger.warn('Failed to read the state for the page', { error: error.message });
       return;
     }
-    for (const response of streams) response.write(`event: state\ndata: ${data}\n\n`);
+    for (const response of streams) {
+      if (number < (this.latest.get(response) ?? 0)) continue;
+      this.latest.set(response, number);
+      response.write(`event: state\ndata: ${data}\n\n`);
+    }
   }
 
   write(text) {

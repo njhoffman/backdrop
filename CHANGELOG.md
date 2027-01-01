@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.127.0] - 2026-12-31
+
+### Added
+
+- Web pages already open go on working after `backdrop web` restarts, once any tab has been opened with the new address.
+
+### Changed
+
+- Encoding on another machine: a finished copy whose download failed is fetched at the next attempt, instead of sending the
+  video and encoding it again.
+
+### Fixed
+
+- Encoding on another machine: a connection that hangs after its job is done is ended after 30 seconds, rather than holding
+  up every later encode.
+- Web pages no longer go back to an older item when a wallpaper is slow to answer.
+- A frame rate, idle or autogain setting put back after a visualizer change GLava refused takes effect.
+- Covers held still because sleeve draws without the GPU no longer change in the middle of a preset switch.
+
 ## [3.126.2] - 2026-12-31
 
 ### Changed

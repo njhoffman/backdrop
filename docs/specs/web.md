@@ -128,7 +128,7 @@ sketch for the later steps. Every built changing route sends a snapshot to the p
 | Route | Does |
 |---|---|
 | `GET /api/state` *built* | `{ status, durations, settings, version }`: `status --json` (`DisplayService.status`), the durations in force (`{ image, video }`, each `{ seconds, set }`, set when next or the menu gave it), `settings.video_loop` for items that follow it |
-| `GET /api/events` *built* | Server-sent events (D4): an `event: state` with the same snapshot on connect and on each change |
+| `GET /api/events` *built* | Server-sent events (D4): an `event: state` with the same snapshot on connect and on each change, one made at a time and never an older one after a newer |
 | `POST /api/monitors/:monitor/next` `prev` *built* | `playingJson` of what the monitor plays now; next takes `{ query, tag, keywords }` (lists of strings) and `random`, kept for later nexts as `next --tag` keeps them |
 | `POST /api/monitors/:monitor/keep` *built* | `{ rating: 1-3, next?, item? }` on the playing item: `{ item, warnings, playing? }`; with `item` (the id the page showed) a 409 when another plays there now |
 | `POST /api/monitors/:monitor/skip` *built* | Skips the playing item (`{ item? }` as for keep): `{ item, warnings, playing }` |

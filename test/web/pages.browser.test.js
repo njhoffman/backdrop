@@ -328,6 +328,26 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     await within('closing a page', page.close());
   });
 
+  it('goes on in an open tab once another has the token of a restarted backdrop web', async () => {
+    const context = await within('opening a context', browser.newContext());
+    const [old, fresh] = [await context.newPage(), await context.newPage()];
+    for (const page of [old, fresh]) page.setDefaultTimeout(STEP_MS);
+    const running = page => page.waitForFunction(() => document.querySelector('#daemon')?.textContent.startsWith('running'));
+    await old.goto(`${base}/?token=${token}`);
+    await running(old);
+    // Restarted on the same port: another token, and the old tab's stream gone
+    server.token = 'another-run-token-0123456789';
+    for (const response of server.hub.streams) response.destroy();
+    await old.waitForFunction(() => document.querySelector('.toast.error')?.textContent.includes('no token'));
+    await fresh.goto(`${base}/?token=${server.token}`);
+    await running(fresh);
+    await running(old);
+    await old.click('button[data-action="next"]');
+    await old.waitForFunction(() => !document.querySelector('.card.busy'));
+    expect(display.next.callCount).to.equal(1);
+    await within('closing a context', context.close());
+  });
+
   it('closes its event stream while the tab is hidden, and opens it again when shown', async () => {
     const page = await open('/');
     await page.waitForFunction(() => document.querySelector('#daemon')?.textContent.startsWith('running'));

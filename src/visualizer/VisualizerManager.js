@@ -676,7 +676,8 @@ export class VisualizerManager {
       }
     }
     this.onSoftware();
-    void this.applyLightened({ resend: on }).catch(error => this.logger.error('Visualizer failed to follow the GPU', { error: error.message }));
+    // In the daemon's queue, as the other callbacks: it may start or stop instances, beside a preset switch otherwise
+    void Promise.resolve(this.enqueue(() => (this.stopping ? undefined : this.applyLightened({ resend: on })))).catch(error => this.logger.error('Visualizer failed to follow the GPU', { error: error.message }));
   }
 
   // An instance's sleeve settings as they should show now (SleevePages)
