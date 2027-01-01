@@ -3,7 +3,8 @@ import sinon from 'sinon';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { InfoLabel } from '../../src/display/daemon/InfoLabel.js';
-import { findIconFont, labelImage, labelSizes, renderLabel, textArguments } from '../../src/display/labelWindow.js';
+import { labelImage, labelSizes, renderLabel, textArguments } from '../../src/display/labelWindow.js';
+import { veilName } from '../../src/visualizer/selectedLooks.js';
 import { lyricLookChanges, lyricLooks } from '../../src/visualizer/lyricLooks.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
 import { canRun } from '../helpers/require.js';
@@ -64,6 +65,21 @@ describe('InfoLabel', () => {
     daemon.visualizers.active = false;
     await label.update();
     expect(said()).to.deep.equal([['hide', 'DP-1', false]]);
+  });
+
+  it('names the veil by its name in the menu, with its strength below full, and none for a look without one', async () => {
+    const veil = (preset, live = {}) => veilName(daemon.config.get().visualizer, { preset, live });
+    expect(veil('lyrics')).to.equal(null);
+    expect(veil('bars')).to.equal(null);
+    expect(veil('lyrics-veil')).to.equal('follows brightness');
+    expect(veil('lyrics', { lyrics: { sleeve: { background: 'muted@0.6' } } })).to.equal('muting 60%');
+    expect(veil('lyrics', { lyrics: { sleeve: { background: '#000000b3' } } }), 'a shade named for its strength').to.equal('dark');
+    expect(veil('lyrics', { lyrics: { visible: false, sleeve: { background: 'muted' } } }), 'hidden').to.equal(null);
+    daemon.config.set('display.info_label', 'always');
+    daemon.monitors.delete('DP-2');
+    daemon.visualizers.settings.preset = 'lyrics-veil';
+    await label.update();
+    expect(said()[0]).to.deep.equal(['lines', 'preset lyrics-veil', 'veil follows brightness']);
   });
 
   it('steps aside for a screenshot, goes with the daemon, and survives a failing X', async () => {
@@ -190,7 +206,7 @@ describe('InfoLabel', () => {
     expect(back.data.equals(first.data)).to.equal(true);
   });
 
-  it('marks the figures with icons of a Nerd Font, in words without one, and sets the digits of the frame rates under each other', async () => {
+  it('marks the figures with short words, and sets the digits of the frame rates under each other', async () => {
     const sizes = labelSizes(MONITORS[0]);
     // Every piece drawn as a block 10 wide, in a shade of its own
     const graphs = [];
@@ -202,11 +218,8 @@ describe('InfoLabel', () => {
       for (let y = 0; y < height; y++) rgba.fill(255, y * width * 4, (y * width + (/text='100'/.test(graph) && y < sizes.line ? 30 : 10)) * 4);
       return rgba;
     };
-    const usage = ['usage', { cpu: '5%', memory: '44%' }];
-    await renderLabel([usage], MONITORS[0], { draw, drawn: new Map(), icons: async () => '/fonts/Nerd.ttf' });
-    await renderLabel([usage], MONITORS[0], { draw, drawn: new Map(), icons: async () => null });
-    expect(graphs[0]).to.include("fontfile='/fonts/Nerd.ttf'").and.to.include("text='\u{f4bc}'").and.to.not.include("text='cpu'");
-    expect(graphs[1]).to.include("text='cpu'").and.to.include("text='memory'").and.to.not.include('fontfile');
+    await renderLabel([['usage', { cpu: '5%', memory: '44%' }]], MONITORS[0], { draw, drawn: new Map() });
+    expect([...graphs[0].matchAll(/text='([^']*)'/g)].map(([, text]) => text)).to.deep.equal(['cpu', '5%', 'mem', '44%']);
     const rates = await renderLabel([[null, '100', ''], [null, '9', '']], MONITORS[0], { draw, drawn: new Map() });
     // A narrow last digit (a 1) moves nothing: each starts by its count of digits. The text's pixels are white
     const starts = [0, 1].map(row => {
@@ -215,12 +228,6 @@ describe('InfoLabel', () => {
       return sizes.pad + sizes.number - white[0];
     });
     expect(starts).to.deep.equal([3 * sizes.digit, sizes.digit]);
-  });
-
-  it('finds the icon font, and no font that only stands in for it', async () => {
-    expect(await findIconFont(async () => 'FiraCode Nerd Font|/f/Fira.ttf')).to.equal('/f/Fira.ttf');
-    expect(await findIconFont(async () => 'AR PL UKai HK|/f/ukai.ttc')).to.equal(null);
-    expect(await findIconFont(async () => { throw new Error('no fc-match'); })).to.equal(null);
   });
 
   it('keeps a name from ending its filter, and cuts the picture to the text on a rounded backing', () => {

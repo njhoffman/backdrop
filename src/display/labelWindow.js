@@ -8,9 +8,9 @@ import { bounded, connect, closeClient, OVERLAY_PROPERTY, X11 } from './x11.js';
 const DIM_COLOR = '0x9aa4b2';
 const NOTE_COLOR = '0x727d8c';
 const NUMBER_COLOR = '0x9ee6a0';
-const NAME_COLORS = { preset: '0xffd166', visualizer: '0x5ff4ff', lyrics: '0xff8fd8' };
-// What the machine's figures are marked with: a glyph of a Nerd Font, or the word without one installed
-const ICONS = { cpu: '\u{f4bc}', gpu: '\u{f08ae}', memory: '\u{f061a}' };
+const NAME_COLORS = { preset: '0xffd166', visualizer: '0x5ff4ff', lyrics: '0xff8fd8', veil: '0xc3b4ff' };
+// The machine's figures: the word before each, and the room it takes in font sizes
+const FIGURES = { cpu: ['cpu', 2.2], gpu: ['gpu', 2.3], memory: ['mem', 2.9] };
 const BACKING = { red: 10, green: 13, blue: 18, alpha: 0.62 };
 const RENDER_TIMEOUT_MS = 15_000;
 const BYTES = 4;
@@ -19,7 +19,7 @@ const BYTES = 4;
 export function labelSizes(monitor) {
   const font = Math.max(12, Math.round(monitor.height / 72));
   return { font, line: Math.round(font * 1.5), pad: Math.round(font * 0.75), radius: Math.round(font * 0.6), margin: Math.round(font * 1.2), column: Math.round(font * 5.4),
-    // Where the numbers of the frame rates end, how far apart two pieces stand, and the room for a figure after its icon
+    // Where the numbers of the frame rates end, how far apart two pieces stand, and the room for a figure after its word
     number: Math.round(font * 6.6), gap: Math.round(font * 0.5), figure: Math.round(font * 3.4),
     // A digit's width in Sans, the same for every one
     digit: Math.round(font * 0.572) };
@@ -28,38 +28,28 @@ export function labelSizes(monitor) {
 // A drawtext value as its filter takes it: no quote can end it, and a colon ends no option
 const filterText = text => `'${String(text).replace(/[\0-\x1f]/g, ' ').replace(/\\/g, '/').replace(/'/g, '’').replace(/:/g, '\\:')}'`;
 
-// ffmpeg's arguments to draw pieces of text ({ text, color, font }, font a file or none for Sans), one under another, as raw
-// RGBA on a transparent canvas
+// ffmpeg's arguments to draw pieces of text ({ text, color }), one under another, as raw RGBA on a
+// transparent canvas
 export function textArguments(pieces, sizes) {
   const canvas = { width: sizes.font * 60, height: sizes.line * pieces.length };
-  // A glyph of an icon font is centered by its own height, text by its font's
-  const filters = pieces.map(({ text, color, font }, row) => `drawtext=expansion=none:${font
-    ? `fontfile=${filterText(font)}:fontsize=${Math.round(sizes.font * 1.15)}:y=${row * sizes.line}+(${sizes.line}-text_h)/2`
-    : `font=Sans:fontsize=${sizes.font}:y=${row * sizes.line}+(${sizes.line}-${sizes.font})/2-${Math.round(sizes.font / 6)}:y_align=font`}:fontcolor=${color}:x=0:text=${filterText(text)}`);
+  const filters = pieces.map(({ text, color }, row) => `drawtext=expansion=none:font=Sans:fontsize=${sizes.font}:fontcolor=${color}:x=0:y=${row * sizes.line}+(${sizes.line}-${sizes.font})/2-${Math.round(sizes.font / 6)}:y_align=font:text=${filterText(text)}`);
   return {
     ...canvas,
     args: ['-v', 'error', '-f', 'lavfi', '-i', `color=c=black@0:s=${canvas.width}x${canvas.height},format=rgba,${filters.join(',')}`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-']
   };
 }
 
-// The file of an installed Nerd Font with the icons, or null
-export const findIconFont = (run = (file, args) => new Promise((resolve, reject) => {
-  execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
-})) => run('fc-match', ['-f', '%{family}|%{file}', `:charset=${ICONS.gpu.codePointAt(0).toString(16)}`])
-  // fc-match always names a font, whether or not it has the glyph
-  .then(text => (/Nerd Font|\bNF\b/.test(text.split('|')[0]) ? text.split('|')[1]?.trim() || null : null), () => null);
-let iconFont;
-
 // The pieces each line is made of, each with the x it starts at:
 // [kind, name] a look's; ['fps', number, name] a frame rate, its digits under the others' and the name dimmed (kind
-// null under the first); ['usage', { cpu, gpu, memory }] the machine's figures after their icons, each in a room of its own
-function piecesOf(line, sizes, font) {
+// null under the first); ['usage', { cpu, gpu, memory }] the machine's figures after their words, each in a room of its own
+function piecesOf(line, sizes) {
   const [kind, value, note] = line;
   if (kind === 'usage') {
     let x = 0;
     return Object.entries(value).flatMap(([name, figure]) => {
-      const mark = font ? { text: ICONS[name], color: DIM_COLOR, font, x } : { text: name, color: DIM_COLOR, x };
-      const at = x + (font ? Math.round(sizes.font * 1.6) : Math.round(sizes.font * (name.length * 0.62 + 0.5)));
+      const [word, room] = FIGURES[name];
+      const mark = { text: word, color: DIM_COLOR, x };
+      const at = x + Math.round(sizes.font * room);
       x = at + sizes.figure;
       return [mark, { text: figure, color: NUMBER_COLOR, x: at }];
     });
@@ -129,11 +119,9 @@ function cutPiece(rgba, width, height) {
 }
 
 // The label's picture from its lines (piecesOf)
-export async function renderLabel(lines, monitor, { draw = drawWithFfmpeg, minWidth = 0, drawn = drawnPieces, icons = findIconFont } = {}) {
+export async function renderLabel(lines, monitor, { draw = drawWithFfmpeg, minWidth = 0, drawn = drawnPieces } = {}) {
   const sizes = labelSizes(monitor);
-  if (icons === findIconFont) iconFont ??= findIconFont();
-  const font = lines.some(([kind]) => kind === 'usage') ? await (icons === findIconFont ? iconFont : icons()) : null;
-  const pieces = lines.flatMap((line, row) => piecesOf(line, sizes, font).map(piece => ({ ...piece, row, key: JSON.stringify([sizes.font, piece.color, piece.font, piece.text]) })));
+  const pieces = lines.flatMap((line, row) => piecesOf(line, sizes).map(piece => ({ ...piece, row, key: JSON.stringify([sizes.font, piece.color, piece.text]) })));
   const missing = [...new Map(pieces.filter(piece => !drawn.has(piece.key)).map(piece => [piece.key, piece])).values()];
   if (missing.length) {
     const { args, width } = textArguments(missing, sizes);

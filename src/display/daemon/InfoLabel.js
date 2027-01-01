@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { readGlavaVersion } from '../../visualizer/GlavaVisualizer.js';
 import { readPresets } from '../../visualizer/galleryPresets.js';
-import { lookLines, selectedLooks } from '../../visualizer/selectedLooks.js';
+import { lookLines, selectedLooks, veilName } from '../../visualizer/selectedLooks.js';
 import { mainLive, monitorLive } from '../../visualizer/settings.js';
 import { LabelWindows, renderLabel } from '../labelWindow.js';
 import { countFrames, Usage } from '../usage.js';
@@ -14,7 +14,7 @@ const installedGlava = () => readGlavaVersion((file, args) => new Promise((resol
 }));
 
 // The label at the bottom right of each monitor naming the looks selected (display.info_label), for a Daemon (passed
-// in): the backdrop preset, each visualizer's gallery look and the lyrics look, a line each; no label when none is.
+// in): the backdrop preset, each visualizer's gallery look, the lyrics look and the veil, a line each; no label when none is.
 // change shows it for display.info_label_seconds whenever one of them changes, always keeps it there. The daemon calls
 // update after each write of its state, which is when a look may have changed. With display.info_label_stats
 // the first line is how busy the processor and graphics card are and how full the card's memory is, and under the looks are
@@ -160,7 +160,9 @@ export class InfoLabel {
     const { config, visualizers } = this.daemon;
     const own = visualizers.settings?.monitorPresets?.[name];
     const options = own ? { preset: own, live: monitorLive(visualizers.live, name) ?? {} } : { preset: visualizers.settings?.preset ?? null, live: mainLive(visualizers.live) ?? {} };
-    return lookLines(selectedLooks(config.get().visualizer, options, { gallery: this.presets }));
+    const section = config.get().visualizer;
+    const veil = veilName(section, options);
+    return [...lookLines(selectedLooks(section, options, { gallery: this.presets })), ...(veil ? [['veil', veil]] : [])];
   }
 
   hideAfter(name, ms) {

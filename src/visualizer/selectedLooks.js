@@ -1,6 +1,8 @@
+import { strengthOf } from './palette.js';
 import { presetOf } from './galleryPresets.js';
 import { lyricLookOf, lyricLooks } from './lyricLooks.js';
 import { instanceLook, lookInstances } from './settings.js';
+import { slotOn, slotsOf, veilOf } from './slots.js';
 
 // The names of the looks in force for one look (options: its preset and live changes): the preset, each GLava
 // instance's gallery look, and the lyrics gallery's look, null or left out where none is selected. gallery: GLava's
@@ -15,4 +17,15 @@ export function selectedLooks(section, options, { gallery = [], looks = lyricLoo
 // As lines for the info label: [what it is, its name]
 export function lookLines({ preset, visualizers, lyrics }) {
   return [...(preset ? [['preset', preset]] : []), ...visualizers.map(name => ['visualizer', name]), ...(lyrics ? [['lyrics', lyrics]] : [])];
+}
+
+// The veil a look draws over the wallpaper, as the customize menu names it, with its strength when that is not full and the
+// name does not say it: "follows brightness 60%"; null for none
+export function veilName(section, options) {
+  const slot = slotsOf(lookInstances(section, options)).find(item => item.slot === 'veil');
+  const look = slot?.instance ? instanceLook(section, options, slot.instance) : null;
+  if (!slotOn(slot, look)) return null;
+  const { background } = look.sleeve;
+  const strength = String(background).startsWith('#') ? 1 : strengthOf(background) ?? 1;
+  return `${veilOf(look.sleeve)}${strength < 1 ? ` ${Math.round(strength * 100)}%` : ''}`;
 }

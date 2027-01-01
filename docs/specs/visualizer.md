@@ -566,13 +566,13 @@ automatic preset off, as turning that on turns them off. A monitor with a preset
 ## Info label
 
 `display.info_label` names the looks selected at the bottom right of each monitor, a line each: the preset, GLava's gallery
-look and the lyrics look (`selectedLooks.js`). `daemon/InfoLabel.js` compares them after every write of the state;
+look, the lyrics look and the veil, as the customize menu names it, with its strength below full (`selectedLooks.js`). `daemon/InfoLabel.js` compares them after every write of the state;
 `labelWindow.js` has ffmpeg draw the text and shows it in a window of backdrop's own, which takes no clicks and carries
 the `_BACKDROP_OVERLAY` mark (Overlays above), so it is stacked over the visualizers and under every other window.
 With `display.info_label_stats` the label also says, every 3 s while it shows (`src/display/usage.js`): on its first line the
 whole machine's CPU and GPU use and how full the card's own memory is (amdgpu's own figures, `nvidia-smi`; on i915, which has no
-memory of its own, only the share of the time the card was awake), after icons of a Nerd Font, or in words without one installed
-(`findIconFont`); and under the looks, a line each with the numbers ending in one column, the frames a second each
+memory of its own, only the share of the time the card was awake) (`cpu`, `gpu`, `mem`);
+and under the looks, a line each with the numbers ending in one column, the frames a second each
 window there drew (`countFrames`: X's DAMAGE extension over one second, so the same for mpv, GLava, sleeve and milkglass;
 what stands still is left out). Each piece of text is drawn by itself and kept, so ffmpeg runs only for a text not seen lately.
 The menus offer it (`labelEntry`) in the visualizer menu, customize, the preset list and both galleries.

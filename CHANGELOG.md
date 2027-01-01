@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.130.0] - 2026-12-31
+
+### Added
+
+- The info label names the veil over the wallpaper, when the look has one, with its strength when it is not full.
+
+### Changed
+
+- The info label's first line says `cpu`, `gpu` and `mem` in place of icons.
+
 ## [3.129.1] - 2026-12-31
 
 ### Fixed
