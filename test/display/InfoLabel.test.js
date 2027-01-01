@@ -3,7 +3,7 @@ import sinon from 'sinon';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { InfoLabel } from '../../src/display/daemon/InfoLabel.js';
-import { labelImage, labelSizes, renderLabel, textArguments } from '../../src/display/labelWindow.js';
+import { LabelWindows, labelImage, labelSizes, renderLabel, textArguments } from '../../src/display/labelWindow.js';
 import { veilName } from '../../src/visualizer/selectedLooks.js';
 import { lyricLookChanges, lyricLooks } from '../../src/visualizer/lyricLooks.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
@@ -251,6 +251,25 @@ describe('InfoLabel', () => {
       return sizes.pad + sizes.number - white[0];
     });
     expect(starts).to.deep.equal([3 * sizes.digit, sizes.digit]);
+  });
+
+  it('draws the panel of keys: each in a place of its own, and a lit one in a box', async () => {
+    const sizes = labelSizes(MONITORS[0]);
+    const draw = async args => {
+      const [, width, height] = /s=(\d+)x(\d+)/.exec(args[args.indexOf('-i') + 1]).map(Number);
+      const rgba = Buffer.alloc(width * height * 4);
+      for (let y = 0; y < height; y++) rgba.fill(255, y * width * 4, (y * width + 10) * 4);
+      return rgba;
+    };
+    const image = await renderLabel([['keys', [{ id: '0', text: '0' }, { id: '1', text: '1', lit: 'done' }], 'rate']], MONITORS[0], { draw, drawn: new Map() });
+    const y = sizes.pad + Math.round(sizes.line / 2);
+    const at = x => [...image.data.subarray((y * image.width + sizes.pad + x) * 4, (y * image.width + sizes.pad + x) * 4 + 3)].reverse();
+    const [first, second] = [0, 1].map(index => index * Math.round(sizes.font * 1.7) + Math.round(sizes.font * 0.4));
+    expect(at(second - 2), 'the box').to.deep.equal([0x9e, 0xe6, 0xa0]);
+    expect(at(second + 2), 'its text').to.deep.equal([255, 255, 255]);
+    expect(at(first - 2), 'no box').to.not.deep.equal([0x9e, 0xe6, 0xa0]);
+    const windows = new LabelWindows({ middle: true });
+    expect(windows.placeOn({ x: 100, y: 0, width: 1000, height: 500 }, { width: 200, height: 100, margin: 9 })).to.deep.equal({ x: 500, y: 200 });
   });
 
   it('keeps a name from ending its filter, and cuts the picture to the text on a rounded backing', () => {

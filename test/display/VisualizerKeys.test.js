@@ -6,6 +6,7 @@ import path from 'node:path';
 import { configureFocusKeys, FocusKeys } from '../../src/display/FocusKeys.js';
 import { VisualizerKeys } from '../../src/display/daemon/VisualizerKeys.js';
 import { connect } from '../../src/display/x11.js';
+import { KeysPanel } from '../../src/display/daemon/KeysPanel.js';
 import { PRESET_RATINGS } from '../../src/visualizer/presetRatings.js';
 import { notifications } from '../helpers/setup.js';
 import { silentLogger } from '../helpers/fakes.js';
@@ -15,8 +16,12 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const press = (key, { shifted = false, plain = key } = {}) => ({ key, shifted, plain, x: 2600, y: 10 });
 
 describe('VisualizerKeys', () => {
-  let daemon, keys, calls, stored, workspaces;
+  let daemon, keys, calls, stored, workspaces, windows, drawn, render, leave;
   beforeEach(() => {
+    drawn = [];
+    windows = { show: async (monitor, image) => { drawn.push(['show', monitor.name, image.lit]); }, update: async (monitor, image) => { drawn.push(['draw', monitor.name, image.lit]); },
+      hide: async name => { drawn.push(['hide', name]); }, close: async () => { drawn.push(['close']); } };
+    render = async lines => ({ width: 100, lit: lines.flatMap(([, list]) => list).filter(key => key.lit).map(key => `${key.id} ${key.lit}`).join() });
     calls = [];
     stored = {};
     workspaces = [{ output: 'DP-1', focused: false }, { output: 'DP-2', focused: true }];
@@ -35,7 +40,7 @@ describe('VisualizerKeys', () => {
       enqueue: fn => fn(), writeState: async () => calls.push(['state'])
     };
     keys = new VisualizerKeys(daemon, {
-      keys: () => ({ start() {}, stop() {} }), openMenu: monitor => calls.push(['menu', monitor]), run: async () => JSON.stringify(workspaces)
+      keys: options => { leave = options.onLeave; return { start() {}, stop() {} }; }, panel: options => new KeysPanel(daemon, { ...options, windows, render, litMs: 20 }), run: async () => JSON.stringify(workspaces)
     });
   });
   const did = async (...given) => {
@@ -45,19 +50,19 @@ describe('VisualizerKeys', () => {
   };
 
   it('steps presets for every monitor, or the focused one alone when it has its own', async () => {
-    const [[, next], hold] = await did('n');
+    const [[, next], hold] = await did('N', { shifted: true, plain: 'n' });
     expect(next).to.not.equal('subtle');
     expect(hold).to.deep.equal(['hold', next]);
     daemon.visualizers.settings.preset = next;
-    expect((await did('p'))[0]).to.deep.equal(['preset', 'subtle']);
+    expect((await did('P', { shifted: true, plain: 'p' }))[0]).to.deep.equal(['preset', 'subtle']);
     daemon.visualizers.assignedPresets = { 'DP-2': 'subtle' };
-    expect(await did('n')).to.deep.equal([['own', 'DP-2', next]]);
+    expect(await did('N', { shifted: true, plain: 'n' })).to.deep.equal([['own', 'DP-2', next]]);
     // A preset with lyrics goes on to another with them
     daemon.visualizers.assignedPresets = { 'DP-2': 'lyrics' };
-    expect(await did('n')).to.deep.equal([['own', 'DP-2', 'lyrics-only']]);
+    expect(await did('N', { shifted: true, plain: 'n' })).to.deep.equal([['own', 'DP-2', 'lyrics-only']]);
     daemon.visualizers.assignedPresets = { 'DP-2': 'subtle' };
     stored[PRESET_RATINGS] = { [next]: 0 };
-    expect((await did('n'))[0][2]).to.not.equal(next);
+    expect((await did('N', { shifted: true, plain: 'n' }))[0][2]).to.not.equal(next);
   });
 
   it('rates the preset, and with Shift the projectM one, and says so in a notification without the label', async () => {
@@ -71,28 +76,98 @@ describe('VisualizerKeys', () => {
     expect(notifications.at(-1).at(-1)).to.equal('projectM a rated 3 of 3');
   });
 
-  it('sets random presets for every monitor or the one with its own, and opens the menu', async () => {
-    expect(await did('r')).to.deep.equal([['random', 'presets', 'song', null]]);
+  it('sets random presets for every monitor or the one with its own', async () => {
+    expect(await did('R', { shifted: true, plain: 'r' })).to.deep.equal([['random', 'presets', 'song', null]]);
     daemon.randomizer.modes.monitors = { 'DP-2': 5 };
-    expect(await did('m')).to.deep.equal([['random', 'presets', 1, 'DP-2']]);
-    expect(await did('o')).to.deep.equal([['random', 'presets', 'off', 'DP-2']]);
-    expect(await did('?', { shifted: true, plain: '/' })).to.deep.equal([['menu', 'DP-2']]);
-    // Without i3 the monitor is the pointer's
-    workspaces = [];
-    expect(await did('?', { shifted: true, plain: '/' })).to.deep.equal([['menu', 'DP-2']]);
+    expect(await did('M', { shifted: true, plain: 'm' })).to.deep.equal([['random', 'presets', 1, 'DP-2']]);
+    expect(await did('O', { shifted: true, plain: 'o' })).to.deep.equal([['random', 'presets', 'off', 'DP-2']]);
   });
 
   it('does nothing for other keys, a monitor that is off, the visualizer off, or with display.keys off', async () => {
     expect(await did('x')).to.deep.equal([]);
-    expect(await did('N', { shifted: true, plain: 'n' })).to.deep.equal([]);
+    for (const small of ['n', 'p', 'r', 'm', 'o', 'q', 'Escape']) expect(await did(small)).to.deep.equal([]);
     daemon.monitorsOff.add('DP-2');
-    expect(await did('n')).to.deep.equal([]);
+    expect(await did('N', { shifted: true, plain: 'n' })).to.deep.equal([]);
     daemon.monitorsOff.clear();
     daemon.visualizers.active = false;
-    expect(await did('n')).to.deep.equal([]);
-    expect(await did('?')).to.have.length(1);
+    expect(await did('N', { shifted: true, plain: 'n' })).to.deep.equal([]);
     daemon.config = { get: () => ({ display: { keys: false } }) };
-    expect(await did('?')).to.deep.equal([]);
+    await did('?');
+    expect(drawn).to.deep.equal([]);
+  });
+
+  describe('the panel', () => {
+    const question = { shifted: true, plain: '/' };
+    const settled = async (ms = 60) => { await sleep(ms); await keys.panel.drawing; };
+
+    it('opens with ?, and closes with it, Escape, q or a window taking the focus', async () => {
+      for (const close of [() => did('?', question), () => did('Escape'), () => did('q'), () => leave()]) {
+        drawn = [];
+        await did('?', question);
+        expect(keys.panel.isOpen).to.equal(true);
+        await close();
+        await settled(0);
+        expect(drawn).to.deep.equal([['show', 'DP-2', ''], ['close']]);
+        expect(keys.panel.isOpen).to.equal(false);
+      }
+    });
+
+    it('stays open and lights each key while it is done, red when nothing came of it', async () => {
+      await did('?', question);
+      await did('2');
+      await settled();
+      expect(stored[PRESET_RATINGS]).to.deep.equal({ subtle: 2 });
+      expect(drawn).to.deep.equal([['show', 'DP-2', ''], ['draw', 'DP-2', '2 done'], ['draw', 'DP-2', '']]);
+      drawn = [];
+      daemon.visualizers.projectm = () => false;
+      await did('#', { shifted: true, plain: '3' });
+      await settled();
+      expect(drawn.map(([, , lit]) => lit)).to.deep.equal(['shift+3 done', 'shift+3 failed', '']);
+      // One that is no key, or comes while another is at work, lights nothing
+      drawn = [];
+      await did('x');
+      keys.busy = true;
+      await did('1');
+      keys.busy = false;
+      expect(drawn).to.deep.equal([]);
+      expect(keys.panel.isOpen).to.equal(true);
+    });
+
+    it('keeps the key lit when its drawing is slower than what it does', async () => {
+      await did('?', question);
+      await settled(0);
+      const quick = render;
+      keys.panel.render = async (...args) => { await sleep(60); return quick(...args); };
+      await did('1');
+      await settled(200);
+      expect(drawn.slice(1).map(([, , lit]) => lit)).to.deep.equal(['1 done', '']);
+    });
+
+    it('lists only what would do something there', () => {
+      const ids = () => keys.rowsOn('DP-2').flatMap(([list]) => list.map(key => key.id));
+      expect(ids()).to.deep.equal(['N', 'P', '0', '1', '2', '3', 'shift+0', 'shift+1', 'shift+2', 'shift+3', 'R', 'M', 'O', '?', 'q']);
+      daemon.visualizers.describe = () => [];
+      expect(ids()).to.not.include('shift+0');
+      daemon.visualizers.active = false;
+      expect(ids()).to.deep.equal(['?', 'q']);
+    });
+
+    it('follows the focus to another monitor, steps aside for a screenshot, and survives a failing X', async () => {
+      await did('?', question);
+      workspaces = [{ output: 'DP-1', focused: true }];
+      await did('1');
+      await settled();
+      expect(drawn.slice(1, 4)).to.deep.equal([['hide', 'DP-2'], ['show', 'DP-1', '1 done'], ['draw', 'DP-1', '1 done']]);
+      drawn = [];
+      await keys.panel.hold(true);
+      await keys.panel.hold(false);
+      expect(drawn).to.deep.equal([['close'], ['show', 'DP-1', '']]);
+      windows.update = async () => { throw new Error('no X'); };
+      await did('1');
+      await settled();
+      expect(keys.panel.isOpen).to.equal(false);
+      await keys.end();
+    });
   });
 });
 
@@ -129,7 +204,8 @@ const runnable = canRun('keys', ['Xvfb', 'i3', 'xdotool', 'xmessage']);
 
   it('hears plain and shifted keys on an empty workspace, and none of a window\'s, i3\'s or with Control', async () => {
     const heard = [];
-    const keys = new FocusKeys({ logger: silentLogger, connect, onKey: ({ key, shifted, plain }) => heard.push([key, shifted, plain]) });
+    let left = 0;
+    const keys = new FocusKeys({ logger: silentLogger, connect, onLeave: () => { left++; }, onKey: ({ key, shifted, plain }) => heard.push([key, shifted, plain]) });
     await keys.start();
     const type = async (...names) => {
       heard.length = 0;
@@ -138,14 +214,16 @@ const runnable = canRun('keys', ['Xvfb', 'i3', 'xdotool', 'xmessage']);
       return heard.map(([key]) => key);
     };
     try {
-      expect(await type('n', 'question', '2', 'ctrl+n', 'super+n')).to.deep.equal(['n', '?', '2']);
+      expect(await type('n', 'question', '2', 'ctrl+n', 'super+n', 'Escape')).to.deep.equal(['n', '?', '2', 'Escape']);
       await type('shift+3');
       expect(heard).to.deep.equal([['#', true, '3']]);
       // i3's own binding keeps its key
       expect(await type('r')).to.deep.equal([]);
+      expect(left, 'focus lost to a grab').to.equal(0);
       const window = start('xmessage', ['hello']);
       await sleep(1000);
       expect(await type('n', '2')).to.deep.equal([]);
+      expect(left).to.equal(1);
       window.kill();
       await sleep(700);
       expect(await type('p')).to.deep.equal(['p']);

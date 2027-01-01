@@ -5,7 +5,11 @@ import { bounded, connect as connectX11 } from './x11.js';
 // nothing is grabbed: the window manager's bindings, a menu and a lock screen take their keys first, and what is typed
 // into a window never comes here. Without such a window manager there are no keys.
 const KEY_PRESS = 0x00000001;
+const FOCUS_CHANGE = 0x00200000;
 const PROPERTY_CHANGE = 0x00400000;
+const ESCAPE = 0xff1b;
+// A FocusOut's modes that leave the focus where it was: a key or menu grabbed the keyboard, or let go of it
+const GRABS = [1, 2];
 const ATOM_WINDOW = 33;
 const SHIFT = 1;
 // Control, Alt, Super and AltGr (Mod1, Mod3, Mod4, Mod5); Lock and NumLock (Mod2) change nothing
@@ -24,16 +28,17 @@ function call(client, request, ...args) {
   }), request, () => client.terminate?.());
 }
 
-// What a key is by the keyboard's map, for printable Latin keys: { code: [plain, shifted] }
+// What a key is by the keyboard's map, for printable Latin keys and Escape: { code: [plain, shifted] }
 function readKeys(rows, first) {
-  const text = symbol => (symbol > 0x20 && symbol < 0x7f ? String.fromCharCode(symbol) : null);
+  const text = symbol => (symbol === ESCAPE ? 'Escape' : symbol > 0x20 && symbol < 0x7f ? String.fromCharCode(symbol) : null);
   return new Map(rows.map((row, index) => [first + index, [text(row[0]), text(row[1])]]));
 }
 
 export class FocusKeys {
   // onKey({ key, shifted, plain, x, y }): the character typed, whether Shift was held, the character without it, and where the pointer is
-  constructor({ logger, onKey, connect, retry = RETRY_MS }) {
-    Object.assign(this, { logger, onKey, retry });
+  // onLeave(): a window took the focus, so no more keys come
+  constructor({ logger, onKey, onLeave = () => {}, connect, retry = RETRY_MS }) {
+    Object.assign(this, { logger, onKey, onLeave, retry });
     this.connect = connect ?? (() => keySettings.connect?.() ?? null);
     this.client = null;
     this.window = null;
@@ -91,7 +96,7 @@ export class FocusKeys {
     const window = property?.data?.length >= 4 ? property.data.readUInt32LE(0) : null;
     if (this.client !== client || window === this.window) return;
     this.window = window;
-    if (window) client.ChangeWindowAttributes(window, { eventMask: KEY_PRESS });
+    if (window) client.ChangeWindowAttributes(window, { eventMask: KEY_PRESS | FOCUS_CHANGE });
   }
 
   handle(event) {
@@ -99,6 +104,7 @@ export class FocusKeys {
     const failed = error => this.logger.debug('Keys not read', { error: error.message });
     if (event.name === 'PropertyNotify' && event.atom === this.atom) this.find().catch(failed);
     if (event.name === 'MappingNotify') this.readMap().catch(failed);
+    if (event.name === 'FocusOut' && event.wid === this.window && !GRABS.includes(event.mode)) this.onLeave();
     if (event.name !== 'KeyPress' || event.wid !== this.window || event.buttons & OTHERS) return;
     const [plain, upper] = this.keys.get(event.keycode) ?? [];
     const shifted = Boolean(event.buttons & SHIFT);

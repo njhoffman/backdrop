@@ -408,9 +408,9 @@ export class Daemon {
         this.pulsedSong = undefined;
         return wanted ? this.nowPlaying.use('pulse') : this.nowPlaying.release('pulse');
       },
-      // No label in a preset's screenshot
-      beforeShot: () => this.infoLabel.hold(true),
-      afterShot: () => this.infoLabel.hold(false),
+      // No label or panel in a preset's screenshot
+      beforeShot: () => Promise.all([this.infoLabel.hold(true), this.keys.panel.hold(true)]),
+      afterShot: () => Promise.all([this.infoLabel.hold(false), this.keys.panel.hold(false)]),
       onState: () => { this.writeState().catch(error => this.logger.warn('Failed to write the state', { error: error.message })); },
       onPreset: preset => this.notifyPreset(preset).catch(error => this.logger.warn('Notification failed', { error: error.message })),
       onSoftware: () => { this.writeState().catch(error => this.logger.warn('Failed to write the state', { error: error.message })); },
@@ -1983,7 +1983,7 @@ export class Daemon {
     this.autoPreset.end();
     this.randomizer.end();
     this.measuring.end();
-    this.keys.end();
+    await stopPart('keys', () => this.keys.end());
     await stopPart('info label', () => this.infoLabel.stop());
     this.nowPlaying.stop();
     await stopPart('audio relay', () => this.audioRelay.stop());

@@ -608,9 +608,13 @@ preset in the menu's grid, or the keys below. Random presets take one rated 3 fi
 never one rated 0; `--next`, `--previous` and the keys pass that by. Picked by name it always shows.
 
 With `display.keys` (the default), keys work on an empty workspace (`daemon/VisualizerKeys.js`), for the monitor whose workspace has the focus: `?` opens
-the visualizer menu, `n` and `p` show the next and previous preset, `0` to `3` rate the preset and with Shift the projectM preset (0 skips it for
-good), and `r`, `m` and `o` turn random presets to every song, every minute and off. A monitor with a preset of its own changes alone.
-What a key did is on the info label, or in a notification without one.
+a panel of the keys there are, `N` and `P` show the next and previous preset, `0` to `3` rate the preset and with Shift the projectM preset (0 skips it for
+good), and `R`, `M` and `O` turn random presets to every song, every minute and off. Letters take Shift, so that none is hit by chance. A monitor with a
+preset of its own changes alone. What a key did is on the info label, or in a notification without one.
+
+The panel (`daemon/KeysPanel.js`) is drawn and shown as the info label is, in the middle of the monitor, and lists only what would do something there. It stays
+open while keys are pressed: the key's letter or number is lit in a box while its action runs and 0.3 s more, red when nothing came of it. Escape, `q` or
+`?` closes it, and so does a window that takes the focus, since the keys then go there.
 
 Nothing is grabbed for them (`src/display/FocusKeys.js`): with no window to focus, i3 gives the focus to a window of its own, which `_NET_SUPPORTING_WM_CHECK`
 names, and backdrop selects that window's key presses. So i3's bindings and modes, rofi and a lock screen take their keys first, and what is

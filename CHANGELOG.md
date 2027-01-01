@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.143.0] - 2027-01-01
+
+### Changed
+
+- `?` on an empty workspace opens a panel on the backdrop with the keys there are, in the info label's style, instead of the rofi menu. It stays open while keys are
+  pressed and lights each one while it is done, red if nothing came of it; Escape, `q` or `?` closes it.
+- The letters there take Shift now, so that none is hit by chance: `N`, `P`, `R`, `M` and `O`. The ratings stay `0` to `3`.
+
 ## [3.142.1] - 2027-01-01
 
 ### Fixed

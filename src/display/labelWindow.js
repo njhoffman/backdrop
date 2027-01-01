@@ -10,6 +10,13 @@ const NOTE_COLOR = '0x727d8c';
 const NUMBER_COLOR = '0x9ee6a0';
 const NAME_COLORS = { preset: '0xffd166', visualizer: '0x5ff4ff', lyrics: '0xff8fd8', veil: '0xc3b4ff' };
 // The machine's figures: the word before each, and the room it takes in font sizes
+// A key of the panel of keys, its box when lit, and the room for each
+const KEY_COLOR = '0xffd166';
+const LIT_TEXT = '0x0a0d12';
+const WORDS_COLOR = '0xd5dbe5';
+const LIT_BOXES = { done: [0x9e, 0xe6, 0xa0], failed: [0xff, 0x7b, 0x72] };
+const KEY_ROOM = 1.7;
+const KEY_COLUMNS = 4;
 const FIGURES = { cpu: ['cpu', 2.2], gpu: ['gpu', 2.3], memory: ['mem', 2.9] };
 const BACKING = { red: 10, green: 13, blue: 18, alpha: 0.62 };
 const RENDER_TIMEOUT_MS = 15_000;
@@ -42,8 +49,14 @@ export function textArguments(pieces, sizes) {
 // The pieces each line is made of, each with the x it starts at:
 // [kind, name] a look's; ['fps', number, name] a frame rate, its digits under the others' and the name dimmed (kind
 // null under the first); ['usage', { cpu, gpu, memory }] the machine's figures after their words, each in a room of its own
+// ['keys', [{ text, lit }], words] keys and what they do, a lit one in a box
 function piecesOf(line, sizes) {
   const [kind, value, note] = line;
+  if (kind === 'keys') {
+    const room = Math.round(sizes.font * KEY_ROOM);
+    const keys = value.map(({ text, lit }, index) => ({ text, color: lit ? LIT_TEXT : KEY_COLOR, x: index * room + Math.round(sizes.font * 0.4), box: LIT_BOXES[lit] }));
+    return [...keys, { text: note, color: WORDS_COLOR, x: value.length ? room * KEY_COLUMNS + sizes.gap : 0 }];
+  }
   if (kind === 'usage') {
     let x = 0;
     return Object.entries(value).flatMap(([name, figure]) => {
@@ -118,6 +131,23 @@ function cutPiece(rgba, width, height) {
   return { width: last + 1, data };
 }
 
+// A piece on a filled box with rounded corners, a little wider than its text
+function fillBox(rgba, canvas, { picture, x, y, line, around, radius }, color) {
+  const width = picture.width + around * 2;
+  for (let row = 1; row < line - 1; row++) {
+    for (let column = 0; column < width; column++) {
+      const left = x - around + column;
+      if (left < 0 || left >= canvas.width || !inRounded(column, row - 1, width, line - 2, radius)) continue;
+      const from = (row * picture.width + column - around) * BYTES;
+      const inside = column >= around && column < around + picture.width;
+      const alpha = inside ? picture.data[from + 3] / 255 : 0;
+      const to = ((y + row) * canvas.width + left) * BYTES;
+      for (let channel = 0; channel < 3; channel++) rgba[to + channel] = Math.round((inside ? picture.data[from + channel] : 0) * alpha + color[channel] * (1 - alpha));
+      rgba[to + 3] = 255;
+    }
+  }
+}
+
 // The label's picture from its lines (piecesOf)
 export async function renderLabel(lines, monitor, { draw = drawWithFfmpeg, minWidth = 0, drawn = drawnPieces } = {}) {
   const sizes = labelSizes(monitor);
@@ -132,12 +162,16 @@ export async function renderLabel(lines, monitor, { draw = drawWithFfmpeg, minWi
     const picture = drawn.get(piece.key);
     drawn.delete(piece.key);
     drawn.set(piece.key, picture);
-    return { picture, row: piece.row, x: piece.x };
+    return { picture, row: piece.row, x: piece.x, box: piece.box };
   });
   while (drawn.size > DRAWN_PIECES) drawn.delete(drawn.keys().next().value);
   const canvas = { width: Math.max(...placed.map(({ picture, x }) => x + picture.width)), height: sizes.line * lines.length };
   const text = Buffer.alloc(canvas.width * canvas.height * BYTES);
-  for (const { picture, row, x } of placed) {
+  for (const { picture, row, x, box } of placed) {
+    if (box) {
+      fillBox(text, canvas, { picture, x, y: row * sizes.line, line: sizes.line, around: Math.round(sizes.font * 0.4), radius: Math.round(sizes.font * 0.3) }, box);
+      continue;
+    }
     for (let y = 0; y < sizes.line; y++) picture.data.copy(text, ((row * sizes.line + y) * canvas.width + x) * BYTES, y * picture.width * BYTES, (y + 1) * picture.width * BYTES);
   }
   return { ...labelImage(text, canvas, sizes, minWidth), margin: sizes.margin };
@@ -150,8 +184,9 @@ const FADE_MS = 500;
 
 // The label windows, one per monitor, over one X connection that lasts while any shows: the windows end with it
 export class LabelWindows {
-  constructor({ sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
-    this.sleep = sleep;
+  // title: the windows' name; middle: in the middle of the monitor rather than at its bottom right
+  constructor({ sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), title = 'backdrop info label', middle = false } = {}) {
+    Object.assign(this, { sleep, title, middle });
     // Called when the connection goes, and every window with it, without close
     this.onLost = () => {};
     this.x = null;
@@ -205,16 +240,21 @@ export class LabelWindows {
     for (const id of ids) client.ReleaseID(id);
   }
 
+  placeOn(monitor, { width, height, margin }) {
+    if (this.middle) return { x: monitor.x + Math.round((monitor.width - width) / 2), y: monitor.y + Math.round((monitor.height - height) / 2) };
+    return { x: monitor.x + monitor.width - width - margin, y: monitor.y + monitor.height - height - margin };
+  }
+
   // Another picture in the window a monitor has, which keeps its place among the others; nothing without one
   async update(monitor, image) {
     const id = this.windows.get(monitor.name);
     if (!id || !this.x) return;
     const { client } = this.x;
-    const { width, height, margin } = image;
+    const { width, height } = image;
     const used = this.paint(id, image);
     const size = `${width}x${height}`;
     if (this.sizes.get(id) !== size) {
-      client.ConfigureWindow(id, { x: monitor.x + monitor.width - width - margin, y: monitor.y + monitor.height - height - margin, width, height });
+      client.ConfigureWindow(id, { ...this.placeOn(monitor, image), width, height });
       this.sizes.set(id, size);
     }
     client.ClearArea(id, 0, 0, 0, 0, 0);
@@ -224,16 +264,16 @@ export class LabelWindows {
 
   // Shows a picture at the bottom right of a monitor, in place of the one there
   async show(monitor, image) {
-    const { width, height, margin } = image;
+    const { width, height } = image;
     await this.open();
     const { client } = this.x;
     const old = this.windows.get(monitor.name);
     const id = client.AllocID();
-    const place = { x: monitor.x + monitor.width - width - margin, y: monitor.y + monitor.height - height - margin };
+    const place = this.placeOn(monitor, image);
     client.CreateWindow(id, this.root, place.x, place.y, width, height, 0, DEPTH, WINDOW.inputOutput, this.visual,
       { colormap: this.colormap, borderPixel: 0, backgroundPixel: 0, overrideRedirect: 1 });
     const used = this.paint(id, image);
-    client.ChangeProperty(WINDOW.replace, id, WINDOW.wmName, WINDOW.string, 8, 'backdrop info label');
+    client.ChangeProperty(WINDOW.replace, id, WINDOW.wmName, WINDOW.string, 8, this.title);
     client.ChangeProperty(WINDOW.replace, id, this.atom, WINDOW.string, 8, 'above');
     // No clicks: they go to what is under it
     this.shape.Rectangles(WINDOW.shapeSet, WINDOW.shapeInput, id, 0, 0, []);
