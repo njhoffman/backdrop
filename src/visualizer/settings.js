@@ -173,7 +173,7 @@ export const SHARED_KEYS = ['enabled', 'wallpaper', 'reference_height', 'audio',
 export const INSTANCE_KEYS = ['name', 'engine', 'visible', 'sleeve', 'projectm', 'lavfi', 'module', 'monitors', 'placement', 'rect', 'opacity', 'background', 'palette', 'channel', 'autogain', 'sound', 'defines', 'requests', ...MODULES];
 // Settings of one engine
 export const SLEEVE_KEYS = ['now', 'now_position', 'lyrics_align', 'lyrics_direction', 'lyrics_words', 'lyrics_word_ease', 'lyrics_word_effects', 'lyrics_area', 'now_area', 'background', 'lyrics_background', 'cover', 'style', 'map_below', 'no_sandbox', 'command'];
-export const PROJECTM_KEYS = ['fps', 'preset_duration', 'preset_path', 'next_on_song', 'min_rating', 'transparency', 'tint', 'blend', 'folders', 'traits', 'playlist', 'match_colors', 'pointer', 'scale', 'notify', 'args', 'command'];
+export const PROJECTM_KEYS = ['fps', 'preset_duration', 'preset_path', 'start', 'next_on_song', 'min_rating', 'transparency', 'tint', 'blend', 'folders', 'traits', 'playlist', 'match_colors', 'pointer', 'scale', 'notify', 'args', 'command'];
 export const LAVFI_KEYS = ['bars', 'fps', 'render_scale', 'color', 'command', 'xwinwrap', 'args'];
 export const PALETTE_KEYS = ['source', 'pick', 'min_contrast', 'cycle', 'transition', 'tint', 'song_pulse', 'mode', 'colors', 'period'];
 // What a preset cannot change
@@ -925,6 +925,8 @@ function projectmSettings(raw, prefix) {
     fps: integer(`${key}.fps`, raw.fps ?? 30, { min: 1 }),
     presetDuration: integer(`${key}.preset_duration`, raw.preset_duration ?? 30, { min: 2 }),
     presetPath: raw.preset_path === undefined ? null : text(`${key}.preset_path`, raw.preset_path, 'a path'),
+    // The preset it starts with and stays on until another is asked for, as a saved look has it (milkglass)
+    start: raw.start === undefined ? null : text(`${key}.start`, raw.start, 'the path of a projectM preset'),
     // Another preset with each new song (milkglass)
     nextOnSong: boolean(`${key}.next_on_song`, raw.next_on_song ?? true),
     // Only presets rated this or higher (milkglass 0.2.0); 0 for all but the skipped

@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { ProjectmVisualizer } from '../../src/visualizer/ProjectmVisualizer.js';
 import { PassThrough } from 'stream';
 import { expect } from 'chai';
@@ -2138,6 +2139,27 @@ describe('VisualizerManager', () => {
           manager.restartDelay = 0;
           entry.child.exitCode = 1;
           await manager.handleExit(entry, 1, null);
+          expect(spawned[3].args.join(' ')).to.not.include('--preset=');
+        });
+
+        it('starts on the preset a saved look has and stays on it, until the look goes', async () => {
+          version = '0.6.0';
+          // Any file there will do
+          const file = fileURLToPath(import.meta.url);
+          const look = (projectm = {}) => [{ name: 'pm', engine: 'projectm', placement: { anchor: 'fill' }, projectm: { preset_path: '/p', ...projectm } }];
+          config.set('visualizer.instances', look({ start: file }));
+          await start();
+          expect(spawned[0].args).to.include.members([`--preset=${file}`, '--lock']);
+          // Started again, it goes on with what was asked for since
+          await say({ event: 'preset', file: '/p/a.milk' });
+          expect(manager.projectmFiles([...manager.entries.values()][0].monitor.name)).to.deep.equal({ pm: '/p/a.milk' });
+          await manager.reload();
+          expect(spawned[1].args).to.include('--preset=/p/a.milk').and.not.include('--lock');
+          config.set('visualizer.instances', look());
+          await manager.reload();
+          expect(spawned[2].args.join(' ')).to.not.include('--preset=');
+          config.set('visualizer.instances', look({ start: '/p/gone.milk' }));
+          await manager.reload();
           expect(spawned[3].args.join(' ')).to.not.include('--preset=');
         });
 

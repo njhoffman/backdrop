@@ -100,6 +100,7 @@ export const SLEEVE_FIELDS = ['lyrics_direction', 'lyrics_words', 'lyrics_word_e
 export const PROJECTM_ROWS = {
   fps: ['Frame rate', 'Frames a second', 30], preset_duration: ['Preset time', 'Seconds each projectM preset shows', 30],
   preset_path: ['Preset folder', 'Where the projectM presets are', null],
+  start: ['Starts with', 'The projectM preset it starts with and stays on', null],
   next_on_song: ['Next on song', 'Another projectM preset with each song', true], min_rating: ['Lowest rating', 'Presets rated lower are left out', 0],
   transparency: ['Transparency', 'How far the dark parts let the wallpaper through', 0], tint: ['Tint', 'How far the look\'s colors tint the preset', 0],
   blend: ['Blend', 'Seconds one preset takes to turn into the next', 3], folders: ['Folders', 'The preset folders played', []],

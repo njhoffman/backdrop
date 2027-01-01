@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.155.0] - 2027-01-01
+
+### Added
+
+- `S` on an empty workspace saves all that shows there as a new preset, named by the day (`saved-010127`, then `saved-010127-2`): the preset with
+  your changes, the GLava look, the styles of the lyric text and the projectM preset. Nothing on the screen changes, and you can refine it later.
+- `projectm.start`: the projectM preset a look starts with and stays on.
+
 ## [3.154.1] - 2027-01-01
 
 ### Fixed

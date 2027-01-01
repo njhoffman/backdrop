@@ -9,6 +9,7 @@ import { ChannelSources, channelSource } from './channels.js';
 import { createVisualizer } from './index.js';
 import { DEFAULT_VEIL, scaleVeil, turnHue, veilKind, veilStrength, wallpaperLyrics } from './palette.js';
 import { presetAnalysis, presetInfo, presetName } from './presetInfo.js';
+import fs from 'node:fs';
 import { projectmPresetPath, REDEALS } from './ProjectmVisualizer.js';
 import { SleevedWatcher } from './sleeved.js';
 import { SleevePages, changedLook, droppedLook, lostStartOption, pictureOf, styleChange } from './SleevePages.js';
@@ -255,7 +256,7 @@ export class VisualizerManager {
     this.channelsMade = false;
     // The ratings given to projectM presets, for undo
     this.projectmRated = [];
-    // What each milkglass last showed, by entry key as { file, locked, presetPath }, for the one started next in its place
+    // What each milkglass last showed, by entry key as { file, locked, presetPath, start }, for the one started next in its place
     this.projectmKept = new Map();
     // Sends the turned colors of palette.source: cycle while an instance with it runs, turning from when the first
     // of them started, so a look that cycles starts at its configured colors
@@ -1579,7 +1580,10 @@ export class VisualizerManager {
     // GLava 1.22 writes its events to one more pipe (GlavaVisualizer STATUS_FD)
     const stdio = [piped ? 'pipe' : 'ignore', 'pipe', 'pipe', ...(adapter.followsStatus ? ['pipe'] : [])];
     const kept = this.projectmKept.get(entryKey(monitor.name, instance.name));
-    if (kept && kept.presetPath === instance.projectm?.presetPath) args.push(...(adapter.resumeArgs?.(kept) ?? []));
+    const { presetPath, start } = instance.projectm ?? {};
+    // The one its look starts with, when it comes with that look; not again after it exited, maybe over it
+    if (kept && kept.presetPath === presetPath && kept.start === start) args.push(...(adapter.resumeArgs?.(kept) ?? []));
+    else if (start && !restarts.length && fs.existsSync(projectmPresetPath(start))) args.push(...(adapter.resumeArgs?.({ file: projectmPresetPath(start), locked: true }) ?? []));
     const child = this.spawn(file, args, { detached: true, stdio, env });
     const entry = {
       key: entryKey(monitor.name, instance.name), monitor, instance, adapter, geometry, child, restarts, output: [], failed: false, window: null,
@@ -1770,7 +1774,7 @@ export class VisualizerManager {
   }
 
   keepProjectm({ key, projectm, instance }) {
-    if (projectm.file) this.projectmKept.set(key, { file: projectm.file, locked: projectm.locked ?? false, presetPath: instance.projectm?.presetPath });
+    if (projectm.file) this.projectmKept.set(key, { file: projectm.file, locked: projectm.locked ?? false, presetPath: instance.projectm?.presetPath, start: instance.projectm?.start });
   }
 
   // Tells a running sleeve page about a change (SleevePages)
@@ -2481,6 +2485,13 @@ export class VisualizerManager {
     if (!entry) return null;
     const { traits, colors } = entry.analysis ?? {};
     return { preset: presetName(entry.projectm), rating: entry.projectm.rating ?? null, traits, colors, numbers: entry.numbers ?? null };
+  }
+
+  // The files of the projectM presets on a monitor, by the name their instance has in its look: { name: file }
+  projectmFiles(monitor) {
+    return Object.fromEntries([...this.entries.values()]
+      .filter(entry => entry.monitor.name === monitor && !entry.failed && entry.adapter.takesCommands && entry.projectm?.file)
+      .map(({ instance, projectm }) => [instance.name.replace(`@${monitor}`, ''), projectm.file]));
   }
 
   // For state.json: the projectM preset showing and what can be done about it

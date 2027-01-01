@@ -637,6 +637,11 @@ preset, the styles (through the sets, the combinations rated and the preset's ow
 a rating is for what just came up. A choice made with `J` and `K` holds (the setting `keys_target`) until something else is made random. With nothing random, or where
 the one meant does not show, it is the preset shown. The wallpaper's keys work with the visualizer off too.
 
+`S` saves all that shows on the monitor as a new preset (`daemon/SavedLooks.js`), to refine later: `saved-010127` for January 1 2027, then `saved-010127-2` and on.
+It has the preset there with every change since, the GLava looks and the styles of the lyric text as they are, and the projectM preset (`projectm.start`).
+Its description says when and from which preset, and its details which wallpaper showed. Nothing on the screen changes, and a look saved already is
+not saved twice.
+
 The panel (`daemon/KeysPanel.js`) is drawn and shown as the info label is, in the middle of the monitor, and lists only what would do something there. It stays
 open while keys are pressed: the key's letter or number is lit in a box while its action runs and 0.3 s more, red when nothing came of it. Escape, Ctrl-[, `q` or
 `?` closes it, and so does a window that takes the focus, since the keys then go there.
@@ -857,6 +862,9 @@ commands on stdin and writes events to fd 3, as GLava does (`followStatus`). So 
 - Each new song brings another preset, unless `projectm.next_on_song: false`. The daemon follows sleeved for it
   (`wantsSongs`).
 - `fps` and `preset_duration` change as it runs, and under load it drops to 15 frames a second rather than stopping.
+
+`projectm.start` is the path of a preset milkglass starts with and stays on until another is asked for or it is unlocked, as the looks `S` saves have
+it; with it `next_on_song: false` keeps a new song from bringing another. One whose file is gone is passed by.
 
 Presets come from `preset_path`, else `~/.projectM/presets`, with textures from `~/.projectM/textures`. projectMSDL
 takes only start options: each change restarts it, and under load it stops.

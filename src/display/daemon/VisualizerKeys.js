@@ -6,6 +6,7 @@ import { run as defaultRun } from '../Monitors.js';
 import { KeyTargets } from './KeyTargets.js';
 import { KeysPanel } from './KeysPanel.js';
 import { PresetPanel } from './PresetPanel.js';
+import { SavedLooks } from './SavedLooks.js';
 
 // What changes by itself is the one the keys change, with every song or every minute
 const EVERY_KEYS = { R: 'song', M: 1 };
@@ -21,11 +22,11 @@ const capital = text => `${text[0].toUpperCase()}${text.slice(1)}`;
 // The keys of the visualizer, for a Daemon (passed in), on an empty workspace (FocusKeys): ? a panel of the keys there are (KeysPanel), which
 // Escape, Ctrl-[, q or ? closes, I what is known of the projectM preset or the wallpaper (PresetPanel) until I is pressed again, F1 the info label on and off, J and K choose what is changed there (KeyTargets), H and L go to the
 // one before and the next of it, and 0 to 3 rate it, with Shift the projectM preset whatever is chosen. R and M have it, and nothing
-// else, change by itself with every song or every minute, and O stops that. Letters take Shift, so that none is hit by chance. They are for
+// else, change by itself with every song or every minute, and O stops that. S saves all that shows as a preset (SavedLooks). Letters take Shift, so that none is hit by chance. They are for
 // the focused monitor: its own preset when it has one, else the one for every monitor. display.keys: false turns them off.
 export class VisualizerKeys {
-  constructor(daemon, { keys = options => new FocusKeys(options), panel = options => new KeysPanel(daemon, options), preset = () => new PresetPanel(daemon), targets = new KeyTargets(daemon), run = defaultRun } = {}) {
-    Object.assign(this, { daemon, run, targets });
+  constructor(daemon, { keys = options => new FocusKeys(options), panel = options => new KeysPanel(daemon, options), preset = () => new PresetPanel(daemon), targets = new KeyTargets(daemon), saved = new SavedLooks(daemon), run = defaultRun } = {}) {
+    Object.assign(this, { daemon, run, targets, saved });
     this.busy = false;
     this.labelOn = 'always';
     this.panel = panel({ rows: monitor => this.rowsOn(monitor) });
@@ -64,6 +65,7 @@ export class VisualizerKeys {
     if (!this.daemon.visualizers.active) return [...change, [[], 'The visualizer is off'], close];
     return [
       ...change,
+      [[key('S')], 'save all this as a new preset'],
       [[key('F1')], `info label: ${this.labelMode === 'change' ? 'on change' : this.labelMode}`],
       ...(this.preset.about(monitor) || this.preset.monitor === monitor ? [[[key('I')], `${this.preset.monitor === monitor ? 'hide ' : ''}backdrop media info`]] : []),
       ...(chosen?.id !== 'projectm' && this.targets.projectmOn(monitor) ? [[RATINGS.map(rating => ({ id: `shift+${rating}`, text: String(rating) })), 'with Shift: rate the projectM preset, 0 skips it']] : []),
@@ -122,6 +124,7 @@ export class VisualizerKeys {
     if (Object.hasOwn(EVERY_KEYS, key ?? '')) return { id: key, target: true, queued: true, action: (monitor, target) => this.randomEvery(monitor, target, EVERY_KEYS[key]) };
     if (key === 'F1') return { id: key, action: () => this.toggleLabel() };
     if (key === 'I') return { id: key, action: monitor => this.togglePreset(monitor) };
+    if (key === 'S') return { id: key, action: monitor => this.save(monitor) };
     if (key === 'O') return { id: key, action: monitor => this.randomOff(monitor) };
     return null;
   }
@@ -159,6 +162,11 @@ export class VisualizerKeys {
   choose(monitor, delta) {
     const target = this.targets.choose(monitor, delta);
     if (!this.panel.isOpen) this.say(`The keys change: ${target.label} (${target.now ?? 'none shown'})`, { always: true });
+  }
+
+  async save(monitor) {
+    const { name, known } = await this.saved.save(monitor);
+    this.say(known ? `Already saved as ${name}` : `Saved as the preset ${name}`, { always: true });
   }
 
   async step(target, delta) {

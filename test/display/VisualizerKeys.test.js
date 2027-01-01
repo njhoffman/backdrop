@@ -69,6 +69,16 @@ describe('VisualizerKeys', () => {
     return calls.filter(([kind]) => kind !== 'state');
   };
 
+  it('saves what shows on the focused monitor as a preset, and says under which name', async () => {
+    const made = [];
+    keys.saved = { save: async monitor => { made.push(monitor); return { name: 'saved-010127', known: made.length > 1 }; } };
+    notifications.length = 0;
+    await did('S', { shifted: true, plain: 's' });
+    await did('S', { shifted: true, plain: 's' });
+    expect(made).to.deep.equal(['DP-2', 'DP-2']);
+    expect(JSON.stringify(notifications)).to.include('Saved as the preset saved-010127').and.include('Already saved as saved-010127');
+  });
+
   it('steps presets for every monitor, or the focused one alone when it has its own', async () => {
     const [[, next], hold] = await did('L', { shifted: true, plain: 'l' });
     expect(next).to.not.equal('subtle');
@@ -296,7 +306,7 @@ describe('VisualizerKeys', () => {
 
     it('lists only what would do something there', () => {
       const ids = () => keys.rowsOn('DP-2').flatMap(([list]) => (Array.isArray(list) ? list.map(key => key.id) : []));
-      expect(ids()).to.deep.equal(['J', 'K', 'H', 'L', '0', '1', '2', '3', 'F1', 'I', 'shift+0', 'shift+1', 'shift+2', 'shift+3', 'R', 'M', '?', 'q']);
+      expect(ids()).to.deep.equal(['J', 'K', 'H', 'L', '0', '1', '2', '3', 'S', 'F1', 'I', 'shift+0', 'shift+1', 'shift+2', 'shift+3', 'R', 'M', '?', 'q']);
       daemon.visualizers.describe = () => [];
       shown = null;
       expect(ids()).to.not.include.members(['shift+0', 'I']);
