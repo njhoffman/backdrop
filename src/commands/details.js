@@ -2,7 +2,7 @@ import { escapeMarkup } from '../utils/notify.js';
 import { formatDuration } from '../utils/output.js';
 import { moduleFields } from '../visualizer/moduleSettings.js';
 import { paletteFields } from '../visualizer/paletteStyles.js';
-import { instanceLook, lookInstances } from '../visualizer/settings.js';
+import { DEFAULT_CYCLE_SECONDS, DEFAULT_TRANSITION_SECONDS, instanceLook, instanceRaw, lookInstances, lookRaw } from '../visualizer/settings.js';
 import { styleFields } from '../visualizer/styleFields.js';
 import { lookLines, selectedLooks } from '../visualizer/selectedLooks.js';
 
@@ -53,61 +53,136 @@ export function mediaSections(item) {
   return [{ name: 'playing', rows: facts }, { name: 'set for this item', rows: set }];
 }
 
-const SLEEVE_ROWS = {
+// Every setting a look can have that the menus' own fields (styleFields, moduleFields, paletteFields) do not show: its
+// label, what it is for and its default. By the config's keys; test/commands/details.test.js fails for one left out.
+export const LOOK_ROWS = {
+  wallpaper: ['Wallpaper', 'Whether the wallpaper plays under it, or the wallpaper preset it plays', true],
+  wallpaper_dim: ['Wallpaper dim', 'How far the wallpaper is dimmed while music plays, 0 to 100', 0],
+  only_while_playing: ['Only while playing', 'Shown only while sound plays', false],
+  silence_grace: ['Silence grace', 'Seconds of silence before it goes, when shown only while playing', 10],
+  fade_ms: ['Fade', 'How long a switch to another preset fades, in milliseconds', 400],
+  reference_height: ['Reference height', 'The monitor height that sizes in pixels are meant for', 1440],
+  audio: ['Audio', 'Where the sound comes from: PulseAudio (or PipeWire), or a fifo', 'pulseaudio'],
+  source: ['Audio source', 'The sink, device or fifo listened to', 'auto'],
+  latency_ms: ['Audio latency', 'The capture latency GLava asks for, in milliseconds', 30]
+};
+export const GLAVA_ROWS = {
+  shader_dir: ['GLava shaders', 'The folder of GLava\'s modules', 'auto'],
+  args: ['GLava arguments', 'Passed to GLava as they are', []],
+  framerate: ['GLava frame rate', 'Frames a second at most; 0 leaves GLava\'s own limit', 0],
+  load_framerate: ['GLava under load', 'Frames a second while the system is busy; 0 keeps the rate', 20]
+};
+export const PALETTE_ROWS = {
+  source: ['Colors from', 'The config\'s colors, or taken from the wallpaper or the album cover', 'config'],
+  colors: ['Fixed colors', 'The colors its color mode draws with, in place of the module\'s own', null],
+  pick: ['Color pick', 'Which of the wallpaper\'s or cover\'s colors are taken', 'vivid'],
+  min_contrast: ['Least contrast', 'How far the colors taken stand out from the wallpaper, 1 to 21', 3],
+  transition: ['Color transition', 'Seconds the colors fade to the next ones', DEFAULT_TRANSITION_SECONDS],
+  cycle: ['Color cycle', 'How long the colors take to turn once round, when they cycle', DEFAULT_CYCLE_SECONDS],
+  tint: ['Tint', 'Colors the ones taken are pulled toward', []],
+  song_pulse: ['Song pulse', 'How strongly the colors pulse with the song', 0]
+};
+export const SLEEVE_ROWS = {
   now: ['Shows', 'What the page shows: the lyrics alone, or with a song panel'],
   now_position: ['Song panel position', 'Where the song panel stands on the page'],
   now_scale: ['Song panel size', 'The song panel\'s size'],
+  now_area: ['Song panel area', 'The part of the page the song panel takes'],
   lyrics_area: ['Lyrics area', 'The part of the page the lyrics take'],
   lyrics_align: ['Lyrics alignment', 'Which side the lines line up on'],
   background: ['Page background', 'What is behind everything on the page'],
-  cover: ['Cover', 'How the album cover is drawn']
+  cover: ['Cover', 'How the album cover is drawn'],
+  map_below: ['Starts below', 'Whether its window opens under the others'],
+  no_sandbox: ['No sandbox', 'Runs sleeve without its browser sandbox'],
+  command: ['Command', 'The sleeve that is run']
 };
-const PROJECTM_ROWS = {
-  fps: ['Frame rate', 'Frames a second'], preset_duration: ['Preset time', 'Seconds each projectM preset shows'], min_rating: ['Lowest rating', 'Presets rated lower are left out'],
-  transparency: ['Transparency', 'How far the dark parts let the wallpaper through'], tint: ['Tint', 'How far the look\'s colors tint the preset'], blend: ['Blend', 'Seconds one preset takes to turn into the next'],
-  folders: ['Folders', 'The preset folders played'], traits: ['Left out', 'Presets with these traits are left out'], match_colors: ['Match colors', 'Prefers presets in the look\'s colors'],
-  pointer: ['Pointer', 'What the mouse pointer does to the picture'], scale: ['Render scale', 'The size it is drawn at, against the monitor\'s']
+// Shown by styleFields, which knows their values
+export const SLEEVE_FIELDS = ['lyrics_direction', 'lyrics_words', 'lyrics_word_ease', 'lyrics_word_effects', 'lyrics_background', 'style'];
+export const PROJECTM_ROWS = {
+  fps: ['Frame rate', 'Frames a second', 30], preset_duration: ['Preset time', 'Seconds each projectM preset shows', 30],
+  preset_path: ['Preset folder', 'Where the projectM presets are', null],
+  next_on_song: ['Next on song', 'Another projectM preset with each song', true], min_rating: ['Lowest rating', 'Presets rated lower are left out', 0],
+  transparency: ['Transparency', 'How far the dark parts let the wallpaper through', 0], tint: ['Tint', 'How far the look\'s colors tint the preset', 0],
+  blend: ['Blend', 'Seconds one preset takes to turn into the next', 3], folders: ['Folders', 'The preset folders played', []],
+  traits: ['Traits', 'Only presets that look so; a - in front is for those that do not', ['-flashing']],
+  match_colors: ['Match colors', 'Prefers presets in the look\'s colors', false], pointer: ['Pointer', 'What the mouse pointer does to the picture', 'ripple'],
+  scale: ['Render scale', 'The size it is drawn at, against the monitor\'s', 1], notify: ['Notify', 'A notification for each preset shown', true],
+  args: ['Arguments', 'Passed to projectM as they are', []], command: ['Command', 'The program that is run', null]
 };
+export const LAVFI_ROWS = {
+  bars: ['Bars', 'How many bars are drawn', 48], fps: ['Frame rate', 'Frames a second', 60], color: ['Color', 'The bars\' color', '#33aacc'],
+  render_scale: ['Render scale', 'The height it is drawn at, against its window\'s', 0.5], command: ['Command', 'The mpv that is run', 'mpv'],
+  xwinwrap: ['xwinwrap', 'The xwinwrap that is run', 'xwinwrap'], args: ['Arguments', 'Passed to mpv as they are', []]
+};
+const PLACEMENT_ROWS = {
+  anchor: ['Position', 'The side of the monitor it stands at', 'bottom'], width: ['Width', 'Of the monitor, or in pixels', '100%'],
+  height: ['Height', 'Of the monitor, or in pixels', '25%'], margin: ['Margin', 'Its distance from the side it stands at', 0]
+};
+
+const tableRows = (table, set = {}, group = undefined) => Object.entries(table)
+  .map(([key, [label, about, standard = null]]) => ({ ...row(label, set?.[key] ?? standard, about, standard), group }));
 
 // A visualizer's settings: what each is now and with nothing set for it
 function instanceRows(section, options, name, tools) {
   const look = instanceLook(section, options, name);
+  const raw = instanceRaw(section, options, name);
   const engine = look.engine ?? 'glava';
   const bare = instanceLook({ instances: [{ name, engine, ...(engine === 'glava' ? { module: look.module } : {}) }] }, { preset: null, live: {} }, name);
   const rows = [
     row('Drawn by', engine === 'glava' ? `GLava, ${look.module}` : { sleeve: 'sleeve (lyrics and covers)', projectm: 'projectM', lavfi: 'FFmpeg' }[engine], 'The program that draws this visualizer'),
-    row('Opacity', look.opacity, 'How strongly it shows over the wallpaper', bare.opacity),
-    row('Position', look.rect ? { area: look.rect } : look.anchor, 'The part of the monitor it takes', bare.anchor)
+    row('Shown', look.visible, 'Hidden visualizers stay in the look without being drawn', true),
+    row('Opacity', look.opacity, 'How strongly it shows over the wallpaper', bare.opacity)
   ];
   if (look.amplify !== undefined && engine === 'glava') rows.push(row('Amplify', look.amplify, 'How tall the sound is drawn', bare.amplify));
-  rows.push(row('Colors from', look.palette.source, 'The config\'s colors, or taken from the wallpaper or the album cover', bare.palette.source));
-  if (engine === 'sleeve') {
-    const keys = [...new Set([...Object.keys(SLEEVE_ROWS), ...Object.keys(look.sleeve)])].filter(key => SLEEVE_ROWS[key]);
-    rows.push(...keys.map(key => row(...[SLEEVE_ROWS[key][0], look.sleeve[key] ?? 'default', SLEEVE_ROWS[key][1], bare.sleeve[key] ?? 'default'])));
+  if (engine === 'glava') {
+    rows.push(row('Background', raw.background, 'What GLava\'s window has behind the drawing', null), row('Channel', raw.channel, 'The side of the sound it draws, both without one', null));
   }
-  if (engine === 'projectm') rows.push(...Object.entries(PROJECTM_ROWS).map(([key, [label, about]]) => row(label, look.projectm[key], about, bare.projectm[key])));
+  if (engine === 'sleeve') rows.push(...Object.entries(SLEEVE_ROWS).map(([key, [label, about]]) => row(label, look.sleeve[key] ?? raw.sleeve?.[key] ?? 'default', about, bare.sleeve[key] ?? 'default')));
+  if (engine === 'projectm') rows.push(...tableRows(PROJECTM_ROWS, raw.projectm));
+  if (engine === 'lavfi') rows.push(...tableRows(LAVFI_ROWS, raw.lavfi));
+  rows.push(
+    ...(raw.rect ? [{ ...row('Area', raw.rect, 'The part of the monitor it takes, in place of a position', null), group: 'placement' }] : tableRows(PLACEMENT_ROWS, raw.placement, 'placement')),
+    { ...row('Monitors', raw.monitors ?? 'all', 'The monitors it shows on, some with a placement of their own', 'all'), group: 'placement' },
+    ...(engine === 'lavfi' ? [] : tableRows(PALETTE_ROWS, raw.palette, 'palette'))
+  );
   const fieldsOf = of => (engine === 'sleeve' ? styleFields(of, tools.sleeveVersion, tools.sleeveDefaults)
     : engine === 'glava' ? [...paletteFields(of, tools.glavaVersion, tools.styles ?? []), ...moduleFields(of, tools.glavaVersion)] : []);
   const standard = new Map(fieldsOf(bare).map(field => [field.id, field.current]));
-  for (const field of fieldsOf(look)) {
+  const fields = fieldsOf(look);
+  for (const field of fields) {
     // One the installed version lacks has no effect, whatever it says
     if (field.disabled && field.needs) continue;
     rows.push({ ...row(field.label, field.current, field.about, standard.get(field.id) ?? field.current), group: field.group });
   }
+  // What no field above shows, as the config has it: options of the module, raw GLava settings and sleeve's own variables
+  const written = (values, about) => Object.entries(values ?? {}).filter(([, value]) => value !== null).map(([key, value]) => ({ ...row(key, value, about, null), group: 'as written' }));
+  if (engine === 'glava') {
+    const known = new Set(['amplify', 'vertical', look.colorOption, ...fields.map(field => field.id)]);
+    rows.push(...written(Object.fromEntries(Object.entries(look.settings).filter(([key]) => !known.has(key))), `An option of the module ${look.module}`),
+      ...written(raw.defines, 'A GLava #define'), ...(raw.requests ?? []).map(request => ({ ...row('request', request, 'A GLava request', null), group: 'as written' })));
+    if (look.colorOption) rows.push({ ...row('Colors', look.colors, 'The module\'s own colors, drawn while they come from the config', bare.colors), group: 'module settings' });
+    if (look.vertical) rows.push({ ...row('Vertical', true, 'Drawn along the side of the monitor', false), group: 'module settings' });
+  }
+  if (engine === 'sleeve') rows.push(...written(raw.sleeve?.style, 'A variable of sleeve\'s stylesheet'));
   return rows;
 }
 
-// A look (options: its preset and live changes): the looks selected, then each visualizer shown with its settings
+// A look (options: its preset and live changes): the looks selected, its own settings, then each visualizer's, the hidden
+// ones last. only: one visualizer's alone.
 export function lookSections(section, options, tools = {}, { only = null, heading = true } = {}) {
-  const shown = lookInstances(section, options).filter(item => item.visible && (only === null || item.name === only));
+  const all = lookInstances(section, options).filter(item => only === null || item.name === only);
   const names = { preset: 'Preset', visualizer: 'Visualizer look', lyrics: 'Lyrics look' };
   const about = { preset: 'The whole backdrop\'s look', visualizer: 'One of GLava\'s gallery looks', lyrics: 'The look of the lyric text' };
   const selected = heading ? lookLines(selectedLooks(section, options, { gallery: tools.gallery ?? [] })).map(([kind, name]) => row(names[kind], name, about[kind])) : [];
   const sections = selected.length ? [{ name: 'selected', rows: selected }] : [];
-  for (const item of shown) {
+  if (only === null) {
+    const raw = lookRaw(section, options);
+    sections.push({ name: 'the whole look', rows: [...tableRows(LOOK_ROWS, raw), ...(all.some(item => item.engine === 'glava') ? tableRows(GLAVA_ROWS, raw.glava) : [])] });
+  }
+  for (const item of [...all.filter(one => one.visible), ...all.filter(one => !one.visible)]) {
+    const title = item.visible ? item.name : `${item.name} (hidden)`;
     const groups = new Map();
     for (const entry of instanceRows(section, options, item.name, tools)) {
-      const group = entry.group ? `${item.name}: ${entry.group}` : item.name;
+      const group = entry.group ? `${title}: ${entry.group}` : title;
       groups.set(group, [...(groups.get(group) ?? []), entry]);
     }
     sections.push(...[...groups].map(([name, rows]) => ({ name, rows })));
@@ -115,16 +190,18 @@ export function lookSections(section, options, tools = {}, { only = null, headin
   return sections;
 }
 
-// The sections as the window's entries; verbose: the settings at their default too. Text is cut to keep the columns.
-export function detailEntries(sections, { verbose = false } = {}) {
+// The sections as the window's entries, a heading carrying its section to open alone; changed: without the settings at
+// their default. Text is cut to keep the columns.
+export function detailEntries(sections, { changed = false } = {}) {
   const cut = (value, width) => (value.length > width ? `${value.slice(0, width - 1)}…` : value);
   const entries = [];
   let hidden = 0;
-  for (const { name, rows } of sections) {
-    const shown = rows.filter(item => verbose || item.info || item.changed);
+  for (const part of sections) {
+    const { name, rows } = part;
+    const shown = rows.filter(item => !changed || item.info || item.changed);
     hidden += rows.length - shown.length;
     if (!shown.length) continue;
-    entries.push({ label: name, heading: true, about: escapeMarkup(`${rows.filter(item => item.changed).length} of ${rows.filter(item => !item.info).length} settings changed from their default`),
+    entries.push({ label: name, heading: true, section: part, about: escapeMarkup(`${rows.filter(item => item.changed).length} of ${rows.filter(item => !item.info).length} settings changed from their default. Enter shows this part alone`),
       markup: `<tt><span foreground="${COLORS.section}"><b>${escapeMarkup(name.toUpperCase())}</b></span></tt>` });
     for (const item of shown) {
       const label = escapeMarkup(cut(item.label, LABEL_WIDTH - 2).padEnd(LABEL_WIDTH));

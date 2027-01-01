@@ -128,38 +128,70 @@ export async function readPresets(version, dirs = presetDirs()) {
       found.set(name, preset);
     }
   }
-  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const presets = [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+  // One that is another's look once what backdrop has no option for is left out (bars-glsl, its color written in GLSL)
+  // would show as that one: only the other is offered
+  const drawn = ({ module, options, palette, autogain, sound }) => JSON.stringify([module, Object.entries(options).sort(), palette, autogain, sound]);
+  const whole = new Set();
+  for (const preset of [...presets].sort((a, b) => a.dropped.length - b.dropped.length || a.name.length - b.name.length)) {
+    if (presets.some(other => other !== preset && whole.has(other.name) && drawn(other) === drawn(preset))) continue;
+    whole.add(preset.name);
+  }
+  return presets.filter(preset => whole.has(preset.name));
 }
 
+// Options for where a visualizer is, which way it is turned and how large it is drawn: no part of which preset a look
+// shows, so a preset moved or resized is still that preset, and the next one picked stays where the last was put
+export const ARRANGEMENT = ['offset_x', 'offset_y', 'radius', 'amplify', 'fit', 'rotate', 'flip', 'vertical', 'layout'];
+const SOUND_KEYS = ['gravity_step', 'smooth_factor', 'avg_frames', 'mirror'];
+
+const samePalette = (palette, own) => palette?.source === 'config' && palette.mode === own.mode
+  && JSON.stringify(palette.colors ?? null) === JSON.stringify(own.colors);
+
 // The live changes that give a look (instanceLook) a preset: its module and options, every other option the look set
-// dropped (null: the settings' defaults), its palette when it has one, and its autogain and sound, or none
-export function presetChanges(preset, look) {
-  const cleared = Object.fromEntries(Object.keys(look.module === preset.module ? look.settings ?? {} : {}).map(name => [name, null]));
-  const sound = Object.fromEntries(['gravity_step', 'smooth_factor', 'avg_frames', 'mirror'].map(name => [name, preset.sound?.[name] ?? null]));
+// dropped (null: the settings' defaults), its palette when it has one, and its autogain and sound, or none. How the look
+// was moved, turned or resized from the preset it shows (one of presets) stays.
+export function presetChanges(preset, look, presets = []) {
+  const set = (look.module === preset.module ? look.settings : look.others?.[preset.module]) ?? {};
+  const cleared = Object.fromEntries(Object.keys(set).map(name => [name, null]));
+  const shown = presetOf(look, presets);
+  const known = new Set(Object.values(moduleDefineOptions(preset.module)).map(([option]) => option));
+  const moved = shown ? Object.fromEntries(Object.entries(look.settings ?? {})
+    .filter(([name, value]) => ARRANGEMENT.includes(name) && known.has(name) && value !== (shown.options[name] ?? null))) : {};
+  const sound = Object.fromEntries(SOUND_KEYS.map(name => [name, preset.sound?.[name] ?? null]));
   return {
     module: preset.module,
-    [preset.module]: { ...cleared, ...preset.options },
+    [preset.module]: { ...cleared, ...preset.options, ...moved },
     ...(preset.palette ? { palette: preset.palette } : {}),
     autogain: preset.autogain,
     sound
   };
 }
 
-// The preset a look shows, or null: the same module, its options as set, and its palette
+// The preset a look shows, or null: the same module, its options but for the ARRANGEMENT ones, and its palette. Of
+// several (one that only hangs bars-hanging from the top, say) the closest: by those options, palette, autogain and sound.
 export function presetOf(look, presets) {
   const settings = look.settings ?? {};
-  return presets.find(preset => preset.module === look.module
-    && Object.entries(preset.options).every(([name, value]) => settings[name] === value)
-    && Object.keys(settings).every(name => name in preset.options)
-    && (!preset.palette || (look.palette.source === 'config' && look.palette.mode === preset.palette.mode
-      && JSON.stringify(look.palette.colors ?? null) === JSON.stringify(preset.palette.colors)))) ?? null;
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  let best = null;
+  for (const preset of presets) {
+    if (preset.module !== look.module || (preset.palette && !samePalette(look.palette, preset.palette))) continue;
+    const names = [...new Set([...Object.keys(settings), ...Object.keys(preset.options)])];
+    const differing = names.filter(name => !same(settings[name], preset.options[name]));
+    if (differing.some(name => !ARRANGEMENT.includes(name))) continue;
+    const heard = ['level', 'attack', 'release'].filter(name => !same(look.autogain?.[name], preset.autogain?.[name])).length
+      + SOUND_KEYS.filter(name => !same(look.sound?.[name], preset.sound?.[name])).length;
+    const distance = differing.length * 10 + (preset.palette ? 0 : 5) + Math.min(heard, 4);
+    if (!best || distance < best.distance) best = { preset, distance };
+  }
+  return best?.preset ?? null;
 }
 
 // The presets as a field for the web page, in styleFields' form
 export function presetFields(look, presets) {
   if (!presets.length || !MODULES.includes(look.module)) return [];
   const current = presetOf(look, presets)?.name ?? 'none';
-  const choices = presets.map(preset => ({ name: preset.name, value: preset.name, changes: presetChanges(preset, look) }));
+  const choices = presets.map(preset => ({ name: preset.name, value: preset.name, changes: presetChanges(preset, look, presets) }));
   if (current === 'none') choices.unshift({ name: 'none', value: null, changes: null });
   return [{ group: 'gallery', id: 'gallery', label: 'Gallery look', about: 'A whole look from GLava\'s gallery: its module, settings and colors', current, choices, needs: null, disabled: null }];
 }

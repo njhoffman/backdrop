@@ -143,11 +143,16 @@ export const DEFAULT_TINT_AMOUNT = 0.25;
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // Settings shared by every instance, which an instance cannot set for itself
-const SHARED_KEYS = ['enabled', 'wallpaper', 'reference_height', 'audio', 'source', 'glava', 'preset', 'presets', 'instances', 'only_while_playing', 'silence_grace', 'fade_ms', 'wallpaper_dim', 'latency_ms', 'screenshots', 'auto', 'preset_elsewhere', 'monitor_presets', 'lyric_looks'];
+export const SHARED_KEYS = ['enabled', 'wallpaper', 'reference_height', 'audio', 'source', 'glava', 'preset', 'presets', 'instances', 'only_while_playing', 'silence_grace', 'fade_ms', 'wallpaper_dim', 'latency_ms', 'screenshots', 'auto', 'preset_elsewhere', 'monitor_presets', 'lyric_looks'];
 // Settings of one visualizer; at the top of the section they are the defaults every instance inherits
-const INSTANCE_KEYS = ['name', 'engine', 'visible', 'sleeve', 'projectm', 'lavfi', 'module', 'monitors', 'placement', 'rect', 'opacity', 'background', 'palette', 'channel', 'autogain', 'sound', 'defines', 'requests', ...MODULES];
+export const INSTANCE_KEYS = ['name', 'engine', 'visible', 'sleeve', 'projectm', 'lavfi', 'module', 'monitors', 'placement', 'rect', 'opacity', 'background', 'palette', 'channel', 'autogain', 'sound', 'defines', 'requests', ...MODULES];
+// Settings of one engine
+export const SLEEVE_KEYS = ['now', 'now_position', 'lyrics_align', 'lyrics_direction', 'lyrics_words', 'lyrics_word_ease', 'lyrics_word_effects', 'lyrics_area', 'now_area', 'background', 'lyrics_background', 'cover', 'style', 'map_below', 'no_sandbox', 'command'];
+export const PROJECTM_KEYS = ['fps', 'preset_duration', 'preset_path', 'next_on_song', 'min_rating', 'transparency', 'tint', 'blend', 'folders', 'traits', 'match_colors', 'pointer', 'scale', 'notify', 'args', 'command'];
+export const LAVFI_KEYS = ['bars', 'fps', 'render_scale', 'color', 'command', 'xwinwrap', 'args'];
+export const PALETTE_KEYS = ['source', 'pick', 'min_contrast', 'cycle', 'transition', 'tint', 'song_pulse', 'mode', 'colors', 'period'];
 // What a preset cannot change
-const PRESET_EXCLUDED = ['enabled', 'preset', 'presets', 'screenshots', 'auto', 'preset_elsewhere', 'monitor_presets', 'lyric_looks'];
+export const PRESET_EXCLUDED = ['enabled', 'preset', 'presets', 'screenshots', 'auto', 'preset_elsewhere', 'monitor_presets', 'lyric_looks'];
 
 // Objects merge recursively; lists and scalars from the override replace the base
 export function deepMerge(base, override) {
@@ -589,7 +594,7 @@ const PIPED_COLORS = {
 
 function paletteSettings(value, prefix) {
   const key = name => `${prefix}palette.${name}`;
-  knownKeys(`${prefix}palette`, value, ['source', 'pick', 'min_contrast', 'cycle', 'transition', 'tint', 'song_pulse', 'mode', 'colors', 'period'], 'palette settings');
+  knownKeys(`${prefix}palette`, value, PALETTE_KEYS, 'palette settings');
   const minContrast = value.min_contrast ?? 3;
   if (typeof minContrast !== 'number' || !(minContrast >= 1 && minContrast <= 21)) fail(key('min_contrast'), 'a contrast ratio from 1 to 21', minContrast);
   let cycle;
@@ -835,7 +840,7 @@ function sleeveSettings(given, prefix) {
   // A key a live change set to null is unset (the menu's lyrics slot turned back on); only sleeve's own keys, so a
   // null style variable is still refused
   const raw = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== null));
-  knownKeys(key, raw, ['now', 'now_position', 'lyrics_align', 'lyrics_direction', 'lyrics_words', 'lyrics_word_ease', 'lyrics_word_effects', 'lyrics_area', 'now_area', 'background', 'lyrics_background', 'cover', 'style', 'map_below', 'no_sandbox', 'command'], 'sleeve settings');
+  knownKeys(key, raw, SLEEVE_KEYS, 'sleeve settings');
   const cover = raw.cover === undefined || raw.cover === null ? null : oneOf(`${key}.cover`, raw.cover, Object.keys(SLEEVE_COVERS));
   const style = raw.style === undefined ? null : sleeveStyle(`${key}.style`, raw.style);
   return {
@@ -882,7 +887,7 @@ function folderNames(key, value) {
 
 function projectmSettings(raw, prefix) {
   const key = `${prefix}projectm`;
-  knownKeys(key, raw, ['fps', 'preset_duration', 'preset_path', 'next_on_song', 'min_rating', 'transparency', 'tint', 'blend', 'folders', 'traits', 'match_colors', 'pointer', 'scale', 'notify', 'args', 'command'], 'projectm settings');
+  knownKeys(key, raw, PROJECTM_KEYS, 'projectm settings');
   return {
     fps: integer(`${key}.fps`, raw.fps ?? 30, { min: 1 }),
     presetDuration: integer(`${key}.preset_duration`, raw.preset_duration ?? 30, { min: 2 }),
@@ -913,7 +918,7 @@ function projectmSettings(raw, prefix) {
 // engine: lavfi (LavfiVisualizer): FFmpeg's showfreqs bars played by mpv, drawn at render_scale of the window's height
 function lavfiSettings(raw, prefix) {
   const key = `${prefix}lavfi`;
-  knownKeys(key, raw, ['bars', 'fps', 'render_scale', 'color', 'command', 'xwinwrap', 'args'], 'lavfi settings');
+  knownKeys(key, raw, LAVFI_KEYS, 'lavfi settings');
   const renderScale = raw.render_scale ?? 0.5;
   if (typeof renderScale !== 'number' || !(renderScale > 0 && renderScale <= 1)) fail(`${key}.render_scale`, 'a number above 0, up to 1', renderScale);
   return {
@@ -1174,7 +1179,7 @@ function normalize(raw, prefix) {
 
   const defaults = Object.fromEntries(Object.entries(raw).filter(([key]) => INSTANCE_KEYS.includes(key)));
   if (raw.instances === undefined) {
-    settings.instances = [instance({ ...defaults, name: 'main' }, prefix)];
+    settings.instances = [instance({ ...dropCleared(defaults, {}, { live: false }), name: 'main' }, prefix)];
     return settings;
   }
   if (!Array.isArray(raw.instances) || !raw.instances.length) fail(`${prefix}instances`, 'a list of visualizers', raw.instances);
@@ -1187,7 +1192,7 @@ function normalize(raw, prefix) {
     names.add(name);
     const key = `${prefix}instances.${name}.`;
     knownKeys(key.replace(/\.$/, ''), item, INSTANCE_KEYS, 'visualizer instance settings');
-    return instance(deepMerge(defaults, item), key);
+    return instance(dropCleared(deepMerge(defaults, item), {}, { live: false }), key);
   });
   return settings;
 }
@@ -1306,19 +1311,22 @@ export function applyLive(raw, live) {
   const grown = withAdded(raw, live);
   if (grown.instances === undefined) return live.main ? dropCleared(deepMerge(grown, live.main)) : grown;
   if (!Array.isArray(grown.instances)) return grown;
-  return { ...grown, instances: grown.instances.map(item => (isObject(item) && live[item.name] ? dropCleared(deepMerge(item, live[item.name])) : item)) };
+  return { ...grown, instances: grown.instances.map(item => (isObject(item) && live[item.name] ? dropCleared(deepMerge(item, live[item.name]), raw) : item)) };
 }
 
 // A null left by the live changes in a module's options or the sound's, or as autogain, takes the setting away: the
-// module's default again (a gallery look clears the options of the look before it, galleryPresets.js)
-function dropCleared(item) {
+// module's default again (a gallery look clears the options of the look before it, galleryPresets.js). under: the settings
+// the item is laid over later (the section's own, for an instance), whose value a null has to stay to take away.
+// live: false for a preset or section as written, whose sleeve style takes no null.
+function dropCleared(item, under = {}, { live = true } = {}) {
   const result = { ...item };
-  if (result.autogain === null) delete result.autogain;
+  const left = (values, below) => Object.fromEntries(Object.entries(values).filter(([name, value]) => value !== null || (below?.[name] ?? null) !== null));
+  if (result.autogain === null && (under.autogain ?? null) === null) delete result.autogain;
   for (const key of [...MODULES, 'sound']) {
-    if (isObject(result[key])) result[key] = Object.fromEntries(Object.entries(result[key]).filter(([, value]) => value !== null));
+    if (isObject(result[key])) result[key] = left(result[key], under[key]);
   }
   // A style variable cleared is sleeve's default again (a lyrics gallery look clears the text of the look before it)
-  if (isObject(result.sleeve?.style)) result.sleeve = { ...result.sleeve, style: Object.fromEntries(Object.entries(result.sleeve.style).filter(([, value]) => value !== null)) };
+  if (live && isObject(result.sleeve?.style)) result.sleeve = { ...result.sleeve, style: left(result.sleeve.style) };
   return result;
 }
 
@@ -1355,11 +1363,13 @@ function withAdded(raw, live) {
 }
 
 // A value with the keys set to null left out, at any depth: a live change sets a key to null to unset it (a rect
-// given up for an anchor), which a saved preset need not carry
-export function withoutNulls(value) {
-  if (Array.isArray(value)) return value.map(withoutNulls);
+// given up for an anchor), which a saved preset need not carry, except one over a value of under, the section the preset
+// is laid over, which would come back without it
+export function withoutNulls(value, under = {}) {
+  if (Array.isArray(value)) return value.map(item => withoutNulls(item));
   if (!isObject(value)) return value;
-  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== null).map(([key, item]) => [key, withoutNulls(item)]));
+  return Object.fromEntries(Object.entries(value).filter(([key, item]) => item !== null || (under?.[key] ?? null) !== null)
+    .map(([key, item]) => [key, key === 'instances' && Array.isArray(item) ? item.map(each => withoutNulls(each, under)) : withoutNulls(item, key === 'style' ? {} : under?.[key])]));
 }
 
 // The instances of the look in force, live changes included, in order: { name, engine, module, visible, added }
@@ -1383,6 +1393,11 @@ function effectiveRaw(section, { preset, live } = {}) {
   return { raw: applyLive(raw, live), active };
 }
 
+// The settings of the whole look as written: the section with its preset and the live changes over it
+export function lookRaw(section = {}, options = {}) {
+  return effectiveRaw(section, options).raw;
+}
+
 // The section's active look as it stands in the file, without the menu's changes, to tell whether a saved
 // change touched it (a preset saved under a new name does not). null for a section that does not check out.
 export function fileLook(section = {}, { preset } = {}) {
@@ -1401,7 +1416,7 @@ const AMPLIFY_DEFAULTS = { bars: 200, graph: 300, radial: 300, circle: 150, wave
 export function instanceRaw(section = {}, options = {}, name = 'main') {
   const { raw } = effectiveRaw(section, options);
   const defaults = Object.fromEntries(Object.entries(raw).filter(([key]) => INSTANCE_KEYS.includes(key)));
-  return raw.instances === undefined ? defaults : deepMerge(defaults, (raw.instances ?? []).find(entry => entry?.name === name) ?? {});
+  return dropCleared(raw.instances === undefined ? defaults : deepMerge(defaults, (raw.instances ?? []).find(entry => entry?.name === name) ?? {}));
 }
 
 // What the visualizer menu shows and steps for one instance: { module, opacity, anchor, palette: { source,
@@ -1457,6 +1472,8 @@ export function instanceLook(section = {}, options = {}, name = 'main') {
     vertical: item[module]?.vertical ?? false,
     // The module's options as set, for the menu's module settings
     settings: { ...item[module] },
+    // The other modules' options set for it, which show once it draws with one of them (a gallery look clears them)
+    others: Object.fromEntries(MODULES.filter(name => name !== module && isObject(item[name]) && Object.keys(item[name]).length).map(name => [name, { ...item[name] }])),
     // How GLava follows the sound, as set (moduleSettings' sound group)
     autogain: { ...item.autogain },
     sound: { ...item.sound },
@@ -1474,8 +1491,8 @@ export function lookAsPreset(section = {}, { preset, live } = {}) {
   // Added instances the menu then disabled are left out: a hidden one the preset never had is no part of its look
   const dropped = new Set(addedNames(raw, live).filter(name => live[name].visible === false));
   const whole = live?.[LOOK_KEY] ?? {};
-  if (raw.instances === undefined && addedNames(raw, live).length === dropped.size) return withoutNulls(deepMerge({ ...own, ...whole }, live?.main ?? {}));
-  return withoutNulls({ ...own, ...whole, instances: applyLive(raw, live).instances.filter(item => !dropped.has(item.name)) });
+  if (raw.instances === undefined && addedNames(raw, live).length === dropped.size) return withoutNulls(deepMerge({ ...own, ...whole }, live?.main ?? {}), section);
+  return withoutNulls({ ...own, ...whole, instances: applyLive(raw, live).instances.filter(item => !dropped.has(item.name)) }, section);
 }
 
 // The visualizer section normalized, with its active preset laid over it: preset (`backdrop visualizer

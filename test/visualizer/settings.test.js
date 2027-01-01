@@ -465,7 +465,7 @@ describe('visualizer settings', () => {
     it('describes an instance as the menu shows it', () => {
       expect(instanceLook(section)).to.deep.equal({
         module: 'bars', visible: true, autogain: {}, sound: {}, opacity: 0.8, anchor: 'bottom', rect: null, palette: { source: 'config', pick: 'vivid', min_contrast: 3 },
-        amplify: 300, bloom: 0, vertical: false, settings: { amplify: 300, colors: ['#000000', '#33aacc'] }, colors: ['#000000', '#33aacc'], colorOption: 'colors'
+        amplify: 300, bloom: 0, vertical: false, settings: { amplify: 300, colors: ['#000000', '#33aacc'] }, others: {}, colors: ['#000000', '#33aacc'], colorOption: 'colors'
       });
       const ring = instanceLook(section, { preset: 'duo', live: { ring: { placement: { anchor: 'center' }, palette: { source: 'wallpaper' } } } }, 'ring');
       expect(ring).to.include({ module: 'radial', anchor: 'center', amplify: 300 });

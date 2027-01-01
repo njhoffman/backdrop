@@ -1364,30 +1364,40 @@ export class MenuCommand {
 
   // The details window (Shift+I in any menu, on the rofi fork): what the highlighted preset or gallery look sets
   // (menu.details, which answers null for a button that is neither), else what the menu's monitor plays and shows. A
-  // row per setting, aligned, the ones changed from their default in color; v shows or hides those at their default,
-  // and the highlighted one says what it is for.
+  // row per setting, aligned, the ones changed from their default in color; v leaves only those and the highlighted one
+  // says what it is for. Enter on a heading opens its part alone, / filters the rows.
   async detailsMenu(index, menu) {
     const { title, sections, about = null } = (Number.isInteger(index) ? await menu.details?.(index) : null) ?? await this.playingDetails();
-    this.selection.delete('details');
+    const result = await this.detailsPart({ title, sections, about });
+    return result.quit ? result : {};
+  }
+
+  async detailsPart({ title, sections, about = null, part = null }) {
+    const id = part ? 'details-part' : 'details';
+    this.selection.delete(id);
     for (;;) {
-      const { entries, hidden } = detailEntries(sections, { verbose: this.verbose });
-      const hint = this.verbose ? 'v hides the settings at their default' : hidden ? `v shows ${hidden} more at their default` : 'every setting shown';
-      const picked = await this.show({ prompt: 'details', title, columns: 1, rows: DETAIL_ROWS, list: true, details: () => null,
+      const { entries, hidden } = detailEntries(part ? [part] : sections, { changed: this.changedOnly });
+      const hint = [this.changedOnly ? `v shows ${hidden} more at their default` : 'v leaves only what differs from its default', part ? null : 'Enter on a heading opens that part'].filter(Boolean).join('  ·  ');
+      const shown = entries.length ? entries : [{ label: 'nothing differs', about: escapeMarkup('everything is at its default: v shows it') }];
+      const picked = await this.show({ prompt: 'details', id, title: part ? crumbs(title, part.name) : title, columns: 1, rows: DETAIL_ROWS, list: true, filter: true, details: () => null,
         message: [about && escapeMarkup(about), escapeMarkup(hint)].filter(Boolean).join('\n'),
-        status: [`<b>${escapeMarkup(title)}</b>`], keys: [VERBOSE_KEY, QUIT_KEY],
-        entries: entries.length ? entries.map(entry => ({ icon: null, ...entry })) : [{ icon: null, label: 'nothing set', about: escapeMarkup('everything is at its default') }] });
+        status: [`<b>${escapeMarkup(part?.name ?? title)}</b>`], keys: [VERBOSE_KEY, QUIT_KEY],
+        entries: shown.map(({ section, ...entry }) => ({ icon: null, ...entry })) });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
       if (picked.key === VERBOSE_KEY) {
-        this.verbose = !this.verbose;
-        this.selection.delete('details');
+        this.changedOnly = !this.changedOnly;
+        this.selection.delete(id);
+      } else if (Number.isInteger(picked) && shown[picked]?.section && !part) {
+        const result = await this.detailsPart({ title, about, part: shown[picked].section });
+        if (result.quit) return result;
       }
     }
   }
 
   // What reads a look's settings takes: the installed versions, and GLava's gallery
   async detailTools(section, options) {
-    const engines = lookInstances(section, options).filter(item => item.visible).map(item => item.engine);
+    const engines = lookInstances(section, options).map(item => item.engine);
     await Promise.all([...(engines.includes('sleeve') ? [this.readSleeve()] : []), this.readGlava()]);
     return { sleeveVersion: this.sleeveVersion, sleeveDefaults: this.sleeveDefaults, glavaVersion: this.glavaVersion, gallery: this.galleryPresets };
   }
@@ -2497,7 +2507,7 @@ export class MenuCommand {
       run: () => this.galleryMenu(instance, { what: 'gallery', prompt: 'gallery', words: 'gallery look',
         read: (section, options) => {
           const current = instanceLook(section, options, instance);
-          return { current: presetOf(current, presets)?.name ?? null, changes: name => presetChanges(named(name), current) };
+          return { current: presetOf(current, presets)?.name ?? null, changes: name => presetChanges(named(name), current, presets) };
         },
         looks: () => presets.map(item => ({ name: item.name, about: `<b>${escapeMarkup(item.title)}</b>${item.shows ? `  ${escapeMarkup(item.shows)}` : ''}`, description: [item.title, item.shows].filter(Boolean).join(': ') })) }) };
   }

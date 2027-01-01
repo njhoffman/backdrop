@@ -276,6 +276,11 @@ gallery window's own requests (`setgeometry`, `setdecorated`, `setbg`, `setrefer
 writer for its bindings and is not offered. None is offered before glava 1.36.0, nor one of a module or palette mode
 the installed glava lacks.
 
+Which look an instance shows (`presetOf`) is told from its module, options and palette, but not from where or how large it is
+drawn: `rect`, `placement` and the options in `ARRANGEMENT` (offsets, radius, amplify, fit, rotate, flip, vertical, layout) may
+differ. Of several that fit, the closest counts, by those options, palette, autogain and sound. Another look picked keeps what
+was moved or resized (`presetChanges`).
+
 A pick is one live change (`presetChanges`): the module, its options, every other option of the module the look had
 set as `null` (a `null` in the live changes takes the setting away, `dropCleared` in `settings.js`, so the gallery look
 is not mixed with the one before), the preset's `autogain` and `sound` or none, and its palette when it has one. A
@@ -997,9 +1002,11 @@ existing name, the built-in ones included, is replaced only after a confirmation
 ### Details
 
 Shift+I in any menu (rofi fork) opens a details window (`src/commands/details.js`, `MenuCommand.detailsMenu`): on a preset or a
-look of a gallery, everything it sets; anywhere else, what the menu's monitor plays and the look there. A row per setting,
-in columns, with what differs from the default in color and the default beside it; `v` shows or hides the settings at their
-default, and the info box says what the highlighted one is for. The default is the value the setting has on a visualizer
+look of a gallery, every setting it has; anywhere else, what the menu's monitor plays and the look there. A row per setting,
+in columns, with what differs from the default in color and the default beside it: the whole look's settings first, then each
+visualizer's in parts (placement, palette, module settings, sound, and what no menu setting covers as it is written), the hidden
+ones last. `v` leaves only what differs from its default, Enter on a heading opens that part alone, `/` filters, and the
+info box says what the highlighted setting is for. The default is the value the setting has on a visualizer
 of the same kind with nothing set.
 
 ### On the rofi fork

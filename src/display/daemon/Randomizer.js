@@ -142,7 +142,7 @@ export class Randomizer {
       const name = pickOther(looks.map(item => item.name), current, this.random);
       const chosen = looks.find(item => item.name === name);
       if (!chosen) continue;
-      await visualizers.setLive({ instance, changes: what === 'gallery' ? presetChanges(chosen, look) : lyricLookChanges(chosen) });
+      await visualizers.setLive({ instance, changes: what === 'gallery' ? presetChanges(chosen, look, looks) : lyricLookChanges(chosen) });
       picked.push(name);
     }
     return picked.join(', ') || null;

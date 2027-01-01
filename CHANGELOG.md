@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The details window (Shift+I in the menus) shows every setting at once: the whole look's, each visualizer's with its
+  placement, colors, module and raw settings, and hidden visualizers too. `v` leaves only what differs from its default,
+  Enter on a heading opens that part alone, and `/` filters.
+- A visualizer moved, turned or resized still shows its gallery look as the current one, and keeps its place and size for
+  the next look you pick.
+
+### Fixed
+
+- A gallery look picked over options set in the `visualizer` section is now recognized as the current one, as are the looks
+  that differ from another only in colors or sound. A look that backdrop can only draw as another is no longer offered.
+
 ## [3.124.0] - 2026-12-31
 
 ### Added

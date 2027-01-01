@@ -1711,14 +1711,17 @@ describe('MenuCommand', () => {
       ]);
     });
 
-    it('opens the details window with Shift+I: what a preset sets, v for the defaults, and back to the same preset', async () => {
-      picks = ['load preset ▸', { inspectOn: 'ring' }, { key: 'v' }, null, null, null];
+    it('opens the details window with Shift+I: every setting of a preset, v for the changed ones, a part alone, and back to the same preset', async () => {
+      picks = ['load preset ▸', { inspectOn: 'ring' }, 'ring: placement', null, { key: 'v' }, null, null, null];
       await open().open({ page: 'visualizer' });
       const details = shown.filter(menu => menu.prompt === 'details');
-      expect(details).to.have.length(2);
+      expect(details).to.have.length(4);
       expect(details[0]).to.include({ title: 'ring', columns: 1, list: true });
-      expect(details[1].entries.length).to.be.above(details[0].entries.length);
-      expect(details[0].message).to.match(/v shows \d+ more/);
+      expect(details[0].entries.map(entry => entry.label)).to.include.members(['Shown: on', 'Fade: 400', 'Position: center']);
+      expect(details[1].entries.map(entry => entry.label)).to.include('Width: 50%').and.to.not.include('Fade: 400');
+      expect(details[1].title).to.include('placement');
+      expect(details[3].entries.length).to.be.below(details[0].entries.length);
+      expect(details[3].message).to.match(/v shows \d+ more/);
       const loads = shown.filter(menu => menu.prompt === 'load');
       expect(loads[1].entries[loads[1].selected].label).to.equal('ring');
       expect(requests).to.deep.equal([]);
