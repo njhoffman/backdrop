@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.123.0] - 2026-12-31
+
 ### Added
 
 - Completion of the visualizer command's operands, in zsh and bash: preset names with their descriptions after `preset`
