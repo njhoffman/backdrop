@@ -731,6 +731,14 @@ commands on stdin and writes events to fd 3, as GLava does (`followStatus`). So 
   `ready`'s count, with one `error` event (`N presets left out, ...`), which is no `problem`. Its events are always
   valid JSON. A skip holds for every copy of a preset not rated itself, and `rate none` takes back that file's rating
   only.
+- From milkglass 0.11.0 (no gate; backdrop sends nothing new) every milkglass takes in, within about a second, what another
+  one was told: ratings, skips, presets too slow and `retry-slow`. So a rating also reaches the other projectM instances,
+  and milkglasses backdrop did not start. A `rating` event for the preset showing can then come without a command, and
+  after a skip elsewhere a `preset` event, unless it is locked. Before, each knew only what it was told itself until it
+  was started again.
+- From 0.11.0 a word that is no trait is refused: in `--traits` milkglass ends with exit code 2, and on stdin `traits` gives an
+  `error` event (`there is no trait "..."`), which is no `problem`, and changes nothing. `PROJECTM_TRAITS` has to name
+  only traits milkglass has, so one added there needs a version gate. Before, such a word left no preset to show.
 - Each preset shown sends a desktop notification (title, rating, author, folder and monitor; `notifyPreset`), in place of
   that monitor's last, unless `projectm.notify: false` or `display.notify: off`, or while the screensaver is on. A
   milkglass that has analyzed its presets adds `traits`, `colors` and `image` (a picture's path) to its `preset` event.

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The projectM contract (`docs/specs/visualizer.md`) records milkglass 0.11.0: milkglasses take in each other's ratings and
+  skips, and refuse a word that is no trait.
+
 ## [3.126.1] - 2026-12-31
 
 ### Fixed
