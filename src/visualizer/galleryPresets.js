@@ -2,7 +2,7 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { GLAVA_FEATURES, MODE_FEATURES, glavaAtLeast } from './GlavaVisualizer.js';
-import { MODULES, MODULE_FEATURES, PALETTE_MAX_COLORS, PALETTE_MODES, moduleDefineOptions, visualizerSettings } from './settings.js';
+import { MODULES, MODULE_FEATURES, PALETTE_MAX_COLORS, PALETTE_MODES, checkSection, moduleDefineOptions } from './settings.js';
 
 // GLava's gallery presets (glava 1.25, the user's own from 1.48's preset editor) as looks to pick, for the rofi menu and
 // the web Visualizer page. A file is `# title:` and `# shows:` lines, then `-m MODULE`, `-D NAME=VALUE`, `-r REQUEST`
@@ -78,7 +78,7 @@ export function parsePreset(name, text) {
   // Each option checked as the config would be, one at a time, so a value backdrop refuses drops only itself
   for (const [option, value] of Object.entries(options)) {
     try {
-      visualizerSettings({ module, [module]: { [option]: value } });
+      checkSection({ module, [module]: { [option]: value } });
     } catch {
       delete options[option];
       dropped.push(known[Object.keys(known).find(define => known[define][0] === option)]?.[0] ?? option);
@@ -137,7 +137,7 @@ export function importPreset(name, text) {
   for (const define of look.dropped) {
     const defines = { ...instance.defines, [define]: values[define] };
     try {
-      visualizerSettings({ instances: [{ ...instance, defines }] });
+      checkSection({ instances: [{ ...instance, defines }] });
       instance.defines = defines;
     } catch {
       dropped.push(define);
@@ -148,8 +148,7 @@ export function importPreset(name, text) {
 
 // The presets a glava of this version draws (its modules and palette modes), by name; none before 1.36, whose
 // gallery's defines and colors bindings (1.35) the reading assumes
-// Reading them all takes about a second of work, so what was read is kept until a file of theirs changes; not to be changed
-// by a caller
+// What was read is kept until a file of theirs changes; not to be changed by a caller
 export async function readPresets(version, dirs = presetDirs()) {
   if (!glavaAtLeast(version, GLAVA_FEATURES.moduleExtras)) return [];
   const listed = [];

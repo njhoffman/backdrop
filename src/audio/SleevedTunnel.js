@@ -3,6 +3,7 @@ import net from 'net';
 import path from 'path';
 import readline from 'readline';
 import { SSH_OPTIONS } from './RelayPipe.js';
+import { OutageLog } from '../utils/outageLog.js';
 
 // sleeve's daemon on the server, reached from the client over one SSH session: its WebSocket port (the page, the
 // session and the cover) on a free local port, and its Unix socket (`sleeve ctl`, backdrop's watchers) at a path in
@@ -56,6 +57,7 @@ export class SleevedTunnel {
     Object.assign(this, { host, runtimeDir, spawn, exec, logger, onReady, ssh, remotePort, findPort, exists, firstDelay, maxDelay, readyTimeout, pollDelay, now, onChange });
     this.ready = false;
     this.lastError = null;
+    this.outage = new OutageLog(logger, { lost: 'Lost the way to the server\'s lyrics, connecting again' });
     this.socket = path.join(runtimeDir, PEER_SOCKET);
     this.port = null;
     this.child = null;
@@ -131,6 +133,7 @@ export class SleevedTunnel {
       if (await this.exists(this.socket)) {
         ready = true;
         this.ready = true;
+        this.outage.up();
         this.changed();
         this.logger.info('Following the server\'s lyrics', { host: this.host, port: this.port });
         this.onReady({ url: `http://127.0.0.1:${this.port}/`, socket: this.socket });
@@ -146,7 +149,7 @@ export class SleevedTunnel {
     this.ready = false;
     this.lastError = { at: new Date(this.now()).toISOString(), message: String(reason) };
     this.changed();
-    this.logger.warn('Lost the way to the server\'s lyrics, connecting again', { host: this.host, reason, delay: this.delay });
+    this.outage.down(String(reason), { host: this.host, reason, delay: this.delay });
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = null;

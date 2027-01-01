@@ -877,18 +877,18 @@ export class VisualizerManager {
         }
       }
     }
-    // Module and defines over the pipe, worked out once per instance from the settings it runs with; an instance that
+    // Module and defines over the pipe, worked out for each GLava from what it holds; one that
     // cannot take them (a dropped define with no default to go back to) restarts
     const reloads = new Map();
-    for (const instance of next.instances) {
-      const adapter = this.adapters.get(instance.name);
-      if (adapter?.softReloads) reloads.set(instance.name, await adapter.reloadLines(instance));
+    for (const entry of [...this.entries.values()]) {
+      const instance = next.instances.find(item => item.name === entry.instance.name);
+      if (instance && entry.adapter.softReloads) reloads.set(entry.key, await entry.adapter.reloadLines(instance, entry.monitor.name));
     }
     const changed = new Set();
     for (const entry of this.entries.values()) {
       const instance = next.instances.find(item => item.name === entry.instance.name);
       if (!instance) continue;
-      const lines = reloads.get(instance.name);
+      const lines = reloads.get(entry.key);
       // One that exited, or was given up on (a define that failed to compile, say), starts again with a change that
       // would reload it, as a restart for that change always did
       const down = entry.failed || entry.child.exitCode !== null || entry.child.signalCode !== null;
@@ -1645,14 +1645,14 @@ export class VisualizerManager {
             { monitor: entry.monitor.name, instance: entry.instance.name, file: event.file, frameMs: event.frame_ms });
         } else if (event.event === 'reload') {
           errors.length = 0;
-          entry.adapter.reloadConfirmed?.(event.id);
+          entry.adapter.reloadConfirmed?.(event.id, entry.monitor.name);
           // Before glava 1.49 a reload forgot that it was idle: no `idle off` follows, and an `on` does if it still is
           if (entry.idle && !entry.adapter.has?.('idleKept')) {
             entry.idle = false;
             this.placeMonitor(entry.monitor.name).catch(error => this.logger.warn('Cannot place the visualizer window', { instance: entry.instance.name, error: error.message }));
           }
         } else if (event.event === 'reload_failed') {
-          const running = entry.adapter.reloadFailed?.();
+          const running = entry.adapter.reloadFailed?.(entry.monitor.name);
           entry.reloadFailed = { errors: [...errors], module: running?.module };
           this.logger.error('Visualizer settings did not compile; it keeps the ones it had', {
             monitor: entry.monitor.name, instance: entry.instance.name, module: running?.module, errors: [...errors]

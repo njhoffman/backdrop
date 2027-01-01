@@ -55,6 +55,11 @@ export function syncLockPath(runtimeDir) {
   return path.join(runtimeDir, 'sync.lock');
 }
 
+// Its downloads of the items kept elsewhere have a lock of their own: they take minutes, in which ratings still sync
+export function syncDownloadsLockPath(runtimeDir) {
+  return path.join(runtimeDir, 'sync-downloads.lock');
+}
+
 export function syncStatusPath(runtimeDir) {
   return path.join(runtimeDir, 'sync-status.json');
 }

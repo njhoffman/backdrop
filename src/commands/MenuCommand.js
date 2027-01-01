@@ -1057,6 +1057,9 @@ const labelWords = mode => (mode === 'change' ? 'on change' : mode ?? 'off');
 // to start on), entries: [{ icon, image (a picture for the panel's button), label, caption, detail (a small line
 // under it), key, active, disabled }], keys } and drawn by a view, which resolves to an entry index, { key, index }
 // (index: the entry under the cursor) or null.
+// How long a menu is open before it reads sleeve's version for the details window
+const READ_AHEAD_MS = 300;
+
 // Why a monitor shows no wallpaper, from the daemon's state: part says what turns it on again ('monitor' after `stop -m`,
 // 'retry' for one given up on, 'wallpaper' when it is off everywhere), held what has to end first (then part is null)
 function offReason(state, target) {
@@ -1210,6 +1213,7 @@ export class MenuCommand {
       });
     };
     for (const name of MENU_SIGNALS) process.on(name, onSignal);
+    const callOff = this.readAhead();
     try {
       // `backdrop menu visualizer`: only the visualizer menu, closed by Escape
       if (options.page === 'visualizer') {
@@ -1241,6 +1245,7 @@ export class MenuCommand {
         }
       }
     } finally {
+      callOff();
       if (!ending) {
         for (const name of MENU_SIGNALS) process.off(name, onSignal);
         this.closeView();
@@ -2086,9 +2091,20 @@ export class MenuCommand {
 
   // The sleeve version the pages take options by and its style defaults, read once a menu
   async readSleeve() {
-    if (this.sleeveVersion !== undefined) return;
-    this.sleeveVersion = await this.readSleeveVersion();
-    this.sleeveDefaults = await this.readSleeveDefaults(this.sleeveVersion).catch(() => null);
+    this.readingSleeve ??= (async () => {
+      const version = await this.readSleeveVersion();
+      this.sleeveDefaults = await this.readSleeveDefaults(version).catch(() => null);
+      this.sleeveVersion = version;
+    })();
+    await this.readingSleeve;
+  }
+
+  // Reads it ahead of the first Shift+I, which would wait half a second for it, once the menu has been open a moment:
+  // one closed at once by a key starts nothing. Returns what calls it off.
+  readAhead() {
+    if (!this.fork || this.forkOption !== undefined) return () => {};
+    const timer = setTimeout(() => this.readSleeve().catch(() => {}), READ_AHEAD_MS);
+    return () => clearTimeout(timer);
   }
 
   // A sleeve instance's settings as styleFields gives them (src/visualizer/styleFields.js), by id: the value in force,

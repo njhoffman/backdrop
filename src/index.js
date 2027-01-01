@@ -105,7 +105,7 @@ class BackdropApp {
       try {
         await handler(...args);
       } catch (error) {
-        this.logger.error(error.message, { stack: error.stack });
+        if (!error.logged) this.logger.error(error.message, { stack: error.stack });
         out.error(error.message);
         process.exitCode = 1;
       }
@@ -453,6 +453,7 @@ class BackdropApp {
       .option('--peer <HOST>', 'The machine to sync with, an SSH destination (default: sync.peer)')
       .option('--no-download', 'Leave the items kept there without a file here undownloaded')
       .option('-q, --quiet', 'Print nothing but errors (the daemon runs it so)')
+      .addOption(new Option('--downloads', 'Only download the items kept there without a file here (the daemon runs it so)').hideHelp())
       .addOption(new Option('--serve', 'The other end of a sync, over stdin and stdout (run over SSH)').hideHelp())
       .option(...jsonOption)
       .action(this.action((action, options) => sync.run(action ?? 'now', options)));

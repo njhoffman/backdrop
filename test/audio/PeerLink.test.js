@@ -68,6 +68,19 @@ describe('PeerLink', () => {
     expect(children).to.have.length(3);
   });
 
+  it('warns once of a machine that stays off, and again after it came back', async () => {
+    link().start();
+    for (let index = 0; index < 4; index++) {
+      children[index].child.emit('exit', 255);
+      await clock.tickAsync(200);
+    }
+    expect(warnings).to.have.length(1);
+    say('{"v":1,"active":true}');
+    await clock.tickAsync(1);
+    children.at(-1).child.emit('exit', 255);
+    expect(warnings).to.have.length(2);
+  });
+
   it('reports the peer unreachable when the first connection fails', () => {
     link().start();
     children[0].child.emit('error', new Error('spawn ssh ENOENT'));

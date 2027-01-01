@@ -1,5 +1,6 @@
 import readline from 'readline';
 import { SSH_OPTIONS, shellQuote } from './RelayPipe.js';
+import { OutageLog } from '../utils/outageLog.js';
 
 const FIRST_DELAY_MS = 5000;
 const MAX_DELAY_MS = 60_000;
@@ -25,6 +26,7 @@ export class PeerLink {
     this.delay = firstDelay;
     this.state = null;
     this.reported = false;
+    this.outage = new OutageLog(logger, { lost: 'Lost the audio watch on the other machine, connecting again', back: 'The audio watch on the other machine is back' });
   }
 
   start() {
@@ -61,7 +63,7 @@ export class PeerLink {
       if (this.state !== null || !this.reported) this.update(null);
       if (this.stopped) return;
       if (this.now() - startedAt >= STEADY_MS) this.delay = this.firstDelay;
-      this.logger.warn('Lost the audio watch on the other machine, connecting again', { host: this.host, reason, error: lastError || undefined, delay: this.delay });
+      this.outage.down(lastError || reason, { host: this.host, reason, error: lastError || undefined, delay: this.delay });
       this.timer = setTimeout(() => {
         this.timer = null;
         this.connect();
@@ -81,6 +83,7 @@ export class PeerLink {
     }
     if (message?.v !== WATCH_PROTOCOL || typeof message.active !== 'boolean') return;
     const { v: _, ...snapshot } = message;
+    this.outage.up({ host: this.host });
     this.update(snapshot);
   }
 

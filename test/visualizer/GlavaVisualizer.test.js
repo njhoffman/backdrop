@@ -429,7 +429,7 @@ describe('GlavaVisualizer', () => {
         expect(defines(args)).to.include({ BAR_WIDTH: 'PX(@bar_width:9)', AMPLIFY: '400', SPIN: '7' });
         const bound = args.filter(arg => arg.endsWith(':float'));
         expect(bound).to.have.members(['--pipe=bar_width:float', '--pipe=gain:float']);
-        visualizer.defineArgs({ hold: true });
+        visualizer.defineArgs({ hold: visualizer.stateOn() });
         expect(await visualizer.reloadLines(instanceOf({ bars: { width: 12 }, defines: { SPIN: 7, AMPLIFY: 400 } }))).to.deep.equal(['bar_width = 12']);
         expect(await visualizer.reloadLines(instanceOf({ bars: { width: 14 }, defines: { SPIN: 3, AMPLIFY: 400, GAIN: 5 } })))
           .to.deep.equal(['bar_width = 14', 'gain = 5', '#define SPIN 3', '#reload']);
@@ -450,7 +450,7 @@ describe('GlavaVisualizer', () => {
         expect((await bound({ bars: { bloom: 40 } })).args).to.have.members(['--pipe=bar_width:float', '--pipe=bloom_radius:float', '--pipe=bloom_react:float']);
         // Turned on from off: a reload with the define, the radius going with it as a define, not a pipe line
         const { visualizer } = await bound({});
-        visualizer.defineArgs({ hold: true });
+        visualizer.defineArgs({ hold: visualizer.stateOn() });
         const lines = await visualizer.reloadLines(instanceOf({ bars: { bloom: 40, bloom_radius: 20 } }));
         expect(lines.at(-1)).to.equal('#reload');
         expect(lines).to.include('#define BLOOM 40').and.include('#define BLOOM_RADIUS PX(@bloom_radius:20.0)');
@@ -535,11 +535,11 @@ describe('GlavaVisualizer', () => {
         const visualizer = fork('1.26.0');
         visualizer.command(monitor, geometry, env);
         expect(await visualizer.reloadLines(instanceOf({ defines: { LONG: `(${'1.0 + '.repeat(25)}1.0)` } }))).to.equal(null);
-        const held = visualizer.held;
+        const held = visualizer.stateOn().held;
         fork('1.26.0').checkCommand(monitor, geometry, env);
         visualizer.instance = instanceOf({ defines: { SPIN: 3 } });
         visualizer.checkCommand(monitor, geometry, env);
-        expect(visualizer.held).to.equal(held);
+        expect(visualizer.stateOn().held).to.equal(held);
       });
 
       it('follows glava 1.22 through its status pipe in place of --print-window, and checks strictly', async () => {
@@ -603,7 +603,7 @@ describe('GlavaVisualizer', () => {
           visualizer.bindingsOf = () => ({ GAIN: binding });
           visualizer.loadBindings = async () => {};
           visualizer.command(monitor, geometry, env);
-          visualizer.started = ['gain'];
+          visualizer.stateOn().started = ['gain'];
           const change = async (spin, gain) => {
             const next = instanceOf({ defines: { SPIN: spin, GAIN: gain } });
             const lines = await visualizer.reloadLines(next);
@@ -619,7 +619,7 @@ describe('GlavaVisualizer', () => {
             await change('bad', 250);
           }
           visualizer.reloadFailed();
-          expect(visualizer.held.SPIN).to.equal('1');
+          expect(visualizer.stateOn().held.SPIN).to.equal('1');
           expect(await change(1, 200)).to.deep.equal(['gain = 200']);
         }
       });
@@ -676,10 +676,39 @@ describe('GlavaVisualizer', () => {
         visualizer.instance = bad;
         // GLava undid it: back to bars with SPIN 2, so the same settings are sent again on the next change
         expect(visualizer.reloadFailed().module).to.equal('bars');
-        expect(visualizer.held.SPIN).to.equal('2');
+        expect(visualizer.stateOn().held.SPIN).to.equal('2');
         const again = await visualizer.reloadLines(bad);
         expect(again).to.include('#request mod radial');
         expect(again).to.include('#define SPIN abc');
+      });
+
+      it('works each monitor\'s lines out from what its own GLava holds, after one of them started again', async () => {
+        const visualizer = fork('1.49.0', { defines: { SPIN: 1 } });
+        const [left, right] = ['DP-1', 'HDMI-1'].map(name => ({ ...monitor, name }));
+        visualizer.command(left, geometry, env);
+        visualizer.command(right, geometry, env);
+        const change = async defines => {
+          const next = instanceOf({ defines });
+          const lines = [await visualizer.reloadLines(next, 'DP-1'), await visualizer.reloadLines(next, 'HDMI-1')];
+          visualizer.instance = next;
+          return lines;
+        };
+        await change({ SPIN: 2, GAIN: 5 });
+        visualizer.reloadConfirmed(1, 'DP-1');
+        // Started again with GAIN among its own: only the other was sent it, and drops it by name
+        visualizer.command(right, geometry, env);
+        const [kept, again] = await change({ SPIN: 3, GAIN: 6 });
+        expect(kept.slice(0, -1)).to.deep.equal(again.slice(0, -1));
+        // The one that failed goes back to what it confirmed, the other to what it started with
+        visualizer.reloadFailed('DP-1');
+        expect(visualizer.stateOn('DP-1').held).to.include({ SPIN: '2', GAIN: '5' });
+        expect(visualizer.stateOn('HDMI-1').held).to.include({ SPIN: '3', GAIN: '6' });
+        visualizer.reloadFailed('HDMI-1');
+        expect(visualizer.stateOn('HDMI-1').held).to.include({ SPIN: '2', GAIN: '5' });
+        await fs.outputFile(path.join(shaders, 'bars.glsl'), '#define SPIN 4\n#define GAIN 1\n');
+        const [named, started] = await change({ SPIN: 2 });
+        expect(named).to.include('#undef GAIN');
+        expect(started).to.include('#define GAIN 1');
       });
 
       it('names each reload for glava 1.49, and takes one event as all sent before it for an older one', async () => {
@@ -698,7 +727,7 @@ describe('GlavaVisualizer', () => {
         named.reloadConfirmed(2);
         named.reloadConfirmed(2);
         named.reloadFailed();
-        expect(named.held.SPIN).to.equal('3');
+        expect(named.stateOn().held.SPIN).to.equal('3');
 
         const older = fork('1.48.0', { defines: { SPIN: 1 } });
         older.command(monitor, geometry, env);
@@ -707,7 +736,7 @@ describe('GlavaVisualizer', () => {
         older.reloadConfirmed();
         await change(older, 4);
         older.reloadFailed();
-        expect(older.held.SPIN).to.equal('3');
+        expect(older.stateOn().held.SPIN).to.equal('3');
       });
 
       it('drops a define sent since the start with glava 1.49, and takes its longer lines', async () => {
@@ -718,7 +747,7 @@ describe('GlavaVisualizer', () => {
         expect(await visualizer.reloadLines(odd)).to.include(`#define ODD ${long}`);
         visualizer.instance = odd;
         expect(await visualizer.reloadLines(instanceOf())).to.deep.equal(['#undef ODD', '#reload 2']);
-        expect(visualizer.held).to.not.have.property('ODD');
+        expect(visualizer.stateOn().held).to.not.have.property('ODD');
         const older = fork('1.48.0');
         older.command(monitor, geometry, env);
         expect(await older.reloadLines(odd)).to.equal(null);

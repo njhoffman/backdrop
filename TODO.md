@@ -360,7 +360,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [x] **A visualizer given up on is never tried again.** (p2) [improvement] (added 2026-12-31) (done 2026-12-31 22:51) Five exits in a minute (a GPU reset, a resume) leave it gone until a reload. Retry on a timer as the wallpaper does, and in `backdrop retry`.
 - [x] **Each random gallery pick stalls the daemon.** (p2) [perf] (added 2026-12-31) (done 2026-12-31 22:51) It parses every GLava preset again, about 0.8 s of blocked work in the queue. Keep them by version and folder date.
 - [x] **The automatic preset ignores a changed monitor layout.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) `reconcileMonitors` never calls `autoPreset.decide`, and a changed primary alone is not noticed.
-- [ ] **After one monitor's GLava restarts, changes can miss the other.** (p3) [bug] (added 2026-12-31) One adapter serves both, but `started`, `held` and `sentLive` describe only the last process started. Not seen on a real GLava.
+- [x] **After one monitor's GLava restarts, changes can miss the other.** (p3) [bug] (added 2026-12-31) (done 2027-01-01 00:09) One adapter serves both, but `started`, `held` and `sentLive` describe only the last process started. Not seen on a real GLava.
 - [x] **Sound that starts while the audio watcher starts can be missed.** (p3) [risk] (added 2026-12-31) (done 2026-12-31 23:45) The state is read before `pactl subscribe` runs, and checked again only after a reconnect.
 
 ## 10. Web interface
@@ -506,11 +506,11 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       `SCHEMA_VERSION` and every table.
 - [x] **A change to the sync settings never reaches the daemon.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) `ConfigChanges.applySettings` leaves `sync` out, while the Config page says it applied: a new `sync.peer` needs a restart, unannounced.
 - [x] **A laptop suspended during an offloaded encode loses that item.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) The worker ends after 90 s without a heartbeat and says nothing, so the client counts it as the item's failure rather than queueing it again.
-- [ ] **Sync holds its lock through the downloads.** (p3) [improvement] (added 2026-12-31) Up to 15 minutes in which ratings do not go out and the other machine's sync fails. Download under a lock of its own.
+- [x] **Sync holds its lock through the downloads.** (p3) [improvement] (added 2026-12-31) (done 2027-01-01 00:09) Up to 15 minutes in which ratings do not go out and the other machine's sync fails. Download under a lock of its own.
 - [x] **A stalled download makes sync wait a day for the item.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) "Download stalled" has no error code, so it does not count as a lost connection.
 - [x] **A relay change starts the lyrics page twice.** (p3) [perf] (added 2026-12-31) (done 2026-12-31 23:45) `setRelaySource` reloads everything, sleeve included, then `setSleevedRoute` starts the pages again.
 - [x] **The relay's sink goes before the visualizer leaves it.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:45) 17 false "Audio source not found" warnings; a hidden visualizer may show for a moment. Switch the source first.
-- [ ] **An unreachable machine is logged at every retry.** (p3) [improvement] (added 2026-12-31) About 1,300 lines a day from `PeerLink`, 288 from sync. Warn once, and when it changes.
+- [x] **An unreachable machine is logged at every retry.** (p3) [improvement] (added 2026-12-31) (done 2027-01-01 00:09) About 1,300 lines a day from `PeerLink`, 288 from sync. Warn once, and when it changes.
 - [x] **Stopping the daemon while the relay starts can leave ssh running.** (p3) [risk] (added 2026-12-31) (done 2026-12-31 23:45) `begin()` checks nothing after its awaits, so a `stop()` in between misses the link it then makes. Narrow, not reproduced.
 
 ## Visualizer menu and galleries
@@ -521,7 +521,7 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
   1.57.1 installed here; `test/visualizer/glavaDefines.integration.test.js` fails until `MODULE_OPTIONS.wave` has it, with
   the glava version it needs, a menu and web setting (`moduleSettings.js`) and `docs/specs/visualizer.md`.
 - [x] **Command that takes the preset screenshots.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:29) `backdrop visualizer shots [--missing | --all | NAME...] -m MONITOR`: steps the presets on a monitor with nothing over it, takes each one's picture, and puts back what was there. 8 presets have none.
-- [ ] **The details window opens a second late.** (p3) [perf] (added 2026-12-31) The first Shift+I of a menu runs `sleeve --version`, which takes over a second, and keys pressed meanwhile are lost. Keep the version by the program's file and date, or take it from the daemon.
+- [x] **The details window opens a second late.** (p3) [perf] (added 2026-12-31) (done 2027-01-01 00:09) The first Shift+I of a menu runs `sleeve --version`, which takes over a second, and keys pressed meanwhile are lost. Keep the version by the program's file and date, or take it from the daemon.
 - [x] **The details window opens with rows missing.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 21:41) Shift+I on the kept rofi shows some rows only after v is pressed; the tests draw it in a rofi of its own, which hides it.
 - [x] **The details window opens compact.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 21:41) Only what differs from its default when it opens, one press of v adding the rest.
 - [x] **Info label: words for the figures, and the veil.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 22:34) `cpu`, `gpu`, `mem` in place of icons, and a line naming the veil when there is one.

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.133.2] - 2027-01-01
+
+### Changed
+
+- Ratings sync while kept items download. The downloads, which can take 15 minutes, held up both machines' ratings before.
+- A machine that is off is logged once, again when the reason changes, and when it is back, rather than at every try: by the
+  sync, the audio relay and its lyrics.
+
+### Fixed
+
+- The details window (Shift+I) opens without the wait of over a second the first time. Reading GLava's gallery presets took most
+  of it and now takes a twentieth of a second; sleeve's settings are read shortly after the menu opens.
+- After GLava started again on one monitor, a later change of settings could leave something out on the others.
+
 ## [3.133.1] - 2026-12-31
 
 ### Changed

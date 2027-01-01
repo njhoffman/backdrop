@@ -4,7 +4,7 @@ import readline from 'readline';
 import { spawn as spawnProcess } from 'child_process';
 import fs from 'fs-extra';
 import { FileLock } from '../utils/fileLock.js';
-import { syncLockPath, syncStatusPath } from '../display/runtimeFiles.js';
+import { syncDownloadsLockPath, syncLockPath, syncStatusPath } from '../display/runtimeFiles.js';
 import { applyEntries, applyPending, compactSeen, entriesAfter, markSent, renumberRestored, seenVector } from '../sync/log.js';
 import { syncItem } from '../database/DatabaseManager.js';
 import { notifyError } from '../utils/notify.js';
@@ -173,30 +173,55 @@ export class SyncService {
     }
   }
 
-  // One sync with peer (sync.peer by default): the exchange, then downloads. Returns { peer, received, sent, moved,
+  // One sync with peer (sync.peer by default): the exchange, then downloads, without the sync's lock. Returns { peer, received, sent, moved,
   // downloaded }, and writes it to sync-status.json; a sync already running here makes this one return { busy: true }.
   async run({ peer = this.settings.peer, download = this.settings.download_kept !== false } = {}) {
     if (!peer) throw new Error('No machine to sync with: set sync.peer (or pass --peer)');
     const lock = new FileLock(syncLockPath(this.runtimeDir));
     if (!lock.tryAcquire()) return { busy: true, peer };
     const started = Date.now();
+    let result;
     try {
-      const result = { peer, ...(await this.exchange(peer)) };
+      result = { peer, ...(await this.exchange(peer)) };
       const pending = await this.take(null);
       result.received += pending.applied;
       result.moved += pending.moved;
-      result.downloaded = download ? await this.fetchKept() : 0;
+      result.downloaded = 0;
       const at = new Date().toISOString();
-      await this.writeStatus({ ok: true, at, last_ok: at, ms: Date.now() - started, ...result, kept: this.keptWaiting() });
+      await this.writeStatus({ ok: true, at, last_ok: at, ms: Date.now() - started, ...result, kept: await this.keptNow() });
       this.logger.info('Synced', result);
-      return result;
     } catch (error) {
       const before = await this.status();
-      await this.writeStatus({ ok: false, at: new Date().toISOString(), last_ok: before?.last_ok ?? (before?.ok ? before.at : null), peer, error: error.message, kept: this.keptWaiting() });
+      await this.writeStatus({ ok: false, at: new Date().toISOString(), last_ok: before?.last_ok ?? (before?.ok ? before.at : null), peer, error: error.message, kept: await this.keptNow() });
       throw error;
     } finally {
       lock.release();
     }
+    if (download) result.downloaded = (await this.runDownloads()).downloaded;
+    return result;
+  }
+
+  // Downloads the items kept elsewhere that have no file here, one run at a time ({ busy: true } beside another), and
+  // adds what came to the last sync's status. The daemon runs it by itself (`backdrop sync --downloads`).
+  async runDownloads() {
+    const lock = new FileLock(syncDownloadsLockPath(this.runtimeDir));
+    if (!lock.tryAcquire()) return { busy: true, downloaded: 0 };
+    try {
+      const downloaded = await this.fetchKept();
+      const last = await this.status();
+      if (last) await this.writeStatus({ ...last, downloaded, kept: this.keptWaiting() });
+      if (downloaded) this.logger.info('Sync downloaded kept items', { downloaded });
+      return { downloaded };
+    } finally {
+      lock.release();
+    }
+  }
+
+  // keptWaiting for an exchange, which looks at no disk: what held the downloads back last still does, as far as it knows
+  async keptNow() {
+    const kept = this.keptWaiting();
+    if (!kept.missing || this.settings.download_kept === false) return kept;
+    return { ...kept, held: kept.held ?? (await this.status())?.kept?.held ?? null };
   }
 
   async exchange(peer) {
@@ -385,8 +410,10 @@ export class SyncService {
   async writeStatus(status) {
     const file = syncStatusPath(this.runtimeDir);
     await fs.ensureDir(path.dirname(file));
-    await fs.writeJson(`${file}.tmp`, status);
-    await fs.rename(`${file}.tmp`, file);
+    // By process: an exchange and a run of downloads may write at once
+    const partial = `${file}.${process.pid}.tmp`;
+    await fs.writeJson(partial, status);
+    await fs.rename(partial, file);
   }
 
   async status() {

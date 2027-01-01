@@ -1,3 +1,4 @@
+import { OutageLog } from '../utils/outageLog.js';
 import { RELAY_SINK } from './streams.js';
 
 // The client's end of the relay: the server's music over SSH into a null sink here, whose monitor the visualizer
@@ -59,6 +60,7 @@ export class RelayPipe {
     this.startedAt = null;
     this.restarts = 0;
     this.lastError = null;
+    this.outage = new OutageLog(logger, { lost: 'Audio relay ended, starting it again' });
   }
 
   // For audio.json: whether the pipe runs, how often it ended and started again since the relay began, the last
@@ -164,8 +166,12 @@ export class RelayPipe {
       }
       this.restarts++;
       this.changed();
-      if (this.now() - this.startedAt >= STEADY_MS) this.delay = this.firstDelay;
-      this.logger.warn('Audio relay ended, starting it again', { host: this.host, which, code, delay: this.delay });
+      // One that played a while worked: what ended it is news again
+      if (this.now() - this.startedAt >= STEADY_MS) {
+        this.delay = this.firstDelay;
+        this.outage.up();
+      }
+      this.outage.down(`${which} ${code}`, { host: this.host, which, code, delay: this.delay });
       this.timer = setTimeout(() => {
         this.timer = null;
         if (!this.running || this.children.length) return;
@@ -177,7 +183,9 @@ export class RelayPipe {
     play.on('error', error => finish('pacat', error.message, error.code === 'ENOENT'));
     record.on('exit', code => finish('ssh', code));
     play.on('exit', code => finish('pacat', code));
-    this.logger.info('Audio relay started', { host: this.host, sink });
+    // Each try of one that keeps ending is said no more often than its end is
+    if (this.outage.lasting) this.logger.debug?.('Audio relay started again', { host: this.host, sink });
+    else this.logger.info('Audio relay started', { host: this.host, sink });
     this.changed();
   }
 

@@ -1586,6 +1586,12 @@ export function visualizerSettings(section = {}, { preset, live, monitorPresets 
   });
 }
 
+// Throws for a section's own values that are not valid, leaving the presets (the built-in ones too) alone: what checking one
+// option takes, where visualizerSettings would go through every preset for it
+export function checkSection(section) {
+  normalize(section, '');
+}
+
 // What a look decides for a whole monitor rather than per instance: the wallpaper (shown, hidden or a wallpaper preset),
 // the instances stopping in silence and the music dim
 export function lookOf(settings) {

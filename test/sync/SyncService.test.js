@@ -158,6 +158,21 @@ describe('SyncService', () => {
     expect(minerva.database.getMediaBySource('pexels', '5').path).to.equal(path.join(minerva.dir, 'media', 'remote-5.jpg'));
   });
 
+  it('takes a rating from the other machine while it downloads, and runs one lot of downloads at a time', async () => {
+    const remote = charon.database.addMedia({ kind: 'image', source: 'pexels', source_id: '5' });
+    charon.database.db.prepare("UPDATE media SET path = '/x/remote-5.jpg' WHERE id = ?").run(remote);
+    charon.database.addRating(remote, 1);
+    let during;
+    const download = async () => {
+      during = [await service().run({ download: false }), await service().runDownloads()];
+      return { downloaded: [] };
+    };
+    await service({ download: async () => ({ download }) }).run();
+    expect(during[0]).to.include({ received: 0, downloaded: 0 });
+    expect(during[1]).to.deep.equal({ busy: true, downloaded: 0 });
+    expect(await service().status()).to.include({ ok: true, downloaded: 0 });
+  });
+
   it('moves the file a sync stopped before moving, at the next sync, and leaves items rated only here', async () => {
     const file = path.join(minerva.dir, 'inbox', 'remote-3.mp4');
     await fs.outputFile(file, 'video');
@@ -346,7 +361,7 @@ describe('SyncSchedule', () => {
       daemon: {
         stopping: false, now: () => state.clock, logger: silentLogger,
         config: { get: () => ({ sync: { peer, interval_minutes: 5 } }) },
-        database: { syncHost: () => 'me', db: { prepare: () => ({ get: () => ({ seq: head }) }) } }
+        database: { findMedia: () => state.kept ?? [], syncHost: () => 'me', db: { prepare: () => ({ get: () => ({ seq: head }) }) } }
       }
     };
   };
@@ -365,6 +380,42 @@ describe('SyncSchedule', () => {
     state.clock = 15_000 + 5 * 60_000;
     await schedule.tick();
     expect(run.callCount).to.equal(3);
+  });
+
+  it('syncs a change made while kept items download, which one run at a time does', async () => {
+    const { daemon: fake, state, setHead } = daemon();
+    const run = sinon.stub().resolves();
+    let finish;
+    const fetch = sinon.stub().callsFake(() => new Promise(resolve => { finish = resolve; }));
+    const schedule = new SyncSchedule(fake, { run, fetch });
+    await schedule.tick();
+    expect(schedule.fetching).to.equal(null);
+    state.kept = [{ source: 'pexels' }];
+    for (const head of [4, 5]) {
+      setHead(head);
+      await schedule.tick();
+    }
+    expect(run.callCount).to.equal(3);
+    expect(fetch.callCount).to.equal(1);
+    const { fetching } = schedule;
+    finish();
+    await fetching;
+    setHead(6);
+    await schedule.tick();
+    expect(fetch.callCount).to.equal(2);
+    finish();
+  });
+
+  it('warns of a machine that is off once, not at every interval', async () => {
+    const { daemon: fake, state } = daemon();
+    const warn = sinon.stub();
+    fake.logger = { ...silentLogger, warn };
+    const schedule = new SyncSchedule(fake, { run: sinon.stub().rejects(new Error('No route to host')) });
+    for (let turn = 0; turn < 4; turn++) {
+      state.clock = turn * 5 * 60_000;
+      await schedule.tick();
+    }
+    expect(warn.callCount).to.equal(1);
   });
 
   it('waits for the interval after a failure, whatever changes, and does nothing without a peer', async () => {

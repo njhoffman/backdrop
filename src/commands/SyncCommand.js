@@ -20,13 +20,20 @@ export class SyncCommand {
     if (action !== 'now') throw new Error(`Unknown sync action: ${action} (now or status)`);
     const print = options.quiet ? quietOut : out;
     if (options.json) setJsonOutput(true);
-    const result = await this.service.run({ peer: options.peer, download: options.download !== false });
+    const result = await (options.downloads ? this.service.runDownloads() : this.service.run({ peer: options.peer, download: options.download !== false })).catch(error => {
+      // The daemon, which runs it so, logs the failure, and once rather than at every try
+      throw options.quiet ? Object.assign(error, { logged: true }) : error;
+    });
     if (options.json) {
       process.stdout.write(`${JSON.stringify(result)}\n`);
       return result;
     }
     if (result.busy) {
-      print.info('A sync is already running here');
+      print.info(options.downloads ? 'The kept items are already being downloaded' : 'A sync is already running here');
+      return result;
+    }
+    if (options.downloads) {
+      print.success(`${result.downloaded} kept items downloaded`);
       return result;
     }
     const name = result.peer_name && result.peer_name !== result.peer ? `${result.peer} (${result.peer_name})` : result.peer;
