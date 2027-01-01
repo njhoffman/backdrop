@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import { spawn, execFileSync } from 'child_process';
 import fs from 'fs-extra';
+import net from 'net';
 import os from 'os';
 import path from 'path';
 import sinon from 'sinon';
@@ -679,6 +680,47 @@ async function startXvfb(attempts = 3) {
       } finally {
         db.close();
       }
+    });
+
+    (relayouts ? it : it.skip)('draws a list in a kept rofi as in one of its own, whatever menu it showed before', async () => {
+      // rofi reads a long list in parts and can draw between them: here it always does, after each command that is no row
+      const connect = file => {
+        const socket = net.createConnection(file);
+        const write = socket.write.bind(socket);
+        socket.write = text => {
+          const parts = text.split(/^(?=layout |rows |select )/m);
+          parts.forEach((part, index) => setTimeout(() => write(part), index * 150));
+          return true;
+        };
+        return socket;
+      };
+      const list = { prompt: 'details', id: 'details', title: 'DP-1', columns: 1, rows: 24, list: true, message: 'hint', keys: ['v', 'q'], path: ['menu', 'details'],
+        entries: Array.from({ length: 40 }, (_, index) => ({ icon: null, label: `Setting ${index}`, about: 'What it is for', markup: `<tt>  Setting ${index}</tt>` })) };
+      const buttons = { prompt: 'menu', id: 'menu', title: 'DP-1', message: 'hint', keys: ['q'], path: ['menu'],
+        entries: Array.from({ length: 10 }, (_, index) => ({ icon: '★', label: `button ${index}`, key: String(index) })) };
+      const picture = async name => {
+        await sleep(700);
+        const shot = path.join(dir, `${name}.png`);
+        execFileSync('import', ['-window', 'root', shot], { env, timeout: 5000 });
+        screenshots.push(shot);
+        return execFileSync('identify', ['-format', '%#', shot], { encoding: 'utf8' });
+      };
+      const shots = [];
+      for (const [name, before] of [['alone', []], ['after-buttons', [buttons]]]) {
+        const view = forkView([], spawnRofi, FORK_THEME, { persist: true, relayout: true, edgeScroll: true, connect, socketPath: path.join(dir, `${name}.sock`) });
+        for (const menu of before) {
+          view(menu).catch(() => {});
+          await waitForRofi();
+          await sleep(500);
+        }
+        view(list).catch(() => {});
+        await waitForRofi();
+        shots.push(await picture(name));
+        view.close();
+        for (let waited = 0; rofiWindow() && waited < 5000; waited += 50) await sleep(50);
+      }
+      expect(shots[1]).to.equal(shots[0]);
+      expect(runs.map(run => run.stderr).join('')).to.equal('');
     });
 
     it('draws every customize menu, the lyrics slot and the presets with their screenshots', async () => {

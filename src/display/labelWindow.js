@@ -6,7 +6,7 @@ import { bounded, connect, closeClient, OVERLAY_PROPERTY, X11 } from './x11.js';
 // daemon stacks it right above the visualizers and below every other window, and takes no clicks.
 
 const KIND_COLOR = '0x9aa4b2';
-const NAME_COLORS = { preset: '0xffd166', visualizer: '0x5ff4ff', lyrics: '0xff8fd8' };
+const NAME_COLORS = { preset: '0xffd166', visualizer: '0x5ff4ff', lyrics: '0xff8fd8', fps: '0x9ee6a0', cpu: '0x9ee6a0', gpu: '0x9ee6a0' };
 const BACKING = { red: 10, green: 13, blue: 18, alpha: 0.62 };
 const RENDER_TIMEOUT_MS = 15_000;
 const BYTES = 4;
@@ -44,15 +44,15 @@ function inRounded(x, y, width, height, radius) {
 }
 
 // The label's picture from the drawn text: cut at the last column with anything in it, padded, on the backing, as the
-// premultiplied BGRA a 32-bit window takes
-export function labelImage(rgba, canvas, { pad, radius }) {
+// premultiplied BGRA a 32-bit window takes. minWidth: no narrower than the one before, so it does not jump as numbers change
+export function labelImage(rgba, canvas, { pad, radius }, minWidth = 0) {
   let last = 0;
   for (let y = 0; y < canvas.height; y++) {
     for (let x = canvas.width - 1; x > last; x--) {
       if (rgba[(y * canvas.width + x) * BYTES + 3]) { last = x; break; }
     }
   }
-  const width = last + 1 + pad * 2;
+  const width = Math.max(minWidth, last + 1 + pad * 2);
   const height = canvas.height + pad * 2;
   const data = Buffer.alloc(width * height * BYTES);
   for (let y = 0; y < height; y++) {
@@ -72,10 +72,48 @@ export function labelImage(rgba, canvas, { pad, radius }) {
   return { width, height, data };
 }
 
-export async function renderLabel(lines, monitor, { draw = drawWithFfmpeg } = {}) {
+// Lines drawn before, cut to their text, the one used longest ago first: the numbers come round again every few seconds,
+// and starting ffmpeg for each would cost more than all the measuring
+const drawnLines = new Map();
+const DRAWN_LINES = 400;
+
+// A drawn line's pixels up to its last column with anything in it
+function cutLine(rgba, width, height) {
+  let last = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = width - 1; x > last; x--) {
+      if (rgba[(y * width + x) * BYTES + 3]) { last = x; break; }
+    }
+  }
+  const data = Buffer.alloc((last + 1) * height * BYTES);
+  for (let y = 0; y < height; y++) rgba.copy(data, y * (last + 1) * BYTES, y * width * BYTES, (y * width + last + 1) * BYTES);
+  return { width: last + 1, data };
+}
+
+export async function renderLabel(lines, monitor, { draw = drawWithFfmpeg, minWidth = 0, drawn = drawnLines } = {}) {
   const sizes = labelSizes(monitor);
-  const { args, ...canvas } = textArguments(lines, sizes);
-  return { ...labelImage(await draw(args), canvas, sizes), margin: sizes.margin };
+  const keyOf = line => JSON.stringify([sizes.font, ...line]);
+  const missing = [...new Map(lines.filter(line => !drawn.has(keyOf(line))).map(line => [keyOf(line), line])).values()];
+  const made = new Map();
+  if (missing.length) {
+    const { args, width } = textArguments(missing, sizes);
+    const rgba = await draw(args);
+    missing.forEach((line, row) => made.set(keyOf(line), cutLine(rgba.subarray(row * sizes.line * width * BYTES), width, sizes.line)));
+  }
+  const rows = lines.map(line => {
+    const key = keyOf(line);
+    const row = made.get(key) ?? drawn.get(key);
+    drawn.delete(key);
+    drawn.set(key, row);
+    return row;
+  });
+  while (drawn.size > DRAWN_LINES) drawn.delete(drawn.keys().next().value);
+  const canvas = { width: Math.max(...rows.map(row => row.width)), height: sizes.line * lines.length };
+  const text = Buffer.alloc(canvas.width * canvas.height * BYTES);
+  rows.forEach((row, index) => {
+    for (let y = 0; y < sizes.line; y++) row.data.copy(text, (index * sizes.line + y) * canvas.width * BYTES, y * row.width * BYTES, (y + 1) * row.width * BYTES);
+  });
+  return { ...labelImage(text, canvas, sizes, minWidth), margin: sizes.margin };
 }
 
 const WINDOW = { inputOutput: 1, zPixmap: 2, below: 1, shapeSet: 0, shapeInput: 2, string: 31, replace: 0, wmName: 39, truecolor: 4 };
@@ -89,6 +127,8 @@ export class LabelWindows {
     this.sleep = sleep;
     this.x = null;
     this.windows = new Map();
+    // The size of each window, by its id
+    this.sizes = new Map();
   }
 
   async open() {
@@ -106,7 +146,7 @@ export class LabelWindows {
       const x = new X11(client, screen.root);
       await x.check('the label\'s colormap');
       client.on('end', () => {
-        if (this.x === x) Object.assign(this, { x: null, windows: new Map() });
+        if (this.x === x) Object.assign(this, { x: null, windows: new Map(), sizes: new Map() });
       });
       Object.assign(this, { x, root: screen.root, visual, colormap, shape, atom });
     } catch (error) {
@@ -115,16 +155,9 @@ export class LabelWindows {
     }
   }
 
-  // Shows a picture at the bottom right of a monitor, in place of the one there
-  async show(monitor, { width, height, data, margin }) {
-    await this.open();
+  // The picture is the window's background, so the server draws it again by itself whenever it must
+  paint(id, { width, height, data }) {
     const { client } = this.x;
-    const old = this.windows.get(monitor.name);
-    const id = client.AllocID();
-    const place = { x: monitor.x + monitor.width - width - margin, y: monitor.y + monitor.height - height - margin };
-    client.CreateWindow(id, this.root, place.x, place.y, width, height, 0, DEPTH, WINDOW.inputOutput, this.visual,
-      { colormap: this.colormap, borderPixel: 0, backgroundPixel: 0, overrideRedirect: 1 });
-    // The picture is the window's background, so the server draws it again by itself whenever it must
     const pixmap = client.AllocID();
     client.CreatePixmap(pixmap, id, DEPTH, width, height);
     const gc = client.AllocID();
@@ -133,6 +166,35 @@ export class LabelWindows {
     client.ChangeWindowAttributes(id, { backgroundPixmap: pixmap });
     client.FreeGC(gc);
     client.FreePixmap(pixmap);
+  }
+
+  // Another picture in the window a monitor has, which keeps its place among the others; nothing without one
+  async update(monitor, image) {
+    const id = this.windows.get(monitor.name);
+    if (!id || !this.x) return;
+    const { client } = this.x;
+    const { width, height, margin } = image;
+    this.paint(id, image);
+    const size = `${width}x${height}`;
+    if (this.sizes.get(id) !== size) {
+      client.ConfigureWindow(id, { x: monitor.x + monitor.width - width - margin, y: monitor.y + monitor.height - height - margin, width, height });
+      this.sizes.set(id, size);
+    }
+    client.ClearArea(id, 0, 0, 0, 0, 0);
+    await this.x.check('drawing the label again');
+  }
+
+  // Shows a picture at the bottom right of a monitor, in place of the one there
+  async show(monitor, image) {
+    const { width, height, margin } = image;
+    await this.open();
+    const { client } = this.x;
+    const old = this.windows.get(monitor.name);
+    const id = client.AllocID();
+    const place = { x: monitor.x + monitor.width - width - margin, y: monitor.y + monitor.height - height - margin };
+    client.CreateWindow(id, this.root, place.x, place.y, width, height, 0, DEPTH, WINDOW.inputOutput, this.visual,
+      { colormap: this.colormap, borderPixel: 0, backgroundPixel: 0, overrideRedirect: 1 });
+    this.paint(id, image);
     client.ChangeProperty(WINDOW.replace, id, WINDOW.wmName, WINDOW.string, 8, 'backdrop info label');
     client.ChangeProperty(WINDOW.replace, id, this.atom, WINDOW.string, 8, 'above');
     // No clicks: they go to what is under it
@@ -144,6 +206,8 @@ export class LabelWindows {
     if (old) client.DestroyWindow(old);
     await this.x.check('showing the label');
     this.windows.set(monitor.name, id);
+    this.sizes.delete(old);
+    this.sizes.set(id, `${width}x${height}`);
     return id;
   }
 
@@ -165,7 +229,7 @@ export class LabelWindows {
 
   async close() {
     const { x } = this;
-    Object.assign(this, { x: null, windows: new Map() });
+    Object.assign(this, { x: null, windows: new Map(), sizes: new Map() });
     if (x) await closeClient(x.client);
   }
 }

@@ -569,6 +569,10 @@ automatic preset off, as turning that on turns them off. A monitor with a preset
 look and the lyrics look (`selectedLooks.js`). `daemon/InfoLabel.js` compares them after every write of the state;
 `labelWindow.js` has ffmpeg draw the text and shows it in a window of backdrop's own, which takes no clicks and carries
 the `_BACKDROP_OVERLAY` mark (Overlays above), so it is stacked over the visualizers and under every other window.
+With `display.info_label_stats` the label also says, every 3 s while it shows (`src/display/usage.js`): the frames a second each
+window there drew (`countFrames`: X's DAMAGE extension over one second, so the same for mpv, GLava, sleeve and milkglass;
+what stands still is left out), and the whole machine's CPU and GPU use (amdgpu's own figure, `nvidia-smi`, and on i915 the
+share of the time the card was awake). Drawn lines are kept, so ffmpeg runs only for a text not seen lately.
 The menus offer it (`labelEntry`) in the visualizer menu, customize, the preset list and both galleries.
 
 ## Automatic preset
@@ -1016,7 +1020,8 @@ Shift+I in any menu (rofi fork) opens a details window (`src/commands/details.js
 look of a gallery, every setting it has; anywhere else, what the menu's monitor plays and the look there. A row per setting,
 in columns, with what differs from the default in color and the default beside it: the whole look's settings first, then each
 visualizer's in parts (placement, palette, module settings, sound, and what no menu setting covers as it is written), the hidden
-ones last. `v` leaves only what differs from its default, Enter on a heading opens that part alone, `/` filters, and the
+ones last. It opens with only what differs from its default, `v` adds the rest
+and takes it away again, Enter on a heading opens that part alone, `/` filters, and the
 info box says what the highlighted setting is for. The default is the value the setting has on a visualizer
 of the same kind with nothing set.
 

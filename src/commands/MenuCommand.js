@@ -888,9 +888,11 @@ export class KeptRofi {
         `theme ${update.status}`,
         ...(update.picture ? [`theme ${update.picture}`] : []),
         ...(rekeyed ? [forkKeys(keys, { typing })] : []),
-        ...(changed ? [`layout ${forkLayout(layout)}`] : []),
         ...(multiChanged ? [`multi ${multi ? 'on' : 'off'}`] : []),
+        // The rows before the layout: rofi makes its first rows from the ones it has, and does not place their text again
+        // when that changes, so a button's three lines would leave the details window's first rows cut off
         `rows ${rows.length}`, ...rows.map(socketRow),
+        ...(changed ? [`layout ${forkLayout(layout)}`] : []),
         ...(Number.isInteger(update.selected) ? [`select ${update.selected}`] : [])
       ]);
     }
@@ -1369,10 +1371,11 @@ export class MenuCommand {
 
   // The details window (Shift+I in any menu, on the rofi fork): what the highlighted preset or gallery look sets
   // (menu.details, which answers null for a button that is neither), else what the menu's monitor plays and shows. A
-  // row per setting, aligned, the ones changed from their default in color; v leaves only those and the highlighted one
+  // row per setting, aligned, with what differs from its default, v adding the rest in gray; the highlighted one
   // says what it is for. Enter on a heading opens its part alone, / filters the rows.
   async detailsMenu(index, menu) {
     const { title, sections, about = null } = (Number.isInteger(index) ? await menu.details?.(index) : null) ?? await this.playingDetails();
+    this.changedOnly = true;
     const result = await this.detailsPart({ title, sections, about });
     return result.quit ? result : {};
   }
@@ -1734,7 +1737,7 @@ export class MenuCommand {
       return {};
     };
     return { icon: VISUALIZER_ICONS.label, label: 'info label', detail: labelWords(mode), key: LABEL_KEY, active: mode !== 'off',
-      ...setting(labelWords(mode), 'names the preset, visualizer look and lyrics look selected at the bottom right of the screen: always, or for some seconds when one changes. Shift+H and Shift+L step it'),
+      ...setting(labelWords(mode), 'names the preset, visualizer look and lyrics look selected, with the frame rates and CPU and GPU use, at the bottom right of the screen: always, or for some seconds when one changes. Shift+H and Shift+L step it'),
       step, run: () => step(1) };
   }
 

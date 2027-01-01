@@ -916,7 +916,7 @@ describe('MenuCommand', () => {
         const layout = written.find(line => line.startsWith('layout '));
         expect(layout).to.include('configuration { show-icons: false; eh: 1; }').and.include('listview { columns: 1; lines: 2; scrollbar: false; spacing: 8px; }')
           .and.include('mainbox { children: [ "preview", "inputbar", "info", "listview" ]; }');
-        expect(written.indexOf(layout)).to.be.below(written.indexOf('rows 2'));
+        expect(written.indexOf(layout)).to.be.above(written.indexOf('rows 2'));
         // Its keys answer now
         event('kb-custom-2\t1 ');
         expect(await second).to.deep.equal({ key: 'x', index: 1 });
@@ -1711,17 +1711,21 @@ describe('MenuCommand', () => {
       ]);
     });
 
-    it('opens the details window with Shift+I: every setting of a preset, v for the changed ones, a part alone, and back to the same preset', async () => {
-      picks = ['load preset ▸', { inspectOn: 'ring' }, 'ring: placement', null, { key: 'v' }, null, null, null];
+    it('opens the details window with Shift+I: the changed settings of a preset, v for the rest, a part alone, and back to the same preset', async () => {
+      picks = ['load preset ▸', { inspectOn: 'ring' }, { key: 'v' }, 'ring: placement', null, { key: 'v' }, null, { inspectOn: 'ring' }, null, null, null];
       await open().open({ page: 'visualizer' });
       const details = shown.filter(menu => menu.prompt === 'details');
-      expect(details).to.have.length(4);
+      const labels = at => details[at].entries.map(entry => entry.label);
+      expect(details).to.have.length(6);
       expect(details[0]).to.include({ title: 'ring', columns: 1, list: true });
-      expect(details[0].entries.map(entry => entry.label)).to.include.members(['Shown: on', 'Fade: 400', 'Position: center']);
-      expect(details[1].entries.map(entry => entry.label)).to.include('Width: 50%').and.to.not.include('Fade: 400');
-      expect(details[1].title).to.include('placement');
-      expect(details[3].entries.length).to.be.below(details[0].entries.length);
-      expect(details[3].message).to.match(/v shows \d+ more/);
+      expect(labels(0)).to.include('Position: center').and.to.not.include('Fade: 400');
+      expect(details[0].message).to.match(/v shows \d+ more/);
+      expect(labels(1)).to.include.members(['Shown: on', 'Fade: 400', 'Position: center']);
+      expect(labels(2)).to.include('Width: 50%').and.to.not.include('Fade: 400');
+      expect(details[2].title).to.include('placement');
+      expect(labels(4)).to.deep.equal(labels(0));
+      // Compact again whenever it opens
+      expect(labels(5)).to.deep.equal(labels(0));
       const loads = shown.filter(menu => menu.prompt === 'load');
       expect(loads[1].entries[loads[1].selected].label).to.equal('ring');
       expect(requests).to.deep.equal([]);

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.128.0] - 2026-12-31
+
+### Added
+
+- The info label also shows the frames a second the wallpaper and each visualizer on that monitor draw, and how busy the
+  processor and graphics card are, every 3 seconds. `display.info_label_stats: false` leaves them out.
+
+### Changed
+
+- The details window (Shift+I) opens with only what differs from its default; `v` adds the settings at their default.
+
+### Fixed
+
+- The first rows of the details window, and of other long lists in the menu, are no longer cut off or blank when they open.
+
 ## [3.127.0] - 2026-12-31
 
 ### Added

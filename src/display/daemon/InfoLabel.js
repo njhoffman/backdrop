@@ -4,6 +4,10 @@ import { readPresets } from '../../visualizer/galleryPresets.js';
 import { lookLines, selectedLooks } from '../../visualizer/selectedLooks.js';
 import { mainLive, monitorLive } from '../../visualizer/settings.js';
 import { LabelWindows, renderLabel } from '../labelWindow.js';
+import { countFrames, Usage } from '../usage.js';
+
+// How often the numbers on a label are taken anew
+export const STATS_EVERY_MS = 3000;
 
 const installedGlava = () => readGlavaVersion((file, args) => new Promise((resolve, reject) => {
   execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
@@ -12,10 +16,16 @@ const installedGlava = () => readGlavaVersion((file, args) => new Promise((resol
 // The label at the bottom right of each monitor naming the looks selected (display.info_label), for a Daemon (passed
 // in): the backdrop preset, each visualizer's gallery look and the lyrics look, a line each; no label when none is.
 // change shows it for display.info_label_seconds whenever one of them changes, always keeps it there. The daemon calls
-// update after each write of its state, which is when a look may have changed.
+// update after each write of its state, which is when a look may have changed. Under the looks (display.info_label_stats)
+// are the frames a second the wallpaper and each visualizer there draw, and how busy the processor and graphics card are,
+// taken only while a label shows.
 export class InfoLabel {
-  constructor(daemon, { windows = new LabelWindows(), render = renderLabel, glavaVersion = installedGlava, gallery = readPresets } = {}) {
-    Object.assign(this, { daemon, windows, render, glavaVersion, gallery });
+  constructor(daemon, { windows = new LabelWindows(), render = renderLabel, glavaVersion = installedGlava, gallery = readPresets, usage = new Usage(), frames = countFrames } = {}) {
+    Object.assign(this, { daemon, windows, render, glavaVersion, gallery, usage, frames });
+    // The labels that show: each monitor's { monitor, lines, width }, and the numbers last taken
+    this.shown = new Map();
+    this.numbers = { fps: new Map(), cpu: null, gpu: null };
+    this.ticking = null;
     // What each monitor's label says, shown or not, and the timers that take it away
     this.said = new Map();
     this.timers = new Map();
@@ -25,8 +35,8 @@ export class InfoLabel {
   }
 
   get settings() {
-    const { info_label: mode = 'off', info_label_seconds: seconds = 8 } = this.daemon.config.get().display ?? {};
-    return { mode, seconds };
+    const { info_label: mode = 'off', info_label_seconds: seconds = 8, info_label_stats: stats = true } = this.daemon.config.get().display ?? {};
+    return { mode, seconds, stats };
   }
 
   // One at a time; a failure (no X, no ffmpeg) is logged once until it works again
@@ -41,7 +51,7 @@ export class InfoLabel {
 
   async apply() {
     const { daemon } = this;
-    const { mode, seconds } = this.settings;
+    const { mode, seconds, stats } = this.settings;
     const switched = mode !== this.mode;
     this.mode = mode;
     if (mode === 'off' || daemon.stopping) return this.clear();
@@ -51,18 +61,86 @@ export class InfoLabel {
     for (const name of [...this.said.keys()].filter(name => !monitors.some(monitor => monitor.name === name))) await this.drop(name);
     for (const monitor of monitors) {
       const lines = this.linesOn(monitor.name);
-      const said = JSON.stringify([lines, monitor.x, monitor.y, monitor.width, monitor.height]);
+      const said = JSON.stringify([lines, stats, monitor.x, monitor.y, monitor.width, monitor.height]);
       // The looks the daemon starts with are no change; a mode just chosen shows what it will say
       const first = !this.said.has(monitor.name) && !switched;
       if (said === this.said.get(monitor.name) && !switched) continue;
       if (!lines.length) await this.drop(monitor.name);
       this.said.set(monitor.name, said);
       if (!lines.length || (mode === 'change' && first)) continue;
-      await this.windows.show(monitor, await this.render(lines, monitor));
+      const image = await this.render([...lines, ...(stats ? this.statsOn(monitor.name) : [])], monitor);
+      await this.windows.show(monitor, image);
+      this.shown.set(monitor.name, { monitor, lines, width: image.width });
       await daemon.visualizers.restack?.(monitor.name, { scan: true });
       clearTimeout(this.timers.get(monitor.name));
       this.timers.delete(monitor.name);
       if (mode === 'change') this.hideAfter(monitor.name, seconds * 1000);
+    }
+    this.tick();
+  }
+
+  // The next numbers, while a label shows; the first at once
+  tick(ms = 0) {
+    if (this.ticking) return;
+    if (!this.shown.size || !this.settings.stats) {
+      this.measured = false;
+      return;
+    }
+    const timer = setTimeout(async () => {
+      // The last label went meanwhile
+      if (!this.shown.size) {
+        this.ticking = null;
+        this.tick();
+        return;
+      }
+      const taken = await this.measure().catch(error => ({ error }));
+      // Cleared, or begun again, meanwhile
+      if (this.ticking !== timer) return;
+      this.updating = this.updating.then(() => (this.ticking === timer && !taken.error ? this.refresh(taken) : undefined))
+        .catch(error => { taken.error ??= error; });
+      await this.updating;
+      if (taken.error && !this.unmeasured) this.daemon.logger.warn('Info label numbers not taken', { error: taken.error.message });
+      this.unmeasured = Boolean(taken.error);
+      if (this.ticking !== timer) return;
+      this.ticking = null;
+      this.tick(STATS_EVERY_MS);
+    }, ms);
+    timer.unref?.();
+    this.ticking = timer;
+  }
+
+  // What draws on a monitor: the wallpaper, then its visualizers, each with its window
+  layersOn(name) {
+    const { visualizers } = this.daemon;
+    const wallpaper = this.daemon.screenOn?.(name)?.window;
+    return [...(wallpaper ? [{ name: 'wallpaper', window: wallpaper }] : []),
+      ...[...visualizers.entries?.values() ?? []].filter(entry => entry.window && entry.monitor.name === name).map(entry => ({ name: entry.instance.name.split('@')[0], window: entry.window }))];
+  }
+
+  async measure() {
+    const windows = [...this.shown.keys()].flatMap(name => this.layersOn(name).map(layer => layer.window));
+    // Counting takes a second, which is also what the other two cover the first time
+    if (!this.measured) await this.usage.read();
+    this.measured = true;
+    const fps = await this.frames([...new Set(windows)]);
+    return { fps, ...await this.usage.read() };
+  }
+
+  // The numbers as lines; what stands still is left out of the frame rates
+  statsOn(name) {
+    const { fps, cpu, gpu } = this.numbers;
+    const layers = this.layersOn(name).filter(layer => fps.get(layer.window));
+    const percent = value => (value === null ? '…' : `${value}%`);
+    return [['fps', layers.map(layer => `${fps.get(layer.window)} ${layer.name}`).join('  ') || (this.measured ? 'still' : '…')],
+      ['cpu', percent(cpu)], ...(gpu === null && this.measured ? [] : [['gpu', percent(gpu)]])];
+  }
+
+  async refresh(numbers) {
+    this.numbers = numbers;
+    for (const [name, label] of this.shown) {
+      const image = await this.render([...label.lines, ...this.statsOn(name)], label.monitor, { minWidth: label.width });
+      label.width = image.width;
+      if (this.shown.get(name) === label) await this.windows.update(label.monitor, image);
     }
   }
 
@@ -76,6 +154,7 @@ export class InfoLabel {
   hideAfter(name, ms) {
     const timer = setTimeout(() => {
       this.timers.delete(name);
+      this.shown.delete(name);
       this.updating = this.updating.then(() => this.windows.hide(name, { fade: true }))
         .catch(error => this.daemon.logger.warn('Info label failed', { error: error.message }));
     }, ms);
@@ -87,6 +166,7 @@ export class InfoLabel {
     clearTimeout(this.timers.get(name));
     this.timers.delete(name);
     this.said.delete(name);
+    this.shown.delete(name);
     await this.windows.hide(name);
   }
 
@@ -94,6 +174,10 @@ export class InfoLabel {
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
     this.said.clear();
+    this.shown.clear();
+    clearTimeout(this.ticking);
+    this.ticking = null;
+    this.measured = false;
     await this.windows.close();
   }
 

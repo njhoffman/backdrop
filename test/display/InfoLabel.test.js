@@ -18,7 +18,7 @@ describe('InfoLabel', () => {
   beforeEach(() => {
     calls = [];
     daemon = {
-      config: makeConfig({ 'display.info_label': 'change', 'display.info_label_seconds': 8 }), logger: silentLogger, stopping: false, monitorsOff: new Set(),
+      config: makeConfig({ 'display.info_label': 'change', 'display.info_label_seconds': 8, 'display.info_label_stats': false }), logger: silentLogger, stopping: false, monitorsOff: new Set(),
       monitors: new Map(MONITORS.map(monitor => [monitor.name, monitor])),
       visualizers: { active: true, live: {}, settings: { preset: 'lyrics', monitorPresets: {} }, restack: async name => calls.push(['restack', name]) }
     };
@@ -85,6 +85,96 @@ describe('InfoLabel', () => {
     expect(warn.callCount).to.equal(1);
   });
 
+  describe('with the numbers', () => {
+    let usage, rates;
+    const lines = () => said().filter(([kind]) => kind === 'lines').map(line => line.slice(1));
+    beforeEach(() => {
+      clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      daemon.config.set('display.info_label_stats', true);
+      daemon.config.set('display.info_label', 'always');
+      daemon.monitors.delete('DP-2');
+      daemon.screenOn = () => ({ window: 1 });
+      daemon.visualizers.entries = new Map([['a', { window: 2, monitor: MONITORS[0], instance: { name: 'lyrics@DP-1' } }], ['b', { window: 3, monitor: MONITORS[1], instance: { name: 'main' } }]]);
+      usage = { cpu: 12, gpu: 40 };
+      rates = new Map([[1, 30], [2, 60]]);
+      label.usage = { read: async () => ({ ...usage }) };
+      label.frames = async windows => { calls.push(['frames', ...windows]); return rates; };
+      label.windows.update = async monitor => calls.push(['update', monitor.name]);
+    });
+
+    it('says what each window draws and how busy the machine is, anew every few seconds in the same window', async () => {
+      await label.update();
+      expect(lines()).to.deep.equal([['preset lyrics', 'fps …', 'cpu …', 'gpu …']]);
+      await clock.tickAsync(0);
+      expect(said()).to.deep.equal([['frames', 1, 2], ['lines', 'preset lyrics', 'fps 30 wallpaper  60 lyrics', 'cpu 12%', 'gpu 40%'], ['update', 'DP-1']]);
+      // A still picture under a page; no card that can tell
+      rates = new Map([[1, 0], [2, 60]]);
+      usage = { cpu: 50, gpu: null };
+      await clock.tickAsync(3000);
+      expect(lines()).to.deep.equal([['preset lyrics', 'fps 60 lyrics', 'cpu 50%']]);
+      rates = new Map();
+      await clock.tickAsync(3000);
+      expect(lines()).to.deep.equal([['preset lyrics', 'fps still', 'cpu 50%']]);
+      daemon.config.set('display.info_label', 'off');
+      await label.update();
+      said();
+      await clock.tickAsync(10000);
+      expect(said()).to.deep.equal([]);
+    });
+
+    it('measures only while a label shows, and stops and begins with its setting', async () => {
+      daemon.config.set('display.info_label', 'change');
+      label.mode = 'change';
+      await label.update();
+      await clock.tickAsync(5000);
+      expect(said()).to.deep.equal([]);
+      daemon.visualizers.settings = { preset: 'ring', monitorPresets: {} };
+      await label.update();
+      await clock.tickAsync(8500);
+      expect(said().filter(([kind]) => kind === 'frames')).to.have.length(3);
+      await clock.tickAsync(10000);
+      expect(said()).to.deep.equal([]);
+      daemon.config.set('display.info_label', 'always');
+      daemon.config.set('display.info_label_stats', false);
+      await label.update();
+      await clock.tickAsync(5000);
+      expect(said()).to.deep.equal([['lines', 'preset ring'], ['show', 'DP-1'], ['restack', 'DP-1']]);
+      daemon.config.set('display.info_label_stats', true);
+      await label.update();
+      await clock.tickAsync(0);
+      expect(said().at(-1)).to.deep.equal(['update', 'DP-1']);
+    });
+
+    it('keeps the label when the numbers cannot be had, saying so once', async () => {
+      const warn = sinon.spy();
+      daemon.logger = { ...silentLogger, warn };
+      label.frames = async () => { throw new Error('no DAMAGE'); };
+      await label.update();
+      await clock.tickAsync(7000);
+      expect(warn.callCount).to.equal(1);
+      expect(label.shown.size).to.equal(1);
+    });
+  });
+
+  it('draws only the lines not drawn before, no narrower than asked', async () => {
+    const asked = [];
+    const draw = async args => {
+      const graph = args[args.indexOf('-i') + 1];
+      const [, width, height] = /s=(\d+)x(\d+)/.exec(graph).map(Number);
+      asked.push(graph.match(/drawtext/g).length / 2);
+      const rgba = Buffer.alloc(width * height * 4);
+      for (let y = 0; y < height; y++) rgba.fill(255, (y * width + 99) * 4, (y * width + 100) * 4);
+      return rgba;
+    };
+    const drawn = new Map();
+    const first = await renderLabel([['preset', 'ring'], ['cpu', '4%']], MONITORS[0], { draw, drawn });
+    const again = await renderLabel([['preset', 'ring'], ['cpu', '5%']], MONITORS[0], { draw, drawn, minWidth: 400 });
+    const back = await renderLabel([['preset', 'ring'], ['cpu', '4%']], MONITORS[0], { draw, drawn });
+    expect(asked).to.deep.equal([2, 1]);
+    expect([first.width, again.width]).to.deep.equal([100 + 2 * labelSizes(MONITORS[0]).pad, 400]);
+    expect(back.data.equals(first.data)).to.equal(true);
+  });
+
   it('keeps a name from ending its filter, and cuts the picture to the text on a rounded backing', () => {
     const { args } = textArguments([['preset', "a:b',c\\%{n}"]], labelSizes(MONITORS[0]));
     const graph = args[args.indexOf('-i') + 1];
@@ -111,12 +201,16 @@ describe('InfoLabel', () => {
       const id = await windows.show(monitor, image);
       const info = run('xwininfo', '-id', String(id));
       const mark = run('xprop', '-id', String(id), '_BACKDROP_OVERLAY');
+      const wide = await renderLabel([['preset', 'ring'], ['fps', '60 lyrics, 30 wallpaper and more']], monitor);
+      await windows.update(monitor, wide);
+      const after = run('xwininfo', '-id', String(id));
       await windows.hide('V', { fade: true });
       const left = run('xwininfo', '-root', '-tree').includes('backdrop info label');
-      console.log(JSON.stringify({ info, mark, left, open: Boolean(windows.x), right: image.width + image.margin, bottom: image.height + image.margin }));`;
+      console.log(JSON.stringify({ info, after, wide: wide.width, mark, left, open: Boolean(windows.x), right: image.width + image.margin, bottom: image.height + image.margin }));`;
     const { stdout } = await exec('xvfb-run', ['-a', '-s', '-screen 0 1280x720x24', process.execPath, '--input-type=module', '-e', script], { timeout: 25000 });
     const result = JSON.parse(stdout);
     expect(result.info).to.include('IsViewable').and.to.match(new RegExp(`Absolute upper-left X: +${1280 - result.right}\\n`)).and.to.match(new RegExp(`Absolute upper-left Y: +${720 - result.bottom}\\n`));
+    expect(result.after).to.include(`Width: ${result.wide}\n`).and.to.include(`Absolute upper-left X:  ${1280 - result.wide - (result.right - Number(/Width: (\d+)/.exec(result.info)[1]))}\n`);
     expect(result.mark).to.include('"above"');
     expect(result).to.include({ left: false, open: false });
   });
