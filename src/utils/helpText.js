@@ -272,7 +272,7 @@ the menu, opens the visualizer menu: load and save presets, each instance's look
     summary: 'Probe library files again',
     description: `Fills in missing video frame rates, or with --all checks every file's kind, size, duration and frame rate again.
 Then fingerprints items that have none, by which backdrop doctor lists the ones that look the same, and measures how
-light, colorful, detailed and moving they are, which gives them tags such as look:dark (backdrop tags look:).`,
+light, colorful, detailed and moving they are, which gives them their looks, tags such as look:dark (backdrop tags look:).`,
     examples: [
       ['backdrop rescan', 'Fill in what is missing: frame rates, fingerprints, looks'],
       ['backdrop rescan --all', 'Check every file again']
@@ -299,7 +299,7 @@ light, colorful, detailed and moving they are, which gives them tags such as loo
     examples: [
       ['backdrop tags', 'The 50 most used tags'],
       ['backdrop tags cl', 'Tags starting with cl'],
-      ['backdrop tags look:', 'What the items look like: dark, bright, calm and so on'],
+      ['backdrop tags look:', 'The named looks: dark, quiet, symmetric and your own (library.looks)'],
       ['backdrop tags --kind video --limit 0', 'Every tag of the videos']
     ],
     seeAlso: ['backdrop playlist', 'backdrop next']
@@ -310,13 +310,13 @@ light, colorful, detailed and moving they are, which gives them tags such as loo
 saved playlists, which are filters too: what is downloaded later and matches joins them.
 CONDITION compares a measure of the item, or how much of the picture a color covers, with a number (0.3 or 30%):
 NAME<N, <=, >, >=, or NAME=N..N for a range. The measures: brightness, contrast, dark, color, detail, symmetry, and for
-videos motion and jerk. The colors, which combine (dark blue) and add up (dark blue + dark green): red, orange, yellow,
+videos motion, jerk and flashes. The colors, which combine (dark blue) and add up (dark blue + dark green): red, orange, yellow,
 lime, green, teal, blue, violet, pink, brown, warm, cool, black, gray, white, dark, jewel, muted, earth, pastel and
 neon; without a number, at least 20%.`,
     usage: ['backdrop playlist [NAME]', 'backdrop playlist [filters] [--save=NAME [--replace]]', 'backdrop playlist --clear | --remove=NAME'],
     arguments: [['NAME', 'A saved playlist (display.wallpapers in the config)']],
     examples: [
-      ['backdrop playlist --tag clouds', 'Play only items tagged clouds'],
+      ['backdrop playlist --tag look:quiet look:cool', 'Play what is dark and plain, in cool colors'],
       ['backdrop playlist --where "dark blue + dark green>30%" --save "deep forest"', 'Save a playlist of pictures a third dark blue and green'],
       ['backdrop playlist "deep forest"', 'Play it'],
       ['backdrop playlist', 'Show the filter and the saved playlists'],

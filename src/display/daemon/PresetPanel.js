@@ -1,12 +1,11 @@
 import { MEASURES } from '../../library/where.js';
 import { LabelWindows } from '../labelWindow.js';
-import { looksOf } from '../../library/measure.js';
 import { describeMedia } from '../../utils/output.js';
 import { KeysPanel } from './KeysPanel.js';
 
 // The measures of a projectM preset, and of a wallpaper, that have a bar, each with the value that fills it: as far as most presets go, as in
 // milkglass-gallery. The strongest go beyond
-const BARS = { ...Object.fromEntries(Object.entries(MEASURES).map(([name, { most }]) => [name, most])), reaction: 1 };
+const BARS = { ...Object.fromEntries(Object.entries(MEASURES).filter(([name]) => name !== 'flashes').map(([name, { most }]) => [name, most])), reaction: 1 };
 const TITLE_LENGTH = 48;
 
 const short = name => (name.length > TITLE_LENGTH ? `${name.slice(0, TITLE_LENGTH - 1).trimEnd()}…` : name);
@@ -19,16 +18,18 @@ const worthColor = rated => `0x${WORTH[Math.max(0, Math.min(WORTH.length - 1, Ma
 const has = (numbers, name) => Number.isFinite(numbers?.[name]);
 const bars = numbers => Object.entries(BARS).filter(([name]) => has(numbers, name)).map(([name, most]) => ['bar', name, Math.max(0, Math.min(1, numbers[name] / most)), figure(numbers[name])]);
 
-// The panel's lines for a wallpaper: { media, rating, measure } (src/library/measure.js; null when not measured)
-export function wallpaperLines({ media, rating, measure }) {
-  const looks = measure ? looksOf(measure) : [];
+const flashesLine = ({ flashes }) => ['fact', 'flashes', `${figure(flashes)} a second`];
+
+// The panel's lines for a wallpaper: { media, rating, measure, looks } (src/library/measure.js; measure is null when not measured)
+export function wallpaperLines({ media, rating, measure, looks = [] }) {
   return [
     ['title', short(`#${media.id}  ${media.original_name ?? media.source}`)],
     ['fact', 'your rating', ratedWords(rating)],
     ['fact', 'file', describeMedia(media)],
     ...(looks.length ? [['fact', 'looks', looks.join(', ')]] : []),
     ...(measure?.colors.length ? [['swatches', 'colors', measure.colors]] : []),
-    ...(measure ? bars(measure) : [['fact', 'measures', 'none yet (backdrop rescan)']])
+    ...(measure ? bars(measure) : [['fact', 'measures', 'none yet (backdrop rescan)']]),
+    ...(has(measure, 'flashes') ? [flashesLine(measure)] : [])
   ];
 }
 
@@ -77,7 +78,7 @@ export class PresetPanel extends KeysPanel {
     const { projectm = null, media, glava = false } = this.about(name) ?? {};
     const names = this.glavaOn(name);
     if (glava) return [['title', names.join(', ')]];
-    const [title, ...rest] = media ? wallpaperLines({ media, rating: database.getLatestRating(media.id)?.rating, measure: database.getMeasure(media.id) }) : presetLines(projectm);
+    const [title, ...rest] = media ? wallpaperLines({ media, rating: database.getLatestRating(media.id)?.rating, measure: database.getMeasure(media.id), looks: database.getLooks(media.id) }) : presetLines(projectm);
     return [title, ...(names.length ? [['fact', 'glava', names.join(', ')]] : []), ...rest];
   }
 

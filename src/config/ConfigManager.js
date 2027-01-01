@@ -84,7 +84,7 @@ export function deepMerge(base, override) {
 }
 
 // Sections that check their own keys, more strictly than the defaults could (src/visualizer/settings.js)
-const SELF_CHECKED = ['visualizer', 'display.wallpapers'];
+const SELF_CHECKED = ['visualizer', 'display.wallpapers', 'library.looks'];
 
 // Keys once planned or used and now replaced: the warning says what took their place
 const REPLACED_KEYS = {
@@ -355,7 +355,8 @@ export class ConfigManager {
         trash_days: 30,
         backup_days: 7,
         backup_keep: 4,
-        min_duration: 5
+        min_duration: 5,
+        looks: {}
       },
       display: {
         wallpapers: {},

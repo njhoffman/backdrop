@@ -1,4 +1,5 @@
 import { timeRange } from '../visualizer/autoRules.js';
+import { lookProblem } from '../library/looks.js';
 import { wallpaperProblem } from '../display/wallpapers.js';
 import { SYMBOL_SETS } from '../utils/output.js';
 import { FILTER_FIELDS, parseFilterText } from '../library/filterText.js';
@@ -197,6 +198,14 @@ const SECTIONS = {
     trash_days: field(integer(0), { kind: 'integer', min: 0, help: 'Days skipped files stay in the trash; 0 keeps them' }),
     backup_days: field(integer(0), { kind: 'integer', min: 0, help: 'Days between the daemon\'s backups of the database; 0 makes none (a schema change still does)' }),
     backup_keep: field(integer(1), { kind: 'integer', min: 1, help: 'Backups of the database kept, of the daemon\'s and of those before a schema change each' }),
+    looks: field(value => {
+      if (!isObject(value)) fail('a mapping of names to conditions');
+      for (const [name, look] of Object.entries(value)) {
+        const problem = lookProblem(name, look);
+        if (problem) fail(`looks that check out ("${name}": ${problem})`);
+      }
+      return value;
+    }, { kind: 'list', help: 'Your own named looks, as YAML: name: [brightness<0.3, dark blue>30%] or name: { about: a line, where: [...] }; each is the tag look:NAME on every item that meets all its conditions, beside the built-in ones' }),
     min_duration: field(value => seconds(value, { allowZero: true }), {
       kind: 'duration', allowZero: true, help: 'Shortest video searches save and downloads fetch; 0 for any length. Imports are not checked'
     })

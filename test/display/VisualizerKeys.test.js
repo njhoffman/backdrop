@@ -405,17 +405,19 @@ describe('VisualizerKeys', () => {
       const media = { id: 7, kind: 'image', source: 'local', original_name: 'Sea.jpg', width: 3840, height: 2160 };
       let measure = null;
       daemon.screenOn = name => (name === 'DP-2' ? { media } : undefined);
-      Object.assign(daemon.database, { getLatestRating: () => ({ rating: 3 }), getMeasure: () => measure });
+      Object.assign(daemon.database, { getLatestRating: () => ({ rating: 3 }), getMeasure: () => measure, getLooks: () => (measure ? ['dark', 'colorful'] : []) });
       expect(preset.about('DP-2')).to.have.property('projectm');
       shown = null;
       expect([preset.about('DP-1'), preset.about('DP-2')]).to.deep.equal([null, { media }]);
       expect(preset.lines('DP-2').map(line => line[1])).to.deep.equal(['#7  Sea.jpg', 'your rating', 'file', 'measures']);
-      measure = { brightness: 0.1, contrast: 0.2, dark: 0, color: 0.6, detail: 0.05, symmetry: 0.7, motion: null, jerk: null, colors: ['#102030'] };
+      measure = { brightness: 0.1, contrast: 0.2, dark: 0, color: 0.6, detail: 0.05, symmetry: 0.7, motion: null, jerk: null, flashes: null, colors: ['#102030'] };
       const lines = preset.lines('DP-2');
       expect(lines[1]).to.deep.equal(['fact', 'your rating', '3 of 3']);
       expect(lines[3]).to.deep.equal(['fact', 'looks', 'dark, colorful']);
       expect(lines.slice(4).map(line => line.slice(0, 2).join(' '))).to.deep.equal(['swatches colors', 'bar brightness', 'bar contrast', 'bar dark', 'bar color', 'bar detail', 'bar symmetry']);
       expect(lines.find(line => line[1] === 'color').slice(2)).to.deep.equal([0.5, '0.6']);
+      measure.flashes = 1.5;
+      expect(preset.lines('DP-2').at(-1)).to.deep.equal(['fact', 'flashes', '1.5 a second']);
       // With the GLava look's name, which shows alone where there is no wallpaper
       daemon.infoLabel = { glavaOn: () => ['halo-nova'] };
       expect(preset.lines('DP-2')[1]).to.deep.equal(['fact', 'glava', 'halo-nova']);

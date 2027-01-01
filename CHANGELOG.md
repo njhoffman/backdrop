@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.156.0] - 2027-01-01
+
+### Added
+
+- Named looks to filter wallpapers by, one press each on the web Library page: `quiet`, `symmetric`, `soft`, `stark`, `warm`, `cool`, `night`, `earthy`, `muted`,
+  `jewel`, `smooth` and `flashing` beside the ones there were. Each is a tag (`look:quiet`), so `next`, the playlist, the lists and the menu take it too.
+- Your own looks: set conditions on the Library page and save them under a name, or write them in the config as `library.looks`.
+- How often a video flashes is measured, as milkglass does for projectM presets: on the `I` panel, the Library page and for `--where "flashes>=2"`.
+
+### Changed
+
+- Skipped items are measured too. Videos are measured once more for their flashes, by the daemon bit by bit or `backdrop rescan` at once.
+
 ## [3.155.0] - 2027-01-01
 
 ### Added

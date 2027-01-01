@@ -125,9 +125,9 @@ backdrop mode                                 # Toggle between videos and images
 backdrop mode image -m HDMI-0                 # Images on HDMI-0
 backdrop tags                                 # The 50 most used tags
 backdrop tags cl                              # Tags starting with cl
-backdrop tags look:                           # What the items look like: dark, bright, calm and so on
+backdrop tags look:                           # The named looks: dark, quiet, symmetric and your own (library.looks)
 backdrop tags --kind video --limit 0          # Every tag of the videos
-backdrop playlist --tag clouds                # Play only items tagged clouds
+backdrop playlist --tag look:quiet look:cool  # Play what is dark and plain, in cool colors
 backdrop playlist --where "dark blue + dark green>30%" --save "deep forest"  # Save a playlist of pictures a third dark blue and green
 backdrop playlist "deep forest"               # Play it
 backdrop playlist                             # Show the filter and the saved playlists
@@ -260,12 +260,28 @@ many items carry each, and `backdrop playlist --tag ocean` keeps the wallpaper t
 a monitor the filter leaves nothing for (too small, or the wrong mode) plays everything and says so.
 
 Every item is measured as it comes in, and `--where` filters by that: by a measure (`brightness`, `contrast`, `dark`, `color`,
-`detail`, `symmetry`, and for videos `motion` and `jerk`) or by how much of the picture a color covers:
+`detail`, `symmetry`, and for videos `motion`, `jerk` and `flashes`) or by how much of the picture a color covers:
 
 ```bash
 backdrop playlist --where "dark blue + dark green>30%" "motion<0.005" --save "deep forest"
 backdrop playlist "deep forest"     # play it; later downloads that match join it
 backdrop next --where "pastel" "brightness>0.5"
+```
+
+Common combinations have a name, a look, which is a tag: `dark`, `bright`, `soft`, `stark`, `quiet` (easy behind windows), `plain`, `busy`, `symmetric`, `gray`,
+`colorful`, `warm`, `cool`, `night`, `earthy`, `muted`, `jewel`, and for videos `calm`, `smooth`, `lively`, `jerky` and `flashing`. Make your own in the config,
+or on the web Library page from the conditions set there:
+
+```yaml
+library:
+  looks:
+    deep-forest: [dark green + jewel green>25%, motion<0.005]
+```
+
+```bash
+backdrop playlist --tag look:quiet look:cool
+backdrop next --tag look:deep-forest
+backdrop tags look:                 # every look with how many items have it
 ```
 
 Colors combine a tone (`dark`, `jewel`, `muted`, `earth`, `pastel`, `neon`) with a hue (`red`, `orange`, `yellow`, `lime`, `green`,

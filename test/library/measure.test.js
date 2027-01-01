@@ -6,17 +6,18 @@ import fs from 'fs-extra';
 import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { Measuring } from '../../src/display/daemon/Measuring.js';
-import { HEIGHT, LOOKS, WIDTH, looksOf, measure, measureFrames, storeMeasure } from '../../src/library/measure.js';
+import { LOOKS, lookProblem, looksWith } from '../../src/library/looks.js';
+import { HEIGHT, WIDTH, measure, measureFrames, storeMeasure } from '../../src/library/measure.js';
 import { silentLogger } from '../helpers/fakes.js';
 import { hasCommand } from '../helpers/require.js';
 
 const frame = color => Buffer.from(Array.from({ length: WIDTH * HEIGHT }, (_, index) => (typeof color === 'function' ? color(index % WIDTH, Math.floor(index / WIDTH)) : color)).flat());
-const NUMBERS = { brightness: 0.4, contrast: 0.3, dark: 0.1, color: 0.2, detail: 0.05, symmetry: 0.2, motion: 0.004, jerk: 0.1, colors: ['#336699'], shares: { 'blue.3.2': 1 } };
+const NUMBERS = { brightness: 0.4, contrast: 0.3, dark: 0.1, color: 0.2, detail: 0.05, symmetry: 0.2, motion: 0.004, jerk: 0.1, flashes: 0, colors: ['#336699'], shares: { 'blue.3.2': 0.6, 'none.3.0': 0.4 } };
 
 describe('how an item looks', () => {
   it('is told in numbers: light, color, detail and the main colors', () => {
     const blue = measureFrames([frame([0, 0, 255])]);
-    expect(blue).to.deep.include({ contrast: 0, dark: 0, detail: 0, motion: null, jerk: null, colors: ['#0000ff'] });
+    expect(blue).to.deep.include({ contrast: 0, dark: 0, detail: 0, motion: null, jerk: null, flashes: null, colors: ['#0000ff'] });
     expect(blue.shares).to.deep.equal({ 'blue.1.4': 1 });
     expect(blue.brightness).to.be.closeTo(0.114, 0.001);
     expect(measureFrames([frame([128, 128, 128])])).to.deep.include({ color: 0, brightness: 0.502, colors: ['#808080'] });
@@ -44,12 +45,30 @@ describe('how an item looks', () => {
     expect(measureFrames([Buffer.concat([100, 100].map(gray))], { fps: 30, moving: true })).to.deep.include({ motion: 0, jerk: 0 });
   });
 
-  it('comes to looks, each with its words', () => {
-    expect(looksOf(NUMBERS)).to.deep.equal([]);
-    expect(looksOf({ ...NUMBERS, brightness: 0.1, color: 0.01, detail: 0.01, motion: 0.0001 })).to.deep.equal(['dark', 'gray', 'plain', 'calm']);
-    expect(looksOf({ ...NUMBERS, brightness: 0.7, color: 0.5, detail: 0.2, motion: 0.05, jerk: 0.9 })).to.deep.equal(['bright', 'colorful', 'busy', 'lively', 'jerky']);
-    expect(looksOf({ ...NUMBERS, motion: null, jerk: null })).to.deep.equal([]);
-    for (const { about } of Object.values(LOOKS)) expect(about).to.match(/^[A-Z].{5,60}[^.]$/);
+  it('has looks that check out, each with its words, and the user\'s own over them', () => {
+    for (const [name, look] of Object.entries(LOOKS)) {
+      expect(lookProblem(name, look), name).to.equal(null);
+      expect(look.about, name).to.match(/^[A-Z].{5,60}[^.]$/);
+    }
+    const all = looksWith({ night: 'brightness<0.1', forest: { about: 'Woods', where: ['green>30%'] } });
+    expect(Object.keys(all).slice(0, 3)).to.deep.equal(['night', 'forest', 'dark']);
+    expect(all.night).to.deep.equal({ about: 'brightness<0.1', where: ['brightness<0.1'], own: true });
+    expect([all.forest.about, all.dark.own]).to.deep.equal(['Woods', false]);
+    for (const [name, value, problem] of [['Deep Forest', 'green', /lowercase/], ['a', [], /conditions/], ['a', 'brightness', /number/], ['a', { where: 'green', x: 1 }, /x/], ['a', null, /conditions/]]) {
+      expect(lookProblem(name, value), name).to.match(problem);
+    }
+  });
+
+  it('is told of a video by how often its light goes there and back, which a cut does not', () => {
+    const flashes = (values, fps = 30) => measureFrames([Buffer.concat(values.map(value => frame([value, value, value])))], { fps, moving: true }).flashes;
+    const square = Array.from({ length: 60 }, (_, index) => (Math.floor(index / 5) % 2 ? 200 : 40));
+    expect(flashes(square)).to.be.within(2.5, 3);
+    expect(flashes(square, 60)).to.be.within(5, 6);
+    expect(flashes([...Array(30).fill(40), ...Array(30).fill(200)]), 'a cut').to.equal(0);
+    expect(flashes(Array.from({ length: 60 }, (_, index) => 100 + (index % 2) * 20)), 'a flicker too faint').to.equal(0);
+    // Only the first frames of each read say how it moves
+    const still = [...Array(10).fill(40), ...Array(10).fill(200)].map(value => frame([value, value, value]));
+    expect(measureFrames([Buffer.concat(still)], { fps: 30, moving: true }).motion).to.equal(0);
   });
 
   it('reads an image once and a video at three points, from the keyframe before each', async () => {
@@ -60,6 +79,7 @@ describe('how an item looks', () => {
     await measure({ kind: 'video', path: '/a.mp4', duration: 100, fps: 30 }, { exec });
     expect(exec.args.map(([, args]) => args[args.indexOf('-ss') + 1])).to.deep.equal(['20', '50', '80']);
     expect(exec.args[0][1]).to.include.members(['-noaccurate_seek', 'passthrough', '8']);
+    expect(exec.args.map(([, args]) => args[args.indexOf('-frames:v') + 1]), 'two seconds in the middle').to.deep.equal(['8', '60', '8']);
     exec.resetHistory();
     await measure({ kind: 'gif', path: '/a.gif', duration: 1 }, { exec });
     expect(exec.callCount).to.equal(1);
@@ -109,7 +129,7 @@ describe('how an item looks', () => {
       expect(db.withoutMeasure()).to.have.length(1);
     });
 
-    it('is measured again when it was before symmetry or the shares were', async () => {
+    it('is measured again when it was before symmetry, the shares or a video\'s flashes were', async () => {
       db.setMeasure(media.id, NUMBERS, media.sha256);
       db.db.exec('UPDATE measures SET symmetry = NULL');
       expect(db.getMeasure(media.id)).to.deep.equal({ ...NUMBERS, symmetry: null });
@@ -119,6 +139,29 @@ describe('how an item looks', () => {
       db.db.exec('UPDATE measures SET shares = NULL');
       expect(db.getMeasure(media.id)).to.deep.equal({ ...NUMBERS, shares: null });
       expect(db.withoutMeasure()).to.have.length(1);
+      db.setMeasure(media.id, { ...NUMBERS, flashes: null }, media.sha256);
+      expect(db.withoutMeasure()).to.have.length(1);
+      // A skipped one too; an image has none
+      db.addRating(media.id, 0);
+      expect(db.withoutMeasure()).to.have.length(1);
+      db.updateMedia(media.id, { kind: 'image' });
+      expect(db.withoutMeasure()).to.deep.equal([]);
+    });
+
+    it('is tagged with every look it meets, all items again when the looks change', () => {
+      const looks = item => { db.setMeasure(media.id, { ...NUMBERS, ...item }, media.sha256); return db.getLooks(media.id); };
+      expect(looks({})).to.deep.equal([]);
+      expect(looks({ brightness: 0.1, color: 0.01, detail: 0.01, motion: 0.0001 })).to.deep.equal(['dark', 'quiet', 'plain', 'gray', 'calm']);
+      expect(looks({ brightness: 0.7, color: 0.5, detail: 0.2, motion: 0.05, jerk: 0.9, flashes: 3 })).to.deep.equal(['bright', 'busy', 'colorful', 'lively', 'jerky', 'flashing']);
+      expect(looks({ motion: null, jerk: null, flashes: null, symmetry: 0.9 })).to.deep.equal(['symmetric']);
+      db.setLooks({ sea: ['blue>50%', 'contrast<0.5'], symmetric: 'symmetry>0.95' });
+      expect(db.getLooks(media.id)).to.deep.equal(['sea']);
+      expect(db.findMedia({ tags: ['look:sea'] })).to.have.length(1);
+      const run = sinon.spy(db, 'tagLooks');
+      db.setLooks({ sea: ['blue>50%', 'contrast<0.5'], symmetric: 'symmetry>0.95' });
+      expect(run.called, 'the same ones').to.equal(false);
+      db.setLooks({});
+      expect(db.getLooks(media.id)).to.deep.equal(['symmetric']);
     });
 
     it('is found by its numbers and colors, and not before it is measured', () => {

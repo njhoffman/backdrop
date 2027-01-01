@@ -53,9 +53,16 @@
     </form>
 
     <section class="panel looks-panel" aria-label="Looks, colors and playlists">
+      <div id="named-looks" class="chips" role="group" aria-label="Looks"></div>
       <ul id="conditions" class="chips" aria-label="Conditions in force" hidden></ul>
+      <form id="save-look" class="controls" autocomplete="off" hidden>
+        <label class="field"><span class="label">Save these conditions as a look</span>
+          <input name="name" size="18" maxlength="40" placeholder="deep-forest">
+        </label>
+        <div class="field"><button>Save look</button></div>
+      </form>
       <details id="looks">
-        <summary>Looks and colors</summary>
+        <summary>Measures and colors</summary>
         <div id="measures" class="measures"></div>
         <fieldset class="colors" id="color-picker">
           <legend>Color</legend>

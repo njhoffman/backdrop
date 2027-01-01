@@ -6,6 +6,7 @@ import { countCell, sharesOf } from './colors.js';
 //
 // A video is read at three points, eight frames each from the keyframe before it: the frames between a keyframe and an
 // exact time take most of the decoding (12 s of CPU against 3 for a 4K video), and brightness came within 0.02 either way.
+// The middle one goes on for two seconds, in which its flashes are counted.
 export const WIDTH = 96;
 export const HEIGHT = 54;
 const FRAMES = 8;
@@ -17,6 +18,10 @@ const MOTION_FPS = 30;
 // Colors closer than this are one
 const NEAR_COLOR = 90;
 const TIMEOUT_MS = 60_000;
+// It flashes when its light moves this far (of 255), there and back; counted over this long, in no more frames than these
+const FLASH = 25;
+const FLASH_SECONDS = 2;
+const FLASH_FRAMES = 120;
 
 // Brightness, contrast, dark (the share that is), color (after Hasler and Süsstrunk) and detail of one frame, its
 // colors added to bins and, by the share each has, to cells; and its symmetry, left to right, against how alike it is to itself moved aside: an even picture is not
@@ -61,6 +66,37 @@ function look(pixels, at, bins, cells) {
     symmetry: shifted < count ? 0 : Math.max(0, 1 - mirrored / shifted) };
 }
 
+// How light a frame is on the whole, 0 to 255
+function light(pixels, at) {
+  const count = WIDTH * HEIGHT;
+  let sum = 0;
+  for (let p = at; p < at + count * 3; p += 3) sum += 0.299 * pixels[p] + 0.587 * pixels[p + 1] + 0.114 * pixels[p + 2];
+  return sum / count;
+}
+
+// How many times a second the light goes there and back, from that of frames after each other. A cut goes only there
+function flashesIn(lights, fps) {
+  let [turns, way, high, low] = [0, 0, lights[0], lights[0]];
+  const turn = to => {
+    if (way !== 0) turns++;
+    way = to;
+  };
+  for (const now of lights) {
+    high = Math.max(high, now);
+    low = Math.min(low, now);
+    if (way !== 1 && now - low >= FLASH) {
+      turn(1);
+      high = now;
+    } else if (way !== -1 && high - now >= FLASH) {
+      turn(-1);
+      low = now;
+    }
+    if (way === 1) low = Math.min(high, now);
+    if (way === -1) high = Math.max(low, now);
+  }
+  return turns / 2 / (lights.length / fps);
+}
+
 // How far two frames after each other are apart, 0 to 1
 function change(pixels, before, after) {
   const size = WIDTH * HEIGHT * 3;
@@ -100,9 +136,12 @@ export function measureFrames(reads, { fps = null, moving = false } = {}) {
   const looks = [];
   const moves = [];
   const jerks = [];
+  let lights = [];
   for (const pixels of reads) {
-    const frames = Math.floor(pixels.length / size);
-    if (!frames) continue;
+    const all = Math.floor(pixels.length / size);
+    if (!all) continue;
+    if (moving && all > lights.length) lights = Array.from({ length: all }, (_, index) => light(pixels, index * size));
+    const frames = Math.min(all, FRAMES);
     // The first frame says what the others do: eight take a third of a second
     looks.push(look(pixels, 0, bins, cells));
     const steps = Array.from({ length: frames - 1 }, (_, index) => change(pixels, index * size, (index + 1) * size));
@@ -116,40 +155,29 @@ export function measureFrames(reads, { fps = null, moving = false } = {}) {
     motion: moving ? rounded(motion * (fps || MOTION_FPS) / MOTION_FPS) : null,
     // How unevenly it moves, against how much
     jerk: moving ? rounded(motion > 0 && jerks.length ? mean(jerks) / motion : 0) : null,
+    flashes: moving ? rounded(flashesIn(lights, fps || MOTION_FPS)) : null,
     colors: mainColors(bins),
     // How much of it each color covers (colors.js)
     shares: sharesOf(cells)
   };
 }
 
-// An item's numbers, { brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors, shares }; motion and
-// jerk are null for an image. Rejects when ffmpeg cannot decode it. signal: ends ffmpeg.
+// An item's numbers, { brightness, contrast, dark, color, detail, symmetry, motion, jerk, flashes, colors, shares }; motion,
+// jerk and flashes are null for an image. Rejects when ffmpeg cannot decode it. signal: ends ffmpeg.
 export async function measure(media, { exec = decode, signal } = {}) {
   const moving = media.kind !== 'image';
   const filter = `scale=${WIDTH}:${HEIGHT}:flags=area,format=rgb24`;
-  const read = before => exec('nice', ['-n', '19', 'ffmpeg', '-v', 'error', '-threads', '2', ...before, '-i', media.path, '-an',
-    ...(moving ? ['-fps_mode', 'passthrough'] : []), '-frames:v', String(moving ? FRAMES : 1), '-vf', filter, '-f', 'rawvideo', 'pipe:1'], { timeout: TIMEOUT_MS, signal });
+  const read = (before, frames = FRAMES) => exec('nice', ['-n', '19', 'ffmpeg', '-v', 'error', '-threads', '2', ...before, '-i', media.path, '-an',
+    ...(moving ? ['-fps_mode', 'passthrough'] : []), '-frames:v', String(moving ? frames : 1), '-vf', filter, '-f', 'rawvideo', 'pipe:1'], { timeout: TIMEOUT_MS, signal });
   if (!moving) return measureFrames([await read([])]);
   const reads = [];
-  for (const point of media.duration > 2 ? POINTS : [0]) reads.push(await read(['-noaccurate_seek', '-ss', String((media.duration || 0) * point)]));
+  const points = media.duration > 2 ? POINTS : [0];
+  const long = Math.min(FLASH_FRAMES, Math.max(FRAMES, Math.round(FLASH_SECONDS * (media.fps || MOTION_FPS))));
+  for (const [index, point] of points.entries()) {
+    reads.push(await read(['-noaccurate_seek', '-ss', String((media.duration || 0) * point)], index === Math.floor(points.length / 2) ? long : FRAMES));
+  }
   return measureFrames(reads, { fps: media.fps, moving });
 }
-
-// What the numbers come to in words, kept as tags (look:dark) so that every tag filter takes them. The limits are from a real
-// library (2027-01-01): each holds the outer tenth to quarter of its items.
-export const LOOKS = {
-  dark: { about: 'Dark on the whole', has: item => item.brightness < 0.25 },
-  bright: { about: 'Bright on the whole', has: item => item.brightness > 0.5 },
-  gray: { about: 'Gray, or nearly', has: item => item.color < 0.08 },
-  colorful: { about: 'Strong or varied colors', has: item => item.color > 0.3 },
-  plain: { about: 'Little detail, easy on windows and text over it', has: item => item.detail < 0.025 },
-  busy: { about: 'Full of fine detail', has: item => item.detail > 0.09 },
-  calm: { about: 'A video that hardly moves', has: item => item.motion !== null && item.motion < 0.0015 },
-  lively: { about: 'A video that moves a lot', has: item => item.motion !== null && item.motion > 0.01 },
-  jerky: { about: 'A video that moves in jumps', has: item => item.motion !== null && item.motion >= 0.0015 && item.jerk > 0.4 }
-};
-export const LOOK_PREFIX = 'look:';
-export const looksOf = item => Object.keys(LOOKS).filter(name => LOOKS[name].has(item));
 
 // Measures an item and keeps it, for callers to which a failure is no matter (it is tried again by rescan); whether it was
 export async function storeMeasure(database, media, { make = measure, logger, signal } = {}) {

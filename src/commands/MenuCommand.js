@@ -23,7 +23,7 @@ import { SETTING_COLORS, SETTING_STEPS, STEP_LIMITS, SWATCHES, moduleSettings, s
 import { styleFields } from '../visualizer/styleFields.js';
 import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_LATER_EFFECTS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, PRESET_KINDS, PRESET_KIND_WORDS, presetKind, presetsOf, presetSummary, mainLive, monitorLive, deepMerge } from '../visualizer/settings.js';
 import { byLayout, LAYOUTS, presetLayout } from '../visualizer/layouts.js';
-import { LOOK_PREFIX } from '../library/measure.js';
+import { LOOK_PREFIX } from '../library/looks.js';
 import { fontAbout, fontFace, installedFonts } from '../visualizer/fonts.js';
 import { rateLook, ratingsOf } from '../visualizer/lookRatings.js';
 import { RATINGS, pickRated, ratePreset, readRatings } from '../visualizer/presetRatings.js';

@@ -13,7 +13,8 @@ export const MEASURES = {
   detail: { most: 0.15, about: 'How much fine detail it has' },
   symmetry: { most: 1, about: 'How alike its left and right sides are' },
   motion: { most: 0.2, about: 'How much it moves (videos)' },
-  jerk: { most: 1, about: 'How unevenly it moves (videos)' }
+  jerk: { most: 1, about: 'How unevenly it moves (videos)' },
+  flashes: { most: 5, about: 'How many times a second it flashes (videos)' }
 };
 // What a color named without an amount must cover
 export const SOME = 0.2;

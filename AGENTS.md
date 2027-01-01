@@ -212,8 +212,8 @@ Requires Node.js 22.22.2+, 24.15+ or 26+ (`@inquirer/prompts` 10; the built-in `
   in path order, and runs one import at a time across processes (`importLock.js`: the CLI waits, the daemon skips);
   with `library.watch_imports` the daemon's `ImportWatcher` imports again when a folder changes; `probe.js` wraps ffprobe (kind, rotation-corrected size, duration); `match.js` turns `--query`/`--tag`/`--keywords`
   into `findMedia` filters for `pending`, `download`, the lists and `next`.
-- **Looks** (`src/library/measure.js`, `daemon/Measuring.js`, v19 `measures`) - each item's brightness, color, detail and motion, and the `look:` tags they come to (origin
-  `look` in `media_tags`, kept by `refreshTags`); the limits in `LOOKS` were set on a real library.
+- **Looks** (`src/library/measure.js`, `daemon/Measuring.js`, v19 `measures`) - each item's brightness, color, detail and motion, and the named looks (`src/library/looks.js`: conditions of `where.js` under a
+  word, built in or the user's `library.looks`), tags `look:NAME` of origin `look` in `media_tags` (`tagLooks`, and `setLooks` when they change); the limits in `LOOKS` were set on a real library.
 - **Conditions and saved playlists** (`src/library/where.js`, `colors.js`, `src/services/PlaylistService.js`) - a filter is lists under `FILTER_FIELDS` (`filterText.js`: tag, query,
   keywords, where), which every place taking filters loops over: add a field there. A `where` text becomes SQL in `whereSql` (`color_share` is a function of the database);
   a color word is a set of OKLCH cells of `measures.shares`: changing `HUES`, `LIGHT` or `CHROMA` needs every item measured again, a word does not. Saved playlists are `display.wallpapers`.

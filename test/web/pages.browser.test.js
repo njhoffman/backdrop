@@ -172,7 +172,9 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     };
     library = {
       list: sinon.stub().returns({ total: 1, page: 1, pages: 1, per_page: 48, items: [item] }),
+      looks: { save: sinon.stub().resolves('deep-sea'), list: sinon.stub().returns([{ name: 'deep-sea', tag: 'look:deep-sea', about: 'x', where: ['blue>30%'], own: true, count: 4 }]), remove: sinon.stub().resolves() },
       facets: sinon.stub().returns({ tags: [{ tag: 'ocean', count: 1 }], queries: [],
+        looks: [{ name: 'quiet', tag: 'look:quiet', about: 'Dark', where: ['brightness<0.35'], own: false, count: 7 }, { name: 'neon', tag: 'look:neon', about: 'Glows', where: ['neon'], own: false, count: 0 }],
         measures: [{ name: 'brightness', about: 'Light', spread: Array.from({ length: 21 }, (_, step) => step / 20) }],
         colors: [{ name: 'dark', group: 'tone', about: 'Dark', swatch: null }, { name: 'blue', group: 'hue', about: 'Blues', swatch: '#3478d8' }, { name: 'green', group: 'hue', about: 'Greens', swatch: '#35a852' }] }),
       item: sinon.stub().returns({ ...item, measured: { colors: ['#203040'] },
@@ -557,6 +559,12 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     await page.waitForFunction(() => document.querySelector('.toast')?.textContent.startsWith('Playlist set'));
     expect(display.playlist.lastCall.args[0]).to.deep.equal({ tag: ['ocean', 'night'] });
     // Conditions: put together from colors, with a slider and typed, each a chip and in the address
+    // A named look is one press, and another takes it away; one no item has is not offered
+    expect(await page.$$eval('#named-looks button', buttons => buttons.map(button => button.textContent))).to.deep.equal(['quiet 7']);
+    await page.click('#named-looks button');
+    await page.waitForFunction(() => new URLSearchParams(location.search).get('tag') === 'ocean night look:quiet');
+    expect(library.list.lastCall.args[0].tag).to.deep.equal(['ocean', 'night', 'look:quiet']);
+    await page.click('#named-looks button');
     await page.click('#looks summary');
     for (const word of ['dark', 'blue', 'green']) await page.click(`#color-picker [data-word="${word}"]`);
     await page.click('#add-color');
@@ -572,6 +580,15 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     await page.press('#playlists input[name="name"]', 'Enter');
     await page.waitForFunction(() => document.querySelector('.toast')?.textContent.startsWith('Saved "mine"'));
     expect(display.playlists.save.lastCall.args).to.deep.equal(['mine', { tag: ['ocean', 'night'], where: conditions }, { replace: false }]);
+    // The conditions as a look of one's own, which takes their place as a tag
+    await page.fill('#save-look input', 'Deep Sea');
+    await page.press('#save-look input', 'Enter');
+    await page.waitForSelector('#named-looks [data-look="deep-sea"][aria-pressed="true"]');
+    expect(library.looks.save.lastCall.args).to.deep.equal(['deep-sea', conditions, { replace: false }]);
+    expect(await page.inputValue('input[name="tag"]')).to.equal('ocean night look:deep-sea');
+    expect(await page.isHidden('#conditions')).to.equal(true);
+    await page.click('#named-looks [data-look="deep-sea"]');
+    expect(await page.inputValue('input[name="tag"]')).to.equal('ocean night');
     // A saved one picked puts its filters in the form
     await page.selectOption('#playlists select', 'sea');
     await page.waitForFunction(() => document.querySelectorAll('#conditions button').length === 1);

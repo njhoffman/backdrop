@@ -71,11 +71,13 @@ IPC socket) would break a wallpaper.
   `display.image_duration` seconds). Only one mode plays at a time, on all monitors. `backdrop mode` toggles,
   `backdrop mode video|image` sets it; the mode is stored in the database and survives restarts.
 - **Looks** (`src/library/measure.js`, schema v19 `measures`): each item is measured once: brightness, contrast, the share that is dark, color,
-  detail, symmetry (v20), main colors and, for a video, how much and how unevenly it moves, by the same formulas as milkglass's analysis of projectM's presets. A
-  video is read at three points from the keyframe before each (1.5 to 3 s of CPU). Imports and downloads measure new items, `rescan` the rest at once,
-  and the daemon (`daemon/Measuring.js`) one every 15 s while the 1-minute load per CPU is under 0.5. What the numbers come to (`LOOKS`) are
-  tags with origin `look` (`look:dark`, `bright`, `gray`, `colorful`, `plain`, `busy`, `calm`, `lively`, `jerky`), so every tag filter takes them:
-  `next --tag look:dark`, the playlist, the lists, the menu, the web page and wallpaper presets.
+  detail, symmetry (v20), main colors and, for a video, how much and how unevenly it moves and how often it flashes (v22), by the same formulas as milkglass's analysis of projectM's presets. A
+  video is read at three points from the keyframe before each (1.5 to 3 s of CPU), the middle one for two seconds. Imports and downloads measure new items, `rescan` the rest at once,
+  and the daemon (`daemon/Measuring.js`) one every 15 s while the 1-minute load per CPU is under 0.5; skipped items too.
+- **Named looks** (`src/library/looks.js`): a few conditions under one word, built in (`dark`, `quiet`, `symmetric`, `night`, `calm`, `flashing`, ...) or the
+  user's own (`library.looks`, which the web Library page saves and deletes, `LooksService`). Each is a tag with origin `look` (`look:dark`) on every item that
+  meets all of them, so every tag filter takes it: `next --tag look:dark`, the playlist, the lists, the menu, the web page and wallpaper presets.
+  Every start compares the looks with those the tags were made by (`setLooks`) and tags the library again when they differ.
   **Conditions** (`src/library/where.js`: `--where`, `where` in the wallpaper presets and the schedule) filter by the numbers themselves
   (`brightness<0.3`, `motion=0.002..0.01`) and by how much of the picture a color covers (`dark blue + dark green>30%`). Colors are told in
   OKLCH (`src/library/colors.js`), where one lightness looks as light in every hue: each pixel falls into a cell by hue, lightness and chroma, the cells'

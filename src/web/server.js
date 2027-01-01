@@ -303,6 +303,17 @@ export class WebServer {
         await this.display.playlists.remove(decodeURIComponent(match[1]));
         return { ...changed, playlists: this.display.playlists.list() };
       }],
+      // The named looks (LooksService): POST keeps { where } (conditions) under name ({ replace } over one there is), DELETE drops one of
+      // the user's. Both answer with the list, which the facets have too
+      ['POST', /^\/api\/looks\/([^/]+)$/, async (request, match) => {
+        const body = await this.body(request);
+        const name = await this.library.looks.save(decodeURIComponent(match[1]), this.lookFilters({ where: body.where }).where, { replace: body.replace === true });
+        return { ...changed, name, looks: this.library.looks.list() };
+      }],
+      ['DELETE', /^\/api\/looks\/([^/]+)$/, async (request, match) => {
+        await this.library.looks.remove(decodeURIComponent(match[1]));
+        return { ...changed, looks: this.library.looks.list() };
+      }],
       ['POST', /^\/api\/daemon$/, async request => {
         const { running } = await this.body(request);
         if (typeof running !== 'boolean') throw new HttpError(400, 'Give running as true or false');

@@ -5,7 +5,8 @@ import { IMPORT_CONCURRENCY } from '../library/Importer.js';
 import { inOrder } from '../utils/pool.js';
 import { DisplayControl } from '../display/DisplayControl.js';
 import { out, fmt, ProgressBar, displayPath, formatClock, formatFps } from '../utils/output.js';
-import { LOOK_PREFIX, storeMeasure } from '../library/measure.js';
+import { LOOK_PREFIX } from '../library/looks.js';
+import { storeMeasure } from '../library/measure.js';
 import { storeFingerprint } from '../library/similar.js';
 
 // Fields a probe can correct; fps alone never changes what a monitor may play

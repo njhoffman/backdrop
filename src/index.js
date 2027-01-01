@@ -59,6 +59,7 @@ class BackdropApp {
       const { Logger } = await import('./utils/Logger.js');
       this.logger = new Logger(config.paths.logfile);
       this.database.initialize(config.paths.database, { backupKeep: config.library.backup_keep });
+      this.database.setLooks(config.library.looks);
       const { migrationBackup: backup } = this.database;
       if (backup?.path) this.logger.info('Database backed up before its migration', backup);
       else if (backup) this.logger.warn('The database was migrated without a backup', backup);

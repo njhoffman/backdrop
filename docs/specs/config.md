@@ -45,6 +45,8 @@ library:
   backup_keep: 4           # copies kept, of the daemon's and of those made before a schema change each
   min_duration: 5          # shortest video a search saves and a download fetches (checked again on the file);
                            #   0 for any length. Imports are not checked
+  looks: {}                # your own named looks: name: [conditions], as --where takes them, or name: { about, where }; each is the
+                           #   tag look:NAME on the items that meet them all, beside the built-in ones (dark, quiet, symmetric, ...), and goes over one of its name
 
 display:
   wallpapers: {}           # wallpaper presets, the saved playlists of backdrop playlist NAME, which a visualizer preset names with wallpaper: <name>:

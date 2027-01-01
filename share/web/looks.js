@@ -1,10 +1,12 @@
-// The Library page's filters by what the items look like (docs/specs/web.md): a slider with two ends per measure, colors put
+// The Library page's filters by what the items look like (docs/specs/web.md): the named looks, one press each (a tag, look:dark, in the
+// Tag field), which the conditions in force can be saved as; a slider with two ends per measure, colors put
 // together from tones and hues, and conditions typed as --where takes them (src/library/where.js). Each is one condition, a
 // text in looks.where, shown as a chip that takes it away; and the analysis in the details dialog.
-import { $, toast, get } from './common.js';
+import { $, act, get, post, request, toast } from './common.js';
 
 let changed = () => {};
 let measures = [];
+let named = [];
 const figure = number => String(Number(number.toPrecision(3)));
 const percent = share => `${Math.round(share * 100)}%`;
 const comparison = /^([a-z]+)\s*(<=|>=|<|>|=)\s*([\d.]+)(%?)(?:\s*\.\.\s*([\d.]+)(%?))?$/i;
@@ -25,12 +27,15 @@ export const looks = {
   set(where) {
     this.where = [...new Set(where)];
     draw();
+    drawNamed();
   },
   // The facets, once they are here
   offer(facets) {
     measures = facets.measures ?? [];
     drawMeasures();
     drawWords(facets.colors ?? []);
+    named = facets.looks ?? [];
+    drawNamed();
     draw();
   }
 };
@@ -40,9 +45,68 @@ function change(where) {
   changed();
 }
 
+// The Tag field's words: the looks pressed are among them
+const tagField = () => $('#filters').elements.tag;
+const tagsIn = () => tagField().value.split(/[,\s]+/).filter(Boolean);
+
+function setTags(tags) {
+  tagField().value = tags.join(' ');
+  drawNamed();
+  changed();
+}
+
+// Each look with how many items have it, the user's own first; one of theirs, pressed, can be deleted
+export function drawNamed() {
+  const tags = tagsIn();
+  const row = $('#named-looks');
+  const focused = row.contains(document.activeElement) ? document.activeElement.dataset.look : null;
+  row.replaceChildren(...named.filter(look => look.count || look.own || tags.includes(look.tag)).flatMap(look => {
+    const pressed = tags.includes(look.tag);
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'chip', title: `${look.about} (${look.where.join(', ')})`, textContent: `${look.name} ${look.count}` });
+    button.dataset.look = look.name;
+    button.classList.toggle('own', look.own);
+    button.setAttribute('aria-pressed', String(pressed));
+    button.addEventListener('click', () => setTags(pressed ? tagsIn().filter(tag => tag !== look.tag) : [...tagsIn(), look.tag]));
+    if (!look.own || !pressed) return [button];
+    const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'chip danger', textContent: `Delete ${look.name}` });
+    remove.addEventListener('click', () => {
+      if (!confirm(`Delete the look "${look.name}"? Its items stay.`)) return;
+      act(async () => {
+        named = (await request('DELETE', `/api/looks/${encodeURIComponent(look.name)}`)).looks;
+        setTags(tagsIn().filter(tag => tag !== look.tag || named.some(other => other.tag === tag)));
+        toast(`Deleted the look "${look.name}"`);
+      });
+    });
+    return [button, remove];
+  }));
+  if (focused) row.querySelector(`[data-look="${focused}"]`)?.focus();
+}
+
+function bindSaving() {
+  const form = $('#save-look');
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const name = form.elements.name.value.trim().toLowerCase().replace(/[\s_]+/g, '-');
+    if (!name) return toast('Give the look a name', true);
+    const there = named.find(look => look.name === name);
+    if (there && !confirm(there.own ? `Replace the look "${name}" with these conditions?` : `"${name}" is built in. Use these conditions for it instead?`)) return;
+    act(async () => {
+      const saved = await post(`/api/looks/${encodeURIComponent(name)}`, { where: looks.where, replace: Boolean(there) });
+      named = saved.looks;
+      form.reset();
+      // The look stands for its conditions from here on
+      looks.where = [];
+      draw();
+      const tag = `look:${saved.name}`;
+      setTags([...tagsIn().filter(other => other !== tag), tag]);
+      toast(`Saved the look "${saved.name}"; it is the tag ${tag} everywhere`);
+    });
+  });
+}
+
 function draw() {
   const list = $('#conditions');
-  list.hidden = !looks.where.length;
+  list.hidden = $('#save-look').hidden = !looks.where.length;
   list.replaceChildren(...looks.where.map(text => {
     const item = document.createElement('li');
     const button = document.createElement('button');
@@ -171,6 +235,8 @@ function onColor() {
 
 export function bindLooks(load) {
   changed = load;
+  bindSaving();
+  tagField().addEventListener('input', drawNamed);
   $('#color-share').addEventListener('input', onColor);
   $('#add-color').addEventListener('click', () => {
     const text = `${colorText()}>=${$('#color-share').value}%`;

@@ -4,10 +4,10 @@ import fs from 'fs-extra';
 import { randomBytes } from 'crypto';
 import { colorShare } from '../library/colors.js';
 import { whereSql } from '../library/where.js';
-import { LOOK_PREFIX, looksOf } from '../library/measure.js';
+import { LOOK_PREFIX, looksWith } from '../library/looks.js';
 import { tagsFor } from '../library/tags.js';
 
-export const SCHEMA_VERSION = 21;
+export const SCHEMA_VERSION = 22;
 export const IMPORT_STATUSES = ['imported', 'duplicate', 'too_small', 'unsupported', 'failed'];
 export const MEDIA_KINDS = ['image', 'video', 'gif'];
 export const MEDIA_STATUSES = ['new', 'kept', 'skipped'];
@@ -254,6 +254,10 @@ const MIGRATIONS = [`
   // How much of each item every color covers, a JSON object (src/library/colors.js); NULL for one measured before, as above
   const columns = database.db.prepare('PRAGMA table_info(measures)').all().map(column => column.name);
   if (!columns.includes('shares')) database.db.exec('ALTER TABLE measures ADD COLUMN shares TEXT');
+}, database => {
+  // How many times a second a video flashes; NULL for an image, and for a video measured before, as above
+  const columns = database.db.prepare('PRAGMA table_info(measures)').all().map(column => column.name);
+  if (!columns.includes('flashes')) database.db.exec('ALTER TABLE measures ADD COLUMN flashes REAL');
 }];
 
 // The item an entry of the sync log names on every machine: SOURCE:SOURCE_ID, or sha256:HASH for a local import (its
@@ -1023,14 +1027,41 @@ export class DatabaseManager {
 
   // An item's numbers (measure.js), with what they come to as its look: tags
   setMeasure(mediaId, item, sha256 = null) {
-    const { brightness, contrast, dark, color, detail, symmetry = null, motion = null, jerk = null, colors = [], shares = null } = item;
+    const { brightness, contrast, dark, color, detail, symmetry = null, motion = null, jerk = null, flashes = null, colors = [], shares = null } = item;
     this.transaction(() => {
-      this.db.prepare(`INSERT OR REPLACE INTO measures (media_id, brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors, shares, sha256)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(mediaId, brightness, contrast, dark, color, detail, symmetry, motion, jerk, JSON.stringify(colors), shares ? JSON.stringify(shares) : null, sha256 ?? null);
-      this.db.prepare("DELETE FROM media_tags WHERE media_id = ? AND origin = 'look'").run(mediaId);
-      const insert = this.db.prepare("INSERT INTO media_tags (media_id, tag, origin) VALUES (?, ?, 'look')");
-      for (const look of looksOf({ ...item, motion })) insert.run(mediaId, `${LOOK_PREFIX}${look}`);
+      this.db.prepare(`INSERT OR REPLACE INTO measures (media_id, brightness, contrast, dark, color, detail, symmetry, motion, jerk, flashes, colors, shares, sha256)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(mediaId, brightness, contrast, dark, color, detail, symmetry, motion, jerk, flashes, JSON.stringify(colors), shares ? JSON.stringify(shares) : null, sha256 ?? null);
+      this.tagLooks(mediaId);
     });
+  }
+
+  // The named looks (looks.js): the built-in ones and the user's (library.looks). Every item gets its tags again when they are not the
+  // ones the tags were made by
+  setLooks(own) {
+    this.looks = looksWith(own);
+    const now = JSON.stringify(Object.entries(this.looks).map(([name, { where }]) => [name, where]).sort());
+    if (this.getSetting('looks', null) === now) return;
+    this.transaction(() => {
+      this.tagLooks();
+      this.setSetting('looks', now);
+    });
+  }
+
+  // Tags an item, or every one, with the looks whose conditions it meets
+  tagLooks(mediaId = null) {
+    const one = mediaId === null ? [] : [mediaId];
+    this.db.prepare(`DELETE FROM media_tags WHERE origin = 'look'${one.length ? ' AND media_id = ?' : ''}`).run(...one);
+    for (const [name, { where }] of Object.entries(this.looks ??= looksWith())) {
+      const conditions = where.map(whereSql);
+      this.db.prepare(`INSERT INTO media_tags (media_id, tag, origin) SELECT m.id, ?, 'look' FROM media m
+        WHERE ${conditions.map(({ sql }) => sql).join(' AND ')}${one.length ? ' AND m.id = ?' : ''}`)
+        .run(LOOK_PREFIX + name, ...conditions.flatMap(({ params }) => params), ...one);
+    }
+  }
+
+  // The names of an item's looks
+  getLooks(mediaId) {
+    return this.getTags(mediaId).filter(tag => tag.startsWith(LOOK_PREFIX)).map(tag => tag.slice(LOOK_PREFIX.length));
   }
 
   // How the measured items that can play are spread over each measure: { name: its value at every twentieth of them, least first }
@@ -1045,16 +1076,16 @@ export class DatabaseManager {
     }));
   }
 
-  // { brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors, shares }, or null when not measured
+  // { brightness, contrast, dark, color, detail, symmetry, motion, jerk, flashes, colors, shares }, or null when not measured
   getMeasure(mediaId) {
-    const row = this.db.prepare('SELECT brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors, shares FROM measures WHERE media_id = ?').get(mediaId);
+    const row = this.db.prepare('SELECT brightness, contrast, dark, color, detail, symmetry, motion, jerk, flashes, colors, shares FROM measures WHERE media_id = ?').get(mediaId);
     return row ? { ...row, colors: JSON.parse(row.colors), shares: row.shares === null ? null : JSON.parse(row.shares) } : null;
   }
 
-  // Items with a file and no numbers of it, or not all (symmetry and shares came later), skipped ones left out
+  // Items with a file and no numbers of it, or not all (symmetry, shares and a video's flashes came later)
   withoutMeasure() {
     return this.db.prepare(`SELECT m.* FROM media m LEFT JOIN measures f ON f.media_id = m.id AND f.sha256 IS m.sha256
-      WHERE m.path IS NOT NULL AND m.status != 'skipped' AND (f.symmetry IS NULL OR f.shares IS NULL) ORDER BY m.id`).all().map(parseMedia);
+      WHERE m.path IS NOT NULL AND (f.symmetry IS NULL OR f.shares IS NULL OR (m.kind != 'image' AND f.flashes IS NULL)) ORDER BY m.id`).all().map(parseMedia);
   }
 
   // Items with a file and no fingerprint of it, skipped ones left out

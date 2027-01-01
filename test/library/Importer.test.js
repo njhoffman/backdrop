@@ -17,7 +17,7 @@ async function fakeProbe(file) {
   return { kind: match[1], width: Number(match[2]), height: Number(match[3]), duration: match[1] === 'image' ? null : 10 };
 }
 
-const MEASURED = { brightness: 0.1, contrast: 0.2, dark: 0.7, color: 0.2, detail: 0.05, symmetry: 0.3, motion: null, jerk: null, colors: ['#102030'], shares: { 'blue.0.1': 1 } };
+const MEASURED = { brightness: 0.1, contrast: 0.2, dark: 0.7, color: 0.2, detail: 0.05, symmetry: 0.3, motion: null, jerk: null, flashes: null, colors: ['#102030'], shares: { 'blue.0.1': 0.6, 'none.3.0': 0.4 } };
 
 describe('Importer', () => {
   let tempDir;

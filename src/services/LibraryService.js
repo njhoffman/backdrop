@@ -1,13 +1,13 @@
-import { LOOK_PREFIX } from '../library/measure.js';
+import { LOOK_PREFIX } from '../library/looks.js';
 import { contrastFor, MODE_KINDS } from '../display/Playlist.js';
 import { parseBounce, parseDim, parseSpeed } from '../display/DisplayControl.js';
 import { COLOR_WORDS, mainShares } from '../library/colors.js';
 import { matchFilters } from '../library/match.js';
-import { looksOf } from '../library/measure.js';
 import { MEASURES } from '../library/where.js';
 import { mediaJson } from '../utils/mediaView.js';
 import { notifyCommand } from '../utils/notify.js';
 import { dimFloor } from '../display/state.js';
+import { LooksService } from './LooksService.js';
 import { RatingService } from './RatingService.js';
 import { RemoveCommand } from '../commands/RemoveCommand.js';
 
@@ -26,12 +26,12 @@ const MAX_PER_PAGE = 100;
 const HISTORY_LIMIT = 60;
 const HISTORY_MAX = 500;
 
-function analysisOf(measured) {
+function analysisOf(measured, looks) {
   if (!measured) return null;
   return {
     bars: Object.entries(MEASURES).filter(([name]) => Number.isFinite(measured[name]))
       .map(([name, { most, about }]) => ({ name, about, value: measured[name], fill: Math.max(0, Math.min(1, measured[name] / most)) })),
-    looks: looksOf(measured),
+    looks,
     shares: measured.shares ? mainShares(measured.shares) : []
   };
 }
@@ -42,6 +42,7 @@ export class LibraryService {
     this.database = database;
     this.logger = logger;
     this.control = control;
+    this.looks = new LooksService({ config, database, logger });
     this.rating = rating ?? new RatingService({ config, database, logger, control });
   }
 
@@ -87,10 +88,11 @@ export class LibraryService {
     };
   }
 
-  // What the filters offer: the most common tags, every saved search's query, each measure with how the library is spread over it
-  // (a value per twentieth of the items), and the color words with their group and swatch
+  // What the filters offer: the most common tags, every saved search's query, the named looks (LooksService), each measure with how
+  // the library is spread over it (a value per twentieth of the items), and the color words with their group and swatch
   facets() {
     return { tags: [...this.database.getTagCounts(60, { looks: false }), ...this.database.getTagCounts(null, { prefix: LOOK_PREFIX })], queries: this.database.getSearchQueries(),
+      looks: this.looks.list(),
       measures: Object.entries(this.database.measureSpread(Object.keys(MEASURES))).map(([name, spread]) => ({ name, about: MEASURES[name].about, spread })),
       colors: Object.entries(COLOR_WORDS).map(([name, { group, about, swatch = null }]) => ({ name, group, about, swatch })) };
   }
@@ -99,7 +101,7 @@ export class LibraryService {
   // (fill 0 to 1, the share of the bar; analysis is null for one not measured)
   item(id) {
     const item = mediaJson(this.database, this.require(id), undefined, { config: this.config.get() });
-    return { ...item, analysis: analysisOf(item.measured) };
+    return { ...item, analysis: analysisOf(item.measured, this.database.getLooks(item.id)) };
   }
 
   require(id) {
