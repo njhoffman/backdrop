@@ -223,7 +223,8 @@ daemon delete stale, unwanted and too-small copies and make the wanted ones agai
     description: `Imports from the folders and files given, or from library.import_dirs. The daemon also imports on every
 start and, with library.watch_imports, when a folder changes. Files already imported and unchanged are skipped. A
 folder that cannot be read is skipped; a linked folder is followed once, never one holding the import folder.
-A file of an item purged from the trash comes back when the item is kept again; naming the file brings it back at once.`,
+The file of an item purged from the trash comes back when the item is kept again. An item you skipped stays skipped,
+also when you name its file.`,
     examples: [
       ['backdrop import', 'Import library.import_dirs'],
       ['backdrop import ~/Pictures/walls', 'Import one folder'],

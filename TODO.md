@@ -211,29 +211,29 @@ Categories: risk cleanup contract security
       silently. Fix: build xwinwrap in the job (cached), install zsh and sqlite3 by name, and a
       `BACKDROP_REQUIRE=mpv,rofi,hotplug,placement` list that turns a skip into a failure. The skip conditions
       are traced; no CI log was read.
-- [ ] **stop says "Not running" while a daemon is starting.** (p3) [bug] (added 2026-12-31) `start` reads `daemon.lock` and says "Still starting"; `stop` does not, exits 0, and the daemon comes up anyway.
+- [~] **stop says "Not running" while a daemon is starting.** (p3) [bug] (added 2026-12-31) `start` reads `daemon.lock` and says "Still starting"; `stop` does not, exits 0, and the daemon comes up anyway.
       `src/services/DisplayService.js:129`. Reproduced with a held lock and no state.json. Fix: end the lock's
       holder and wait, once SIGTERM is known to be handled at every point of `Daemon.start`. Test: a held lock
       without state.
-- [ ] **The load-preset menu highlights the wrong preset after the first try.** (p3) [bug] (added 2026-12-31) Trying one inserts a `keep` row above the list, but the remembered raw index is restored.
+- [~] **The load-preset menu highlights the wrong preset after the first try.** (p3) [bug] (added 2026-12-31) Trying one inserts a `keep` row above the list, but the remembered raw index is restored.
       `src/commands/MenuCommand.js:1269`, `:2925-2960`. After picking `bars` the highlight is on `subtle`, so
       Enter to keep it tries `subtle`. Reproduced. Fix: set `menu.selected` from the preset's index plus the
       offset. Test: the entry selected after the first try.
-- [ ] **Completion does not offer preset names.** (p3) [contract] (added 2026-12-31) `completion --help` says it completes presets, but `visualizer preset <Tab>` offers nothing, nor `retry <Tab>` monitors.
+- [~] **Completion does not offer preset names.** (p3) [contract] (added 2026-12-31) `completion --help` says it completes presets, but `visualizer preset <Tab>` offers nothing, nor `retry <Tab>` monitors.
       `src/utils/helpText.js:414`, `src/utils/helpTopics.js:19-60`, `src/index.js:219`; the generated bash has
       `2) COMPREPLY=()` for `visualizer`. `auto`, `prefer` and `projectm` lack their words too. Fix: a `presets`
       helper in `complete-values` with descriptions, the second operand chosen by the action word, monitors for
       `retry`. Test both shells, with summaries and pages for new fixed words.
-- [ ] **doctor misses the programs that the relay, sync and offload need.** (p3) [bug] (added 2026-12-31) With `audio_relay` on only `playerctl` is checked; `pacat`, `parec`, `ssh` and `rsync` never are, `pactl` only for the visualizer.
+- [~] **doctor misses the programs that the relay, sync and offload need.** (p3) [bug] (added 2026-12-31) With `audio_relay` on only `playerctl` is checked; `pacat`, `parec`, `ssh` and `rsync` never are, `pactl` only for the visualizer.
       `src/commands/DoctorCommand.js:44-60`. The done item about flagging a missing pacat or parec shows only as
       "relay down" while a daemon runs as client. Fix: add them to `TOOLS` with matching `wanted` conditions.
       Test each condition.
-- [ ] **config.md is behind the config.** (p3) [docs] (added 2026-12-31) It puts the inbox under `$XDG_CACHE_HOME` (under data since 2.67.0) and leaves out whole sections.
+- [~] **config.md is behind the config.** (p3) [docs] (added 2026-12-31) It puts the inbox under `$XDG_CACHE_HOME` (under data since 2.67.0) and leaves out whole sections.
       `docs/specs/config.md:253`: no `audio_relay`, `power`, `offload.accept`/`send`, `display.span`,
       `schedule`, `rating_weights`, `notify_actions` or `wallpapers`, no `thumbnails`, `bounce` or `smooth`
       path, and "Saving" says the file is written in two places only. json.md has no row for `copies --json` or
       `audio --json`; the man page's paths lack `worker`. Test: every default and path appears.
-- [ ] **Dependency updates.** (p3) [chore] (added 2026-12-31) axios 1.23, x11 4.5 and playwright-core 1.66 together; @inquirer/prompts 10 (two majors) on its own.
+- [~] **Dependency updates.** (p3) [chore] (added 2026-12-31) axios 1.23, x11 4.5 and playwright-core 1.66 together; @inquirer/prompts 10 (two majors) on its own.
       x11 is the exposed one (`terminate`, `close`, `sync`, `fixes` in `src/display/x11.js` and
       `X11Watcher.js`), and CI cannot catch a break, so run stacking, placement and hotplug locally. For
       prompts, check its Node range still has 22.13 and Ctrl-C still throws `ExitPromptError`, which `ask()`

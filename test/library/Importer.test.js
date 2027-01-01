@@ -245,15 +245,18 @@ describe('Importer', () => {
       expect((await run()).duplicates).to.equal(1);
     });
 
-    it('comes back still skipped when its file, or a copy, is named, with the import rating', async () => {
+    it('stays skipped when its file, or a copy, is named, and says so', async () => {
       const copy = path.join(tempDir, 'elsewhere.jpg');
       await fs.copy(file, copy);
-      await write('b.jpg', 'image 2560x1440');
-      expect((await run()).duplicates).to.equal(1);
-      const summary = await importer.importDirs([copy]);
-      expect(summary.restored).to.deep.equal([id]);
-      expect(db.getMedia(id).status).to.equal('kept');
-      expect(db.getLatestRating(id).rating).to.equal(config.get().library.default_import_rating);
+      const outcomes = [];
+      const summary = await importer.importDirs([file, copy], { onFile: (each, outcome) => outcomes.push([path.basename(each), outcome.status, outcome.detail]) });
+      expect(outcomes).to.have.deep.members([
+        ['a.jpg', 'unchanged', `skipped before as #${id}`], ['elsewhere.jpg', 'duplicate', `skipped before as #${id}`]
+      ]);
+      expect(summary).to.include({ unchanged: 1, duplicates: 1 });
+      expect(summary.restored ?? []).to.deep.equal([]);
+      expect(db.getMedia(id)).to.include({ path: null, status: 'skipped' });
+      expect(await fs.pathExists(path.join(tempDir, 'library', 'media', 'local-1.jpg'))).to.equal(false);
     });
   });
 

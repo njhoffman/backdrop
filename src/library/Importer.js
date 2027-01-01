@@ -213,10 +213,15 @@ export class Importer {
     return false;
   }
 
-  // An item whose file was purged from the trash and which is wanted again: kept since, on the other machine say, or
-  // named on the command line, which asks for it whatever its rating. A folder scan leaves a skipped one skipped.
-  lacksFile(media, file) {
-    return Boolean(media && !media.path && !media.duplicate_of && (media.status === 'kept' || this.named.has(file)));
+  // An item whose file was purged from the trash and which was kept since, on the other machine say. A skipped one is
+  // not wanted, so no import brings it back, also when its file is named.
+  lacksFile(media) {
+    return Boolean(media && !media.path && !media.duplicate_of && media.status === 'kept');
+  }
+
+  // What an import says of a file whose item was skipped, so one named on the command line does not seem ignored
+  skippedDetail(media) {
+    return media?.status === 'skipped' ? `skipped before as #${media.id}` : null;
   }
 
   // The part that can run for several files at once: reads only, writes nothing. An unchanged file checked again
@@ -225,7 +230,7 @@ export class Importer {
     const stat = await fs.stat(file);
     const known = this.database.getImportedFile(file);
     const same = known && known.size === stat.size && known.mtime_ms === Math.trunc(stat.mtimeMs);
-    if (same && !this.recheck(known, { retry }) && !this.lacksFile(this.database.getMedia(known.media_id), file)) {
+    if (same && !this.recheck(known, { retry }) && !this.lacksFile(this.database.getMedia(known.media_id))) {
       return { stat, unchanged: known };
     }
     // ctime also moves when a copy that keeps the original mtime (cp -p) sets it at the end
@@ -267,7 +272,8 @@ export class Importer {
   // One file at a time, in order: duplicate check, minimum size and the library insert
   async commit(file, { stat, unchanged, recent, sha256, info, reason, hashes = null }, resolution) {
     if (unchanged) {
-      return { status: 'unchanged', mediaId: unchanged.media_id };
+      const detail = this.named.has(file) ? this.skippedDetail(this.database.getMedia(unchanged.media_id)) : null;
+      return { status: 'unchanged', mediaId: unchanged.media_id, detail };
     }
     if (recent) {
       return { status: 'recent', mediaId: null, detail: 'still changing' };
@@ -276,12 +282,12 @@ export class Importer {
 
     try {
       const existing = this.database.getMediaBySha256(sha256);
-      if (existing && this.lacksFile(existing, file)) {
-        await this.restore(existing, file, resolution);
+      if (existing && this.lacksFile(existing)) {
+        await this.restore(existing, file);
         return { ...record({ status: 'imported', sha256, media_id: existing.id }), status: 'restored' };
       }
       if (existing) {
-        return record({ status: 'duplicate', sha256, media_id: existing.id });
+        return { ...record({ status: 'duplicate', sha256, media_id: existing.id }), detail: this.skippedDetail(existing) };
       }
       if (!info) {
         return record({ status: 'unsupported', sha256, detail: reason ?? 'no picture stream' });
@@ -302,15 +308,11 @@ export class Importer {
     }
   }
 
-  // Gives an item its file back under the name it had. One still skipped was named by the user: it gets the import's
-  // rating as one of theirs, since a default one would not go before the skip.
-  async restore(media, file, resolution) {
+  // Gives a kept item its file back under the name it had
+  async restore(media, file) {
     const target = await this.copyIn(file, `${media.source}-${media.source_id}`);
     try {
-      this.database.transaction(() => {
-        this.database.updateMedia(media.id, { path: target });
-        if (media.status !== 'kept') this.database.addRating(media.id, this.config.get().library.default_import_rating, resolution);
-      });
+      this.database.updateMedia(media.id, { path: target });
     } catch (error) {
       await fs.remove(target);
       throw error;

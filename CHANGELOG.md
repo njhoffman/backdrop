@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `backdrop import FILE` no longer brings back an item you skipped whose file was purged from the trash: skipped stays
+  skipped. The import says so (`skipped before as #12`).
+
 ## [3.122.0] - 2026-12-31
 
 ### Added

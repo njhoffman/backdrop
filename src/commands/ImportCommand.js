@@ -9,6 +9,7 @@ const OUTCOME_LABELS = {
   imported: () => fmt.green('imported'),
   restored: () => fmt.green('restored'),
   duplicate: () => fmt.gray('duplicate'),
+  unchanged: () => fmt.gray('unchanged'),
   too_small: () => fmt.yellow('too small'),
   unsupported: () => fmt.yellow('unsupported'),
   failed: () => fmt.red('failed')
@@ -55,7 +56,8 @@ export class ImportCommand {
         onStart: total => { bar = new ProgressBar({ label: 'Importing', total }); },
         onFile: (file, outcome, done) => {
           bar?.update(done, path.basename(file));
-          if (outcome.status !== 'unchanged') {
+          // An unchanged file says something only when it was named and its item was skipped
+          if (outcome.status !== 'unchanged' || outcome.detail) {
             const detail = outcome.detail ? fmt.gray(` (${outcome.detail})`) : '';
             out.print(`${OUTCOME_LABELS[outcome.status]()} ${displayPath(file)}${detail}`);
           }
