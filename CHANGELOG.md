@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `backdrop visualizer import FILE [NAME]`: a preset file of GLava's gallery becomes a preset of the config
+  (`visualizer.presets.NAME`), with its settings, colors and any GLSL of its own. `--replace` writes over one of that name.
+  The gallery's web page (glava 1.59) exports with it.
+
 ## [3.128.1] - 2026-12-31
 
 ### Fixed

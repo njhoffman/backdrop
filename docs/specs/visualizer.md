@@ -537,6 +537,10 @@ To build a preset live, add one to `visualizer.presets`, pick it (`backdrop visu
 keeps the running look and raises a notification naming the key. Opacity and sleeve's look change in place, and anything else restarts the instances that use it. A save that changes the look in use drops the menu's
 changes, so the file wins; other saves leave them, including a preset saved from the menu under a new name. A preset can name any instances, and its place in the list is its stacking order.
 
+`backdrop visualizer import FILE [NAME]` writes a preset file of GLava's gallery into the config file as
+`visualizer.presets.NAME` (the gallery's web page exports with it): its settings as backdrop's options, any other define
+as it is (`defines`), and placed as its module usually is. `--replace` writes over a preset of that name.
+
 `backdrop visualizer shots` takes them without waiting for each preset to be used (`ShotsService`): those without one,
 every one (`--all`) or the one named. It shows each in turn, waits `--settle` seconds (30) for the music to fill it, and
 asks the daemon for the picture (`{ shot: { preset, monitor } }`, `PresetShots.take`, whose result is `visualizer.shot` in

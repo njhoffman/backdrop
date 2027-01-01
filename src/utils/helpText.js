@@ -439,7 +439,8 @@ screenshot in turn and takes it, so it needs music playing and a monitor with no
       'backdrop visualizer random [WHAT] [now | off | song | MINUTES]',
       'backdrop visualizer label [off | change | always]',
       'backdrop visualizer shots [NAME | --all] [--settle=SECONDS] [-m MONITOR]',
-      'backdrop visualizer projectm [ACTION]'
+      'backdrop visualizer projectm [ACTION]',
+      'backdrop visualizer import FILE [AS] [--replace]'
     ],
     commands: [
       ['reload', 'Apply the config\'s visualizer section to the running daemon'],
@@ -450,7 +451,8 @@ screenshot in turn and takes it, so it needs music playing and a monitor with no
       ['random', 'Another look at once, with every song or every few minutes'],
       ['label', 'Name the looks selected at the bottom right of the screen'],
       ['shots', 'Take the presets\' screenshots for the menu and the web page'],
-      ['projectm', 'Step through and rate the projectM presets']
+      ['projectm', 'Step through and rate the projectM presets'],
+      ['import', 'Add a preset file of GLava\'s gallery to the config']
     ],
     arguments: [
       ['NAME', 'A preset (backdrop visualizer preset lists them)'],
@@ -459,7 +461,9 @@ screenshot in turn and takes it, so it needs music playing and a monitor with no
       ['gallery', 'With random: GLava\'s gallery looks, for each GLava visualizer shown'],
       ['lyrics', 'With random: the looks of the lyric text'],
       ['MINUTES', 'With random: every so many minutes, 1 to 1440'],
-      ['ACTION', 'With projectm: next, previous, lock, unlock, skip, 1, 2, 3, unrate, undo or retry-slow']
+      ['ACTION', 'With projectm: next, previous, lock, unlock, skip, 1, 2, 3, unrate, undo or retry-slow'],
+      ['FILE', 'With import: a .preset file, as GLava\'s gallery saves them'],
+      ['AS', 'With import: the preset\'s name here (default: the file\'s)']
     ],
     examples: [
       ['backdrop visualizer preset', 'List the presets, the active one starred'],
