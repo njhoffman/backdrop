@@ -580,7 +580,7 @@ function moduleDefines(module, value, prefix = '') {
 
 // Each module's foreground color: its #define, the typed option that sets it, the color when the option is
 // not given (backdrop's for bars, GLava's own for the rest) and the gradient's position variable
-const PIPED_COLORS = {
+export const PIPED_COLORS = {
   bars: { define: 'COLOR', option: 'colors', fallback: '#33aacc', position: 'd' },
   graph: { define: 'COLOR', option: 'colors', fallback: ['#802a2a', '#4f4f92'], position: 'pos' },
   radial: { define: 'COLOR', option: 'colors', fallback: ['#cc3333', '#cca0a0'], position: 'd' },

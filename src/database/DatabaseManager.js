@@ -400,18 +400,28 @@ export class DatabaseManager {
     return host;
   }
 
-  // Adds a change made here to the sync log (docs/specs/sync.md); returns its HOST:SEQ, or null for an item that is
-  // not synced (a local import not yet hashed)
+  // Every key the sync log may have an item under: its own, its content hash (a file imported on one machine and
+  // downloaded on the other), those its ratings came under, and its duplicates'
+  syncItems(id) {
+    const rows = this.db.prepare('SELECT source, source_id, sha256 FROM media WHERE id = ? OR duplicate_of = ?').all(id, id);
+    const rated = this.db.prepare(`SELECT DISTINCT l.item FROM ratings r
+      JOIN sync_log l ON l.host = substr(r.origin, 1, instr(r.origin, ':') - 1) AND l.seq = CAST(substr(r.origin, instr(r.origin, ':') + 1) AS INTEGER)
+      WHERE r.media_id = ?`).all(id);
+    return [...new Set([...rows.flatMap(row => [syncItem(row), row.sha256 ? `sha256:${row.sha256}` : null]), ...rated.map(row => row.item)].filter(Boolean))];
+  }
+
   // When a change made here to an item happens: now, or a second past the newest change to it already logged, when
   // a clock running behind the other machine's would put this one before it
   changeTime(media) {
     const now = sqlNow();
-    const item = syncItem(media);
-    const newest = item ? this.db.prepare('SELECT MAX(created_at) AS at FROM sync_log WHERE item = ?').get(item)?.at : null;
+    const items = syncItem(media) ? this.syncItems(media.id) : [];
+    const newest = items.length ? this.db.prepare(`SELECT MAX(created_at) AS at FROM sync_log WHERE item IN (${items.map(() => '?').join(', ')})`).get(...items)?.at : null;
     if (!newest || newest < now) return now;
     return sqlNow(new Date(Date.parse(`${newest.replace(' ', 'T')}Z`) + 1000));
   }
 
+  // Adds a change made here to the sync log (docs/specs/sync.md); returns its HOST:SEQ, or null for an item that is
+  // not synced (a local import not yet hashed)
   logChange(kind, media, payload, createdAt = this.changeTime(media)) {
     const item = syncItem(media);
     if (!item) return null;

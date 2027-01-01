@@ -34,7 +34,9 @@ could leave the machines with different statuses, and since 3.113.1 a sync adds 
   as an ordinary rating, and its upgrade marks it from the log. Imports from before v17 are not marked, since nothing
   tells them from ratings a person gave.
 - **Undo** removes the rating its `origin` names, wherever that rating was made, and the status follows.
-- **Speed and bounce**: the latest `created_at` wins (the host id breaks a tie).
+- **Speed and bounce**: the latest `created_at` wins (the host id breaks a tie). All the keys an item has count together
+  (`syncItems`: its source, its content hash, those its ratings came under), as a file imported on one machine and
+  downloaded on the other is logged under both.
 - **Time**: a change made here is stamped no earlier than a second past the newest change to its item already in the
   log, so a clock running behind the other machine's cannot put it before one it follows. Ratings in the same second
   are ordered by their origin (host, then seq), which both machines hold alike, never by local row ids.

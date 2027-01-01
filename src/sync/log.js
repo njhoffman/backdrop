@@ -212,12 +212,14 @@ function applyRating(database, media, entry, origin) {
   `).run(media.id, rating, orientation === 'portrait' ? 'portrait' : 'landscape', resolution, entry.created_at, origin, entry.payload.default === true ? 1 : 0);
 }
 
-// Speed and bounce: the latest change wins, by created_at and then host
+// Speed and bounce: the latest change wins, by created_at and then host, among all the keys that name the item (one
+// imported here by its hash, downloaded there by its source)
 function applyAttribute(database, media, entry) {
+  const items = [...new Set([entry.item, ...database.syncItems(media.id)])];
   const latest = database.db.prepare(`
-    SELECT host, created_at FROM sync_log WHERE item = ? AND kind = ? AND applied = 1 AND NOT (host = ? AND seq = ?)
+    SELECT host, created_at FROM sync_log WHERE item IN (${items.map(() => '?').join(', ')}) AND kind = ? AND applied = 1 AND NOT (host = ? AND seq = ?)
     ORDER BY created_at DESC, host DESC LIMIT 1
-  `).get(entry.item, entry.kind, entry.host, entry.seq);
+  `).get(...items, entry.kind, entry.host, entry.seq);
   if (latest && byTime(latest, { ...entry, seq: 0 }) > 0) return;
   try {
     if (entry.kind === 'speed') {

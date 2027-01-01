@@ -123,7 +123,7 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
   this.timeout(60000);
   const token = 'browser-test-token-0123456789';
   const monitor = { name: 'DP-1', width: 1920, height: 1080 };
-  let dir, db, config, server, browser, launching, base, display, visualizer, library, search, settings, id, errors;
+  let dir, db, config, server, browser, launching, base, display, visualizer, library, search, settings, state, id, errors;
 
   before(async () => {
     launching = chromium.launch({
@@ -162,6 +162,7 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
       monitors: [{ ...monitor, eligible: 1, playlist_fallback: true, cpu_percent: 4.2, decoder: 'vaapi', gpu_memory_bytes: null, visualizer: null, visualizers: [], overlays: [], playing: item }],
       screensaver: { active: false }, web: null, config_warnings: []
     };
+    state = status;
     display = {
       status: sinon.stub().resolves(status),
       durations: sinon.stub().resolves({ image: { seconds: 300, set: false }, video: { seconds: 600, set: false } }),
@@ -391,6 +392,93 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     await history.waitForFunction(() => document.querySelector('.toast')?.textContent.endsWith('kept 3/3'));
     expect(library.rate.lastCall.args).to.deep.equal([String(id + 1), 3]);
     await within('closing a page', history.close());
+  });
+
+  it('draws a control back when its change is refused, over a dialog too, and stays on the page whose next failed', async () => {
+    const refuse = async route => route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'refused here' }) });
+    const refused = page => page.waitForFunction(() => document.querySelector('.toast.error')?.textContent === 'refused here' && !document.querySelector('.busy'));
+    let page = await open('/');
+    await page.waitForSelector('.card .item-title');
+    await page.route('**/api/parts', refuse);
+    await page.route('**/api/monitors/DP-1/*', refuse);
+    await page.click('#visualizer');
+    await refused(page);
+    expect(await page.isChecked('#visualizer')).to.equal(false);
+    await page.selectOption('[data-adjust="speed"]', '0.5');
+    await page.waitForFunction(() => document.querySelector('[data-adjust="speed"]').value === '1');
+    // The slider has the focus, and is drawn back all the same
+    await page.focus('[data-adjust="dim"]');
+    await page.keyboard.press('End');
+    await page.waitForFunction(() => document.querySelector('[data-adjust="dim"]').value === '0' && document.querySelector('.dim-value').textContent === '0');
+    await within('closing a page', page.close());
+
+    page = await open('/visualizer');
+    await page.waitForSelector('[data-instance="main"] [data-setting="module"]');
+    await page.route('**/api/visualizer/live', refuse);
+    await page.focus('[data-instance="main"] [data-setting="module"]');
+    await page.selectOption('[data-instance="main"] [data-setting="module"]', 'radial');
+    await refused(page);
+    expect(await page.inputValue('[data-instance="main"] [data-setting="module"]')).to.equal('bars');
+    await within('closing a page', page.close());
+
+    library.list = sinon.stub().callsFake(filters => ({ total: 3, page: Number(filters.page ?? 1), pages: 3, per_page: 1, items: [library.item()] }));
+    page = await open('/library');
+    await page.waitForSelector('.tile');
+    await page.route('**/api/media?*page=2', refuse);
+    await page.click('#next-page');
+    await refused(page);
+    expect(new URL(page.url()).search).to.equal('');
+    expect(await page.textContent('#page')).to.equal('page 1 of 3');
+    await page.unroute('**/api/media?*page=2');
+    await page.click('#next-page');
+    await page.waitForFunction(() => document.querySelector('#page').textContent === 'page 2 of 3');
+    expect(new URL(page.url()).search).to.equal('?page=2');
+    await page.click('.tile');
+    await page.waitForSelector('#details[open]');
+    await page.route(`**/api/media/${id}`, route => (route.request().method() === 'PATCH' ? refuse(route) : route.continue()));
+    await page.selectOption('#details [data-adjust="speed"]', '0.5');
+    await refused(page);
+    expect(await page.inputValue('#details [data-adjust="speed"]')).to.equal('1');
+    // The toast lies over the dialog's backdrop, in the corner it has on every page
+    expect(await page.$eval('.toast', toast => {
+      const { right, bottom } = toast.getBoundingClientRect();
+      return [toast.matches(':popover-open'), Math.round(document.documentElement.clientWidth - right), Math.round(window.innerHeight - bottom)];
+    })).to.deep.equal([true, 16, 16]);
+    await within('closing a page', page.close());
+  });
+
+  it('keeps the focus on what had it when a page draws again', async () => {
+    let page = await open('/visualizer');
+    await page.waitForSelector('.preset-card');
+    // Marks what is there, makes the page draw again, and tells what has the focus once the marks are gone
+    const redrawn = async (selector, change) => {
+      await page.focus(selector);
+      await page.evaluate(() => { document.activeElement.marked = true; });
+      await change();
+      await page.waitForFunction(wanted => document.querySelector(wanted) && !document.querySelector(wanted).marked, selector);
+      return page.evaluate(wanted => document.activeElement === document.querySelector(wanted), selector);
+    };
+    const snapshot = async () => server.hub.changed();
+    expect(await redrawn('.preset-card[data-preset="wave"]', snapshot)).to.equal(true);
+    expect(await redrawn('[data-instance="main"] [data-swatch="ocean"]', snapshot)).to.equal(true);
+    expect(await redrawn('[data-instance="milk"] .projectm-presets [aria-label="Rate 3"]', snapshot)).to.equal(true);
+    await page.$eval('[data-instance="main"] details[data-group="module settings"]', details => { details.open = true; });
+    const field = '[data-instance="main"] [data-field="bass_swell"]';
+    expect(await redrawn(field, () => page.selectOption(field, '1'))).to.equal(true);
+    await within('closing a page', page.close());
+
+    page = await open('/history');
+    await page.waitForSelector('.tile.play .play-again:not(:disabled)');
+    expect(await redrawn('.tile.play[data-play="7"] [data-rating="2"]', async () => {
+      // The wallpaper moved on: another play comes first
+      const [play] = library.history().plays;
+      library.history.returns({ plays: [{ ...play, id: 8 }, play] });
+      state.monitors[0].playing = { ...state.monitors[0].playing, id: id + 1 };
+      await snapshot();
+    })).to.equal(true);
+    expect(await page.$$eval('.tile.play', tiles => tiles.length)).to.equal(2);
+    expect(errors).to.deep.equal([]);
+    await within('closing a page', page.close());
   });
 
   it('downloads the search results picked, keeps the next picks, and drops a slower earlier search', async () => {

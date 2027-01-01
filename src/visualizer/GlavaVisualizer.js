@@ -1,7 +1,7 @@
 import fsExtra from 'fs-extra';
 import os from 'os';
 import path from 'path';
-import { BLOOM_DEFINES, glavaFramerate, resolveGeometry } from './settings.js';
+import { BLOOM_DEFINES, PIPED_COLORS, glavaFramerate, resolveGeometry } from './settings.js';
 
 // Requests every instance needs to sit transparently between the wallpaper and the windows: an unmanaged
 // window stacked low ("!-"), clicks passing through, and "native" (compositor) transparency. "xroot"
@@ -298,9 +298,9 @@ function glslNumber(value) {
   return Number.isInteger(value) ? `${value}.0` : String(value);
 }
 
-// Whether the user's own #define sets the piped colors' define (palette.source cycle leaves it alone)
+// Whether the user's own #define sets the module's color, whatever the palette's source: nothing is piped into it then
 function rawColorDefine(instance) {
-  return Boolean(instance.pipeDefine === null && instance.palette?.source === 'cycle');
+  return instance.pipeDefine === null && PIPED_COLORS[instance.module]?.define in (instance.defines ?? {});
 }
 
 export function shaderDefines(source) {
@@ -732,6 +732,8 @@ export class GlavaVisualizer {
     // A bound setting of the module GLava was started with changes by its binding: `name = value`, with no reload
     const bound = next.module === before.module ? this.bindingsOf(next.module) : {};
     const live = [];
+    // The defines whose bindings took a new value
+    const piped = {};
     if (next.module !== before.module) lines.push(`#request mod ${next.module}`);
     const { referenceHeight } = this.settings;
     if (this.scalesItself && referenceWindowHeight(next, referenceHeight) !== referenceWindowHeight(before, referenceHeight)) {
@@ -771,6 +773,7 @@ export class GlavaVisualizer {
       // value; a reload keeps piped values (1.16.5)
       if (number && (old[name] === undefined || String(old[name]).includes(`@${binding.name}:`)) && this.started?.includes(binding.name)) {
         live.push(`${binding.name} = ${number}`);
+        piped[name] = value;
         continue;
       }
       lines.push(`#define ${name} ${value}`);
@@ -781,7 +784,18 @@ export class GlavaVisualizer {
     lines.push(...requests.reload);
     if ([...lines, ...live].some(line => Buffer.byteLength(line) > (this.has('longLines') ? GLAVA_LONG_LINE_MAX : GLAVA_PIPE_LINE_MAX))) return null;
     this.held = held;
-    if (!lines.length) return live;
+    // GLava keeps a piped value through a reload that fails, so what reloadFailed goes back to has it too
+    const keepPiped = (entry, item = entry.instance) => ({ ...entry, held: { ...entry.held, ...piped }, instance: item });
+    if (Object.keys(piped).length) {
+      if (this.confirmed) this.confirmed = keepPiped(this.confirmed);
+      this.pendingReloads = this.pendingReloads?.map(entry => keepPiped(entry));
+    }
+    if (!lines.length) {
+      // Taken with no reload: part of the last state sent, which is what GLava runs when none is waiting
+      if (this.pendingReloads?.length) this.pendingReloads.push(keepPiped(this.pendingReloads.pop(), next));
+      else if (this.confirmed) this.confirmed = { held, instance: next };
+      return live;
+    }
     const id = this.reloadId = (this.reloadId ?? 0) + 1;
     if (this.followsReloads) this.pendingReloads?.push({ id, held, instance: next });
     return [...live, ...lines, this.has('reloadIds') ? `#reload ${id}` : '#reload'];

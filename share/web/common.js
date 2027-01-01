@@ -74,17 +74,29 @@ export async function get(url) {
   return result;
 }
 
-// Runs a change, showing its error rather than failing silently; busy marks what waits for it
-export async function act(change, busy) {
+// Runs a change, showing its error rather than failing silently; busy marks what waits for it. refused draws the
+// controls as they were: the server sends a snapshot only after a change it took.
+export async function act(change, busy, refused) {
   busy?.classList.add('busy');
   try {
     return await change();
   } catch (error) {
     toast(error.message, true);
+    refused?.();
     return null;
   } finally {
     busy?.classList.remove('busy');
   }
+}
+
+// Draws root's contents again with draw(), then puts the focus back where it was: on the element with the same key,
+// keyOf(element), since the one that had it is gone
+export function keepFocus(root, keyOf, draw) {
+  const focused = document.activeElement;
+  const key = focused && focused !== root && root.contains(focused) ? keyOf(focused) : null;
+  draw();
+  if (key === null || focused.isConnected) return;
+  [...root.querySelectorAll('button, input, select, textarea, a[href]')].find(element => keyOf(element) === key)?.focus({ preventScroll: true });
 }
 
 let toastTimer;
@@ -93,8 +105,17 @@ export function toast(message, error = false) {
   element.textContent = message;
   element.classList.toggle('error', error);
   element.hidden = false;
+  // In the top layer, and opened again each time, so it lies over a dialog opened since, not dimmed under its backdrop
+  if (element.showPopover) {
+    element.popover = 'manual';
+    if (element.matches(':popover-open')) element.hidePopover();
+    element.showPopover();
+  }
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { element.hidden = true; }, error ? 7000 : 3000);
+  toastTimer = setTimeout(() => {
+    if (element.matches(':popover-open')) element.hidePopover();
+    element.hidden = true;
+  }, error ? 7000 : 3000);
 }
 
 // The menu's keys on a page: handlers by key (n, p, 1, 2, 3, s, u), called with the event. Keys typed into a field, or

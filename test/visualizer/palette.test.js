@@ -199,6 +199,11 @@ describe('visualizer palette', () => {
       expect(coverPaletteColors(null, instance({ fg: '#000000ff' }))).to.equal(null);
     });
 
+    it('gives none for an instance that pipes none, its color being the user\'s own #define', () => {
+      const instance = { pipe: null, palette: { pick: 'vivid', minContrast: 3 } };
+      expect(coverPaletteColors([{ color: [200, 30, 30], share: 1 }], instance)).to.equal(null);
+    });
+
     it('takes sleeve\'s colors of the cover as clusters, leaving out what it cannot use', () => {
       const clusters = sleeveClusters({ background: '#202020', main: [{ color: '#1e1e28', share: 0.7 }, { color: '#283CE6', share: 0.2 }, { color: 'red', share: 0.1 }, { color: '#000000', share: 0 }] });
       expect(clusters).to.deep.equal([{ color: [30, 30, 40], share: 0.7 }, { color: [40, 60, 230], share: 0.2 }]);

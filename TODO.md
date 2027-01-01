@@ -238,7 +238,7 @@ Categories: risk cleanup contract security
       `X11Watcher.js`), and CI cannot catch a break, so run stacking, placement and hotplug locally. For
       prompts, check its Node range still has 22.13 and Ctrl-C still throws `ExitPromptError`, which `ask()`
       matches by name; add a test running the real package in a pty. Changelogs not read yet.
-- [ ] **The installed zsh completion stays old after some releases.** (p3) [bug] (added 2026-12-31) `zsh-complete
+- [x] **The installed zsh completion stays old after some releases.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 19:46) `zsh-complete
   generate` (in `~/.shell`) makes it again only when `src/index.js` has another mtime or size, and 3.123.0 changed the
   completion without touching that file. Fix: `just install` touches it, or `zsh-complete` takes its
   `zsh-complete-watch` line in a `//` comment too and `index.js` names `package.json`.
@@ -309,7 +309,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       is ignored since the song is not new. Reproduced with a fake follower: lyrics-veil, radials, lyrics-veil.
       Unchecked: that a real sleeved sends a loading lookup after its restart. Fix: lyrics and words unknown
       (null) on close. Test: that sequence changes no preset.
-- [ ] **visualizer check ignores projectm.command.** (p3) [bug] (added 2026-12-31) With milkglass outside PATH and its path configured, it says neither program is installed and runs nothing.
+- [x] **visualizer check ignores projectm.command.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 19:46) With milkglass outside PATH and its path configured, it says neither program is installed and runs nothing.
       `src/visualizer/check.js:42`, `:79`, `:88`; the engine honors it (`ProjectmVisualizer.js:212`).
       Reproduced. Fix: resolve the command per instance, as `sleeveCommand(section)` does. Test: a command given
       by path, neither name on PATH.
@@ -317,14 +317,18 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       `src/visualizer/PresetShots.js:72`. Reproduced that nothing blocks it; the picture itself is not seen.
       Fix: block while `lightened` when the look has a sleeve cover background. Test beside "suspended for the
       load".
-- [ ] **A raw color #define with a wallpaper-colored preset warns on every recolor.** (p3) [bug] (added 2026-12-31) The define wins and `pipe` is null, but the instance still counts as piping colors, and `pipeColors` throws.
+- [x] **A raw color #define with a wallpaper-colored preset warns on every recolor.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 19:46) The define wins and `pipe` is null, but the instance still counts as piping colors, and `pipeColors` throws.
       `rawColorDefine` in `src/visualizer/settings.js` covers only `source: cycle`;
       `src/visualizer/palette.js:464`. Throw reproduced, the repeated "Visualizer colors failed" traced. Fix:
       cover every source, and return null from `colorsFor` without a pipe.
-- [ ] **After a failed GLava reload, resetting a live setting can send nothing.** (p3) [bug] (added 2026-12-31) A change made through a binding never updates `confirmed`, so a later `reload_failed` rewinds `held` past it.
+- [x] **After a failed GLava reload, resetting a live setting can send nothing.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 19:46) A change made through a binding never updates `confirmed`, so a later `reload_failed` rewinds `held` past it.
       `src/visualizer/GlavaVisualizer.js:624`, `:823-834`. Amplify 200 to 250, a bad define, back to 200 sends
       `[]` (reproduced in the adapter; unchecked that GLava keeps the 250). Fix: record binding-only changes in
       `confirmed`, or in the last pending entry.
+- [ ] **A live GLava request sent while a reload fails is forgotten.** (p3) [bug] (added 2026-12-31) GLava keeps it, but the adapter goes back to the settings before the reload, so setting it back sends nothing.
+      `reloadFailed` in `src/visualizer/GlavaVisualizer.js`: `LIVE_REQUESTS` and the channel are compared with
+      `this.instance`, which is rewound; glava keeps "the live requests applied since" (`glava.c`, reload_failed).
+      From reading both, not reproduced. Fix: keep the live requests through a failure as piped values are.
 - [ ] **noteSoftware can run a visualizer sync outside the daemon queue.** (p3) [risk] (added 2026-12-31) sleeve's stderr handling calls `applyLightened()` directly, which can `sync()` during a queued preset switch.
       `src/visualizer/VisualizerManager.js:665-678`. Traced, no double start produced. The audio and
       sleeved-hello callbacks go through `this.enqueue` for this reason. Fix: the same here. Test: the call goes
@@ -346,11 +350,11 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       bars title and fields until a later snapshot. Reproduced. Fix: always render the card whose own change was
       answered, skip it only for other snapshots, and redraw on `focusout`. Test: the source radio and the
       module select.
-- [ ] **Config page: YAML settings cannot be cleared or set to null.** (p3) [bug] (added 2026-12-31) An empty box or `null` becomes `[]`, which is refused for mappings and nullable settings.
+- [x] **Config page: YAML settings cannot be cleared or set to null.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 19:46) An empty box or `null` becomes `[]`, which is refused for mappings and nullable settings.
       `src/services/ConfigService.js:101`. `night_dim` with both inputs, `rating_weights` and `wallpapers` with
       an empty box (reproduced). Only Reset works, which cannot override a shared value for one host. Fix: null
       for nullable fields, `{}` for mappings.
-- [ ] **A refused change leaves the control showing the refused value.** (p3) [bug] (added 2026-12-31) `act()` only shows a toast, and the server sends a snapshot only after a success.
+- [x] **A refused change leaves the control showing the refused value.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 19:46) `act()` only shows a toast, and the server sends a snapshot only after a success.
       `share/web/common.js`; the Now page's switches, speed, dim and bounce, the Visualizer controls and the
       Library dialog. Reproduced for three. Fix: on an error draw again from the last snapshot. The Library page
       likewise changes `page` before its load succeeds, so a failed Next leaves the address on page 2 and the
@@ -365,11 +369,11 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       `src/web/events.js:72`, `:114`. Reproduced with a slow first snapshot; the page keeps the old item until
       the next change. Fix: one snapshot at a time with a "run again" flag, which also stops them piling up.
       Test: `events.test.js` with a delayed first one.
-- [ ] **Event stream snapshots use an outdated config.** (p3) [bug] (added 2026-12-31) `refreshConfig()` runs only for `/api/` requests, and an open Now page makes none.
+- [x] **Event stream snapshots use an outdated config.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 19:46) `refreshConfig()` runs only for `/api/` requests, and an open Now page makes none.
       `src/web/server.js:77`, `:311`. After a hand edit to `video_loop` the snapshot still said `loop`
       (reproduced); default durations, eligible counts and config warnings go the same way. Fix: await it in the
       hub's snapshot callback. Test: change the file, then `hub.changed()`.
-- [ ] **Keyboard focus and error messages get lost when pages redraw.** (p3) [bug] (added 2026-12-31) The preset gallery and History tiles are rebuilt on each snapshot, so focus drops to the body whenever a wallpaper advances.
+- [x] **Keyboard focus and error messages get lost when pages redraw.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 19:46) The preset gallery and History tiles are rebuilt on each snapshot, so focus drops to the body whenever a wallpaper advances.
       `renderGallery` in `share/web/visualizer.js`, `renderPlays` in `share/web/history.js`. The toast also sits
       outside the Library's modal dialog, dimmed under its backdrop. Reproduced. Fix: update elements by key or
       put the focus back; make the toast a `popover`.
@@ -448,7 +452,7 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       has returned the old entries. Reproduced: the two stay different with no error. Fix: when the peer's
       `seen` for this host is above our own highest, take a new `sync.host` and renumber the entries that
       collide. Test: restore a copy, rate, sync twice.
-- [ ] **Speeds can swap between machines for a file imported on one.** (p3) [bug] (added 2026-12-31) `sha256:HASH` here and `pexels:N` there are the same item, but "latest wins" compares only equal keys.
+- [x] **Speeds can swap between machines for a file imported on one.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 19:46) `sha256:HASH` here and `pexels:N` there are the same item, but "latest wins" compares only equal keys.
       `src/sync/log.js:172`, `changeTime` in `DatabaseManager.js:357`; bounce too. A 0.5 then B 0.75 ends with A
       0.75 and B 0.5 (reproduced). Fix: compare across every key that resolves to the row. Test: both
       attributes, both orders.
@@ -460,7 +464,7 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       `src/offload/RemoteEncoder.js:237`, `src/offload/worker.js:188-213`. The retry uploads and encodes again,
       hours for RIFE, while the copy sits there for a day. Traced. Fix: a small record beside each finished
       copy, checked before the upload. Test: the same job twice encodes once.
-- [ ] **Reconfiguring the audio relay can leave the lyrics on a dead tunnel.** (p3) [bug] (added 2026-12-31) If the tunnel becomes ready while `stop()` is ending the pipe, the pages get the route and nobody takes it back.
+- [x] **Reconfiguring the audio relay can leave the lyrics on a dead tunnel.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 19:46) If the tunnel becomes ready while `stop()` is ending the pipe, the pages get the route and nobody takes it back.
       `src/display/daemon/AudioRelay.js:102`. A narrow race, reproduced with `onReady` fired from a fake
       `stop()`. Fix: ignore `onReady` once stopping, or `useSleeved(null)` again after the stop.
 - [x] **Stopping the relay while its pipe restarts leaves the null sink.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 17:59) `reopen()` is inside `makeSink()` when `stop()` lists the modules to remove, so the sink loads afterwards.

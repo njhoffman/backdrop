@@ -241,6 +241,12 @@ describe('AudioRelay', () => {
       await relay.onPeer({ host: 'minerva', ...PLAYING });
       await tunnel.options.onReady(ROUTE);
       const first = tunnel;
+      // A tunnel that comes up as it is being ended gives the pages no route
+      const { stop } = pipe;
+      pipe.stop = async (...args) => {
+        await first.options.onReady({ ...ROUTE, url: 'http://127.0.0.1:9/' });
+        return stop?.(...args);
+      };
       await relay.reconfigure();
       expect(first.calls).to.deep.equal(['start', 'stop']);
       expect(routes.at(-1)).to.be.null;

@@ -1,7 +1,7 @@
 // The History page (docs/specs/web.md): what the monitors showed, newest first, as `backdrop history` lists it, each
 // with when, for how long and its rating, and buttons to rate it or play it again. The monitor shown lives in the
 // address (?monitor=DP-0). It loads again as the monitors move on, at most every few seconds.
-import { $, act, formatTime, get, onKeys, post, stars, toast, watchState, withToken } from './common.js';
+import { $, act, formatTime, get, keepFocus, onKeys, post, stars, toast, watchState, withToken } from './common.js';
 
 // Plays shown, and the least time between two loads the state stream asks for
 const LIMIT = 60;
@@ -44,7 +44,8 @@ function playTarget(play) {
 function renderPlays(plays) {
   shown = plays;
   $('#count').textContent = plays.length ? `the last ${plays.length} ${plays.length === 1 ? 'item' : 'items'} shown` : 'Nothing played yet';
-  $('#plays').replaceChildren(...plays.map(play => {
+  const keyOf = element => `${element.closest('[data-play]')?.dataset.play} ${element.dataset.rating ?? element.className}`;
+  const tiles = plays.map(play => {
     const tile = $('#play').content.firstElementChild.cloneNode(true);
     const { item } = play;
     tile.dataset.id = String(item.id);
@@ -78,7 +79,8 @@ function renderPlays(plays) {
       toast(`Playing #${item.id} on ${target}`);
     }, tile));
     return tile;
-  }));
+  });
+  keepFocus($('#plays'), keyOf, () => $('#plays').replaceChildren(...tiles));
   markCurrent();
 }
 

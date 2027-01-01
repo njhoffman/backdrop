@@ -40,6 +40,8 @@ export class AudioRelay {
     // Where the sleeve pages find sleeved while they follow the server's: { url, socket, page }
     this.sleevedRoute = null;
     this.deciding = Promise.resolve();
+    // Ending (stop, reconfigure): a tunnel that comes up meanwhile gives the pages no route
+    this.ending = false;
   }
 
   get settings() {
@@ -77,6 +79,7 @@ export class AudioRelay {
   }
 
   async stop() {
+    this.ending = true;
     // A decision still queued finds no watcher and changes nothing
     const { watcher, link } = this;
     this.watcher = null;
@@ -102,6 +105,7 @@ export class AudioRelay {
   async beginAgain() {
     if (this.daemon.stopping) return;
     const wasClient = this.role === 'client';
+    this.ending = true;
     // Back to the sleeved here before stop() forgets where the pages are
     if (this.sleevedRoute) await this.useSleeved(null);
     await this.stop();
@@ -163,7 +167,7 @@ export class AudioRelay {
       this.tunnel = this.sleevedTunnel({
         host: this.peer, runtimeDir: this.daemon.runtimeDir, spawn: this.daemon.spawn, exec: this.daemon.exec, logger: this.daemon.logger,
         onChange: () => this.healthChanged(),
-        onReady: ({ url, socket }) => (this.tunnel
+        onReady: ({ url, socket }) => (this.tunnel && !this.ending
           ? this.useSleeved({ url, socket, page: this.hostname() }).catch(error => this.daemon.logger.error('Audio relay failed', { error: error.message }))
           : undefined)
       });

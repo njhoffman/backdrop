@@ -224,8 +224,10 @@ select {
 
 .toast {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
+  /* Also over what a popover is given by the browser */
+  inset: auto 16px 16px auto;
+  margin: 0;
+  color: var(--text);
   max-width: min(420px, calc(100vw - 32px));
   padding: 10px 14px;
   border: 1px solid var(--line);

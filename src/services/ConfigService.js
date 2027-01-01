@@ -96,7 +96,7 @@ export class ConfigService {
     changes = { ...(changes ?? {}) };
     for (const [key, text] of Object.entries(yaml ?? {})) {
       try {
-        changes[key] = YAML.parse(String(text)) ?? [];
+        changes[key] = YAML.parse(String(text)) ?? this.emptyValue(key);
       } catch (error) {
         throw new Error(`${key} is not YAML: ${error.message.split('\n')[0]}`);
       }
@@ -117,6 +117,13 @@ export class ConfigService {
     await this.refresh(fields);
     this.logger.info(`Config changed from ${this.via}`, { settings: fields.map(field => field.key) });
     return this.describe();
+  }
+
+  // What an empty box (or null) for a YAML setting means: none where the setting may be null, else an empty list or mapping
+  emptyValue(key) {
+    const field = this.field(key);
+    if (field.nullable) return null;
+    return Array.isArray(getIn(this.config.getUserDefaults(), field.keys)) ? [] : {};
   }
 
   // Removes a key from the file, so its default applies again. Returns describe().

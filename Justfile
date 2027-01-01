@@ -19,6 +19,9 @@ install:
       exit 1
     fi
     ln -sfn "$src" "$dest"
+    # zsh-complete makes the completion again only when this file's time or size changed, and a release that changes
+    # the completion may not touch it
+    touch "$src"
     echo "$dest -> $src"
     # A daemon or backdrop web on an older version keeps running it until restarted; without an X display (a deploy
     # over ssh) a daemon could not start again, so it only says so then

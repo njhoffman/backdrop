@@ -41,6 +41,27 @@ describe('visualizer check', () => {
     expect(stdin('lyrics')).to.equal('pipe');
   });
 
+  it('looks for a projectM by its own command, and for either program without one', async () => {
+    const asked = [];
+    const check = projectm => checkVisualizer({ enabled: true, instances: [{ name: 'milk', engine: 'projectm', ...(projectm ? { projectm } : {}) }] }, {
+      spawn, create, kill, hasSleeve: async () => false, runMs: 20, stopGrace: 20, hasProjectm: async command => { asked.push(command); return false; }
+    });
+    expect((await check({ command: '/opt/milkglass' }))[0]).to.include({ instance: 'milk', ok: false, error: '/opt/milkglass is not installed' });
+    expect(asked[0]).to.equal('/opt/milkglass');
+    expect((await check())[0].error).to.equal('neither milkglass nor projectMSDL is installed');
+    // The real lookup, by path with nothing on PATH
+    const { PATH } = process.env;
+    try {
+      process.env.PATH = '/nonexistent';
+      const [result] = await checkVisualizer({ enabled: true, instances: [{ name: 'milk', engine: 'projectm', projectm: { command: '/bin/sh' } }] }, {
+        spawn, create, kill, runMs: 20, stopGrace: 20, glavaVersion: async () => null
+      });
+      expect(result).to.include({ instance: 'milk', ok: true });
+    } finally {
+      process.env.PATH = PATH;
+    }
+  });
+
   it('stops what it started and removes its directory when killed', async () => {
     const signals = new EventEmitter();
     const killed = [];

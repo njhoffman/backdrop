@@ -1,7 +1,7 @@
 // The Visualizer page (docs/specs/web.md): the visualizer on or off, its preset, and per instance the settings the rofi
 // menu changes, sent to the daemon as live changes (kept until it restarts) and saved as a preset on request. The view
 // is read again from /api/visualizer whenever the daemon's state changes.
-import { $, act, get, post, request, toast, watchState, withToken } from './common.js';
+import { $, act, get, keepFocus, post, request, toast, watchState, withToken } from './common.js';
 
 let view = null;
 const cards = new Map();
@@ -49,8 +49,13 @@ function options(select, values, current) {
 }
 
 async function change(instance, changes, busy) {
-  const result = await act(() => post('/api/visualizer/live', { instance, changes }), busy);
+  const result = await act(() => post('/api/visualizer/live', { instance, changes }), busy, () => redraw(instance));
   if (result) render(result.visualizer, instance);
+}
+
+// After a refused change: the controls as the last view has them, instance's card even while it has the focus
+function redraw(instance = null) {
+  if (view) render(view, instance);
 }
 
 // Cards not drawn for the last state, since a control in them had the focus
@@ -169,16 +174,17 @@ function renderCard(card, { name, look, changed, sent, yaml, fields = null, proj
   const fixed = card.querySelector('.fixed-colors');
   fixed.hidden = wallpaper;
   const inputs = card.querySelector('.color-inputs');
-  inputs.replaceChildren(...look.colors.map((color, index) => {
+  const colors = look.colors.map((color, index) => {
     const input = document.createElement('input');
     input.type = 'color';
     input.value = inputColor(color);
     input.dataset.index = String(index);
     input.setAttribute('aria-label', look.colors.length === 2 ? (index ? 'Top color' : 'Base color') : 'Color');
     return input;
-  }));
+  });
+  keepFocus(inputs, element => element.dataset.index, () => inputs.replaceChildren(...colors));
   const swatches = card.querySelector('.swatches');
-  swatches.replaceChildren(...Object.entries(choices.swatches).map(([swatch, pair]) => {
+  const buttons = Object.entries(choices.swatches).map(([swatch, pair]) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'swatch';
@@ -192,7 +198,8 @@ function renderCard(card, { name, look, changed, sent, yaml, fields = null, proj
     }
     button.append(swatch);
     return button;
-  }));
+  });
+  keepFocus(swatches, element => element.dataset.swatch, () => swatches.replaceChildren(...buttons));
   card.querySelector('.yaml-settings').textContent = yaml.settings || '(defaults only)';
   card.querySelector('.yaml-changes').value = yaml.live;
   card.querySelector('.sent').textContent = sent ? `Last sent: ${Object.values(sent).map(color => color.slice(0, 7)).join(' to ')}` : '';
@@ -223,7 +230,9 @@ function renderProjectm(card, shown) {
     line.append(...items);
     return line;
   };
-  box.replaceChildren(...(shown ? [
+  // A button by its row and name, which stay as what it asks for changes (stay on a preset, let it go)
+  const keyOf = element => `${[...box.children].indexOf(element.parentElement)} ${element.textContent}`;
+  const rows = shown ? [
     row(button('Previous preset', { command: 'previous' }), button('Next preset', { command: 'next' }),
       button('Stay on preset', { command: shown[0].locked ? 'unlock' : 'lock' }, { pressed: shown[0].locked }),
       ...(shown[0].undo ? [button('Undo rating', { command: 'undo' })] : []),
@@ -237,7 +246,8 @@ function renderProjectm(card, shown) {
         button('Skip for good', { command: 'rate', rating: 0, monitor, file })
       ] : []));
     })
-  ] : []));
+  ] : [];
+  keepFocus(box, keyOf, () => box.replaceChildren(...rows));
 }
 
 // An instance's fields in their groups, each a select of its choices; a group's open state survives a render. A
@@ -260,7 +270,7 @@ function renderFields(card, fields, groups, running) {
       details.append(summary, grid);
       box.append(details);
     }
-    details.querySelector('.settings').replaceChildren(...fields.filter(item => item.group === group).map(item => {
+    const labels = fields.filter(item => item.group === group).map(item => {
       const label = document.createElement('label');
       if (item.about) label.title = item.about;
       const select = document.createElement('select');
@@ -277,7 +287,9 @@ function renderFields(card, fields, groups, running) {
         label.append(note);
       }
       return label;
-    }));
+    });
+    const grid = details.querySelector('.settings');
+    keepFocus(grid, element => element.dataset.field, () => grid.replaceChildren(...labels));
   }
 }
 
@@ -363,7 +375,8 @@ function presetCard({ name, description, details = [], summary, animation = null
 
 function renderGallery(next) {
   const none = { name: null, description: 'No preset: the visualizer section as the config file sets it', summary: next.none?.summary ?? null, screenshot: null };
-  $('#gallery').replaceChildren(...[none, ...next.presets].map(preset => presetCard(preset, next)));
+  const shown = [none, ...next.presets].map(preset => presetCard(preset, next));
+  keepFocus($('#gallery'), element => element.dataset.preset, () => $('#gallery').replaceChildren(...shown));
 }
 
 function bindPage() {
@@ -376,10 +389,10 @@ function bindPage() {
   });
   $('#enabled').addEventListener('change', event => act(async () => {
     render((await post('/api/visualizer/enabled', { on: event.target.checked })).visualizer);
-  }));
+  }, null, redraw));
   $('#preset').addEventListener('change', event => act(async () => {
     render((await post('/api/visualizer/preset', { name: event.target.value || null })).visualizer);
-  }));
+  }, null, redraw));
   $('#reset').addEventListener('click', () => act(async () => {
     render((await request('DELETE', '/api/visualizer/live')).visualizer);
     toast('Changes dropped');

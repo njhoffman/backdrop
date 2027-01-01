@@ -150,6 +150,21 @@ describe('ConfigService', () => {
     expect(caught.message).to.match(/streams\[0\] needs a url/);
   });
 
+  it('takes an emptied YAML setting, or null, as none where it may be, else as an empty list or mapping', async () => {
+    const empty = { 'display.night_dim': null, 'display.rating_weights': null, 'display.wallpapers': {}, 'display.schedule': [] };
+    const keys = Object.keys(empty);
+    for (const text of ['', 'null']) {
+      await service.update({}, { 'display.night_dim': '{ time: 22:00-06:00, dim: 30 }', 'display.rating_weights': '{ 1: 1, 3: 3 }',
+        'display.wallpapers': 'rain: { kind: video }', 'display.schedule': "- { time: 21:00-06:00, filter: 'tag:dark' }" });
+      const view = await service.update({}, Object.fromEntries(keys.map(key => [key, text])));
+      expect(view.errors).to.deep.equal([]);
+      expect(Object.fromEntries(keys.map(key => [key, field(view, key).value]))).to.deep.equal(empty);
+      // In the file, so it overrides a shared value rather than leaving it
+      const written = YAML.parse(await fs.readFile(file, 'utf8'));
+      expect(written.display).to.deep.include({ night_dim: null, wallpapers: {} });
+    }
+  });
+
   it('resets a setting by removing it from the file', async () => {
     const view = await service.reset('display.order');
     expect(await fs.readFile(file, 'utf8')).to.not.include('order: shuffle');

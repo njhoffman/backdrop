@@ -19,7 +19,13 @@ function bouncesNow(item) {
   return item.bounce ?? snapshot?.settings?.video_loop === 'bounce';
 }
 
-function render(next) {
+// After a refused change: every control as the last snapshot has it, the one that has the focus too
+function redraw() {
+  if (snapshot) render(snapshot, { all: true });
+}
+
+// all: also a dim slider that has the focus, which is otherwise left to the pointer dragging it
+function render(next, { all = false } = {}) {
   snapshot = next;
   const { status, durations } = next;
   const { daemon } = status;
@@ -55,7 +61,7 @@ function render(next) {
   const seen = new Set();
   for (const monitor of status.monitors) {
     seen.add(monitor.name);
-    renderCard(monitor);
+    renderCard(monitor, all);
   }
   for (const [name, card] of cards) {
     if (seen.has(name)) continue;
@@ -73,7 +79,7 @@ function choose(card) {
   current?.classList.add('current');
 }
 
-function renderCard(monitor) {
+function renderCard(monitor, all) {
   let card = cards.get(monitor.name);
   if (!card) {
     card = $('#monitor-card').content.firstElementChild.cloneNode(true);
@@ -116,7 +122,7 @@ function renderCard(monitor) {
   if (item) {
     if (![...speed.options].some(option => Number(option.value) === item.speed)) speed.append(new Option(String(item.speed)));
     speed.value = [...speed.options].find(option => Number(option.value) === item.speed).value;
-    if (document.activeElement !== dim) dim.value = String(item.dim);
+    if (all || document.activeElement !== dim) dim.value = String(item.dim);
     card.querySelector('.dim-value').textContent = dim.value;
     bounce.value = item.bounce === null ? 'reset' : item.bounce ? 'on' : 'off';
     bounce.options[0].textContent = `Default (${snapshot.settings.video_loop === 'bounce' ? 'on' : 'off'})`;
@@ -143,7 +149,7 @@ function bindCard(card) {
   dim.addEventListener('input', () => { card.querySelector('.dim-value').textContent = dim.value; });
   for (const control of card.querySelectorAll('[data-adjust]')) {
     control.addEventListener('change', () => {
-      act(() => post(`/api/monitors/${monitor()}/${control.dataset.adjust}`, { value: control.value, ...shown() }), card);
+      act(() => post(`/api/monitors/${monitor()}/${control.dataset.adjust}`, { value: control.value, ...shown() }), card, redraw);
     });
   }
 }
@@ -154,7 +160,7 @@ function bindPage() {
   }
   for (const part of ['wallpaper', 'visualizer']) {
     const box = $(`#${part}`);
-    box.addEventListener('change', () => act(() => post('/api/parts', { [part]: box.checked })));
+    box.addEventListener('change', () => act(() => post('/api/parts', { [part]: box.checked }), null, redraw));
   }
   $('#durations').addEventListener('submit', event => {
     event.preventDefault();

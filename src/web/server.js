@@ -74,7 +74,7 @@ export class WebServer {
     this.makingThumbnails = new Map();
     this.staticDir = staticDir;
     this.port = null;
-    this.hub = hub ?? new EventHub({ runtimeDir: config.get().paths.runtime, snapshot: () => this.snapshot(), logger });
+    this.hub = hub ?? new EventHub({ runtimeDir: config.get().paths.runtime, snapshot: () => this.freshSnapshot(), logger });
     this.server = http.createServer((request, response) => {
       this.handle(request, response).catch(error => {
         this.logger.error('Web request failed', { url: request.url, error: error.message });
@@ -109,6 +109,13 @@ export class WebServer {
     await this.hub.stop();
     this.server.closeAllConnections?.();
     await new Promise(resolve => this.server.close(() => resolve()));
+  }
+
+  // The snapshot for the event stream, with config changes made elsewhere taken in as an API request does: an open Now
+  // page makes none
+  async freshSnapshot() {
+    await this.refreshConfig();
+    return this.snapshot();
   }
 
   // What a page shows: the status (DisplayService.status, as status --json), the durations in force, the settings an

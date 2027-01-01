@@ -328,6 +328,13 @@ describe('WebServer', () => {
       }
     });
 
+    it('takes them in before each snapshot of the event stream, which an open page may be all that asks', async () => {
+      const refreshConfig = sinon.stub().callsFake(async () => { config.set('display.video_loop', 'bounce'); });
+      const fresh = new WebServer({ config, database: db, logger: silentLogger, display, rating, library, visualizer, token, staticDir: path.join(dir, 'static'), refreshConfig });
+      expect((await fresh.hub.snapshot()).settings.video_loop).to.equal('bounce');
+      expect(refreshConfig.callCount).to.equal(1);
+    });
+
     it('makes at most two thumbnails at once', async () => {
       let running = 0;
       let most = 0;

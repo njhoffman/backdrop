@@ -582,6 +582,48 @@ describe('GlavaVisualizer', () => {
         }
       });
 
+      it('binds no colors where the user\'s own #define sets them, whatever the palette\'s source', () => {
+        for (const source of ['config', 'cycle']) {
+          const own = { palette: { source }, defines: { COLOR: '#ff0000' } };
+          expect(fork('1.35.0', own).bindsColors, source).to.be.false;
+          expect(fork('1.35.0', { palette: { source } }).bindsColors, source).to.equal(source === 'config');
+        }
+        for (const source of ['wallpaper', 'cover']) {
+          const visualizer = fork('1.35.0', { palette: { source } });
+          expect(visualizer.bindsColors, source).to.be.true;
+          // As a preset's instance has it under a define of the section's
+          expect(visualizer.bindsColorsFor({ ...visualizer.instance, pipe: null, pipeDefine: null, defines: { COLOR: '#ff0000' } }), source).to.be.false;
+        }
+      });
+
+      it('keeps what a binding changed through a reload that failed, so setting it back sends it', async () => {
+        for (const waiting of [false, true]) {
+          const visualizer = fork('1.49.0', { defines: { SPIN: 1, GAIN: 200 } });
+          const binding = { name: 'gain', number: value => (/^[\d.]+$/.test(value) ? String(value) : null), wrap: value => `@gain:${value}` };
+          visualizer.bindingsOf = () => ({ GAIN: binding });
+          visualizer.loadBindings = async () => {};
+          visualizer.command(monitor, geometry, env);
+          visualizer.started = ['gain'];
+          const change = async (spin, gain) => {
+            const next = instanceOf({ defines: { SPIN: spin, GAIN: gain } });
+            const lines = await visualizer.reloadLines(next);
+            visualizer.instance = next;
+            return lines;
+          };
+          // The gain before or after the define that fails
+          if (waiting) {
+            await change('bad', 200);
+            expect(await change('bad', 250)).to.deep.equal(['gain = 250']);
+          } else {
+            expect(await change(1, 250)).to.deep.equal(['gain = 250']);
+            await change('bad', 250);
+          }
+          visualizer.reloadFailed();
+          expect(visualizer.held.SPIN).to.equal('1');
+          expect(await change(1, 200)).to.deep.equal(['gain = 200']);
+        }
+      });
+
       it('asks glava 1.29 for its reload events, and goes back to what GLava runs when one fails', async () => {
         await fs.outputFile(path.join(shaders, 'radial.glsl'), '#define C_RADIUS 128\n');
         // Its events from 1.22 (followsStatus), reload undo from 1.29

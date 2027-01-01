@@ -1,7 +1,7 @@
 // The Library page (docs/specs/web.md): a page of library items with the list commands' filters, and a dialog to
 // rate, adjust or play one. Filters, sort and page live in the address (?kind=video&tag=ocean&page=2), so a view
 // can be bookmarked and the back button works.
-import { $, act, formatTime, get, onKeys, patch, post, request, stars, toast, watchState, withToken } from './common.js';
+import { $, act, formatTime, get, keepFocus, onKeys, patch, post, request, stars, toast, watchState, withToken } from './common.js';
 
 const FIELDS = ['kind', 'status', 'min_rating', 'tag', 'query', 'keywords', 'sort'];
 const DEFAULTS = { kind: 'all', status: 'shown', sort: 'newest' };
@@ -35,13 +35,13 @@ function formFromAddress() {
 }
 
 // Several tags, separated by commas or spaces, must all match
-function apiQuery(filters) {
+function apiQuery(filters, number) {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(filters)) {
     if (name === 'tag') for (const tag of value.split(/[,\s]+/).filter(Boolean)) params.append('tag', tag);
     else params.set(name, value);
   }
-  params.set('page', String(page));
+  params.set('page', String(number));
   return params.toString();
 }
 
@@ -55,13 +55,19 @@ function remember(filters) {
 // Counts the loads, so only the latest one's answer is drawn: an earlier, slower one (other filters) arriving last
 // would otherwise show its items under the filters chosen since
 let loads = 0;
+// The page being loaded, which a second press of Next counts from; null once it is here
+let loading = null;
 
-async function load({ push = true } = {}) {
+// Shows page to; the page and the address change only once it is here, so one that fails leaves both as they were.
+// Returns whether it was drawn.
+async function load({ push = true, to = page } = {}) {
   const filters = filtersFromForm();
-  if (push) remember(filters);
   const ticket = ++loads;
-  const result = await act(() => get(`/api/media?${apiQuery(filters)}`), $('#grid'));
-  if (!result || ticket !== loads) return;
+  loading = to;
+  const result = await act(() => get(`/api/media?${apiQuery(filters, to)}`), $('#grid'));
+  if (ticket !== loads) return false;
+  loading = null;
+  if (!result) return false;
   page = result.page;
   pages = result.pages;
   const first = result.total ? (result.page - 1) * result.per_page + 1 : 0;
@@ -71,7 +77,9 @@ async function load({ push = true } = {}) {
   $('#page').textContent = `page ${result.page} of ${result.pages}`;
   $('#prev-page').disabled = page <= 1;
   $('#next-page').disabled = page >= pages;
+  if (push) remember(filters);
   renderGrid(result.items);
+  return true;
 }
 
 function describe(item) {
@@ -86,14 +94,16 @@ function adjustments(item) {
 function renderGrid(list) {
   items = list;
   const grid = $('#grid');
-  grid.replaceChildren(...list.map(item => {
+  const tiles = list.map(item => {
     const tile = $('#tile').content.firstElementChild.cloneNode(true);
+    tile.dataset.id = String(item.id);
     tile.querySelector('.tile-thumb').src = withToken(`/thumbs/${item.id}.jpg`);
     tile.querySelector('.tile-title').textContent = `#${item.id}  ${item.file ?? ''}`;
     tile.querySelector('.tile-meta').textContent = [describe(item), stars(item.rating), adjustments(item)].filter(Boolean).join(' · ');
     tile.addEventListener('click', () => showDetails(item));
     return tile;
-  }));
+  });
+  keepFocus(grid, element => element.dataset.id, () => grid.replaceChildren(...tiles));
 }
 
 function renderDetails(item) {
@@ -191,7 +201,7 @@ function bindDetails() {
     control.addEventListener('change', () => act(async () => {
       const { item } = await patch(`/api/media/${open.id}`, { [control.dataset.adjust]: control.value });
       await changed(item);
-    }, dialog));
+    }, dialog, () => open && renderDetails(open)));
   }
   // Deleted for good, so it asks first, as the menu does before anything that cannot be undone
   dialog.querySelector('#remove').addEventListener('click', event => {
@@ -205,7 +215,11 @@ function bindDetails() {
       await load({ push: false });
     }, dialog);
   });
-  dialog.addEventListener('close', () => { open = null; });
+  dialog.addEventListener('close', () => {
+    // The browser gives the focus back to the tile that opened it, which a change has drawn anew since
+    if (open && document.activeElement === document.body) $(`#grid [data-id="${open.id}"]`)?.focus();
+    open = null;
+  });
 }
 
 // The tag, search and words filters as the API takes them, or null (with a toast) when none is set
@@ -226,13 +240,12 @@ function bindFilters() {
   form.addEventListener('input', event => {
     if (event.target.id === 'next-monitor') return;
     clearTimeout(typing);
-    page = 1;
     // Text waits for a pause in typing; selects apply at once
-    typing = setTimeout(() => load(), event.target.tagName === 'INPUT' ? 350 : 0);
+    typing = setTimeout(() => load({ to: 1 }), event.target.tagName === 'INPUT' ? 350 : 0);
   });
   form.addEventListener('submit', event => event.preventDefault());
-  $('#prev-page').addEventListener('click', () => { page -= 1; load(); });
-  $('#next-page').addEventListener('click', () => { page += 1; load(); });
+  $('#prev-page').addEventListener('click', () => load({ to: Math.max(1, (loading ?? page) - 1) }));
+  $('#next-page').addEventListener('click', () => load({ to: Math.min(pages, (loading ?? page) + 1) }));
   window.addEventListener('popstate', () => { formFromAddress(); load({ push: false }); });
   $('#play-these').addEventListener('click', () => {
     const body = matchBody();
@@ -291,13 +304,9 @@ function bindKeys() {
     const target = index >= 0 ? index + delta : delta > 0 ? openIndex : openIndex - 1;
     if (target >= 0 && target < items.length) return showDetails(items[target]);
     if (target >= items.length && page < pages) {
-      page += 1;
-      await load();
-      if (items.length) showDetails(items[0]);
+      if (await load({ to: page + 1 }) && items.length) showDetails(items[0]);
     } else if (target < 0 && page > 1) {
-      page -= 1;
-      await load();
-      if (items.length) showDetails(items.at(-1));
+      if (await load({ to: page - 1 }) && items.length) showDetails(items.at(-1));
     }
   };
   onKeys({

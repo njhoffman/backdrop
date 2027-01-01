@@ -118,6 +118,34 @@ describe('sync log', () => {
     expect(charon.getMedia(b).speed).to.equal(0.5);
   });
 
+  for (const [name, change, values] of [
+    ['speed', (db, id, value) => db.setSpeed(id, value), [0.5, 0.75]],
+    ['bounce', (db, id, value) => db.setBounce(id, value), [true, false]]
+  ]) {
+    for (const first of ['imported', 'downloaded']) {
+      it(`takes the latest ${name} of a file imported on one machine and downloaded on the other, the ${first} one's first`, () => {
+        const sha256 = 'cd'.repeat(32);
+        const a = minerva.addMedia({ kind: 'video', source: 'local', source_id: '1', path: '/m/local-1.mp4', sha256 });
+        const b = charon.addMedia(pexels(21, { path: '/m/remote-21.mp4', sha256 }));
+        charon.addRating(b, 2);
+        exchange(minerva, charon);
+        const sides = [[minerva, a], [charon, b]];
+        if (first === 'downloaded') sides.reverse();
+        sides.forEach(([database, id], index) => {
+          change(database, id, values[index]);
+          database.db.prepare('UPDATE sync_log SET created_at = ? WHERE kind = ?').run(`2030-01-01 00:00:0${index}`, name);
+        });
+        exchange(minerva, charon);
+        const wanted = values[1];
+        expect([minerva.getMedia(a)[name], charon.getMedia(b)[name]]).to.deep.equal([wanted, wanted]);
+        // A change made here now comes after both, whichever key they are under
+        change(minerva, a, values[0]);
+        exchange(minerva, charon);
+        expect(charon.getMedia(b)[name]).to.equal(values[0]);
+      });
+    }
+  }
+
   it('holds entries for a local file the machine lacks until one with that hash is imported', () => {
     const a = minerva.addMedia({ kind: 'image', source: 'local', source_id: '1', sha256: 'f00d', path: '/m/local-1.jpg' });
     minerva.addRating(a, 0);

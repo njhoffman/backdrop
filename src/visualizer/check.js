@@ -39,11 +39,16 @@ async function onPath(name) {
 // counts as running.
 export async function checkVisualizer(section, {
   spawn = spawnProcess, create = createVisualizer, kill = process.kill, runMs = RUN_MS, stopGrace = STOP_GRACE_MS,
-  tmpRoot = os.tmpdir(), hasSleeve = () => onPath(sleeveCommand(section)), hasProjectm = async () => await onPath('milkglass') || onPath('projectMSDL'),
+  tmpRoot = os.tmpdir(), hasSleeve = () => onPath(sleeveCommand(section)), hasProjectm = async command => (command ? onPath(command) : await onPath('milkglass') || onPath('projectMSDL')),
   signals = process, die = signal => process.kill(process.pid, signal),
   glavaVersion = () => readGlavaVersion(execText), checkMs = CHECK_MS
 } = {}) {
   const version = await glavaVersion();
+  // Whether any of them draws with a projectM (its own projectm.command, else either by name) that is not installed
+  const lacksProjectm = async instances => {
+    for (const item of instances) if (item.engine === 'projectm' && !await hasProjectm(item.projectm.command)) return true;
+    return false;
+  };
   const targets = [null, ...Object.keys(presetsOf(section))];
   const root = await fs.mkdtemp(path.join(tmpRoot, 'bd-vcheck-'));
   const runs = [];
@@ -76,7 +81,7 @@ export async function checkVisualizer(section, {
         continue;
       }
       // A built-in preset the user may never choose says nothing about their setup without sleeve installed
-      if (preset !== null && own[preset] === undefined && settings.instances.some(item => item.engine === 'projectm') && !await hasProjectm()) continue;
+      if (preset !== null && own[preset] === undefined && await lacksProjectm(settings.instances)) continue;
       if (preset !== null && own[preset] === undefined && settings.instances.some(item => item.engine === 'sleeve') && !await hasSleeve()) continue;
       // nor one of a module this glava does not have yet (vu before 1.34)
       if (preset !== null && own[preset] === undefined && settings.instances.some(item => MODULE_FEATURES[item.module] && !glavaAtLeast(version, GLAVA_FEATURES[MODULE_FEATURES[item.module]]))) continue;
@@ -85,7 +90,8 @@ export async function checkVisualizer(section, {
         results.push(result);
         // Its only window is a real one on the desktop, and it is costly: enough to know it is installed
         if (instance.engine === 'projectm') {
-          if (!await hasProjectm()) Object.assign(result, { ok: false, error: 'neither milkglass nor projectMSDL is installed' });
+          const { command } = instance.projectm;
+          if (!await hasProjectm(command)) Object.assign(result, { ok: false, error: command ? `${command} is not installed` : 'neither milkglass nor projectMSDL is installed' });
           continue;
         }
         try {

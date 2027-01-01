@@ -461,7 +461,9 @@ export function sleeveClusters(colors) {
   return clusters.length ? clusters : null;
 }
 
+// null for an instance that pipes none (the user's own #define sets its color)
 function pipeColors(instance, main, background) {
+  if (!instance.pipe) return null;
   const { pick, minContrast } = instance.palette;
   const names = Object.keys(instance.pipe);
   const picks = pickColors(main, pick, names.length);

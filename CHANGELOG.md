@@ -7,10 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.126.2] - 2026-12-31
+
 ### Changed
 
 - The projectM contract (`docs/specs/visualizer.md`) records milkglass 0.11.0: milkglasses take in each other's ratings and
   skips, and refuse a word that is no trait.
+
+### Fixed
+
+- Rating sync: speed and bounce no longer swap between the machines for a file imported on one and downloaded on the other;
+  the latest change wins on both.
+- Web pages: a refused change puts the control back, a Library page that fails to load leaves the address and page number as
+  they were, the keyboard focus stays where it was when a page draws again, and messages show above the Library's dialog.
+- Config page: a YAML setting (`display.night_dim`, `display.rating_weights`, `display.wallpapers`, `display.schedule`) can be
+  emptied or set to `null`.
+- Now playing page: a setting edited in the config file shows with the next update.
+- `backdrop visualizer check` finds a projectM given by `projectm.command`.
+- A color set with a raw `#define` no longer logs "Visualizer colors failed" each time a wallpaper loads.
+- A live visualizer setting put back after a change GLava refused takes effect.
+- Changing the audio relay's settings as its lyrics connection comes up no longer leaves the lyrics on a closed connection.
+- `just install` always brings the zsh completion up to date.
 
 ## [3.126.1] - 2026-12-31
 
