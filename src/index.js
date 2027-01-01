@@ -154,8 +154,8 @@ class BackdropApp {
     const headerOption = ['--header', 'Print column names above --line output, for fzf --header-lines=1; implies --line'];
     const jsonOption = ['--json', 'Print JSON on stdout and other messages on stderr; see docs/specs/json.md'];
     const queryOption = ['--query <QUERY...>', 'Only items a search with any of these exact queries found; quote each query'];
-    const tagOption = ['--tag <TAG...>', 'Only items with all of these tags, as shown under each item'];
-    const whereOption = ['--where <CONDITION...>', 'Only items that look so, as "brightness<0.3" or "dark blue>30%" (backdrop playlist --help)'];
+    const tagOption = ['--tag <TAG...>', 'Only items with all of these tags, as clouds or look:quiet (backdrop tags lists them)'];
+    const whereOption = ['--where <CONDITION...>', 'Only items that look so, as "brightness<0.3" or "dark blue>30%" (backdrop --help, Filters)'];
     const keywordsOption = ['--keywords <WORD...>', 'Match all words against searches, tags or filenames'];
     const imageDurationOption = ['--image-duration <TIME>', 'Show each image this long, as 90, 90s or 5m, until --clear or a daemon restart'];
     const videoDurationOption = ['--video-duration <TIME>', 'Play each video about this long, until --clear or a daemon restart; 0 loops forever'];
@@ -165,7 +165,7 @@ class BackdropApp {
       .version(version, '-V, --version', 'Print the version')
       .exitOverride()
       // help-format v1 (src/utils/help.js); set before the commands are added, which copy it
-      .configureHelp({ formatHelp: command => formatHelp(command, { width: helpWidth(), color: helpColors() }) })
+      .configureHelp({ formatHelp: command => formatHelp(command, { width: helpWidth(), color: helpColors(), filters: this.filterHelp }) })
       .configureOutput({ getOutHasColors: () => helpColors(), getOutHelpWidth: () => helpWidth() })
       // With --json, stdout carries only the JSON document. --json with --line or --header is refused here, before
       // the command acts: refused in its printing, skip would have trashed an item and exited 1, so a retry skips another
@@ -535,6 +535,10 @@ class BackdropApp {
         this.logger = silent;
       } else await this.initialize({ tolerant: process.argv[2] === 'doctor', lenient: LENIENT_COMMANDS.includes(process.argv[2] ?? 'status') });
     }
+    if (help) {
+      const { FILTER_NOTE, filterRows } = await import('./library/filterHelp.js');
+      this.filterHelp = { note: FILTER_NOTE, rows: filterRows() };
+    }
     this.setupCommands();
     // backdrop help VALUE: the page of a switch value or operand word (src/utils/helpTopics.js); a command's name
     // gives that command's help, as Commander does
@@ -542,7 +546,7 @@ class BackdropApp {
       const { helpTopic } = await import('./utils/helpTopics.js');
       const topic = helpTopic(program, process.argv[3]);
       if (!topic) {
-        out.error(`Unknown help topic: ${process.argv[3]} (a command, or a value a switch or operand takes)`);
+        out.error(`Unknown help topic: ${process.argv[3]} (a command, or a value a switch or operand takes, such as look:dark)`);
         process.exitCode = 1;
       } else process.stdout.write(formatTopic(topic, { width: helpWidth(), color: helpColors() }));
       return;

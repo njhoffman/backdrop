@@ -192,7 +192,7 @@ export function visibleCommands(program) {
 }
 
 // help-format v1 for a command, or for the program with its Commands list and the closing pointer
-export function formatHelp(command, { width = 80, color = false } = {}) {
+export function formatHelp(command, { width = 80, color = false, filters = null } = {}) {
   const paint = painter(color);
   const spec = specOf(command);
   const root = !command.parent;
@@ -215,6 +215,8 @@ export function formatHelp(command, { width = 80, color = false } = {}) {
   if (description) sections.push([heading('Description'), ...paragraph(description, { indent: 2, width, paint })]);
   if (commands.length) sections.push([heading('Commands'), ...table(commands, layout)]);
   if (args.length) sections.push([heading('Arguments'), ...table(args, layout)]);
+  // The one section for a syntax the commands share
+  if (root && filters) sections.push([heading('Filters'), ...paragraph(filters.note, { indent: 2, width, paint }), ...table(filters.rows, { ...layout, column: Math.max(...filters.rows.map(([term]) => term.length)) + 4 })]);
   if (options.length) {
     const global = root ? [] : [`  Global switches: ${paint('name', 'backdrop --help')}`];
     sections.push([heading('Switches'), ...table(options, layout), ...global]);

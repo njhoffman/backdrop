@@ -15,7 +15,7 @@ Run without a command, backdrop shows the status.`,
   usage: ['backdrop [COMMAND] [switches]'],
   examples: [
     ['backdrop start', 'Start the daemon: one mpv wallpaper per monitor, in the background'],
-    ['backdrop next --tag clouds', 'Play an item tagged clouds; later nexts keep the filter'],
+    ['backdrop playlist --tag look:quiet look:cool', 'Play only what is dark and plain, in cool colors'],
     ['backdrop keep 3 --next', 'Rate the item under the pointer 3, then play the next one'],
     ['backdrop menu', 'The rofi menu for the item under the pointer'],
     ['backdrop doctor', 'Check tools, X, the config, the daemon and the library']
@@ -148,6 +148,7 @@ and go-next until --clear or a daemon restart.`,
     examples: [
       ['backdrop next', 'The next item on the monitor under the pointer'],
       ['backdrop next --tag clouds', 'Jump to an item tagged clouds; later nexts keep the filter'],
+      ['backdrop next --where "brightness<0.3" "motion<0.005"', 'Jump to something dark and slow'],
       ['backdrop next --video-duration 2m', 'Play videos about 2 minutes each, until --clear'],
       ['backdrop next --clear', 'Drop the filters, order and durations earlier nexts left']
     ],
@@ -263,7 +264,7 @@ the menu, opens the visualizer menu: load and save presets, each instance's look
     ],
     examples: [
       ['backdrop menu', 'The menu for the item under the pointer'],
-      ['backdrop menu --tag clouds', 'Set the filter as next does, then open it'],
+      ['backdrop menu --tag look:night', 'Set the filter as next does, then open it'],
       ['backdrop menu visualizer', 'The visualizer menu']
     ],
     seeAlso: ['backdrop next', 'backdrop keep', 'backdrop visualizer']
@@ -317,7 +318,7 @@ neon; without a number, at least 20%.`,
     arguments: [['NAME', 'A saved playlist (display.wallpapers in the config)']],
     examples: [
       ['backdrop playlist --tag look:quiet look:cool', 'Play what is dark and plain, in cool colors'],
-      ['backdrop playlist --where "dark blue + dark green>30%" --save "deep forest"', 'Save a playlist of pictures a third dark blue and green'],
+      ['backdrop playlist --where "dark blue + dark green>30%" --save "deep forest"', 'Save a playlist of pictures with much dark blue and green'],
       ['backdrop playlist "deep forest"', 'Play it'],
       ['backdrop playlist', 'Show the filter and the saved playlists'],
       ['backdrop playlist --clear', 'Play everything eligible again']
@@ -401,6 +402,7 @@ neon; without a number, at least 20%.`,
     summary: 'List downloaded images and their ratings',
     examples: [
       ['backdrop list-images --rated landscape', 'Kept landscape images'],
+      ['backdrop list-images --tag look:symmetric', 'Images with the same left and right sides'],
       ['backdrop list-images --interactive', 'Browse and rate them'],
       ['backdrop list-images --line | fzf --delimiter \'\\t\'', 'One line per item, for fzf']
     ],
@@ -410,6 +412,7 @@ neon; without a number, at least 20%.`,
     summary: 'List downloaded videos and their ratings',
     examples: [
       ['backdrop list-videos --tag clouds', 'Videos tagged clouds'],
+      ['backdrop list-videos --tag look:calm --where "blue>30%"', 'Videos that hardly move, more than 30% of the picture blue'],
       ['backdrop list-videos --playlist ~/walls.m3u', 'Write the matching files as an M3U playlist'],
       ['backdrop list-videos --header | fzf --header-lines=1', 'With column names, for fzf']
     ],

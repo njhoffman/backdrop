@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.156.1] - 2027-01-01
+
+### Added
+
+- `backdrop --help` has a Filters section: tags, named looks, measures and colors. The man page has one too, listing every look, measure and color with examples,
+  and backdrop-config(5) shows looks of your own.
+- `backdrop help look:quiet`, `backdrop help brightness` and `backdrop help teal`: a page with examples for each look, measure and color word.
+- Completions: the looks are a list of their own after `--tag`, each with its item count and what it means; after `--where`, each measure and color is described
+  and whole conditions are offered as examples.
+
+### Fixed
+
+- In bash, a tag with a colon (`look:dark`) is completed past the colon.
+
 ## [3.156.0] - 2027-01-01
 
 ### Added

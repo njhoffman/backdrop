@@ -1039,8 +1039,9 @@ export class DatabaseManager {
   // ones the tags were made by
   setLooks(own) {
     this.looks = looksWith(own);
-    const now = JSON.stringify(Object.entries(this.looks).map(([name, { where }]) => [name, where]).sort());
-    if (this.getSetting('looks', null) === now) return;
+    // Their words too, which the completions read
+    const now = Object.entries(this.looks).map(([name, { about, where }]) => [name, where, about]).sort(([a], [b]) => (a < b ? -1 : 1));
+    if (JSON.stringify(this.getSetting('looks', null)) === JSON.stringify(now)) return;
     this.transaction(() => {
       this.tagLooks();
       this.setSetting('looks', now);

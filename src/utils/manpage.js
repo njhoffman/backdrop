@@ -1,5 +1,9 @@
 import fs from 'fs';
 import os from 'os';
+import { COLOR_WORDS } from '../library/colors.js';
+import { FILTER_EXAMPLES, FILTER_NOTE, filterRows } from '../library/filterHelp.js';
+import { LOOKS } from '../library/looks.js';
+import { MEASURES } from '../library/where.js';
 import { configFields } from '../config/schema.js';
 import { ConfigManager } from '../config/ConfigManager.js';
 import { argumentRows, specOf, switchTerm, switchText, usageLines, visibleCommands, visibleOptions } from './help.js';
@@ -67,6 +71,20 @@ function commandSection(command) {
   return lines;
 }
 
+// What the filters take, with every look, measure and color word
+function filterSection() {
+  const list = rows => ['.RS', ...rows.flatMap(([term, text]) => ['.TP', bold(term), roff(text)]), '.RE'];
+  return [
+    '.SH FILTERS', roff(FILTER_NOTE),
+    ...filterRows().flatMap(([term, text]) => ['.TP', formatTerm(term), roff(sentence(text))]),
+    '.SS Named looks', roff('Tags given to every measured item that meets the conditions; library.looks in the config adds your own (backdrop-config(5)).'),
+    ...list(Object.entries(LOOKS).map(([name, { about, where }]) => [`look:${name}`, `${about} (${where.join(', ')})`])),
+    '.SS Measures', ...list(Object.entries(MEASURES).map(([name, { about }]) => [name, about])),
+    '.SS Colors', ...list(Object.entries(COLOR_WORDS).map(([name, { about }]) => [name, about])),
+    '.SS Examples', ...FILTER_EXAMPLES.flatMap(([example, text]) => ['.PP', '.RS', '.nf', roff(example), '.fi', roff(text), '.RE'])
+  ];
+}
+
 const DESCRIPTION = `
 backdrop collects images and videos from API-based sources (Pexels first) and local folders into a library, and
 shows them as the X11 desktop wallpaper through one mpv per monitor, each wrapped by xwinwrap and driven over mpv's
@@ -129,6 +147,7 @@ export function commandPage(program, { version, date } = {}) {
     '.SH COMMANDS',
     `Each command also takes ${bold('-h')}, ${bold('--help')}.`,
     ...commands.flatMap(commandSection),
+    ...filterSection(),
     '.SH EXIT STATUS',
     '0 on success; 1 when a command fails (the message names the cause) or doctor finds a failing check; Commander\'s usage errors exit with its own status.',
     '.SH ENVIRONMENT',
@@ -188,6 +207,11 @@ of the file on that machine alone, such as hosts: { minerva: { display: { smooth
 makes to a key that this machine's section sets go there.
 `;
 
+const LOOKS_EXAMPLE = `library:
+  looks:
+    deep-forest: [dark green + jewel green>25%, motion<0.005]
+    lamp-light: { about: Warm light in the dark, where: [brightness<0.3, warm>40%] }`;
+
 const PATHS = [
   ['paths.database', '$XDG_DATA_HOME/backdrop/backdrop.db'],
   ['paths.logfile', '$XDG_DATA_HOME/backdrop/backdrop.log'],
@@ -237,6 +261,11 @@ export function configPage(fields, defaults, { version, date } = {}) {
       ...(SECTION_NOTES[section] ? [roff(SECTION_NOTES[section])] : []),
       ...list.flatMap(fieldLines)
     ]),
+    '.SH EXAMPLES',
+    roff('Two named looks of your own, then used as tags (backdrop playlist --tag look:deep-forest):'),
+    '.PP', '.RS', '.nf',
+    roff(LOOKS_EXAMPLE),
+    '.fi', '.RE',
     '.SH VISUALIZER',
     roff(SECTION_NOTES.visualizer),
     ...visualizer,

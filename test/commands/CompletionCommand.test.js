@@ -24,7 +24,7 @@ const STATE = hasJq
 
 function program() {
   const root = new Command('backdrop');
-  root.command('mode').description('Switch modes').argument('[mode]', 'mode').option('--tag <tags...>', 'Tags').option('-m, --monitor <name>', 'Monitor');
+  root.command('mode').description('Switch modes').argument('[mode]', 'mode').option('--where <conditions...>', 'Conditions').option('--tag <tags...>', 'Tags').option('-m, --monitor <name>', 'Monitor');
   root.command('next').description('Play the next item').option('-m, --monitor <name>', 'Target monitor (default: the one under the pointer)')
     .option('--query <queries...>', 'Saved search queries').option('--tag <tags...>', 'Tags');
   root.command('speed').description('Set the playing video\'s speed').argument('<value>', 'speed');
@@ -57,6 +57,15 @@ function fillLibrary(file) {
   return db;
 }
 
+// Looks on an item, one of them the user's own
+function fillLooks(file) {
+  const db = new DatabaseManager();
+  db.initialize(file);
+  db.setLooks({ sea: { about: 'Blue: and deep', where: ['blue>50%'] } });
+  db.setMeasure(1, { brightness: 0.1, contrast: 0.3, dark: 0.1, color: 0.2, detail: 0.05, symmetry: 0.1, shares: { 'blue.1.2': 1 } });
+  db.close();
+}
+
 describe('CompletionCommand', () => {
   let dir, config, command;
   beforeEach(async () => {
@@ -78,7 +87,7 @@ describe('CompletionCommand', () => {
     it('lists saved queries newest first, once per spelling, and tags most used first', () => {
       expect(command.values('queries')).to.deep.equal(['forest', 'night sky', 'Ocean']);
       expect(command.values('tags')).to.deep.equal(['sea', 'blue', 'dark sky']);
-      expect(() => command.values('moods')).to.throw('Unknown completion values: moods (available: queries, tags, query-counts, tag-counts, monitors, monitor-sizes, presets, preset-details, playlists, conditions, topics)');
+      expect(() => command.values('moods')).to.throw('Unknown completion values: moods (available: queries, tags, query-counts, tag-counts, look-counts, monitors, monitor-sizes, presets, preset-details, playlists, conditions, topics)');
     });
 
     it('lists the running daemon\'s monitors, without its overlays, and none without a daemon', async () => {
@@ -97,6 +106,18 @@ describe('CompletionCommand', () => {
       expect(details).to.have.length(names.length);
       expect(details).to.include('a\\:mine:My own: look');
       for (const line of details) expect(line).to.match(/[^\\]:\S/);
+    });
+
+    it('describes the looks apart from the tags, with how many items have them and what they mean', () => {
+      db.close();
+      fillLooks(config.get().paths.database);
+      db.initialize(config.get().paths.database);
+      const looks = command.values('look-counts');
+      expect(looks).to.include.members(['look\\:dark:1 item. Dark on the whole', 'look\\:sea:1 item. Blue: and deep']);
+      expect(command.values('tag-counts').join()).to.not.include('look');
+      // Before the looks' words were kept: the count alone
+      db.setSetting('looks', 'as 3.156.0 kept them');
+      expect(command.values('look-counts')).to.include('look\\:dark:1 item');
     });
 
     it('prints one per line for complete-values, and nothing for none', () => {
@@ -184,6 +205,13 @@ describe('CompletionCommand', () => {
       fillLibrary(config.get().paths.database).close();
       expect(complete('backdrop next --query ')).to.deep.equal(['Ocean', 'forest', 'night sky']);
       expect(complete('backdrop next --tag ')).to.deep.equal(['blue', 'dark sky', 'sea']);
+      fillLooks(config.get().paths.database);
+      expect(complete('backdrop next --tag look')).to.deep.equal(['look:cool', 'look:dark', 'look:night', 'look:sea']);
+    });
+
+    it('completes the start of a condition and whole ones', () => {
+      expect(complete('backdrop mode --where bri')).to.include.members(['brightness<', 'brightness>', 'brightness<0.25']);
+      expect(complete('backdrop mode --where te')).to.deep.equal(['teal']);
     });
   });
 
@@ -272,6 +300,14 @@ describe('CompletionCommand', () => {
       expect(complete('backdrop mode --tag sea ')).to.not.include('image');
       expect(complete('backdrop next --tag ')).to.deep.equal(['blue', 'dark\\ sky', 'sea']);
       expect(complete('backdrop next --tag zz')).to.deep.equal([]);
+      // bash splits words at a colon and replaces only what comes after it
+      fillLooks(config.get().paths.database);
+      expect(complete('backdrop next --tag look')).to.deep.equal(['look:cool', 'look:dark', 'look:night', 'look:sea']);
+      expect(complete('backdrop next --tag look :')).to.deep.equal(['cool', 'dark', 'night', 'sea']);
+      expect(complete('backdrop next --tag look : ni')).to.deep.equal(['night']);
+      expect(complete('backdrop next --tag look : night look : d')).to.deep.equal(['dark']);
+      expect(complete('backdrop mode --tag look : dark --monitor D')).to.deep.equal(['DP-1']);
+      expect(complete('backdrop mode --tag look : dark --monitor DP-1 v')).to.deep.equal(['video']);
     });
 
     it('offers a query with quotes or a command in it as text, running nothing', async () => {

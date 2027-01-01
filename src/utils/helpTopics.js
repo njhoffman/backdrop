@@ -1,7 +1,8 @@
 // The fixed values backdrop's completions offer (switch values and operand words), each with its one-line summary,
 // and their help pages: `backdrop help VALUE` (help-format v1: line 1, Usage, Description, Examples), made from every
-// switch or operand that takes the value. Completions, help and their tests all read valueSpecs and literalValues, so
+// switch or operand that takes the value, and for what the filters take (looks, measures, colors) by src/library/filterHelp.js. Completions, help and their tests all read valueSpecs and literalValues, so
 // a value offered without a summary or a page fails test/utils/helpTopics.test.js. Loads no config or database.
+import { filterPage, filterWords } from '../library/filterHelp.js';
 import { AUTO_VALUES, PREFER_VALUES, PROJECTM_COMMANDS, RATE_VALUES, SHELLS, VISUALIZER_ACTIONS } from '../commands/actions.js';
 import { TOPIC_HELP, VALUE_HELP } from './helpText.js';
 import { argumentTerm, fullName, specOf, visibleCommands, visibleOptions } from './help.js';
@@ -159,7 +160,10 @@ function useExample(use) {
 // switch or operand takes
 export function helpTopic(program, word, sources = SOURCE_NAMES) {
   const uses = literalValues(program, sources).filter(use => use.word === word);
-  if (!uses.length) return null;
+  if (!uses.length) {
+    const page = filterPage(word);
+    return page && { ...page, name: `backdrop ${page.name}` };
+  }
   const extra = TOPIC_HELP[word] ?? {};
   const summaries = [...new Set(uses.map(use => use.summary))];
   const summary = extra.summary ?? (summaries.length === 1 ? summaries[0] : null);
@@ -178,5 +182,5 @@ export function helpTopic(program, word, sources = SOURCE_NAMES) {
 
 // Every word with a page, for the tests and the man page
 export function topicWords(program, sources = SOURCE_NAMES) {
-  return [...new Set(literalValues(program, sources).map(use => use.word))];
+  return [...new Set([...literalValues(program, sources).map(use => use.word), ...filterWords()])];
 }

@@ -95,6 +95,7 @@ backdrop history                              # The last 20 plays on every monit
 backdrop history -m DP-1 -n 50                # The last 50 on DP-1
 backdrop next                                 # The next item on the monitor under the pointer
 backdrop next --tag clouds                    # Jump to an item tagged clouds; later nexts keep the filter
+backdrop next --where "brightness<0.3" "motion<0.005"  # Jump to something dark and slow
 backdrop next --video-duration 2m             # Play videos about 2 minutes each, until --clear
 backdrop next --clear                         # Drop the filters, order and durations earlier nexts left
 backdrop prev                                 # Back to the item before, on the monitor under the pointer
@@ -117,7 +118,7 @@ backdrop remove 42                            # Delete item 42 (backdrop current
 backdrop purge --dry-run                      # List what would go
 backdrop purge                                # Delete them
 backdrop menu                                 # The menu for the item under the pointer
-backdrop menu --tag clouds                    # Set the filter as next does, then open it
+backdrop menu --tag look:night                # Set the filter as next does, then open it
 backdrop menu visualizer                      # The visualizer menu
 backdrop rescan                               # Fill in what is missing: frame rates, fingerprints, looks
 backdrop rescan --all                         # Check every file again
@@ -128,7 +129,7 @@ backdrop tags cl                              # Tags starting with cl
 backdrop tags look:                           # The named looks: dark, quiet, symmetric and your own (library.looks)
 backdrop tags --kind video --limit 0          # Every tag of the videos
 backdrop playlist --tag look:quiet look:cool  # Play what is dark and plain, in cool colors
-backdrop playlist --where "dark blue + dark green>30%" --save "deep forest"  # Save a playlist of pictures a third dark blue and green
+backdrop playlist --where "dark blue + dark green>30%" --save "deep forest"  # Save a playlist of pictures with much dark blue and green
 backdrop playlist "deep forest"               # Play it
 backdrop playlist                             # Show the filter and the saved playlists
 backdrop playlist --clear                     # Play everything eligible again
@@ -149,9 +150,11 @@ backdrop download --upgrade                   # Fetch downloads smaller than the
 backdrop pending                              # Everything waiting
 backdrop pending --type videos --number 20    # The first 20 videos
 backdrop list-images --rated landscape        # Kept landscape images
+backdrop list-images --tag look:symmetric     # Images with the same left and right sides
 backdrop list-images --interactive            # Browse and rate them
 backdrop list-images --line | fzf --delimiter '\t'  # One line per item, for fzf
 backdrop list-videos --tag clouds             # Videos tagged clouds
+backdrop list-videos --tag look:calm --where "blue>30%"  # Videos that hardly move, more than 30% of the picture blue
 backdrop list-videos --playlist ~/walls.m3u   # Write the matching files as an M3U playlist
 backdrop list-videos --header | fzf --header-lines=1  # With column names, for fzf
 backdrop stats                                # The totals

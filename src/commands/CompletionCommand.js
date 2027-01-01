@@ -1,5 +1,4 @@
-import { COLOR_WORDS } from '../library/colors.js';
-import { MEASURES } from '../library/where.js';
+import { conditionExamples, conditionStarts } from '../library/filterHelp.js';
 import { PlaylistService } from '../services/PlaylistService.js';
 import { SHELLS } from './actions.js';
 import fs from 'fs';
@@ -21,8 +20,15 @@ export const COMPLETION_SQL = {
   'query-counts': `SELECT replace(s.query, ':', '\\:') || ':saved search, ' || COUNT(DISTINCT r.media_id) || ' results'
     FROM searches s LEFT JOIN search_results r ON r.search_id = s.id GROUP BY s.query COLLATE NOCASE ORDER BY MAX(s.id) DESC`,
   'tag-counts': `SELECT replace(tag, ':', '\\:') || ':' || COUNT(*) || (CASE COUNT(*) WHEN 1 THEN ' item' ELSE ' items' END)
-    FROM media_tags GROUP BY tag ORDER BY COUNT(*) DESC, tag`
+    FROM media_tags WHERE origin != 'look' GROUP BY tag ORDER BY COUNT(*) DESC, tag`,
+  // The named looks, each with its words too, which the looks setting keeps (DatabaseManager.setLooks)
+  'look-counts': `SELECT replace(t.tag, ':', '\\:') || ':' || COUNT(*) || (CASE COUNT(*) WHEN 1 THEN ' item' ELSE ' items' END)
+      || COALESCE('. ' || replace((SELECT json_extract(l.value, '$[2]') FROM settings s, json_each(CASE WHEN json_type(s.value) = 'array' THEN s.value ELSE '[]' END) l
+        WHERE s.key = 'looks' AND json_extract(l.value, '$[0]') = substr(t.tag, 6)), char(10), ' '), '')
+    FROM media_tags t WHERE t.origin = 'look' GROUP BY t.tag ORDER BY COUNT(*) DESC, t.tag`
 };
+// TEXT:DESCRIPTION, as _describe takes it
+const described = ([text, about]) => `${text.replace(/:/g, '\\:')}:${about}`;
 
 // describe(word) gives a fixed word's summary: zsh lists each word with it, ((WORD\:'SUMMARY' ...))
 function zshAction(spec, describe = () => null) {
@@ -123,7 +129,7 @@ export class CompletionCommand {
     if (kind === 'presets') return this.presets();
     if (kind === 'preset-details') return this.presets({ details: true });
     if (kind === 'playlists') return new PlaylistService({ config: this.config, database: this.database }).list().map(item => item.name);
-    if (kind === 'conditions') return [...Object.keys(MEASURES).flatMap(name => [`${name}<`, `${name}>`]), ...Object.keys(COLOR_WORDS).filter(name => !MEASURES[name])];
+    if (kind === 'conditions') return [...conditionStarts(), ...conditionExamples()].map(([text]) => text);
     // The values with a help page, each with its summary: WORD<TAB>SUMMARY, the summary empty when a switch or
     // operand offers the word without one (the tests)
     if (kind === 'topics') {
@@ -258,14 +264,14 @@ _backdrop_resolutions() {
   _describe -t resolutions 'resolution (WIDTHxHEIGHT)' sizes
 }
 
-# Saved search queries or library tags (_backdrop_library_values queries|tags), from the database
+# Saved search queries, library tags or named looks (_backdrop_library_values queries|tags|looks), from the database
 _backdrop_library_values() {
   local database=${quote(database)}
-  local -A sql=(queries ${quote(COMPLETION_SQL['query-counts'])} tags ${quote(COMPLETION_SQL['tag-counts'])})
+  local -A sql=(queries ${quote(COMPLETION_SQL['query-counts'])} tags ${quote(COMPLETION_SQL['tag-counts'])} looks ${quote(COMPLETION_SQL['look-counts'])})
   if (( \${+commands[sqlite3]} )); then
     [[ -r $database ]] && sqlite3 -readonly -batch -noheader -cmd '.timeout 500' $database "$sql[$1]" 2>/dev/null
   elif (( \${+commands[backdrop]} )); then
-    local -A kinds=(queries query-counts tags tag-counts)
+    local -A kinds=(queries query-counts tags tag-counts looks look-counts)
     backdrop complete-values $kinds[$1] 2>/dev/null
   fi
 }
@@ -287,15 +293,26 @@ _backdrop_playlists() {
   compadd -X 'saved playlist' -a playlists
 }
 
-# Measures to compare (brightness<0.3) and colors (dark blue>30%), the number left to type
+# Measures to compare (brightness<0.3) and colors (dark blue>30%), the number left to type, then whole conditions
 _backdrop_conditions() {
-  local -a conditions=(\${(f)"$(backdrop complete-values conditions 2>/dev/null)"})
-  compadd -X 'condition' -S '' -a conditions
+  local ret=1
+  local -a conditions=(
+${conditionStarts().map(row => `    ${quote(described(row))}`).join('\n')}
+  )
+  local -a examples=(
+${conditionExamples().map(row => `    ${quote(described(row))}`).join('\n')}
+  )
+  _describe -t conditions condition conditions -S '' && ret=0
+  _describe -t condition-examples 'example condition' examples && ret=0
+  return ret
 }
 
 _backdrop_tags() {
-  local -a tags=(\${(f)"$(_backdrop_library_values tags)"})
-  _describe -t tags tag tags
+  local ret=1
+  local -a looks=(\${(f)"$(_backdrop_library_values looks)"}) tags=(\${(f)"$(_backdrop_library_values tags)"})
+  _describe -t looks 'named look' looks && ret=0
+  _describe -t tags tag tags && ret=0
+  return ret
 }
 
 ${commands.flatMap(command => zshByFunctions(command, specs)).join('\n')}
@@ -448,27 +465,44 @@ _backdrop_cmd_help() {
   (( position == 1 )) && COMPREPLY=($(compgen -W ${quote(topics.join(' '))} -- "$cur"))
 }
 
-# Offers the lines of a helper function that start with the word being completed, quoted for the command line
+# Offers the lines of a helper function that start with the word being completed, quoted for the command line, without
+# the part bash has split off at a colon and keeps (cut, set by _backdrop)
 _backdrop_offer() {
   local line typed=\${cur//\\\\/}
   COMPREPLY=()
   while IFS= read -r line; do
-    [[ -n $line && $line == "$typed"* ]] && COMPREPLY+=("$(printf '%q' "$line")")
+    [[ -n $line && $line == "$typed"* ]] && COMPREPLY+=("$(printf '%q' "\${line#"$cut"}")")
   done < <("$1")
 }
 
 _backdrop() {
-  local cur=\${COMP_WORDS[COMP_CWORD]} prev=\${COMP_WORDS[COMP_CWORD-1]}
+  # bash splits look:dark at its colon too (COMP_WORDBREAKS): put such words together again
+  local -a words=()
+  local n text typed=\${COMP_LINE:0:\${COMP_POINT:-0}} at=0 joins= cut=
+  for ((n = 0; n < \${#COMP_WORDS[@]}; n++)); do
+    text=\${COMP_WORDS[n]}
+    # Not over a space: an empty last word joins only right after the colon
+    [[ -z $text && $typed == *[[:space:]] ]] && joins=
+    if ((n > 1)) && [[ -n $joins || $text == : ]]; then
+      words[\${#words[@]}-1]+=$text
+    else
+      words+=("$text")
+    fi
+    [[ $text == : ]] && joins=1 || joins=
+    ((n == COMP_CWORD)) && at=$((\${#words[@]} - 1))
+  done
+  local cur=\${words[at]} prev=\${words[at-1]}
+  [[ $cur != "\${COMP_WORDS[COMP_CWORD]}" || $cur == : ]] && cut=\${cur%"\${cur##*:}"}
   # bash splits --monitor=DP-1 at the = (COMP_WORDBREAKS): the value's switch is the word before the =
   if [[ $cur == = ]]; then
-    cur= prev=\${COMP_WORDS[COMP_CWORD-1]}
+    cur= prev=\${words[at-1]}
   elif [[ $prev == = ]]; then
-    prev=\${COMP_WORDS[COMP_CWORD-2]}
+    prev=\${words[at-2]}
   fi
   local i command= start=0
-  for ((i = 1; i < COMP_CWORD; i++)); do
-    if [[ \${COMP_WORDS[i]} != -* ]]; then
-      command=\${COMP_WORDS[i]}
+  for ((i = 1; i < at; i++)); do
+    if [[ \${words[i]} != -* ]]; then
+      command=\${words[i]}
       start=$i
       break
     fi
@@ -489,13 +523,13 @@ ${dispatch.join('\n')}
   # after = (split off by bash), the word after a valued switch, and every word up to the next switch after a variadic
   # one, whose values the word being completed continues (prev then names that switch)
   local position=1 word taking= first= second=
-  for ((i = start + 1; i < COMP_CWORD; i++)); do
-    word=\${COMP_WORDS[i]}
+  for ((i = start + 1; i < at; i++)); do
+    word=\${words[i]}
     if [[ $word == = ]]; then
       ((i++))
     elif [[ $word == -* ]]; then
       taking=
-      [[ \${COMP_WORDS[i+1]} == = ]] && continue
+      [[ \${words[i+1]} == = ]] && continue
       if [[ $variadic == *" $word "* ]]; then
         taking=$word
         ((i++))

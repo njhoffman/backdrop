@@ -7,6 +7,9 @@ import { SOURCE_NAMES, valueSpecs } from '../../src/utils/helpTopics.js';
 import { VISUALIZER_ACTIONS } from '../../src/commands/actions.js';
 import { LABEL_MODES } from '../../src/config/schema.js';
 import { RANDOM_FROM, RANDOM_GALLERIES, randomValue } from '../../src/visualizer/random.js';
+import { LOOKS } from '../../src/library/looks.js';
+import { MEASURES, parseWhere } from '../../src/library/where.js';
+import { FILTER_EXAMPLES, MEASURE_EXAMPLES, conditionExamples, conditionStarts, filterPage, filterWords } from '../../src/library/filterHelp.js';
 import { makeConfig } from '../helpers/fakes.js';
 
 const run = promisify(execFile);
@@ -74,6 +77,27 @@ describe('help topics', function () {
       expect(stdout, word).to.not.include('(no summary)');
       for (const line of lines.slice(1)) expect(line.length, `${word}: ${line}`).to.be.at.most(80);
     }
+  });
+
+  it('has a page for every look, measure and color, whose conditions all check out', () => {
+    expect(topics.map(([word]) => word)).to.include.members([...Object.keys(LOOKS).map(name => `look:${name}`), 'brightness', 'teal', 'dark']);
+    expect(MEASURE_EXAMPLES).to.have.all.keys(Object.keys(MEASURES));
+    for (const [condition, text] of conditionExamples()) {
+      expect(() => parseWhere(condition), condition).to.not.throw();
+      expect(text, condition).to.match(/^[A-Z].*[^.]$/);
+    }
+    const commands = [...FILTER_EXAMPLES, ...filterWords().flatMap(word => filterPage(word).examples)].map(([example]) => example).filter(example => example.includes('--where'));
+    for (const example of commands) {
+      const given = [...example.split('--save')[0].matchAll(/"([^"]+)"|--where ([^" ]+)/g)].map(match => match[1] ?? match[2]);
+      expect(given, example).to.not.be.empty;
+      for (const condition of given) expect(() => parseWhere(condition), example).to.not.throw();
+    }
+    // What the completions offer for --where has the page of its first word
+    for (const [text] of [...conditionStarts(), ...conditionExamples()]) expect(filterPage(text), text).to.include.keys('summary', 'usage');
+    expect([filterPage('dark blue>30%').name, filterPage('motion<0.005').name]).to.deep.equal(['dark', 'motion']);
+    // dark alone is the measure, never shown as the color
+    expect(filterPage('dark').examples.map(([example]) => example)).to.deep.equal(['backdrop next --where dark>50%', 'backdrop next --where "dark blue>20%"'].map(text => text.replace('dark>50%', '"dark>50%"')));
+    for (const text of ['look:nope', 'look:', 'nope', 'nope<3', '']) expect(filterPage(text), text).to.equal(null);
   });
 
   it('refuses an unknown topic on stderr with a failing status', async () => {

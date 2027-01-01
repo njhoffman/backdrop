@@ -12,7 +12,7 @@ import { COMMAND_HELP, PROGRAM_HELP } from '../../src/utils/helpText.js';
 const run = promisify(execFile);
 const root = path.resolve(import.meta.dirname, '../..');
 const cli = path.join(root, 'src/index.js');
-const SECTIONS = ['Usage', 'Description', 'Commands', 'Arguments', 'Switches', 'Examples', 'See also'];
+const SECTIONS = ['Usage', 'Description', 'Commands', 'Arguments', 'Filters', 'Switches', 'Examples', 'See also'];
 
 // A child run of backdrop with the plain layout at 80 columns, as a pipe shows it
 async function backdrop(args, env = {}) {
