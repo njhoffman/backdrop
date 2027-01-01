@@ -11,6 +11,7 @@ import { KeyTargets } from '../../src/display/daemon/KeyTargets.js';
 import { readGlavaRatings, rateGlava } from '../../src/visualizer/glavaRatings.js';
 import { STYLE_RATINGS } from '../../src/visualizer/lookRatings.js';
 import { KeysPanel } from '../../src/display/daemon/KeysPanel.js';
+import { LISTED_PRESETS } from '../../src/visualizer/presets.js';
 import { PRESET_RATINGS } from '../../src/visualizer/presetRatings.js';
 import { TARGET_SETTING, randomModes, randomThing, withRandomMode } from '../../src/visualizer/random.js';
 import { notifications } from '../helpers/setup.js';
@@ -43,7 +44,7 @@ describe('VisualizerKeys', () => {
         async set(what, value, monitor = null) {
           calls.push(['random', what, value, ...(monitor ? [monitor] : [])]);
           const before = randomThing(this.modes);
-          this.modes = what === 'from' ? { ...this.modes, from: value } : withRandomMode(this.modes, what, value, monitor);
+          this.modes = withRandomMode(this.modes, what, value, monitor);
           if (randomThing(this.modes) && randomThing(this.modes) !== before) stored[TARGET_SETTING] = null;
         }
       },
@@ -84,17 +85,20 @@ describe('VisualizerKeys', () => {
     expect(next).to.not.equal('subtle');
     expect(hold).to.deep.equal(['hold', next]);
     daemon.visualizers.settings.preset = next;
-    expect((await did('H', { shifted: true, plain: 'h' }))[0]).to.deep.equal(['preset', 'subtle']);
+    const [[, before]] = await did('H', { shifted: true, plain: 'h' });
+    expect(LISTED_PRESETS.filter(name => name !== next)).to.include(before);
+    // One that is not listed is a place in the list while it shows
     daemon.visualizers.assignedPresets = { 'DP-2': 'subtle' };
-    expect(await did('L', { shifted: true, plain: 'l' })).to.deep.equal([['own', 'DP-2', next]]);
+    const [[, , after]] = await did('L', { shifted: true, plain: 'l' });
+    expect(LISTED_PRESETS).to.include(after);
     // With lyrics or without, they are one list
     daemon.visualizers.assignedPresets = { 'DP-2': 'lyrics' };
-    expect(await did('L', { shifted: true, plain: 'l' })).to.deep.equal([['own', 'DP-2', 'lyrics-only']]);
-    daemon.visualizers.assignedPresets = { 'DP-2': 'party' };
+    expect(await did('L', { shifted: true, plain: 'l' })).to.deep.equal([['own', 'DP-2', 'lyrics-strip-top']]);
+    daemon.visualizers.assignedPresets = { 'DP-2': 'lyrics-wave' };
     expect(await did('L', { shifted: true, plain: 'l' })).to.deep.equal([['own', 'DP-2', 'lyrics']]);
     daemon.visualizers.assignedPresets = { 'DP-2': 'subtle' };
-    stored[PRESET_RATINGS] = { [next]: 0 };
-    expect((await did('L', { shifted: true, plain: 'l' }))[0][2]).to.not.equal(next);
+    stored[PRESET_RATINGS] = { [after]: 0 };
+    expect((await did('L', { shifted: true, plain: 'l' }))[0][2]).to.not.equal(after);
   });
 
   it('rates the preset, and with Shift the projectM one, and says so in a notification without the label', async () => {
@@ -199,9 +203,9 @@ describe('VisualizerKeys', () => {
     it('has the one thing the keys change by itself, in place of what did, and stops it', async () => {
       expect(words()).to.deep.equal(['random preset alone, every song, every minute']);
       expect(await shift('O')).to.deep.equal([]);
-      expect(await shift('R')).to.deep.equal([['random', 'from', 'all'], ['random', 'presets', 'song']]);
+      expect(await shift('R')).to.deep.equal([['random', 'presets', 'song']]);
       expect(words()[1]).to.equal('stop the random presets every song');
-      expect(await shift('M')).to.deep.equal([['random', 'from', 'all'], ['random', 'presets', 1]]);
+      expect(await shift('M')).to.deep.equal([['random', 'presets', 1]]);
       expect(words()[1]).to.equal('stop the random presets every minute');
       daemon.visualizers.settings.preset = 'lyrics';
       daemon.styles = { picked: {} };
@@ -237,7 +241,7 @@ describe('VisualizerKeys', () => {
 
     it('is for the presets of a monitor with its own alone, and O stops those too', async () => {
       daemon.visualizers.assignedPresets = { 'DP-2': 'subtle' };
-      expect(await shift('R')).to.deep.equal([['random', 'from', 'all'], ['random', 'presets', 'song', 'DP-2']]);
+      expect(await shift('R')).to.deep.equal([['random', 'presets', 'song', 'DP-2']]);
       expect(await shift('O')).to.deep.equal([['random', 'presets', 'off', 'DP-2']]);
       expect(daemon.randomizer.modes.monitors).to.deep.equal({});
     });

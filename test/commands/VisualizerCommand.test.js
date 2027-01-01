@@ -263,16 +263,17 @@ describe('VisualizerCommand', () => {
       config.set('visualizer.presets', { calm: { opacity: 0.3 } });
       await running({ preset: 'ring' });
       await command().run('preset');
-      expect(lines.slice(0, 113)).to.deep.equal([
-        'Visualizer only (45)', '  subtle', '  bars', '  graph', '  radials', '* ring', '  wave', '  wave-mix', '  glow-bars', '  glow-tinted', '  glow-ring', '  halo', '  halo-spectrum', '  halo-drift', '  halo-nova', '  halo-circle-mist', '  halo-scope', '  radial-inferno', '  radial-embers', '  radial-sparks', '  circle-wave', '  bars-bass', '  aurora', '  bars-pulse', '  bars-channels', '  bassline', '  dunes', '  oscilloscope', '  halo-channels', '  halo-comets', '  halo-corner', '  radial-sun', '  duet', '  waterfall', '  spectrogram', '  embers', '  studio', '  edge-bars', '  meters', '  meters-stacked', '  dials-stacked', '  party', '  screensaver-instrumental  (screensaver only)', '  artist-radials', '  cover-radials', '  calm',
-        'With lyrics, panel left (14)', '  artist-portrait', '  artist-swirl', '  lyrics-blurred-sunamu', '  lyrics-blurred-tinted', '  lyrics-blurred-soft', '  lyrics-blurred-soft-tinted', '  lyrics-blurred-offset', '  lyrics-blurred-vivid', '  lyrics-sharp-tinted', '  lyrics-sharp-bright', '  lyrics-sharp-bright-tinted', '  lyrics-sharp-duotone', '  lyrics-now', '  lyrics-record',
-        'With lyrics, panel right (2)', '  artist-fade', '  lyrics-fade',
-        'With lyrics, left column (8)', '  lyrics-side', '  lyrics-veil', '  screensaver  (screensaver only)', '  screensaver-projectm', '  lyrics-stage', '  lyrics-cover', '  artist-stage', '  artist-photo',
-        'With lyrics, song below (22)', '  lyrics-only', '  artist-oval', '  artist-horizon', '  artist-medallion', '  artist-pane', '  lyrics-blurred-soft-tinted-strip', '  lyrics-blurred-vivid-strip', '  lyrics-sharp-tinted-strip', '  lyrics-sharp-duotone-strip', '  lyrics-oval', '  lyrics-frosted', '  lyrics-depth', '  lyrics-neon', '  lyrics-typed', '  lyrics-focus', '  lyrics-focus-pull', '  lyrics-focus-trade', '  lyrics-sharp-over-soft', '  lyrics-bokeh', '  lyrics-focus-rim', '  lyrics-focus-sweep', '  lyrics-develop',
-        'With lyrics, song and wave below (4)', '  lyrics-artist', '  lyrics-blurred-swirl', '  lyrics-blurred-swirl-tinted', '  lyrics-blurred-slow',
-        'With lyrics, song above (4)', '  lyrics', '  lyrics-blend', '  artist-ghost', '  lyrics-strip-top',
-        'With lyrics, card above (2)', '  artist-ring', '  lyrics-tall',
-        'With lyrics, lyrics alone (3)', '  lyrics-ticker', '  lyrics-crawl', '  lyrics-subtitles'
+      expect(lines.slice(0, -1)).to.deep.equal([
+        'Visualizer (13)', '  bars', '* ring', '  wave', '  waterfall', '  party', '  duet', '  radials', '  edge-bars', '  meters', '  embers', '  studio', '  screensaver-instrumental  (screensaver only)', '  calm',
+        'Picture and visualizer (2)', '  artist-radials', '  cover-radials',
+        'Panel left (2)', '  lyrics-panel', '  lyrics-now',
+        'Panel right (1)', '  lyrics-fade',
+        'Left column (5)', '  lyrics-side', '  lyrics-veil', '  lyrics-cover', '  screensaver  (screensaver only)', '  screensaver-projectm',
+        'Song below (5)', '  lyrics-only', '  artist-oval', '  artist-pane', '  artist-horizon', '  artist-medallion',
+        'Song and wave below (1)', '  lyrics-wave',
+        'Song above (2)', '  lyrics', '  lyrics-strip-top',
+        'Card above (2)', '  lyrics-tall', '  artist-ring',
+        'Lyrics alone (3)', '  lyrics-ticker', '  lyrics-crawl', '  lyrics-subtitles'
       ]);
     });
 
@@ -284,9 +285,9 @@ describe('VisualizerCommand', () => {
       expect(lines[0]).to.include('Preset party');
       expect(lines.slice(1)).to.deep.equal(['  DP-3 base: bars at 2560x360+0+1080', '  DP-3 ring: radial at 1024x864+768+288']);
 
-      // party is active now; --next goes to the next one without lyrics
+      // party is active now
       await command().run('preset', undefined, { next: true });
-      expect(await fs.readJson(controlPath(dir))).to.deep.equal({ pid: process.pid, preset: 'artist-radials' });
+      expect(await fs.readJson(controlPath(dir))).to.deep.equal({ pid: process.pid, preset: 'duet' });
       await command().run('preset', undefined, { clear: true });
       expect(await fs.readJson(controlPath(dir))).to.deep.equal({ pid: process.pid, preset: null });
       expect(lines.at(-3)).to.include('Preset cleared');
@@ -301,20 +302,20 @@ describe('VisualizerCommand', () => {
       expect(await failure(command().run('reload'))).to.include('The daemon stopped before it answered');
     });
 
-    it('wraps --next around from the last preset of a group to its first', async () => {
-      await running({ preset: 'lyrics-tall' });
+    it('goes through every preset with --next, with lyrics or without, and around the end', async () => {
+      await running({ preset: 'lyrics-subtitles' });
       answer = answering();
       await command().run('preset', undefined, { next: true });
-      expect((await fs.readJson(controlPath(dir))).preset).to.equal('lyrics');
+      expect((await fs.readJson(controlPath(dir))).preset).to.equal('bars');
       await command().run('preset', undefined, { previous: true });
-      expect((await fs.readJson(controlPath(dir))).preset).to.equal('lyrics-tall');
+      expect((await fs.readJson(controlPath(dir))).preset).to.equal('lyrics-subtitles');
       await running({ preset: 'cover-radials' });
       await command().run('preset', undefined, { next: true });
-      expect((await fs.readJson(controlPath(dir))).preset).to.equal('subtle');
+      expect((await fs.readJson(controlPath(dir))).preset).to.equal('lyrics-panel');
     });
 
     it('keeps the screensaver\'s preset for the screensaver: refused by name and skipped by --next while it is off', async () => {
-      await running({ preset: 'lyrics-blend' });
+      await running({ preset: 'lyrics-cover' });
       expect(await command().run('preset', 'screensaver').catch(error => error.message))
         .to.equal('screensaver is the screensaver\'s look and shows only in it (backdrop screensaver on)');
       expect(signals).to.deep.equal([]);
@@ -340,7 +341,7 @@ describe('VisualizerCommand', () => {
     it('gives one monitor its own preset, clears it, and lists which monitor has which', async () => {
       await running({ preset: 'bars', monitorPresets: { 'DP-3': 'ring' } });
       await command().run('preset');
-      expect(lines.slice(1, 6)).to.deep.equal(['  subtle', '* bars', '  graph', '  radials', '  ring  (DP-3)']);
+      expect(lines.slice(1, 6)).to.deep.equal(['* bars', '  ring  (DP-3)', '  wave', '  waterfall', '  party']);
       answer = async () => {
         const request = await fs.readJson(controlPath(dir));
         setTimeout(() => state({ enabled: true, error: null, generation: 2, preset: 'bars', monitorPresets: { 'DP-3': request.monitor_preset.preset } }, {
@@ -356,7 +357,7 @@ describe('VisualizerCommand', () => {
       expect(await fs.readJson(controlPath(dir))).to.deep.equal({ pid: process.pid, monitor_preset: { monitor: 'DP-3', preset: null, picked: true } });
       // --next steps from the monitor's own preset, or the active one without
       await command().run('preset', undefined, { monitor: 'DP-3', next: true });
-      expect((await fs.readJson(controlPath(dir))).monitor_preset).to.deep.equal({ monitor: 'DP-3', preset: 'graph', picked: true });
+      expect((await fs.readJson(controlPath(dir))).monitor_preset).to.deep.equal({ monitor: 'DP-3', preset: 'ring', picked: true });
     });
 
     it('refuses an unknown monitor or preset before signalling, and advises the config key when stopped', async () => {
@@ -427,30 +428,26 @@ describe('VisualizerCommand', () => {
 
     it('random: shows and keeps the modes with no daemon, and refuses what it does not take', async () => {
       await build().run('random', 'styles', { value: '15' });
-      expect(kept).to.deep.equal({ presets: 'off', glava: 'off', styles: 15, from: 'shown', monitors: {} });
+      expect(kept).to.deep.equal({ presets: 'off', glava: 'off', styles: 15, monitors: {} });
       await build().run('random', undefined);
-      expect(lines.slice(-4)).to.deep.equal(['presets  off', 'from     the group shown', 'glava    off', 'styles   every 15 minutes']);
+      expect(lines.slice(-3)).to.deep.equal(['presets  off', 'glava    off', 'styles   every 15 minutes']);
       await build().run('random', 'presets', { value: 'song', monitor: 'DP-3' });
-      expect(kept).to.deep.equal({ presets: 'off', glava: 'off', styles: 'off', from: 'shown', monitors: { 'DP-3': 'song' } });
+      expect(kept).to.deep.equal({ presets: 'off', glava: 'off', styles: 'off', monitors: { 'DP-3': 'song' } });
       await build().run('random', 'presets');
       expect(lines.slice(-2)).to.deep.equal(['presets  off', '         every song on DP-3']);
       await build().run('random', 'presets', { monitor: 'DP-3' });
       expect(lines.at(-1)).to.equal('presets  every song on DP-3');
       expect(await refused('random', 'styles', { value: 'song', monitor: 'DP-3' })).to.match(/^--monitor goes with random presets/);
-      expect(await refused('random', 'bars')).to.equal('random takes presets, glava, styles or from, not bars');
+      expect(await refused('random', 'bars')).to.equal('random takes presets, glava, styles, not bars');
       expect(await refused('random', 'styles', { value: '0' })).to.equal('random takes now, off, song or 1 to 1440 minutes, not 0');
       // The names before 3.145.0
       await build().run('random', 'lyrics', { value: '5' });
       expect(kept).to.include({ styles: 5, glava: 'off' });
       await build().run('random', 'gallery', { value: '5' });
-      await build().run('random', 'from', { value: 'lyrics' });
-      expect(kept).to.deep.equal({ presets: 'off', glava: 5, styles: 'off', from: 'lyrics', monitors: {} });
-      await build().run('random', 'from');
-      expect(lines.at(-1)).to.equal('from     lyrics presets');
+      expect(kept).to.deep.equal({ presets: 'off', glava: 5, styles: 'off', monitors: {} });
       kept = null;
       await build().run('random', undefined);
       expect(lines.at(-1)).to.equal('styles   off');
-      expect(await refused('random', 'from', { value: 'now' })).to.equal('random from takes shown, lyrics, visualizer, all, not now');
       expect(await refused('random', 'presets', { value: 'preset' })).to.match(/^random takes now, off, song or 1/);
       expect(await refused('preset', 'ring', { value: 'x' })).to.equal('visualizer preset takes one name, not x too');
     });

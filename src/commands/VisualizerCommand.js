@@ -7,8 +7,8 @@ import { installedGlava } from '../display/daemon/Randomizer.js';
 import { reservedMessage, reservedPresets } from '../display/daemon/Screensaver.js';
 import { DisplayControl } from '../display/DisplayControl.js';
 import { sendControl } from '../display/control.js';
-import { byLayout, LAYOUTS } from '../visualizer/layouts.js';
-import { instanceLook, lookInstances, mainLive, monitorLive, presetKind, presetsOf, sameKind, visualizerSettings } from '../visualizer/settings.js';
+import { byLayout, LAYOUTS, listedPresets } from '../visualizer/layouts.js';
+import { instanceLook, lookInstances, mainLive, monitorLive, presetsOf, visualizerSettings } from '../visualizer/settings.js';
 import { AUTO_VALUES, PREFER_VALUES, PROJECTM_COMMANDS, RATE_VALUES } from './actions.js';
 import { rateLook, ratedName } from '../visualizer/lookRatings.js';
 import { STYLE_KINDS, readLyricStyles, styleName, stylesNamed } from '../visualizer/styles.js';
@@ -18,7 +18,7 @@ import { VEIL_LEVELS } from '../display/veil.js';
 import { LABEL_MODES } from '../config/schema.js';
 import { PRESET_NAME, VisualizerService } from '../services/VisualizerService.js';
 import { SETTLE_S, ShotsService } from '../services/ShotsService.js';
-import { RANDOM_FROM, RANDOM_FROM_WORDS, RANDOM_GALLERIES, RANDOM_SETTING, randomModeOf, randomModes, randomName, randomValue, randomWords, withRandomMode } from '../visualizer/random.js';
+import { RANDOM_GALLERIES, RANDOM_SETTING, randomModeOf, randomModes, randomName, randomValue, randomWords, withRandomMode } from '../visualizer/random.js';
 import { checkVisualizer, compositorRuns } from '../visualizer/check.js';
 import { presetShotPath } from '../visualizer/PresetShots.js';
 import { importPreset, parsePreset, presetChanges, readPresets } from '../visualizer/galleryPresets.js';
@@ -162,19 +162,18 @@ export class VisualizerCommand {
     if (next && previous) throw new Error('--next and --previous go the other way: give one');
     const delta = next ? 1 : previous ? -1 : 0;
     const section = this.config.get().visualizer;
-    const names = Object.keys(presetsOf(section));
     const state = await readState(this.runtimeDir);
     const active = state?.visualizer?.preset ?? section?.preset ?? null;
     const assigned = state ? state.visualizer?.monitorPresets ?? {} : section?.monitor_presets ?? {};
+    const names = listedPresets(section, [active, ...Object.values(assigned)]);
     // The screensaver's own look, unless it is on
     const reserved = reservedPresets(this.config.get(), Boolean(state?.screensaver?.active));
     const ratings = readRatings(this.database);
     if (!name && !delta && !clear) {
-      // Visualizer only, then with lyrics by layout, each in the order next goes through them all
-      const plain = names.filter(preset => presetKind(section, preset) === 'visualizer');
-      const groups = [['Visualizer only', plain], ...byLayout(section, names).map(([layout, group]) => [`With lyrics, ${LAYOUTS[layout].title}`, group])];
-      for (const [title, group] of groups) {
-        if (group.length) out.print(fmt.bold(`${title} (${group.length})`));
+      // In the order next goes through them
+      for (const [layout, group] of byLayout(section, names)) {
+        const { title } = LAYOUTS[layout];
+        out.print(fmt.bold(`${title[0].toUpperCase()}${title.slice(1)} (${group.length})`));
         for (const preset of group) {
           const note = reserved.includes(preset) ? fmt.dim('  (screensaver only)') : '';
           const monitors = Object.keys(assigned).filter(key => assigned[key] === preset).sort();
@@ -187,7 +186,7 @@ export class VisualizerCommand {
     }
     if (monitor !== undefined) return this.monitorPreset(monitor, clear ? null : name, { delta, ratings, state, names, reserved, assigned, active });
     const choices = names.filter(preset => !reserved.includes(preset));
-    const target = clear ? null : name ?? stepRated(sameKind(section, choices, active), active, delta, ratings);
+    const target = clear ? null : name ?? stepRated(choices, active, delta, ratings);
     if (!clear && !target) throw new Error('No other preset to go to');
     if (target && reserved.includes(target)) throw new Error(reservedMessage(target));
     // Checks the name and the preset before the daemon sees them
@@ -207,7 +206,7 @@ export class VisualizerCommand {
     const section = this.config.get().visualizer;
     if (delta) {
       const choices = names.filter(preset => !reserved.includes(preset));
-      name = stepRated(sameKind(section, choices, assigned[monitor] ?? active), assigned[monitor] ?? active, delta, ratings);
+      name = stepRated(choices, assigned[monitor] ?? active, delta, ratings);
       if (!name) throw new Error('No other preset to go to');
     }
     if (name && reserved.includes(name)) throw new Error(reservedMessage(name));
@@ -259,12 +258,11 @@ export class VisualizerCommand {
   }
 
   // `backdrop visualizer random [WHAT] [VALUE]`: another look at once (now), by itself (song, minutes) or not (off); the
-  // setting alone without a value. One thing changes at a time: on takes the place of what did. monitor: that monitor's own preset. WHAT from: which presets the random ones are of.
+  // setting alone without a value. One thing changes at a time: on takes the place of what did. monitor: that monitor's own preset.
   async random(asked, value, { monitor = null } = {}) {
     const what = randomName(asked);
-    if (what !== undefined && what !== 'from' && !RANDOM_GALLERIES.includes(what)) throw new Error(`random takes ${RANDOM_GALLERIES.join(', ')} or from, not ${what}`);
-    const mode = value === undefined || value === 'now' && what !== 'from' ? value : what === 'from' ? (RANDOM_FROM.includes(value) ? value : null) : randomValue(value);
-    if (mode === null && what === 'from') throw new Error(`random from takes ${RANDOM_FROM.join(', ')}, not ${value}`);
+    if (what !== undefined && !RANDOM_GALLERIES.includes(what)) throw new Error(`random takes ${RANDOM_GALLERIES.join(', ')}, not ${what}`);
+    const mode = value === undefined || value === 'now' ? value : randomValue(value);
     if (mode === null) throw new Error(`random takes now, off, song or 1 to 1440 minutes, not ${value}`);
     if (monitor !== null && what !== 'presets') throw new Error('--monitor goes with random presets (the GLava presets and styles change on every monitor)');
     const state = await readState(this.runtimeDir);
@@ -277,11 +275,6 @@ export class VisualizerCommand {
     if (!state) {
       if (mode === 'now') {
         out.info('Daemon not running; nothing to change');
-        return;
-      }
-      if (what === 'from') {
-        this.database.setSetting(RANDOM_SETTING, { ...kept(), from: mode });
-        out.info(`Random presets from ${RANDOM_FROM_WORDS[mode]}, from the daemon's next start (not running)`);
         return;
       }
       this.database.setSetting(RANDOM_SETTING, withRandomMode(kept(), what, mode, monitor));
@@ -331,15 +324,12 @@ export class VisualizerCommand {
     out.success(`${kind === 'glava' ? 'GLava preset' : 'Styles'} ${name} ${rating === null ? 'without a rating' : `rated ${ratingWords(rating)}`}`);
   }
 
-  // Each one's mode, and under the presets the group they are of and the monitors with a mode of their own; monitor: that one alone
+  // Each one's mode, and under the presets the monitors with a mode of their own; monitor: that one alone
   randomStatus(modes, what, monitor = null, waits = false) {
-    const from = () => out.print(`${'from'.padEnd(8)} ${fmt.bold(RANDOM_FROM_WORDS[modes.from])}`);
-    if (what === 'from') return from();
     for (const name of what ? [what] : RANDOM_GALLERIES) {
       const mode = randomModeOf(modes, name, monitor);
       out.print(`${name.padEnd(8)} ${fmt.bold(randomWords(mode))}${monitor ? fmt.dim(` on ${monitor}`) : ''}${name === 'presets' && !monitor && waits && mode !== 'off' ? fmt.dim(' (waiting: each monitor has a preset of its own; -m MONITOR is for that one)') : ''}`);
       if (name !== 'presets') continue;
-      if (!what) from();
       if (monitor) continue;
       for (const [own, mode] of Object.entries(modes.monitors)) out.print(`${''.padEnd(8)} ${fmt.bold(randomWords(mode))}${fmt.dim(` on ${own}`)}`);
     }

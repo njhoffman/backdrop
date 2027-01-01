@@ -7,9 +7,6 @@ export const RANDOM_GALLERIES = ['presets', 'glava', 'styles'];
 // What the last two were called before 3.145.0, still taken from the command line and a kept setting
 const OLD_NAMES = { gallery: 'glava', lyrics: 'styles' };
 export const randomName = what => OLD_NAMES[what] ?? what;
-// Which presets the random ones are of: the group of the one shown, one group (presetKind), or all
-export const RANDOM_FROM = ['shown', 'lyrics', 'visualizer', 'all'];
-export const RANDOM_FROM_WORDS = { shown: 'the group shown', lyrics: 'lyrics presets', visualizer: 'visualizer presets', all: 'all presets' };
 // The choices the menus step through; any number of minutes up to a day can be set from the command line
 export const RANDOM_CHOICES = ['off', 'song', 1, 5, 10, 15, 30, 60];
 const MOST_MINUTES = 1440;
@@ -30,7 +27,7 @@ export function randomModes(kept) {
   const glava = presets !== 'off' || monitors.length ? 'off' : randomValue(kept?.glava ?? kept?.gallery) ?? 'off';
   return {
     presets, glava, styles: presets !== 'off' || monitors.length || glava !== 'off' ? 'off' : randomValue(kept?.styles ?? kept?.lyrics) ?? 'off',
-    from: RANDOM_FROM.includes(kept?.from) ? kept.from : 'shown', monitors: Object.fromEntries(monitors)
+    monitors: Object.fromEntries(monitors)
   };
 }
 
@@ -40,7 +37,7 @@ export const randomModeOf = (modes, what, monitor = null) => (monitor === null ?
 // The setting with one of its modes changed. Turned on, it takes the place of what else changed; the presets for every monitor and a
 // monitor's own are one thing.
 export function withRandomMode(modes, what, mode, monitor = null) {
-  const others = mode === 'off' ? modes : what === 'presets' ? { ...modes, glava: 'off', styles: 'off' } : { from: modes.from };
+  const others = mode === 'off' ? modes : what === 'presets' ? { ...modes, glava: 'off', styles: 'off' } : {};
   return randomModes(monitor === null ? { ...others, [what]: mode } : { ...others, monitors: { ...others.monitors, [monitor]: mode } });
 }
 

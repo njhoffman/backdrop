@@ -2,7 +2,7 @@ import { lyricLooksProblem } from './lyricText.js';
 import { regionOf } from './regions.js';
 import { seconds } from '../config/schema.js';
 import { CHANNELS } from './channels.js';
-import { BUILTIN_PRESETS } from './presets.js';
+import { BUILTIN_PRESETS, LISTED_PRESETS } from './presets.js';
 import { ruleProblem, timeRange } from './autoRules.js';
 import { VEIL_KINDS, veilStrength } from './palette.js';
 
@@ -1162,9 +1162,12 @@ function checkLyricLooks(looks) {
 }
 
 // visualizer.preset_elsewhere: the preset in place of a look with lyrics while a song plays on another device
+// Names to choose from, in a message: without the built-in ones that are not listed
+const pickable = names => names.filter(name => LISTED_PRESETS.includes(name) || !BUILTIN_PRESETS[name]).join(', ');
+
 function elsewherePreset({ preset_elsewhere: preset = null, audio }, presets) {
   if (preset === null) return;
-  if (!presets.includes(preset)) fail('preset_elsewhere', `one of the presets (${presets.join(', ')}), or null`, preset);
+  if (!presets.includes(preset)) fail('preset_elsewhere', `one of the presets (${pickable(presets)}), or null`, preset);
   if (audio === 'fifo') fail('preset_elsewhere', 'null with audio: fifo (only PulseAudio or PipeWire output can be watched)', preset);
 }
 
@@ -1256,10 +1259,8 @@ export function presetsOf(section = {}) {
   }));
 }
 
-// The two groups the presets are listed in: lyrics for one with a visible sleeve page that draws them, visualizer for the
-// rest, a page of the song card or cover alone among them
-export const PRESET_KINDS = ['visualizer', 'lyrics'];
-export const PRESET_KIND_WORDS = { visualizer: 'visualizer only', lyrics: 'with lyrics' };
+// What a preset is: lyrics for one with a visible sleeve page that draws them, visualizer for the rest, a page of the song card or
+// cover alone among them
 export function presetKind(section = {}, name) {
   const { presets: _, preset: __, ...base } = section;
   const preset = presetsOf(section)[name];
@@ -1268,9 +1269,6 @@ export function presetKind(section = {}, name) {
   return items.some(item => (item.engine ?? raw.engine) === 'sleeve' && (item.visible ?? raw.visible) !== false
     && String(item.sleeve?.lyrics_area ?? raw.sleeve?.lyrics_area ?? '').trim() !== SLEEVE_NO_LYRICS) ? 'lyrics' : 'visualizer';
 }
-
-// The names of the group a preset is in (null: the section's own look), which next, previous and the random presets stay in
-export const sameKind = (section, names, current) => names.filter(name => presetKind(section, name) === presetKind(section, current));
 
 // What each part of a look draws, for a preset without a description
 function partName(item, raw) {
@@ -1612,7 +1610,7 @@ export function visualizerSettings(section = {}, { preset, live, styles = null, 
   if (active === null) {
     main = { ...((own && Object.keys(own).length) || styles ? normalize(applyLive(base, own, styles), '') : settings), preset: null, presets: Object.keys(presets) };
   } else {
-    if (!presets[active]) fail('preset', `one of the presets (${Object.keys(presets).join(', ')})`, active);
+    if (!presets[active]) fail('preset', `one of the presets (${pickable(Object.keys(presets))})`, active);
     main = { ...normalize(applyLive(deepMerge(base, presets[active]), own, styles), `presets.${active}.`), preset: active, presets: Object.keys(presets) };
   }
   return composeMonitors(main, assigned, monitor => {
@@ -1650,7 +1648,7 @@ function assignedPresets(value, presets) {
   if (!isObject(value)) fail('monitor_presets', 'a mapping of monitor names to presets', value);
   for (const [monitor, name] of Object.entries(value)) {
     if (!monitor.trim() || monitor.includes('@')) fail('monitor_presets', 'monitor names without @', monitor);
-    if (typeof name !== 'string' || !presets[name]) fail(`monitor_presets.${monitor}`, `one of the presets (${Object.keys(presets).join(', ')})`, name);
+    if (typeof name !== 'string' || !presets[name]) fail(`monitor_presets.${monitor}`, `one of the presets (${pickable(Object.keys(presets))})`, name);
   }
   return value;
 }

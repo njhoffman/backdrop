@@ -5,6 +5,7 @@ import fs from 'fs';
 import { SourceRegistry } from '../sources/SourceRegistry.js';
 import { reservedPresets } from '../display/daemon/Screensaver.js';
 import { statePath } from '../display/runtimeFiles.js';
+import { listedPresets } from '../visualizer/layouts.js';
 import { presetInfo } from '../visualizer/settings.js';
 import { argumentSpec, helpTopic, literalValues, optionSpec, topicWords, valueSpecs, valueSummary } from '../utils/helpTopics.js';
 
@@ -153,12 +154,14 @@ export class CompletionCommand {
     }
   }
 
-  // The visualizer presets, built-in and the config's, without the screensaver's own, which no command switches to
+  // The visualizer presets that are listed, built-in and the config's, without the screensaver's own, which no command switches to
   // details: NAME:DESCRIPTION, zsh's described form
   presets({ details = false } = {}) {
     const config = this.config.get();
     const reserved = reservedPresets(config, false);
-    return Object.entries(presetInfo(config.visualizer ?? {})).filter(([name]) => !reserved.includes(name)).map(([name, { description, summary }]) => {
+    const info = presetInfo(config.visualizer ?? {});
+    return listedPresets(config.visualizer ?? {}).filter(name => !reserved.includes(name)).map(name => {
+      const { description, summary } = info[name];
       const text = (description ?? summary ?? '').replace(/\s+/g, ' ');
       return details ? `${name.replace(/:/g, '\\:')}${text ? `:${text}` : ''}` : name;
     });

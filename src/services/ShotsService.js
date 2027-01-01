@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import { sendControl } from '../display/control.js';
 import { reservedPresets } from '../display/daemon/Screensaver.js';
 import { presetShotPath } from '../visualizer/PresetShots.js';
+import { listedPresets } from '../visualizer/layouts.js';
 import { lookInstances, presetsOf } from '../visualizer/settings.js';
 import { randomModeOf, randomModes } from '../visualizer/random.js';
 
@@ -39,7 +40,7 @@ export class ShotsService {
       if (!shows(name)) throw new Error(`${name} shows no visualizer to take a screenshot of`);
       return [name];
     }
-    const names = Object.keys(presets).filter(preset => !reserved.includes(preset) && shows(preset));
+    const names = listedPresets(section).filter(preset => !reserved.includes(preset) && shows(preset));
     if (all) return names;
     const taken = await Promise.all(names.map(preset => this.mtime(preset)));
     return names.filter((preset, index) => taken[index] === null);

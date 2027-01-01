@@ -1,4 +1,5 @@
 import { nearestPreset, presetChanges, presetOf } from '../../visualizer/galleryPresets.js';
+import { listedPresets } from '../../visualizer/layouts.js';
 import { rateLook, ratingsOf } from '../../visualizer/lookRatings.js';
 import { stepRated } from '../../visualizer/presetRatings.js';
 import { instanceLook, lookInstances, presetsOf } from '../../visualizer/settings.js';
@@ -93,8 +94,8 @@ export class KeyTargets {
       rate: rating => this.rated('preset', now, rating),
       step: async delta => {
         const reserved = reservedPresets(settings, Boolean(daemon.screensaver?.active));
-        const names = Object.entries(presetsOf(settings.visualizer))
-          .filter(([name, item]) => !reserved.includes(name) && item.visible !== false).map(([name]) => name);
+        const presets = presetsOf(settings.visualizer);
+        const names = listedPresets(settings.visualizer, now ? [now] : []).filter(name => !reserved.includes(name) && presets[name].visible !== false);
         const name = stepRated(names, now, delta, ratings);
         if (!name) return false;
         if (own) await daemon.visualizers.setMonitorPreset(monitor, name);

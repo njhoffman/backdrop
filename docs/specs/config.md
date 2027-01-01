@@ -190,14 +190,9 @@ visualizer:                # see docs/specs/visualizer.md; checked at daemon sta
     song_grace: 10         # seconds a different pick waits between songs (stopped, or lyrics still being looked for),
                            #   so the look holds while the next song loads; 0 switches at once
   wallpaper: true          # false: stop mpv while this look is active, for a preset that hides it
-  presets: {}              # name: settings laid over the section (objects merge, lists replace); built-in: subtle,
-                           #   bars, graph, radials, ring, wave, party, lyrics, lyrics-only, lyrics-side, lyrics-ticker, lyrics-veil, lyrics-blend,
-                           #   lyrics-stage, lyrics-cover, lyrics-artist, artist-stage, artist-fade, -oval, -horizon, -photo, -portrait, -medallion, -ring, -ghost, -pane, -radials,
-                           #   -swirl, lyrics-blurred-swirl, -swirl-tinted, -slow, -sunamu, -tinted, -soft,
-                           #   -soft-tinted, -soft-tinted-strip, -offset, -vivid, -vivid-strip, lyrics-sharp-tinted, -tinted-strip,
-                           #   -bright, -bright-tinted, -duotone, -duotone-strip, cover-radials, lyrics-now, -oval,
-                           #   -frosted, -fade, -record, -depth, -crawl, -neon, -typed, -focus, -focus-pull, -focus-trade, -sharp-over-soft, -bokeh,
-                           #   -focus-rim, -focus-sweep, -develop (src/visualizer/presets.js); cannot set enabled, preset, presets, screenshots or auto;
+  presets: {}              # name: settings laid over the section (objects merge, lists replace); the 35 built-in ones
+                           #   are `backdrop visualizer preset`'s list, and the names before 3.161.0 still work
+                           #   (src/visualizer/presets.js); cannot set enabled, preset, presets, screenshots or auto;
                            #   description: a line the menu and web page show
   instances: null          # [{name, engine, visible, sleeve, module, monitors, placement, rect, opacity, <module>, autogain, sound, defines, requests}];
                            #   the section's own instance settings are their defaults; list order = stacking order;

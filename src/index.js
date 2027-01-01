@@ -473,10 +473,10 @@ class BackdropApp {
       .action(this.action(kind => completion.printValues(kind, program)));
     program.command('visualizer').description('Apply the visualizer section to the running daemon (reload), list and switch presets (preset), change looks by themselves (random), name the looks selected on the screen (label), darken bright backgrounds (veil), take the presets\' screenshots (shots), try every instance and preset briefly (check), pick the preset automatically (auto, and prefer for the image it follows), step through and rate the projectM presets (projectm), add a preset of GLava\'s gallery to the config (import), or show one on the desktop unsaved (try)')
       .argument('<action>', VISUALIZER_ACTIONS.join(' or '))
-      .argument('[name]', 'Preset to switch to, until the daemon restarts; with auto, on, off or toggle; with prefer, cover, wallpaper or toggle; with random, presets, glava, styles or from; with rate, 0 to 3 or none; with label, off, change or always; with veil, off, light, medium or strong; with shots, the preset; with projectm, next, previous, lock, unlock, skip, 1, 2, 3, unrate, undo or retry-slow; with import and try, the preset file')
+      .argument('[name]', 'Preset to switch to, until the daemon restarts; with auto, on, off or toggle; with prefer, cover, wallpaper or toggle; with random, presets, glava or styles; with rate, 0 to 3 or none; with label, off, change or always; with veil, off, light, medium or strong; with shots, the preset; with projectm, next, previous, lock, unlock, skip, 1, 2, 3, unrate, undo or retry-slow; with import and try, the preset file')
       .argument('[value]', 'With random: now, off, song or minutes, with from shown, lyrics, visualizer or all; with rate: the preset (default: the one shown); with import: the preset\'s name here')
-      .option('--next', 'Switch to the next preset of the active one\'s group (visualizer only or with lyrics)')
-      .option('--previous', 'Switch to the previous one of the group')
+      .option('--next', 'Switch to the next preset')
+      .option('--previous', 'Switch to the previous one')
       .option('--clear', 'Go back to visualizer.preset (with -m, the monitor to the preset for all); with try: drop the unsaved changes')
       .option('--check', 'With reload: check every instance and preset first, and reload only if all run')
       .option('--all', 'With shots: every preset, not only those without a screenshot')

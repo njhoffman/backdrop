@@ -1788,8 +1788,8 @@ describe('MenuCommand', () => {
       const loads = shown.filter(menu => menu.prompt === 'load');
       expect(loads[0]).to.include({ title: 'visualizer  ›  presets' });
       // The target first, with two monitors
-      expect(loads[0].entries.slice(0, 5).map(entry => entry.label)).to.deep.equal(['monitor: all', 'show: visualizer only', 'random', 'randomize', 'none']);
-      expect(loads[2].entries[4].caption).to.equal('keep wave');
+      expect(loads[0].entries.slice(0, 4).map(entry => entry.label)).to.deep.equal(['monitor: all', 'random', 'randomize', 'none']);
+      expect(loads[2].entries[3].caption).to.equal('keep wave');
       expect(loads[2].message).to.include('trying wave');
       expect(vis.preset).to.equal(null);
     });
@@ -1818,17 +1818,17 @@ describe('MenuCommand', () => {
     it('has a page with everything that can change by itself, and the presets on a monitor\'s page', async () => {
       let random = { presets: 'song', monitors: { 'HDMI-1': 5 } };
       display.control.state = sinon.stub().callsFake(async () => ({ monitors, visualizer: vis, random }));
-      picks = ['randomize ▸', { stepOn: 'presets', step: 1 }, 'presets from', { stepOn: 'GLava presets', step: -1 }, { stepOn: 'styles', step: -1 }, 'styles', null, 'monitors ▸', 'HDMI-1 ▸', 'randomize preset', null, null, null];
+      picks = ['randomize ▸', { stepOn: 'presets', step: 1 }, { stepOn: 'GLava presets', step: -1 }, { stepOn: 'styles', step: -1 }, 'styles', null, 'monitors ▸', 'HDMI-1 ▸', 'randomize preset', null, null, null];
       await open().open({ page: 'visualizer' });
       expect(entryOf(shown[0], 'randomize ▸')).to.include({ detail: 'presets', active: true });
       const pages = shown.filter(menu => menu.prompt === 'randomize');
       expect(pages[0].entries.map(entry => [entry.label, entry.detail, entry.active])).to.deep.equal([
-        ['presets', 'every song', true], ['presets from', 'the group shown', false], ['GLava presets', 'off', false], ['styles', 'off', false]
+        ['presets', 'every song', true], ['GLava presets', 'off', false], ['styles', 'off', false]
       ]);
       expect(pages[0].message).to.include('HDMI-1: presets every 5 minutes');
       expect(entryOf(shown.find(menu => menu.prompt === 'HDMI-1'), 'randomize preset')).to.include({ detail: 'every 5 minutes', active: true });
       expect(requests).to.deep.equal([
-        { random: { what: 'presets', value: 1 } }, { random: { what: 'from', value: 'lyrics' } }, { random: { what: 'glava', value: 60 } },
+        { random: { what: 'presets', value: 1 } }, { random: { what: 'glava', value: 60 } },
         { random: { what: 'styles', value: 60 } }, { random: { what: 'styles', value: 'song' } }, { random: { what: 'presets', value: 10, monitor: 'HDMI-1' } }
       ]);
       // On a monitor with a preset of its own, that one's
@@ -1847,8 +1847,8 @@ describe('MenuCommand', () => {
       await open().open({ page: 'visualizer' });
       const loads = shown.filter(menu => menu.prompt === 'load');
       const tools = menu => menu.entries.filter(entry => entry.tool).map(entry => entry.label);
-      expect(tools(loads[0])).to.deep.equal(['monitor: all', 'show: visualizer only', 'random', 'randomize']);
-      expect(tools(loads[1])).to.deep.equal(['monitor: all', 'show: visualizer only', 'random', 'randomize', 'keep', 'none']);
+      expect(tools(loads[0])).to.deep.equal(['monitor: all', 'random', 'randomize']);
+      expect(tools(loads[1])).to.deep.equal(['monitor: all', 'random', 'randomize', 'keep', 'none']);
       const monitor = loads[2].entries[0].caption;
       expect(loads[2].entries.find(entry => entry.label === 'randomize').about).to.include(`on ${monitor} alone`);
       expect(requests.filter(request => request.random)).to.deep.equal([
@@ -1856,38 +1856,21 @@ describe('MenuCommand', () => {
       ]);
     });
 
-    it('shows the presets with lyrics apart, by layout, opening on the one in force, and picks random ones from them all', async () => {
-      picks = ['load preset ▸', { key: 't' }, 'song below ▸', 'lyrics-only', 'random', { stepOn: 'show: with lyrics', step: 1 }, 'ring', 'ring', null];
-      await open().open({ page: 'visualizer' });
+    it('lists the arrangements in one grid, in the order of their layouts, with those shown whatever they are', async () => {
+      vis.preset = 'lyrics-neon';
+      vis.monitorPresets = { 'DP-1': 'lyrics-bokeh' };
+      config.set('visualizer.presets', { mine: { engine: 'sleeve' } });
+      picks = ['load preset ▸', 'random', null, null];
+      await open({ fork: true }).open({ page: 'visualizer' });
       const loads = shown.filter(menu => menu.prompt === 'load');
-      const has = (menu, label) => menu.entries.some(entry => entry.label === label);
-      expect([has(loads[0], 'ring'), has(loads[0], 'lyrics-only'), has(loads[0], 'none')]).to.deep.equal([true, false, true]);
-      // None is in force, so the layouts come first
-      expect(loads[1].entries.filter(entry => entry.label.endsWith('▸')).map(entry => entry.label)).to.include.members(['panel left ▸', 'song below ▸', 'card above ▸']).and.not.include('other ▸');
-      expect(entryOf(loads[1], 'song below ▸').about).to.include('lyrics-focus');
-      expect([has(loads[2], 'lyrics-only'), has(loads[2], 'lyrics-veil'), has(loads[2], 'none'), has(loads[2], 'layout: song below')]).to.deep.equal([true, false, true, true]);
-      expect(loads[3].entries[loads[3].selected].label).to.equal('lyrics-only');
-      const sent = requests.filter(request => request.preset !== undefined).map(request => request.preset);
-      expect(sent[0]).to.equal('lyrics-only');
-      expect(presetKind({}, sent[1])).to.equal('lyrics');
-      // The one dealt shows in its own layout
-      expect(has(loads[4], sent[1])).to.equal(true);
-      expect(sent[2]).to.equal('ring');
-      // What is tried in the other group can still be kept
-      expect(has(loads[5], 'keep')).to.equal(true);
-    });
-
-    it('opens on the layout of the preset in force, steps through them, and goes back to their list from one picked there', async () => {
-      vis.preset = 'lyrics-only';
-      picks = ['load preset ▸', { stepOn: 'layout: song below', step: 1 }, { key: 'g' }, 'lyrics alone ▸', null, null, null];
-      await open().open({ page: 'visualizer' });
-      const loads = shown.filter(menu => menu.prompt === 'load');
-      const layout = menu => menu.entries.find(entry => entry.label.startsWith('layout: '))?.label ?? 'list';
-      expect(loads.map(layout)).to.deep.equal(['layout: song below', 'layout: song and wave below', 'list', 'layout: lyrics alone', 'list']);
-      expect(loads[0].entries[loads[0].selected].label).to.equal('lyrics-only');
-      expect(loads[2].entries[loads[2].selected].label).to.equal('song below ▸');
-      expect(loads[4].entries[loads[4].selected].label).to.equal('lyrics alone ▸');
-      expect(requests).to.deep.equal([]);
+      const labels = loads[0].entries.filter(entry => !entry.tool).map(entry => entry.label);
+      expect(labels).to.include.members(['ring', 'lyrics-wave', 'lyrics-neon', 'lyrics-bokeh', 'mine']).and.not.include.members(['halo', 'lyrics-typed', 'screensaver']);
+      expect(labels.indexOf('artist-radials')).to.be.below(labels.indexOf('lyrics-panel')).and.above(labels.indexOf('studio'));
+      expect(entryOf(loads[0], 'lyrics-panel').about).to.include('The song and its cover on the left, the lyrics on the right');
+      // One dealt at random is of those listed, or the user's own
+      const dealt = requests.find(request => request.preset || request.monitor_preset);
+      expect(labels).to.include(dealt.preset ?? dealt.monitor_preset.preset);
+      vis.monitorPresets = {};
     });
 
     it('offers the fonts installed, each drawn in its own letters', async () => {
@@ -1957,7 +1940,7 @@ describe('MenuCommand', () => {
       const loads = shown.filter(menu => menu.prompt === 'load');
       expect(entryOf(loads[0], 'wave')).to.include({ detail: 'DP-1' });
       // Stepped to DP-1: its own preset is current, and none means the one for every monitor
-      expect(loads[1].entries.slice(0, 5).map(entry => entry.label)).to.deep.equal(['monitor: DP-1', 'show: visualizer only', 'random', 'randomize', 'as all']);
+      expect(loads[1].entries.slice(0, 4).map(entry => entry.label)).to.deep.equal(['monitor: DP-1', 'random', 'randomize', 'as all']);
       expect(entryOf(loads[1], 'wave').active).to.equal(true);
       expect(loads[1].message).to.include('preset on DP-1: wave');
       expect(loads[3].message).to.include('trying party on DP-1');
@@ -2001,7 +1984,7 @@ describe('MenuCommand', () => {
       await open().open({ page: 'visualizer' });
       const loads = shown.filter(menu => menu.prompt === 'load');
       expect(loads.map(menu => menu.entries[0].label)).to.deep.equal(['monitor: all', 'monitor: DP-1', 'monitor: HDMI-1', 'monitor: HDMI-1']);
-      expect(loads[3].entries[4].caption).to.equal('keep as all');
+      expect(loads[3].entries[3].caption).to.equal('keep as all');
       expect(requests).to.deep.equal([{ monitor_preset: { monitor: 'HDMI-1', preset: null, picked: true } }]);
       expect(vis.monitorPresets).to.deep.equal({});
     });
@@ -2136,9 +2119,11 @@ describe('MenuCommand', () => {
     // A swirl look's i also says how its cover moves and what the long look at it showed
     it('shows how a look\'s cover moves and its notes with i', async () => {
       config.set('paths.thumbnails', path.join(runtime, 'empty'));
-      picks = ['load preset ▸', { key: 't' }, 'panel left ▸', { inspect: 'lyrics-blurred-soft' }, null, null, null, null];
+      // Not listed but for its being in force
+      vis.preset = 'lyrics-blurred-soft';
+      picks = ['load preset ▸', { inspect: 'lyrics-blurred-soft' }, null, null, null];
       await open().open({ page: 'visualizer' });
-      const soft = shown.filter(menu => menu.prompt === 'load')[3];
+      const soft = shown.filter(menu => menu.prompt === 'load')[1];
       expect(soft.title).to.equal('visualizer  ›  presets  ›  lyrics-blurred-soft');
       expect(soft.message).to.include('CSS swirl (Sunamu\'s, full-resolution cover): layers 2x the screen, brightness 0.75')
         .and.include('blur 50px').and.include('Seen over 80 s on 1440p').and.include('The top pick.');

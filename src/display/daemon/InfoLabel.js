@@ -4,7 +4,7 @@ import { readGlavaVersion } from '../../visualizer/GlavaVisualizer.js';
 import { readPresets } from '../../visualizer/galleryPresets.js';
 import { lookLines, selectedLooks, veilName } from '../../visualizer/selectedLooks.js';
 import { readRatings } from '../../visualizer/presetRatings.js';
-import { RANDOM_FROM_WORDS, randomWords } from '../../visualizer/random.js';
+import { randomWords } from '../../visualizer/random.js';
 import { lookInstances, mainLive, monitorLive } from '../../visualizer/settings.js';
 import { LabelWindows, renderLabel } from '../labelWindow.js';
 import { getChosenMode } from '../Playlist.js';
@@ -18,7 +18,7 @@ export const STATS_EVERY_MS = 3000;
 // The line that names what each of them changes, marked with the shuffle icon
 const RANDOM_LINES = { presets: 'preset', glava: 'visualizer', styles: 'styles' };
 const RANDOM_WHAT = { glava: 'GLava presets', styles: 'styles' };
-const randomLine = ({ what, from, mode }) => `${RANDOM_WHAT[what] ?? RANDOM_FROM_WORDS[from] ?? what} ${randomWords(mode)}`;
+const randomLine = ({ what, mode }) => `${RANDOM_WHAT[what] ?? what} ${randomWords(mode)}`;
 const shuffled = ([kind, text]) => [kind, text, undefined, 'shuffle'];
 // A line that changes by itself all the time: it shows what it says now, but never brings the label up (change)
 const QUIET = 'wallpaper';

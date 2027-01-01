@@ -589,7 +589,7 @@ One of three things changes by itself (`backdrop visualizer random WHAT VALUE`, 
 backdrop presets (`presets`), GLava's own presets (`glava`) or the styles of the lyric text (`styles`), with every song or every so many
 minutes (`daemon/Randomizer.js`), kept in the database (`visualizer_random`). Turning one on turns off what changed before; the others stay as picked, to be
 changed by hand. Random presets for every monitor and a monitor's own are one thing. Of several kept on from before 3.154.0 the first of that list goes on. `now`, and the `random` buttons, pick one at once, whatever
-changes by itself. `random from` says which presets: `shown` (the group of the one shown, the default), `lyrics`, `visualizer` (only) or `all`. Random presets for every
+changes by itself. They are of the presets listed below. Random presets for every
 monitor wait while each monitor has a preset of its own (`shared`), since nobody would see them. Before 3.145.0 the last
 two were `gallery` and `lyrics`, which still work. It is never the one in force, nor a preset
 that shows no visualizer. Random presets wait while the screensaver, which has looks of its own, is on, and turn the
@@ -603,13 +603,13 @@ when every monitor has a preset of its own, since one for every monitor would sh
 Random GLava presets change each GLava instance shown (`Randomizer.glavaTargets`): those of the preset for every monitor while one shows it, and
 those of each monitor with a preset of its own, as changes for that monitor alone (`NAME@MONITOR`).
 
-The presets are listed in two groups (`presetKind`): with lyrics, when a visible sleeve page draws them, and visualizer only, the rest, which
-takes in a page with the song card alone (`lyrics_area: none`). The menu's grid shows one group, opening on the one of the preset in force, and
-`t` or the button naming it goes to the other. The ones with lyrics are further in layouts (`src/visualizer/layouts.js`), by where the page's areas put
-the lyrics and the song: panel left or right, left column, song below (with or without a visualizer), song above, card above, lyrics
-alone. The grid shows the layout of the preset in force; its button (`g`) lists them all, or steps through them with Shift+H and Shift+L. `random now`
-picks from the whole group. The web page and `backdrop visualizer preset` have a heading for each. `--next`, `--previous`, the keys and, with `random from shown`, random presets stay in the group of the preset shown (`sameKind`); picking one of the
-other by name or in the menu is the way across.
+The built-in presets that are listed (`LISTED_PRESETS` in `presets.js`, 35 since 3.161.0) are arrangements: where the lyrics, the song, a picture and the
+visualizers are. What can be changed on any of them makes no preset of its own: the visualizer (GLava's gallery has all its looks), colors, lettering and
+words (the styles), and the background with its cover looks. The 70 built-in ones that were such changes still give their look by name, in a config, an
+automatic rule, `preset NAME` or a monitor's own preset, and are in the lists only while they show. The config's presets are always listed. `listedPresets`
+(`layouts.js`) is what the menu, the web page, `backdrop visualizer preset`, `--next`, the keys, random presets, `shots` and the completions go through. It sorts by layout
+(`LAYOUTS`), worked out from the page's areas: visualizer, picture and visualizer, panel left or right, left column, song below (with or without a visualizer), song
+above, card above, lyrics alone. The command and the web page have a heading for each.
 
 In the menu's grids the buttons that are no look to pick (the monitor, the group, random, randomize, keep, none) are
 amber: rofi's urgent state, which the panel themes color (`tool` and `tool-alt`) and backdrop uses for nothing else.

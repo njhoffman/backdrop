@@ -1,6 +1,6 @@
 import { notifyKeys } from '../../utils/notify.js';
 import { ratingWords } from '../../visualizer/presetRatings.js';
-import { randomModeOf, randomThing, randomWords } from '../../visualizer/random.js';
+import { randomThing, randomWords } from '../../visualizer/random.js';
 import { FocusKeys } from '../FocusKeys.js';
 import { run as defaultRun } from '../Monitors.js';
 import { KeyTargets } from './KeyTargets.js';
@@ -10,8 +10,8 @@ import { SavedLooks } from './SavedLooks.js';
 
 // What changes by itself is the one the keys change, with every song or every minute
 const EVERY_KEYS = { R: 'song', M: 1 };
-// How the targets go to the randomizer: [what, the group of presets]; the others have a pace of their own
-const RANDOM_TARGETS = { preset: ['presets', 'all'], glava: ['glava'], styles: ['styles'] };
+// How the targets go to the randomizer; the others have a pace of their own
+const RANDOM_TARGETS = { preset: 'presets', glava: 'glava', styles: 'styles' };
 const RATINGS = [0, 1, 2, 3];
 const NAME_LENGTH = 44;
 const LABEL_LENGTH = 15;
@@ -203,31 +203,29 @@ export class VisualizerKeys {
     return this.targets.shownOn(monitor).own || Object.hasOwn(this.daemon.randomizer.modes.monitors, monitor) ? monitor : null;
   }
 
-  // [what, group] of a target that can change by itself, or null: projectM and the wallpaper go on at a pace of their own
+  // What a target that can change by itself is to the randomizer, or null: projectM and the wallpaper go on at a pace of their own
   randomOf(target) {
     return (target && RANDOM_TARGETS[target.id.split(':')[0]]) ?? null;
   }
 
-  // What changes by itself, as seen from a monitor: "lyrics presets every song"
+  // What changes by itself, as seen from a monitor: "presets every song"
   randomWords(monitor) {
     const { randomizer } = this.daemon;
     const { modes } = randomizer;
     const what = randomThing(modes);
     const mode = what === 'presets' ? [modes.monitors[monitor], modes.presets, ...Object.values(modes.monitors)].find(value => value && value !== 'off') : modes[what];
-    const name = what === 'presets' ? (randomizer.groupOn(monitor) === 'lyrics' ? 'lyrics presets' : 'presets') : what === 'glava' ? 'GLava presets' : 'styles';
+    const name = what === 'presets' ? 'presets' : what === 'glava' ? 'GLava presets' : 'styles';
     return `${name} ${randomWords(mode)}`;
   }
 
   async randomEvery(monitor, target, mode) {
     const { randomizer } = this.daemon;
-    const random = this.randomOf(target);
-    if (!random) {
+    const what = this.randomOf(target);
+    if (!what) {
       this.say(`The ${target.label} changes at its own pace; R and M are for presets, GLava and styles`, { always: true });
       return false;
     }
-    const [what, group] = random;
     const own = what === 'presets' ? this.randomTarget(monitor) : null;
-    if (group) await randomizer.set('from', group);
     await randomizer.set(what, mode, own);
     this.targets.keep(target.id);
     this.say(`Random ${this.randomWords(monitor)}${own ? ` on ${own}` : ''}`);

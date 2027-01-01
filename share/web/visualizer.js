@@ -386,11 +386,10 @@ function presetCard({ name, description, details = [], summary, animation = null
   return card;
 }
 
-// The presets without lyrics, then those with by layout, each group under its heading
-const groupOf = ({ kind, layout }) => (kind !== 'lyrics' ? 'Visualizer only' : layout ? `With lyrics, ${layout}` : 'With lyrics');
+// The presets by layout, as the service sorts them, each group under its heading
 function byGroup(presets) {
-  const titles = [...new Set(presets.map(groupOf))].sort((a, b) => (b === 'Visualizer only') - (a === 'Visualizer only'));
-  return titles.map(title => [title, presets.filter(preset => groupOf(preset) === title)]);
+  const groups = Map.groupBy(presets, ({ layout }) => `${layout[0].toUpperCase()}${layout.slice(1)}`);
+  return [...groups];
 }
 
 function galleryTitle(title, count) {

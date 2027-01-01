@@ -1,9 +1,11 @@
+import { LISTED_PRESETS } from './presets.js';
 import { presetKind, presetsOf, SLEEVE_NO_LYRICS } from './settings.js';
 
-// Where the presets with lyrics put the lyrics and the song, which the menu, the web page and the list group them by: the
-// presets of one layout differ mostly in what is behind the words. Worked out from the sleeve page's areas, so the
-// user's own presets fall in too.
+// Where the presets put the visualizers, the lyrics and the song, which the web page and the list group them by and the menu sorts
+// them by. Worked out from the sleeve page's areas, so the user's own presets fall in too.
 export const LAYOUTS = {
+  visualizer: { title: 'visualizer', about: 'Visualizers alone over the wallpaper' },
+  picture: { title: 'picture and visualizer', about: 'Visualizers over the cover or the artist, no lyrics' },
   'panel-left': { title: 'panel left', about: 'The song and its cover on the left, the lyrics on the right' },
   'panel-right': { title: 'panel right', about: 'The lyrics on the left, the song and its cover on the right' },
   column: { title: 'left column', about: 'Lyrics and song in a narrow column on the left, the rest for a visualizer or the cover' },
@@ -38,11 +40,16 @@ function pageBox({ placement = {}, rect }) {
   return { x: /left/.test(anchor) ? 0 : /right/.test(anchor) ? 1 - width : (1 - width) / 2, y: /top/.test(anchor) ? 0 : /bottom/.test(anchor) ? 1 - height : (1 - height) / 2, width, height };
 }
 
-// A preset's layout (a key of LAYOUTS), null for one without lyrics
+// Whether a page shows the cover or the artist: behind it all, behind the lyrics, or as a portrait
+const drawsPicture = ({ background, lyrics_background: behind, style }) => style?.['--now-art'] === 'artist' || [background, behind].some(value => /^(?:cover|artist)(?:@|$)/.test(value ?? ''));
+
+// A preset's layout, a key of LAYOUTS
 export function presetLayout(section, name) {
-  if (presetKind(section, name) !== 'lyrics') return null;
   const preset = presetsOf(section)[name] ?? section;
   const items = (Array.isArray(preset.instances) ? preset.instances : [preset]).filter(item => item.visible !== false);
+  if (presetKind(section, name) !== 'lyrics') {
+    return items.some(item => (item.engine ?? preset.engine) === 'sleeve' && drawsPicture({ ...preset.sleeve, ...item.sleeve })) ? 'picture' : 'visualizer';
+  }
   const page = items.find(item => (item.engine ?? preset.engine) === 'sleeve' && item.sleeve?.lyrics_area !== SLEEVE_NO_LYRICS);
   const sleeve = { ...preset.sleeve, ...page?.sleeve };
   const now = sleeve.now ?? 'minimal';
@@ -65,5 +72,15 @@ export function presetLayout(section, name) {
 
 // The layouts of names, in the order above, each with its presets: [[layout, names]]
 export function byLayout(section, names) {
-  return Object.keys(LAYOUTS).map(layout => [layout, names.filter(name => presetLayout(section, name) === layout)]).filter(([, group]) => group.length);
+  const layoutOf = new Map(names.map(name => [name, presetLayout(section, name)]));
+  return Object.keys(LAYOUTS).map(layout => [layout, names.filter(name => layoutOf.get(name) === layout)]).filter(([, group]) => group.length);
+}
+
+// The presets there are to pick from, by layout: the arrangements (LISTED_PRESETS) and the config's own. keep: names listed
+// all the same, as the one in force
+export function listedPresets(section = {}, keep = []) {
+  const own = section.presets ?? {};
+  const others = Object.keys(presetsOf(section)).filter(name => !LISTED_PRESETS.includes(name) && (Object.hasOwn(own, name) || keep.includes(name)));
+  const names = [...LISTED_PRESETS, ...others];
+  return byLayout(section, names).flatMap(([, group]) => group);
 }

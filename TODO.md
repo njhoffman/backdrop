@@ -283,7 +283,7 @@ Categories: risk cleanup contract security ux robustness
       it (mpv, sleeve's cover, milkglass), so lyrics and visualizers are never under it. Takes the place of `display.even_out` and of sleeve's worked-out backgrounds (`VEIL_KINDS`).
 - [ ] **The background as a choice of its own.** (p2) [feature] (added 2027-01-01) Wallpaper, each cover look, each artist look and projectM in one list (now split between the veil menu, `wallpaper: false` and
       instances), swappable on any preset and random like GLava's presets and the styles.
-- [ ] **Presets as arrangements only.** (p2) [feature] (added 2027-01-01) 103 built-in presets come to 35: those differing in cover look, colors, lettering or visualization go, their names still working
+- [x] **Presets as arrangements only.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 12:21) 103 built-in presets come to 35: those differing in cover look, colors, lettering or visualization go, their names still working
       unlisted with the look they had. One list grouped by arrangement, no lyrics and visualizer-only groups, no `random from`. The user's saved presets stay.
 - [ ] **The look in force does not survive a crash or a reboot.** (p2) [feature] (added 2027-01-01) Styles, random
       modes and ratings are in the database; the preset, monitors' own presets and unsaved changes pass only through

@@ -82,15 +82,17 @@ const ARTIST_NOTE = 'Needs sleeve 0.110.0 or later, which finds the pictures thr
 // The wide picture behind the lyrics alone, sharp and filling their area
 const WIDE_PICTURE = { '--lyrics-art-size': '1024', '--lyrics-art-blur': '0', '--lyrics-art-scale': '1', '--lyrics-art-opacity': '1', '--lyrics-art-saturation': '1.05' };
 // The portrait, round, in the middle of a ring. Both are sized in pixels, from the top of the screen down: the portrait's
-// middle is PORTRAIT.top + half its width, and the ring's box is that high twice, whatever the monitor. The panel's words stay
+// middle is where its margin puts it + half its width, and the ring's box is that high twice, whatever the monitor. The panel's words stay
 // unseen, since they would stand under the ring
-const PORTRAIT = { width: 440, top: 240 };
+const PORTRAIT = { width: 440, margin: 240 };
+// sleeve's page puts a panel at the top three quarters of its margin down
+PORTRAIT.top = PORTRAIT.margin * 0.75;
 function portraitRing(sleeve) {
   const unseen = Object.fromEntries(['title', 'artist', 'album', 'source', 'seek', 'times', 'badge'].map(part => [`--now-${part}-opacity`, '0']));
   return [
     ...page({
       ...sleeve, now: 'card', now_position: 'top-center', now_area: '100%x100%+0+0',
-      style: { '--now-scale': String(PORTRAIT.width / 220), '--now-margin': `${PORTRAIT.top}px`, '--now-art': 'artist', '--now-cover-radius': '50%', ...unseen }
+      style: { '--now-scale': String(PORTRAIT.width / 220), '--now-margin': `${PORTRAIT.margin}px`, '--now-art': 'artist', '--now-cover-radius': '50%', ...unseen }
     }, WALLPAPER_COLORS),
     { name: 'ring', module: 'radial', palette: WALLPAPER_COLORS, rect: { x: 0, y: 0, width: '100%', height: 2 * PORTRAIT.top + PORTRAIT.width }, radial: { ...VEIL_RING, radius: PORTRAIT.width / 2 + 14, amplify: 320 } }
   ];
@@ -1023,8 +1025,26 @@ const WITH_STRIPS = Object.fromEntries(Object.entries(PRESETS).flatMap(([name, p
   STRIP_VARIANTS.includes(name) ? [[name, preset], [`${name}-strip`, stripOf(name, preset)]] : [[name, preset]]
 )));
 
+// The two arrangements first drawn for a cover look of Sunamu's, by what they are
+const named = (name, description) => ({ ...WITH_STRIPS[name], description });
+const ALL = {
+  ...WITH_STRIPS,
+  'lyrics-wave': named('lyrics-blurred-swirl', 'Lyrics in the middle, the song on a strip along the bottom with a wave behind it'),
+  'lyrics-panel': named('lyrics-blurred-sunamu', 'The song on a card on the left, lyrics on the right')
+};
+
+// The presets that are listed, stepped through and picked at random: each an arrangement of lyrics, song, pictures and
+// visualizers that no other gives with its visualizer, colors, lettering or background changed. The rest were those changes
+// under names of their own (until 3.161.0); a name still gives its look, in a config, a rule or a command.
+export const LISTED_PRESETS = [
+  'bars', 'ring', 'wave', 'waterfall', 'party', 'duet', 'radials', 'edge-bars', 'meters', 'embers', 'studio', 'artist-radials', 'cover-radials',
+  'lyrics', 'lyrics-only', 'lyrics-strip-top', 'lyrics-wave', 'artist-oval', 'artist-pane', 'artist-horizon', 'artist-medallion',
+  'lyrics-side', 'lyrics-veil', 'lyrics-cover', 'lyrics-panel', 'lyrics-now', 'lyrics-fade', 'lyrics-tall', 'artist-ring',
+  'lyrics-ticker', 'lyrics-crawl', 'lyrics-subtitles', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm'
+];
+
 // Every look with lyrics runs only while sound plays here, so a song playing on another device (Spotify Connect)
 // shows its lyrics with no empty bars beside them: GLava stops in silence while sleeve stays up for a song
-export const BUILTIN_PRESETS = Object.fromEntries(Object.entries(WITH_STRIPS).map(([name, preset]) => [
+export const BUILTIN_PRESETS = Object.fromEntries(Object.entries(ALL).map(([name, preset]) => [
   name, preset.instances?.some(instance => instance.engine === 'sleeve') ? { only_while_playing: true, ...preset } : preset
 ]));

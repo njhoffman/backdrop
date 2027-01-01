@@ -6,7 +6,7 @@ import { SourceRegistry } from '../../src/sources/SourceRegistry.js';
 import { SOURCE_NAMES, valueSpecs } from '../../src/utils/helpTopics.js';
 import { VISUALIZER_ACTIONS } from '../../src/commands/actions.js';
 import { LABEL_MODES } from '../../src/config/schema.js';
-import { RANDOM_FROM, RANDOM_GALLERIES, randomValue } from '../../src/visualizer/random.js';
+import { RANDOM_GALLERIES, randomValue } from '../../src/visualizer/random.js';
 import { LOOKS } from '../../src/library/looks.js';
 import { MEASURES, parseWhere } from '../../src/library/where.js';
 import { FILTER_EXAMPLES, MEASURE_EXAMPLES, conditionExamples, conditionStarts, filterPage, filterWords } from '../../src/library/filterHelp.js';
@@ -40,11 +40,10 @@ describe('help topics', function () {
 
   it('offers the words the visualizer command takes after random and label', () => {
     const { by } = valueSpecs()['visualizer:name'];
-    expect(by.random.words).to.have.members([...RANDOM_GALLERIES, 'from']);
+    expect(by.random.words).to.have.members(RANDOM_GALLERIES);
     expect(by.label.words).to.have.members(LABEL_MODES);
     const values = valueSpecs()['visualizer:value'].by;
     for (const word of values.random.words) expect(word === 'now' || randomValue(word) !== null, word).to.equal(true);
-    expect(values['random from'].words).to.have.members(RANDOM_FROM);
     expect(VISUALIZER_ACTIONS).to.include.members(Object.keys(by));
   });
 

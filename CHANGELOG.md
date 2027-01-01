@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.161.0] - 2027-01-01
+
+### Changed
+
+- The presets listed are 35 in place of 103: each is another arrangement of the lyrics, the song, pictures and visualizers. Those that only had another visualizer, colors, lettering or cover
+  look are no longer listed, since all of that can be changed on any preset. Their names still work, in your config, in automatic rules and with `backdrop visualizer preset NAME`, and your own
+  presets are always listed.
+- One list, with lyrics or without: the menu's load preset has every preset in one grid, sorted by arrangement, and `--next`, `--previous`, the keys and random presets go through all of them.
+- `lyrics-wave` and `lyrics-panel` are new names, for the arrangements of `lyrics-blurred-swirl` and `lyrics-blurred-sunamu`.
+
+### Fixed
+
+- `artist-ring`: the portrait is in the middle of its ring. It sat 60 pixels above it.
+
+### Removed
+
+- `backdrop visualizer random from` and the menu's `presets from`: random presets are of all that are listed.
+
 ## [3.160.0] - 2027-01-01
 
 ### Added
