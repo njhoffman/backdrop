@@ -385,6 +385,13 @@ describe('Bounce (daemon)', () => {
       expect([...bounce.pending]).to.deep.equal([1]);
     });
 
+    it('goes by the video duration of its own monitor', async () => {
+      const asked = [];
+      daemon.videoDuration = name => { asked.push(name); return 600; };
+      await bounce.swap(new Set([1]));
+      expect(asked).to.deep.equal([shown.monitor.name]);
+    });
+
     it('plans again when the end moved, and drops the plan when another item loads', async () => {
       await bounce.swap(new Set([1]));
       // Slowed down: still 3 s from the end when the timer fires

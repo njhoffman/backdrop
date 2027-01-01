@@ -320,7 +320,7 @@ export class Bounce {
     const speed = media.speed || 1;
     const untilEnd = Math.max(0, ((screen.bouncing ? 2 : 1) * media.duration - position) / speed);
     const nextLength = (playsBounce(playUrl(media, this.settings, [screen.monitor])) ? 2 : 1) * media.duration / speed;
-    const timeout = this.daemon.videoDuration?.() ?? 0;
+    const timeout = this.daemon.videoDuration?.(screen.monitor.name) ?? 0;
     const played = (this.daemon.monotonic() - (screen.loadedAt ?? this.daemon.monotonic())) / 1000 + untilEnd;
     if (timeout && timeout - played < nextLength) return;
     const timer = setTimeout(() => {

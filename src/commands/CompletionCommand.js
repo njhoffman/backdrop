@@ -80,8 +80,8 @@ function bashAction(spec) {
   }
   if (spec.words) return `COMPREPLY=($(compgen -W ${quote(spec.words.join(' '))} -- "$cur"))`;
   if (spec.hosts) return 'COMPREPLY=($(compgen -A hostname -- "$cur"))';
-  if (spec.lines) return `local IFS=$'\\n'; COMPREPLY=($(compgen -W "$(_backdrop_${spec.helper})" -- "$cur")); (( \${#COMPREPLY[@]} )) && COMPREPLY=($(printf '%q\\n' "\${COMPREPLY[@]}"))`;
-  if (spec.helper) return `COMPREPLY=($(compgen -W "$(_backdrop_${spec.helper})" -- "$cur"))`;
+  // Values from the database or the config: never through compgen -W, which runs the quotes and $(...) in them
+  if (spec.lines || spec.helper) return `_backdrop_offer _backdrop_${spec.helper}`;
   if (spec.files) return `compopt -o filenames 2>/dev/null; COMPREPLY=($(compgen -d -- "$cur") $(compgen -f -X '!*.${spec.files}' -- "$cur"))`;
   return 'compopt -o filenames 2>/dev/null; COMPREPLY=($(compgen -d -- "$cur"))';
 }
@@ -425,6 +425,15 @@ ${built.map(({ body }) => body).join('\n\n')}
 _backdrop_cmd_help() {
   local cur=$1 position=$3
   (( position == 1 )) && COMPREPLY=($(compgen -W ${quote(topics.join(' '))} -- "$cur"))
+}
+
+# Offers the lines of a helper function that start with the word being completed, quoted for the command line
+_backdrop_offer() {
+  local line typed=\${cur//\\\\/}
+  COMPREPLY=()
+  while IFS= read -r line; do
+    [[ -n $line && $line == "$typed"* ]] && COMPREPLY+=("$(printf '%q' "$line")")
+  done < <("$1")
 }
 
 _backdrop() {

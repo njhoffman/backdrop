@@ -11,7 +11,7 @@ import { sendControl } from '../display/control.js';
 import { DisplayControl } from '../display/DisplayControl.js';
 import { readNextFilters, resolveNextFilters } from '../display/nextFilters.js';
 import {
-  getMode, getChosenMode, displayMode, randomOrder, countPlaylistMatches, describePlaylistFilter, getPlaylistFilter, playlistMatch, getScheduled
+  getMode, getChosenMode, getModeHold, displayMode, randomOrder, countPlaylistMatches, describePlaylistFilter, getPlaylistFilter, playlistMatch, getScheduled
 } from '../display/Playlist.js';
 import { matchFilters, matchingMedia } from '../library/match.js';
 import { SPAN, setSpan, spanArea, spanSetting } from '../display/span.js';
@@ -443,6 +443,10 @@ export class DisplayService {
     };
     // The screensaver's state while the daemon runs; the running `backdrop web` (its port, never its token)
     const screensaver = state?.screensaver ?? null;
+    // Why mode is not the chosen one: load, battery or preset, or null
+    const chosen = getChosenMode(this.database);
+    const modeReason = mode === chosen ? null
+      : !getModeHold(this.database) ? 'preset' : state?.power?.images ? 'battery' : 'load';
     // Smoothing's device: { enabled, gpu, device, fallback: { reason, at } | null, encoding }, while the daemon runs
     const smoothing = state?.smoothing ?? null;
     const info = await readWebInfo(this.runtimeDir);
@@ -453,7 +457,7 @@ export class DisplayService {
     const schedule = getScheduled(this.database);
     // `backdrop offload status`: the workers here, the switches and the hosts asked (docs/specs/json.md)
     const offload = await this.offload.status().catch(() => null);
-    return { mode, chosen_mode: getChosenMode(this.database), playlist, schedule, daemon, monitors, screensaver, smoothing, offload, web, config_warnings: this.config.warnings ?? [] };
+    return { mode, chosen_mode: chosen, mode_reason: modeReason, playlist, schedule, daemon, monitors, screensaver, smoothing, offload, web, config_warnings: this.config.warnings ?? [] };
   }
 
   // What options.monitor (or the monitor under the pointer) plays: { monitor, path, media, rating }

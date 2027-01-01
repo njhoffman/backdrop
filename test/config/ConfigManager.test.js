@@ -344,6 +344,15 @@ describe('ConfigManager', () => {
         .to.equal('display:\n  order: random\n  dim: 3\n  image_duration: 20\n');
       expect(spliceYaml('visualizer:\n', ['visualizer', 'presets', 'calm'], { opacity: 0.4 }))
         .to.equal('visualizer:\n  presets:\n    calm:\n      opacity: 0.4\n');
+      expect(spliceYaml('display: ~  # later\n', ['display', 'order'], 'random')).to.equal('display:  # later\n  order: random\n');
+    });
+
+    it('keeps the comment on the line of an entry it changes', () => {
+      expect(spliceYaml('display:\n  order: random   # why\n', ['display', 'order'], 'name')).to.equal('display:\n  order: name   # why\n');
+      expect(spliceYaml('display:\n  order: "a # b" # why\n', ['display', 'order'], 'c # d')).to.equal('display:\n  order: "c # d" # why\n');
+      const listed = 'display:\n  monitors: # both\n    - DP-1 # left\n    - DP-2\nlibrary: {}\n';
+      expect(spliceYaml(listed, ['display', 'monitors'], ['DP-3'])).to.equal('display:\n  monitors: # both\n    - DP-3\nlibrary: {}\n');
+      expect(spliceYaml(listed, ['display', 'monitors'], [])).to.equal('display:\n  monitors: [] # both\nlibrary: {}\n');
     });
 
     it('inserts a new entry after the mapping\'s last one, every other byte unchanged', () => {
@@ -358,7 +367,7 @@ describe('ConfigManager', () => {
       expect(twice).to.equal(once.replace('opacity: 0.4', 'opacity: 0.9'));
       const other = spliceYaml(twice, ['visualizer', 'presets', 'wave'], { module: 'wave' });
       expect(other).to.include('    calm:\n      opacity: 0.9\n    wave:\n      module: wave\n\n# ----- reference');
-      expect(spliceYaml(file, ['display', 'image_duration'], 60)).to.equal(file.replace('  image_duration: 300           # aligned comment', '  image_duration: 60'));
+      expect(spliceYaml(file, ['display', 'image_duration'], 60)).to.equal(file.replace('image_duration: 300', 'image_duration: 60'));
     });
 
     it('adds a missing section at the end, and fills an empty file', () => {
@@ -395,9 +404,10 @@ describe('ConfigManager', () => {
       const anchored = 'visualizer:\n  presets:\n    calm: &calm\n      opacity: 0.4\n    calm2:\n      <<: *calm\n';
       expect(() => removeYaml(anchored, ['visualizer', 'presets', 'calm'])).to.throw('visualizer.presets.calm is used elsewhere');
       expect(YAML.parse(removeYaml(anchored, ['visualizer', 'presets', 'calm2'])).visualizer.presets).to.deep.equal({ calm: { opacity: 0.4 } });
-      // Its only key: the whole line goes; with others beside it, a flow mapping cannot be edited by lines
+      // Its only key: the whole line goes; with others beside it, the flow mapping is written out as a block
       expect(removeYaml('visualizer: {enabled: true}\n', ['visualizer', 'enabled'])).to.equal('');
-      expect(() => removeYaml('visualizer: {enabled: true, module: bars}\n', ['visualizer', 'enabled'])).to.throw('visualizer is not a block mapping');
+      expect(removeYaml('visualizer: {enabled: true, module: bars} # mine\na: 1\n', ['visualizer', 'enabled'])).to.equal('visualizer: # mine\n  module: bars\na: 1\n');
+      expect(removeYaml('visualizer: {glava: {args: [], framerate: 30}}\n', ['visualizer', 'glava', 'args'])).to.equal('visualizer:\n  glava:\n    framerate: 30\n');
     });
 
     it('drops keys from the file so the defaults apply again', async () => {

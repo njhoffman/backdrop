@@ -12,6 +12,8 @@ import { targetResolution, positiveInteger, selectVariant, fits, tooShort } from
 import { out, quietOut, fmt, icon, mark, ProgressBar, formatBytes, formatDuration, formatResolution, formatQueries, displayPath } from '../utils/output.js';
 import { printMedia } from '../utils/mediaView.js';
 import { matchFilters, hasMatchFilters } from '../library/match.js';
+import { removePartials } from '../library/partials.js';
+import { isDiskFull } from '../library/reverse.js';
 import { storeFingerprint } from '../library/similar.js';
 
 const KINDS = { both: ['image', 'video', 'gif'], images: ['image'], videos: ['video', 'gif'] };
@@ -23,6 +25,10 @@ const STALL_MS = 30000;
 // Whether a download failed for the network here or there rather than for the item
 const LOST_CODES = ['ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'ENETUNREACH', 'EHOSTUNREACH', 'EPIPE', 'ERR_NETWORK'];
 const connectionLost = error => [error, error?.cause].some(item => LOST_CODES.includes(item?.code)) || (error?.status >= 500 && error.status < 600);
+
+// measured: its real size, when the source listed another
+const undersized = (info, variant) => Object.assign(new Error(`Downloaded file is ${info.width}x${info.height}, which does not meet the required dimensions`),
+  { measured: variant.width === info.width && variant.height === info.height ? null : { width: info.width, height: info.height } });
 
 export class DownloadCommand {
   // quiet: print nothing and leave the exit code (the web interface's downloads)
@@ -70,7 +76,8 @@ export class DownloadCommand {
     function arm() {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        meter.destroy(new Error(`Download stalled: no data for ${Math.round(stallTimeout / 1000)} s`));
+        // As a connection that timed out, which it is
+        meter.destroy(Object.assign(new Error(`Download stalled: no data for ${Math.round(stallTimeout / 1000)} s`), { code: 'ETIMEDOUT' }));
         controller.abort();
       }, stallTimeout);
     }
@@ -178,6 +185,7 @@ export class DownloadCommand {
     // errors: [{ id, error }], for a caller that shows them (the web Search panel)
     const summary = { downloaded: [], duplicates: [], originals: [], unreached: [], skipped: 0, short: 0, failed: 0, bytes: 0, errors: [] };
     const started = Date.now();
+    await removePartials(this.config.get().paths).catch(error => this.logger.warn('Failed to remove interrupted downloads', { error: error.message }));
     const bar = this.quiet ? { setDetail() {}, update() {}, stop() {} } : new ProgressBar({ label: 'Downloading', total: Math.min(total, items.length) });
     // onProgress({ summary, media, received, size }): each item as it starts and its bytes as they arrive
     const progress = options.onProgress ?? (() => {});
@@ -197,7 +205,7 @@ export class DownloadCommand {
         if (tooShort(media, this.config)) { summary.short++; continue; }
         try {
           const source = this.sources.get(media.source);
-          let variants = await source.downloadVariants(media);
+          const variants = await source.downloadVariants(media);
           if (!selectVariant(variants, target, this.config)) { summary.skipped++; continue; }
           bar.setDetail(`#${media.id}`);
           progress({ summary, media, received: 0, size: null });
@@ -205,21 +213,7 @@ export class DownloadCommand {
             bar.setDetail(`#${media.id} ${formatBytes(received)}${size ? ` / ${formatBytes(size)}` : ''}`);
             progress({ summary, media, received, size });
           };
-          // One smaller than its source says is kept with its real size, so it is not downloaded again for a monitor it
-          // does not fit, and the next larger one is tried
-          let downloaded;
-          while (!downloaded) {
-            const variant = selectVariant(variants, target, this.config);
-            try {
-              downloaded = await this.downloadItem(media, variant, target, onBytes, signal);
-            } catch (error) {
-              if (!error.measured) throw error;
-              variants = variants.map(item => (item.url === variant.url ? { ...item, ...error.measured } : item));
-              this.database.updateMedia(media.id, { variants });
-              this.logger.info('A variant is smaller than its source lists it', { mediaId: media.id, listed: `${variant.width}x${variant.height}`, real: `${error.measured.width}x${error.measured.height}` });
-              if (!selectVariant(variants, target, this.config)) throw error;
-            }
-          }
+          const downloaded = await this.fetchFitting(media, variants, target, variant => this.downloadItem(media, variant, target, onBytes, signal));
           if (downloaded.duplicate_of) {
             summary.duplicates.push(media.id);
             // The original as it was, when the duplicate's ratings changed its status: for sync to move its file
@@ -245,6 +239,11 @@ export class DownloadCommand {
           if (error.status === 429 || connectionLost(error)) unreached.add(media.id);
           this.logger.error('Download failed', { mediaId: media.id, error: error.message });
           // Every later item would fail the same way
+          if (isDiskFull(error)) {
+            unreached.add(media.id);
+            this.out.error(`#${media.id}: the disk is full (${displayPath(this.config.get().paths.inbox)}); the rest waits for the next download`);
+            break;
+          }
           if (error.status === 429) {
             this.out.error(`#${media.id}: ${error.message}; the rest waits for the next download`);
             break;
@@ -278,6 +277,27 @@ export class DownloadCommand {
     return summary;
   }
 
+  // Runs attempt(variant) with the best variant for the target. One smaller than its source says is kept with its real size,
+  // so it is not downloaded again for a monitor it does not fit, and the next larger one is tried while usable takes it.
+  async fetchFitting(media, variants, target, attempt, usable = () => true) {
+    for (;;) {
+      const variant = selectVariant(variants, target, this.config);
+      try {
+        return await attempt(variant);
+      } catch (error) {
+        if (!error.measured) throw error;
+        // measured: a later search keeps these over what the source lists (DatabaseManager.upsertMedia)
+        variants = variants.map(item => (item.url === variant.url ? { ...item, ...error.measured, measured: true } : item));
+        const { width, height, duration } = error.measured;
+        this.database.updateMedia(media.id, { variants, ...(duration !== undefined && !media.path ? { duration } : {}) });
+        if (width) this.logger.info('A variant is smaller than its source lists it', { mediaId: media.id, listed: `${variant.width}x${variant.height}`, real: `${width}x${height}` });
+        const next = selectVariant(variants, target, this.config);
+        // The same again when its length was the trouble, which every variant shares
+        if (!next || next.url === variant.url || duration !== undefined || !usable(next)) throw error;
+      }
+    }
+  }
+
   // The item as it now is, its new file fingerprinted for near duplicates
   async fingerprinted(id) {
     const media = this.database.getMedia(id);
@@ -298,11 +318,12 @@ export class DownloadCommand {
       const info = await this.probe(partial);
       if (!info) throw new Error('Downloaded file cannot be read');
       if (!fits(info, target, this.config)) {
-        throw Object.assign(new Error(`Downloaded file is ${info.width}x${info.height}, which does not meet the required dimensions`),
-          { measured: variant.width === info.width && variant.height === info.height ? null : { width: info.width, height: info.height } });
+        throw undersized(info, variant);
       }
       // The source's duration can be rounded or missing; the file's is the one that plays
-      if (tooShort(info, this.config)) throw new Error(`Downloaded video is ${info.duration.toFixed(1)} s, shorter than library.min_duration`);
+      if (tooShort(info, this.config)) {
+        throw Object.assign(new Error(`Downloaded video is ${info.duration.toFixed(1)} s, shorter than library.min_duration`), { measured: { duration: info.duration } });
+      }
       const sha256 = await hashFile(partial);
       // A purged item keeps its hash, so the same content downloaded again finds the item itself: not a duplicate
       const duplicate = this.database.getMediaBySha256(sha256);
@@ -343,11 +364,13 @@ export class DownloadCommand {
         if (summary.upgraded.length >= total) break;
         try {
           const source = this.sources.get(media.source);
-          const variant = selectVariant(await source.downloadVariants(media), target, this.config);
-          if (!variant || variant.width * variant.height <= media.width * media.height) { summary.skipped++; continue; }
-          const upgraded = await this.upgradeItem(media, variant, target, (received, size) => {
+          const variants = await source.downloadVariants(media);
+          const larger = variant => variant.width * variant.height > media.width * media.height;
+          const first = selectVariant(variants, target, this.config);
+          if (!first || !larger(first)) { summary.skipped++; continue; }
+          const upgraded = await this.fetchFitting(media, variants, target, variant => this.upgradeItem(media, variant, target, (received, size) => {
             bar.setDetail(`#${media.id} ${formatBytes(received)}${size ? ` / ${formatBytes(size)}` : ''}`);
-          });
+          }), larger);
           summary.upgraded.push(upgraded.id);
           out.success(`Upgraded ${fmt.bold(`#${media.id}`)}: ${formatResolution(media.width, media.height)} -> `
             + `${formatResolution(upgraded.width, upgraded.height)} ${fmt.dim(displayPath(upgraded.path))}`);
@@ -362,6 +385,10 @@ export class DownloadCommand {
         } catch (error) {
           summary.failed++;
           this.logger.error('Upgrade failed', { mediaId: media.id, error: error.message });
+          if (isDiskFull(error)) {
+            out.error(`#${media.id}: the disk is full; the rest waits for the next upgrade`);
+            break;
+          }
           if (error.status === 429) {
             out.error(`#${media.id}: ${error.message}; the rest waits for the next upgrade`);
             break;
@@ -389,7 +416,8 @@ export class DownloadCommand {
     try {
       await this.transfer(variant.url, partial, onBytes);
       const info = await this.probe(partial);
-      if (!info || !fits(info, target, this.config)) throw new Error('Downloaded file does not meet the required dimensions');
+      if (!info) throw new Error('Downloaded file cannot be read');
+      if (!fits(info, target, this.config)) throw undersized(info, variant);
       const sha256 = await hashFile(partial);
       const duplicate = this.database.getMediaBySha256(sha256);
       if (duplicate && duplicate.id !== media.id) throw new Error(`Duplicate content of #${duplicate.id}`);

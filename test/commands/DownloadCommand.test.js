@@ -146,6 +146,36 @@ describe('DownloadCommand', () => {
     expect(process.exitCode).to.equal(1);
   });
 
+  it('remembers what it measured through a later search of the same item', async () => {
+    const id = add(1);
+    command.probe = async () => ({ kind: 'video', width: 1920, height: 1080, duration: 3.2 });
+    expect((await command.download()).failed).to.equal(1);
+    db.upsertMedia({ source: 'fake', source_id: 1, kind: 'video', width: 3840, height: 2160, duration: 5, variants: [variant(3840, 2160), variant(640, 480), variant(1920, 1080)] });
+    expect(db.getMedia(id).duration).to.equal(3.2);
+    command.transfer.resetHistory();
+    expect(await command.download()).to.include({ short: 1, failed: 0 });
+    expect(command.transfer.called).to.equal(false);
+  });
+
+  it('stops at a full disk, leaving the rest for the next run', async () => {
+    const ids = [add(1), add(2), add(3)];
+    command.transfer = sinon.stub().rejects(Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }));
+    const result = await command.download();
+    expect(command.transfer.callCount).to.equal(1);
+    expect(result.failed).to.equal(1);
+    expect(result.unreached.sort()).to.deep.equal(ids.sort());
+  });
+
+  it('removes what interrupted downloads left, and nothing newer or of another name', async () => {
+    const { inbox } = config.get().paths;
+    const old = new Date(Date.now() - 2 * 3600_000);
+    const names = ['remote-7.mp4.0f8fad5b-d9cb-469f-a165-70867728950e.partial', 'remote-8.mp4.1f8fad5b-d9cb-469f-a165-70867728950e.partial', 'mine.partial'];
+    for (const name of names) await fs.outputFile(path.join(inbox, name), 'x');
+    for (const name of [names[0], names[2]]) await fs.utimes(path.join(inbox, name), old, old);
+    await command.download();
+    expect((await fs.readdir(inbox)).sort()).to.deep.equal([names[2], names[1]].sort());
+  });
+
   it('cleans partial files on failed transfers and continues to the next item', async () => {
     add(); const next = add(2);
     let attempts = 0;
@@ -372,6 +402,14 @@ describe('DownloadCommand', () => {
       expect((await fs.readdir(path.dirname(file))).sort()).to.deep.equal(['remote-1.mp4']);
     });
 
+    it('tries the next larger variant when one is smaller than listed, and remembers its size', async () => {
+      const sizes = { 1920: { width: 1280, height: 720 }, 3840: { width: 3840, height: 2160 } };
+      command.probe = async partial => ({ kind: 'video', duration: 12, ...sizes[(await fs.readFile(partial, 'utf8')).split('/').at(-1)] });
+      expect((await command.download({ upgrade: true })).upgraded).to.deep.equal([media.id]);
+      expect(db.getMedia(media.id)).to.include({ width: 3840, height: 2160 });
+      expect(db.getMedia(media.id).variants.find(item => item.url.endsWith('/1920'))).to.include({ width: 1280, height: 720, measured: true });
+    });
+
     it('points rating paths at the new name when the upgrade changes the extension, so undo still works', async () => {
       db.deleteMedia(media.id);
       const mov = path.join(dir, 'media', 'remote-2.mov');
@@ -405,6 +443,10 @@ describe('DownloadCommand', () => {
       expect(result.failed).to.equal(1);
       expect(await fs.readFile(file, 'utf8')).to.equal('small original');
 
+      // Its measured size is remembered, so nothing larger is listed now
+      expect(await command.download({ upgrade: true })).to.include({ skipped: 1, failed: 0 });
+
+      db.updateMedia(media.id, { variants: upgradeVariants });
       command.probe = async () => ({ kind: 'video', width: 1920, height: 1080, duration: 12 });
       command.transfer = async (url, partial) => {
         await fs.writeFile(partial, url);

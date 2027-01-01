@@ -34,7 +34,8 @@ function render(next, { all = false } = {}) {
   for (const button of document.querySelectorAll('[data-mode]')) {
     button.setAttribute('aria-pressed', String(button.dataset.mode === status.chosen_mode));
   }
-  $('#held').textContent = status.mode !== status.chosen_mode ? `showing ${status.mode}s while the system load is high` : '';
+  const why = { battery: 'on battery', preset: 'while the preset in force asks for them' }[status.mode_reason] ?? 'while the system load is high';
+  $('#held').textContent = status.mode !== status.chosen_mode ? `showing ${status.mode}s ${why}` : '';
   // The playlist filter (`backdrop playlist`), and the monitors it leaves empty, which play everything
   const filter = status.playlist;
   $('#playlist-field').hidden = !filter;

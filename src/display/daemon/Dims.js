@@ -74,7 +74,7 @@ export class Dims {
   // contrast at once (which clears screen.fade), ends this one where it is.
   async fadeContrast(screen, target) {
     const { dimFade } = this.daemon;
-    const fade = {};
+    const fade = { target };
     screen.fade = fade;
     const from = screen.contrast ?? await screen.client.getProperty('contrast').catch(() => target);
     const steps = dimFade > 0 && typeof from === 'number' && from !== target ? DIM_FADE_STEPS : 1;

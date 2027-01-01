@@ -70,7 +70,7 @@ function renderDaemon({ status }) {
   const load = daemon.load;
   facts($('#daemon-facts'), [
     ['State', daemon.running ? `running (pid ${daemon.pid})` : 'stopped'],
-    ['Mode', status.mode === status.chosen_mode ? status.mode : `${status.mode} (${status.chosen_mode} held back by the load)`],
+    ['Mode', status.mode === status.chosen_mode ? status.mode : `${status.mode} (${status.chosen_mode} held back by the ${status.mode_reason ?? 'load'})`],
     ['Wallpaper', daemon.running ? (daemon.wallpaper_hidden ? 'hidden by the preset' : daemon.wallpaper ? 'on' : 'off') : null],
     ['Visualizer', daemon.running ? (daemon.visualizer ? 'on' : 'off') : null],
     ['Compositor', daemon.compositor === false ? 'none running: the area around the bars shows black' : null],

@@ -42,6 +42,7 @@ import { settlesWithin } from '../utils/wait.js';
 import { daemonLockPath, statePath, nextFiltersPath } from './runtimeFiles.js';
 import { FileLock } from '../utils/fileLock.js';
 import { Screensaver, IDLE_CHECK_MS, reservedPresets } from './daemon/Screensaver.js';
+import { removePartials } from '../library/partials.js';
 import { FileRetry } from './daemon/FileRetry.js';
 import { SyncSchedule, SYNC_CHECK_MS } from './daemon/Sync.js';
 
@@ -706,9 +707,17 @@ export class Daemon {
 
     const byName = new Map(active.map(monitor => [monitor.name, monitor]));
     let changed = false;
+    let primaryChanged = false;
     for (const [name, monitor] of [...this.monitors]) {
       const next = byName.get(name);
-      if (next && geometry(next) === geometry(monitor)) continue;
+      if (next && geometry(next) === geometry(monitor)) {
+        // Another primary alone moves no window, but the automatic preset goes by it
+        if (Boolean(next.primary) !== Boolean(monitor.primary)) {
+          monitor.primary = next.primary;
+          primaryChanged = true;
+        }
+        continue;
+      }
       if (this.stopping) return;
       this.logger.info(next ? 'Monitor changed, restarting it' : 'Monitor removed', {
         monitor: name, from: geometry(monitor), to: next ? geometry(next) : null
@@ -740,7 +749,8 @@ export class Daemon {
       await this.writeState();
       // A larger monitor needs larger smoothed copies; until they are made, the originals play there
       this.smoothing.backlog();
-    }
+    } else if (primaryChanged && !this.stopping) await this.writeState();
+    if ((changed || primaryChanged) && !this.stopping) await this.autoPreset.decide();
   }
 
   // Starts a monitor's wallpaper; a failure is logged and cleaned up. Resolves to whether it started.
@@ -931,6 +941,12 @@ export class Daemon {
       if (made) this.logger.info('Database backed up', { path: made });
     } catch (error) {
       this.logger.error('Database backup failed', { error: error.message });
+    }
+    try {
+      const removed = await removePartials(this.config.get().paths);
+      if (removed.length) this.logger.info('Removed interrupted downloads', { files: removed });
+    } catch (error) {
+      this.logger.warn('Failed to remove interrupted downloads', { error: error.message });
     }
     await this.recheckHangs();
   }
@@ -1308,6 +1324,8 @@ export class Daemon {
   onContrast(screen, contrast) {
     if (screen.contrast === contrast) return;
     screen.contrast = contrast;
+    // A step of a fade: the one it ends at counts
+    if (screen.fade && contrast !== screen.fade.target) return;
     for (const name of this.shownOn(screen)) {
       if (!this.visualizers.wantsWallpaperColors?.(name)) continue;
       Promise.resolve(this.visualizers.recolor?.(name)).catch(error => {
@@ -1668,7 +1686,8 @@ export class Daemon {
     // Keeps the visualizer above the new wallpaper window (every monitor's, under the span)
     if (screen.monitor.name === SPAN) this.visualizers.restackAll();
     else this.visualizers.restack(screen.monitor.name);
-    await this.writeState();
+    // Nothing waits for this: a full runtime folder would end the daemon
+    await this.writeState().catch(error => this.logger.warn('Failed to write state', { error: error.message }));
   }
 
   // Starts a dead screen's monitor again after restartDelay, within MAX_RESTARTS a minute; past that it is given up until

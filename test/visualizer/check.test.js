@@ -100,6 +100,18 @@ describe('visualizer check', () => {
     expect(kills.filter(([, signal]) => signal === 'SIGTERM')).to.have.length(28);
   });
 
+  it('checks each preset of the config although a monitor is given another of them', async () => {
+    const options = { spawn, create, kill, hasSleeve: async () => false, runMs: 20, stopGrace: 20, glavaVersion: async () => '1.33.0' };
+    const presets = { still: { opacity: 0.4 }, calm: { opacity: 0.3 } };
+    const results = await checkVisualizer({ presets, monitor_presets: { 'DP-1': 'still' } }, options);
+    expect(results.filter(result => !result.ok)).to.deep.equal([]);
+    expect(results.map(result => result.preset)).to.include.members([null, 'still', 'calm']);
+    // A monitor given a preset there is none of still says so, once
+    const unknown = (await checkVisualizer({ presets, monitor_presets: { 'DP-1': 'gone' } }, options)).filter(result => !result.ok);
+    expect(unknown.map(result => result.preset)).to.deep.equal([null]);
+    expect(unknown[0].error).to.include('visualizer.monitor_presets.DP-1 must be one of the presets');
+  });
+
   it('runs the built-in meters with a glava that has vu (1.34)', async () => {
     const results = await checkVisualizer({ enabled: true }, { spawn, create, kill, hasSleeve: async () => false, runMs: 20, stopGrace: 20, glavaVersion: async () => '1.34.0' });
     const ran = results.map(result => [result.preset, result.instance]);

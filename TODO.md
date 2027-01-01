@@ -121,10 +121,10 @@ Categories: risk cleanup contract security
 - [x] **The log hides why an encode failed.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) Only the first line of the error is kept, which is the command itself; RIFE's own last line, exit code and signal are dropped, in `smooth.js`, `reverse.js` and `worker.js`.
 - [x] **Smoothing and reversing run on battery.** (p2) [improvement] (added 2026-12-31) (done 2026-12-31 22:51) An idle unplugged laptop is when the idle gate opens. Hold local jobs while `power.enabled` and on battery, unless forced.
 - [x] **A paused smoothing job for the item playing loses its place.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 22:51) `Smooth.kick` takes it out of `urgent` and `requeue` does not put it back, so with a full cache it is dropped until its next play.
-- [ ] **The bounce switch ignores a monitor's own video duration.** (p3) [bug] (added 2026-12-31) `planSwitch` asks `videoDuration()` without the monitor (`daemon/Bounce.js`).
-- [ ] **A failed state write after an mpv restart stops the daemon.** (p3) [risk] (added 2026-12-31) The last `writeState` of `handleExit` has no catch, so a full runtime folder ends every wallpaper.
-- [ ] **Wallpaper colors go stale when a monitor changes its mode.** (p3) [bug] (added 2026-12-31) Samples are kept by monitor and item, cropped for the old shape, until the next item. Put the size in the key.
-- [ ] **A music dim fade recolors at each of its ten steps.** (p3) [perf] (added 2026-12-31) About 18 ms a step for a full-screen page, and a log line each. Recolor once, for the contrast it ends at.
+- [x] **The bounce switch ignores a monitor's own video duration.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) `planSwitch` asks `videoDuration()` without the monitor (`daemon/Bounce.js`).
+- [x] **A failed state write after an mpv restart stops the daemon.** (p3) [risk] (added 2026-12-31) (done 2026-12-31 23:31) The last `writeState` of `handleExit` has no catch, so a full runtime folder ends every wallpaper.
+- [x] **Wallpaper colors go stale when a monitor changes its mode.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) Samples are kept by monitor and item, cropped for the old shape, until the next item. Put the size in the key.
+- [x] **A music dim fade recolors at each of its ten steps.** (p3) [perf] (added 2026-12-31) (done 2026-12-31 23:31) About 18 ms a step for a full-screen page, and a log line each. Recolor once, for the contrast it ends at.
 
 ## 4. Media sources
 
@@ -132,10 +132,10 @@ Categories: risk cleanup contract security
 - [ ] **Other free sources.** (p3) [feature] (added 2026-10-21) Only sites with a public API qualify; scraping is out (decided 2026-10-21).
       That excludes MoeWalls and wallsflow.com (checked 2026-10-21: `/api/` redirects to the homepage, no developer docs).
       Candidates: Wallhaven (API with resolution filters), Pixabay (API, has video). Pick after the interface exists.
-- [ ] **download --upgrade fetches the same wrongly listed file every time.** (p3) [bug] (added 2026-12-31) `upgradeItem` neither keeps the measured size nor tries the next variant, as `download` does.
-- [ ] **What a download measured is forgotten.** (p3) [bug] (added 2026-12-31) Searching again writes the source's listing over corrected sizes, and a video just under `min_duration` is fetched whole on every run.
-- [ ] **A full disk does not stop a download run.** (p3) [risk] (added 2026-12-31) Each remaining item is still requested and fails. Stop as on a 429 and say so once.
-- [ ] **Interrupted downloads leave .partial files nothing removes.** (p3) [bug] (added 2026-12-31) Ctrl-C and the sync timeout skip the cleanup, and `doctor` leaves them out on purpose.
+- [x] **download --upgrade fetches the same wrongly listed file every time.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) `upgradeItem` neither keeps the measured size nor tries the next variant, as `download` does.
+- [x] **What a download measured is forgotten.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) Searching again writes the source's listing over corrected sizes, and a video just under `min_duration` is fetched whole on every run.
+- [x] **A full disk does not stop a download run.** (p3) [risk] (added 2026-12-31) (done 2026-12-31 23:31) Each remaining item is still requested and fails. Stop as on a 429 and say so once.
+- [x] **Interrupted downloads leave .partial files nothing removes.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) Ctrl-C and the sync timeout skip the cleanup, and `doctor` leaves them out on purpose.
 
 ## 5. Local library import
 
@@ -273,11 +273,11 @@ Categories: risk cleanup contract security
       first snapshot reproduces it. `sessionStorage` now carries it for the tab until the server takes it.
 - [x] **doctor can crash on a damaged database before its restore hint.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) `checkLibrary` goes on to unguarded queries after the integrity check failed, and nothing is printed. Return after `checkBackups`.
 - [x] **One invalid config value blocks stop, status, next and skip.** (p2) [improvement] (added 2026-12-31) (done 2026-12-31 22:51) Only `doctor` loads the file tolerantly, so the running daemon cannot even be stopped. At least `stop` and `status` should warn and go on.
-- [ ] **Changing a setting deletes the comment on its line.** (p3) [bug] (added 2026-12-31) `setInFile` writes the whole line again (`order: random # why`). Replace only the value.
-- [ ] **A key in a flow-style section cannot be reset.** (p3) [bug] (added 2026-12-31) `removeInFile` throws for `display: {order: random}`, and setting one throws for `display: ~`.
-- [ ] **status does not say which monitor's wallpaper is off.** (p3) [improvement] (added 2026-12-31) The line has no monitor name, leaves out its visualizers, and blames the preset for any unknown reason.
-- [ ] **A full hostname under hosts warns of an unknown key.** (p3) [bug] (added 2026-12-31) `sectionKey` splits `hosts.minerva.lan` at its dots.
-- [ ] **An apostrophe in a saved query breaks bash completion.** (p3) [bug] (added 2026-12-31) `compgen -W` parses quotes and `$(...)` in the words; read them with `mapfile`.
+- [x] **Changing a setting deletes the comment on its line.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) `setInFile` writes the whole line again (`order: random # why`). Replace only the value.
+- [x] **A key in a flow-style section cannot be reset.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) `removeInFile` throws for `display: {order: random}`, and setting one throws for `display: ~`.
+- [x] **status does not say which monitor's wallpaper is off.** (p3) [improvement] (added 2026-12-31) (done 2026-12-31 23:31) The line has no monitor name, leaves out its visualizers, and blames the preset for any unknown reason.
+- [x] **A full hostname under hosts warns of an unknown key.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) `sectionKey` splits `hosts.minerva.lan` at its dots.
+- [x] **An apostrophe in a saved query breaks bash completion.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) `compgen -W` parses quotes and `$(...)` in the words; read them with `mapfile`.
 
 ## 9. Music visualizer
 
@@ -359,7 +359,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [x] **A monitor's own preset ignores its wallpaper_dim.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) `Dims.shownDim` uses the main look's `musicDim`; `musicDimOn` is computed and never read.
 - [x] **A visualizer given up on is never tried again.** (p2) [improvement] (added 2026-12-31) (done 2026-12-31 22:51) Five exits in a minute (a GPU reset, a resume) leave it gone until a reload. Retry on a timer as the wallpaper does, and in `backdrop retry`.
 - [x] **Each random gallery pick stalls the daemon.** (p2) [perf] (added 2026-12-31) (done 2026-12-31 22:51) It parses every GLava preset again, about 0.8 s of blocked work in the queue. Keep them by version and folder date.
-- [ ] **The automatic preset ignores a changed monitor layout.** (p3) [bug] (added 2026-12-31) `reconcileMonitors` never calls `autoPreset.decide`, and a changed primary alone is not noticed.
+- [x] **The automatic preset ignores a changed monitor layout.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) `reconcileMonitors` never calls `autoPreset.decide`, and a changed primary alone is not noticed.
 - [ ] **After one monitor's GLava restarts, changes can miss the other.** (p3) [bug] (added 2026-12-31) One adapter serves both, but `started`, `held` and `sentLive` describe only the last process started. Not seen on a real GLava.
 - [ ] **Sound that starts while the audio watcher starts can be missed.** (p3) [risk] (added 2026-12-31) The state is read before `pactl subscribe` runs, and checked again only after a reconnect.
 
@@ -409,7 +409,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [x] **Open tabs reconnect after backdrop web restarts.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 20:19) Every upgrade makes a new token; `web --open` stores it, but the tabs already open keep theirs until reloaded.
       `share/web/common.js:10` reads the token once. On a `storage` event for it, or a 401 when the stored one
       differs, take the stored one and reopen the stream. Test: two pages in one browser context.
-- [ ] **The web pages blame the system load for every held mode.** (p3) [bug] (added 2026-12-31) On battery, or with a preset that names a wallpaper kind, Now and Status still say the load is high. Give the reason in `DisplayService.status()`.
+- [x] **The web pages blame the system load for every held mode.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) On battery, or with a preset that names a wallpaper kind, Now and Status still say the load is high. Give the reason in `DisplayService.status()`.
 
 ## 11. Two machines
 
@@ -507,7 +507,7 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [x] **A change to the sync settings never reaches the daemon.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) `ConfigChanges.applySettings` leaves `sync` out, while the Config page says it applied: a new `sync.peer` needs a restart, unannounced.
 - [x] **A laptop suspended during an offloaded encode loses that item.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) The worker ends after 90 s without a heartbeat and says nothing, so the client counts it as the item's failure rather than queueing it again.
 - [ ] **Sync holds its lock through the downloads.** (p3) [improvement] (added 2026-12-31) Up to 15 minutes in which ratings do not go out and the other machine's sync fails. Download under a lock of its own.
-- [ ] **A stalled download makes sync wait a day for the item.** (p3) [bug] (added 2026-12-31) "Download stalled" has no error code, so it does not count as a lost connection.
+- [x] **A stalled download makes sync wait a day for the item.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) "Download stalled" has no error code, so it does not count as a lost connection.
 - [ ] **A relay change starts the lyrics page twice.** (p3) [perf] (added 2026-12-31) `setRelaySource` reloads everything, sleeve included, then `setSleevedRoute` starts the pages again.
 - [ ] **The relay's sink goes before the visualizer leaves it.** (p3) [bug] (added 2026-12-31) 17 false "Audio source not found" warnings; a hidden visualizer may show for a moment. Switch the source first.
 - [ ] **An unreachable machine is logged at every retry.** (p3) [improvement] (added 2026-12-31) About 1,300 lines a day from `PeerLink`, 288 from sync. Warn once, and when it changes.

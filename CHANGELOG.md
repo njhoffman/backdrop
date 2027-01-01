@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.133.0] - 2026-12-31
+
+### Added
+
+- `status` names the monitor whose wallpaper is off, says the right reason for it, and still lists its visualizers.
+- `mode_reason` in `status --json`: why videos are held back (`load`, `battery` or `preset`). The web's Now and Status pages say
+  it too, where they blamed the system load each time.
+
+### Changed
+
+- A download whose file turns out smaller or shorter than the source lists tries the next variant with `--upgrade` too, and
+  what was measured is kept when the same search runs again, so it is not fetched again on every run.
+- A full disk stops a download run with one message, as a rate limit does.
+- While the music fades the dim, the visualizer's colors change once rather than at each of its ten steps.
+
+### Fixed
+
+- `visualizer check` no longer fails every preset of the config when `monitor_presets` gives a monitor one of them.
+- Partial files of interrupted downloads are removed, by the next download and by the daemon once a day.
+- A stalled download counts as a lost connection, so `sync` tries the item again soon rather than a day later.
+- Changing a setting keeps the comment at the end of its line, a key in a `{ ... }` section can be reset, and a section left
+  empty (`display: ~`) can be given settings.
+- A full hostname under `hosts` (`minerva.lan`) no longer warns of an unknown key.
+- Bash completion offers saved searches with an apostrophe, and no longer runs anything written in one.
+- The automatic preset decides again when a monitor comes, goes or becomes the primary one.
+- The visualizer's wallpaper colors are worked out again when a monitor changes its resolution.
+- Turning bounce on or off goes by the monitor's own video duration.
+- A full runtime folder while mpv restarts no longer ends the daemon.
+
 ## [3.132.0] - 2026-12-31
 
 ### Added

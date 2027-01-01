@@ -270,6 +270,18 @@ describe('CompletionCommand', () => {
       expect(complete('backdrop next --tag zz')).to.deep.equal([]);
     });
 
+    it('offers a query with quotes or a command in it as text, running nothing', async () => {
+      const bin = path.join(dir, 'bin');
+      const ran = path.join(dir, 'ran');
+      await fs.outputFile(path.join(bin, 'values'), `it's late\n$(touch ${ran})\n"half\n`);
+      await fs.outputFile(path.join(bin, 'backdrop'), '#!/bin/sh\nwhile IFS= read -r line; do printf "%s\\n" "$line"; done < "${0%/*}/values"\n', { mode: 0o755 });
+      const result = spawnSync('/bin/bash', ['-c', `source "$1"; PATH="$2"; COMP_WORDS=(backdrop next --query ''); COMP_CWORD=3; _backdrop; printf '%s\\n' "\${COMPREPLY[@]}"`,
+        'bash', script, bin], { encoding: 'utf8' });
+      expect(result.stderr).to.equal('');
+      expect(result.stdout.split('\n').filter(Boolean)).to.have.members(["it\\'s\\ late", `\\$\\(touch\\ ${ran}\\)`, '\\"half']);
+      expect(await fs.pathExists(ran)).to.equal(false);
+    });
+
     it('asks backdrop for the values when sqlite3 is missing', async () => {
       // PATH holds only a stand-in backdrop; compgen and printf are bash builtins
       const bin = path.join(dir, 'bin');

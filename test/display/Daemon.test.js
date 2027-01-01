@@ -2050,6 +2050,18 @@ describe('Daemon', () => {
       await daemon.stop();
     });
 
+    it('has the automatic preset decide again for a changed layout or primary monitor, and only then', async () => {
+      const daemon = makeDaemon(exitOnKill);
+      await daemon.start();
+      const decide = sinon.stub(daemon.autoPreset, 'decide').resolves();
+      await daemon.checkMonitors();
+      expect(decide.callCount).to.equal(0);
+      layout = THREE;
+      await daemon.checkMonitors();
+      expect(decide.callCount).to.equal(1);
+      await daemon.stop();
+    });
+
     it('stops a removed monitor without treating its exit as a crash', async () => {
       const daemon = makeDaemon(exitOnKill);
       await daemon.start();
@@ -3167,6 +3179,29 @@ describe('Daemon', () => {
       expect(daemon.colorsFor(monitor, instance, { ...bottom, y: monitor.y })).to.deep.equal({ fg: '#00c800ff' });
       // Asking again does not decode again
       expect(sampled).to.have.length(1);
+    });
+
+    it('samples again once the monitor has another size', async () => {
+      db.addMedia({ kind: 'image', source: 'local', source_id: 1, path: '/m/a.png', width: 2560, height: 1440 });
+      await load('/m/a.png');
+      await daemon.sampling.get('DP-1')?.done;
+      const screen = daemon.screens.get('DP-1');
+      screen.monitor = { ...screen.monitor, width: 1080, height: 1920 };
+      expect(daemon.colorsFor(screen.monitor, instance, screen.monitor), 'not the old shape\'s').to.equal(null);
+      await daemon.sampling.get('DP-1')?.done;
+      expect(sampled).to.have.length(2);
+      expect(daemon.colorsFor(screen.monitor, instance, screen.monitor)).to.not.equal(null);
+    });
+
+    it('recolors once for a fading dim, for where it ends', async () => {
+      const screen = daemon.screens.get('DP-1');
+      screen.contrast = 0;
+      screen.fade = { target: -40 };
+      recolored.length = 0;
+      for (const contrast of [-10, -20, -30]) daemon.onContrast(screen, contrast);
+      expect(recolored).to.deep.equal([]);
+      daemon.onContrast(screen, -40);
+      expect(recolored).to.deep.equal(['DP-1']);
     });
 
     it('gives a cover palette the song\'s cover colors, the wallpaper\'s without one, and recolors on a new song', async () => {

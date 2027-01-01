@@ -3,6 +3,8 @@ import path from 'path';
 import { coverPaletteColors, hex, mainColors, paletteColors, shownAverage, stripPixels, veilBackground, VEIL_KINDS, lyricColors } from '../../visualizer/palette.js';
 import { resolveArea } from '../../visualizer/settings.js';
 
+const sizeOf = monitor => (monitor ? `${monitor.width}x${monitor.height}` : '');
+
 // Visualizer colors from the wallpaper (visualizer.palette.source: wallpaper): each monitor's item is
 // sampled once per load and every instance takes its colors from the strip under it; for a Daemon (passed in).
 export class WallpaperColors {
@@ -114,9 +116,12 @@ export class WallpaperColors {
   }
 
   // The last sample of the screen showing a monitor: { mediaId, sample }. Kept by screen, so a span is sampled once
-  // for its monitors
+  // for its monitors, and of no use once the screen has another size
   sampleOn(name) {
-    return this.daemon.samples.get(this.screenOn(name)?.monitor?.name ?? name);
+    const monitor = this.screenOn(name)?.monitor;
+    const cached = this.daemon.samples.get(monitor?.name ?? name);
+    // Cropped for the size the monitor had: taken again once that changes
+    return cached?.size && cached.size !== sizeOf(monitor) ? undefined : cached;
   }
 
   // The area a monitor's sample covers: the monitor, or the span's bounding box, of which a window there covers its part
@@ -140,9 +145,10 @@ export class WallpaperColors {
     const screen = this.screenOn(monitor);
     const key = this.shownKey(monitor);
     const name = screen?.monitor?.name ?? monitor;
+    const size = sizeOf(screen?.monitor);
     this.failed ??= new Map();
     if (this.failed.has(name) && this.failed.get(name) !== key) this.failed.delete(name);
-    if (key === null || this.failed.get(name) === key || this.daemon.samples.get(name)?.mediaId === key || this.daemon.sampling.get(name)?.mediaId === key) {
+    if (key === null || this.failed.get(name) === key || this.sampleOn(monitor)?.mediaId === key || this.isSampling(name, key, size)) {
       return this.daemon.sampling.get(name)?.done ?? Promise.resolve();
     }
     const media = screen.media;
@@ -150,8 +156,8 @@ export class WallpaperColors {
       try {
         const sample = media ? await this.daemon.samplePalette(media, screen.monitor) : await this.sampleStream(screen);
         // A newer item may have loaded meanwhile; its own sampling recolors
-        if (this.shownKey(monitor) !== key) return;
-        this.daemon.samples.set(name, { mediaId: key, sample });
+        if (this.shownKey(monitor) !== key || sizeOf(this.screenOn(monitor)?.monitor) !== size) return;
+        this.daemon.samples.set(name, { mediaId: key, size, sample });
         // The fade started, not waited for: the automatic preset waits for the sample in the queue, not the fade
         for (const shown of screen.monitor?.monitors ?? [name]) {
           Promise.resolve(this.daemon.visualizers.recolor?.(shown))
@@ -162,11 +168,16 @@ export class WallpaperColors {
         if (this.shownKey(monitor) === key) this.failed.set(name, key);
         this.daemon.logger.warn('Sampling the wallpaper for visualizer colors failed', { monitor: name, mediaId: key, error: error.message });
       } finally {
-        if (this.daemon.sampling.get(name)?.mediaId === key) this.daemon.sampling.delete(name);
+        if (this.isSampling(name, key, size)) this.daemon.sampling.delete(name);
       }
     })();
-    this.daemon.sampling.set(name, { mediaId: key, done });
+    this.daemon.sampling.set(name, { mediaId: key, size, done });
     return done;
+  }
+
+  isSampling(name, key, size) {
+    const running = this.daemon.sampling.get(name);
+    return running?.mediaId === key && running.size === size;
   }
 
   // A stream's frame as the monitor shows it: mpv's screenshot of its window (scaled and cropped as drawn), sampled as

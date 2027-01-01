@@ -487,6 +487,14 @@ export class DatabaseManager {
         metadata[field] = item[field];
       }
     }
+    // What a download measured holds over what the source lists (DownloadCommand.fetchFitting): the size of a variant, and
+    // the length, which they share
+    const measured = (existing.variants ?? []).filter(variant => variant.measured);
+    if (measured.length && metadata.variants) {
+      metadata.variants = metadata.variants.map(variant => measured.find(item => item.url === variant.url) ?? variant);
+    }
+    const length = measured.find(variant => variant.duration !== undefined)?.duration;
+    if (length !== undefined && metadata.duration !== undefined) metadata.duration = length;
     this.updateMedia(existing.id, metadata);
     return existing.id;
   }

@@ -75,7 +75,10 @@ export async function checkVisualizer(section, {
         // Only this target's preset in the section, so one bad preset fails only itself (the built-in ones
         // are always there and check out)
         own = preset !== null && section.presets?.[preset] !== undefined ? { [preset]: section.presets[preset] } : {};
-        settings = visualizerSettings({ ...section, presets: own }, { preset });
+        // The monitors' own presets only with the section itself, and there only the built-in and unknown ones: one naming
+        // another of the config's presets, which is not in this target's section, would fail every target
+        const monitorPresets = preset !== null ? {} : Object.fromEntries(Object.entries(section.monitor_presets ?? {}).filter(([, name]) => section.presets?.[name] === undefined));
+        settings = visualizerSettings({ ...section, presets: own }, { preset, monitorPresets });
       } catch (error) {
         results.push({ preset, instance: null, ok: false, error: error.message });
         continue;

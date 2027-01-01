@@ -40,6 +40,8 @@ function parseMonitorPresets(text) {
   return value;
 }
 
+const hidesWallpaperOn = ({ visualizer }, name) => Boolean(visualizer?.hiddenWallpapers?.includes(name) ?? visualizer?.hidesWallpaper);
+
 // Why the wallpaper is off on some or every monitor for the looks shown there, or '' (state.json visualizer)
 function hiddenOn(state) {
   const visualizer = state.visualizer ?? {};
@@ -305,8 +307,9 @@ export class DisplayCommand {
           continue;
         }
         const why = monitor.off ? `on this monitor (backdrop start -m ${monitor.name})` : state.wallpaper === false ? '(backdrop start --wallpaper)'
-          : state.load?.level === 'off' ? 'until the system load falls' : 'while the preset hides it';
-        out.field('info', fmt.yellow(`wallpaper off ${why}`));
+          : state.load?.level === 'off' ? 'until the system load falls' : hidesWallpaperOn(state, monitor.name) ? 'while the preset hides it' : '(starting, or failed to start: the log says more)';
+        out.field('info', fmt.yellow(`${monitor.name}: wallpaper off ${why}`));
+        for (const item of monitor.visualizers ?? []) out.field('info', this.describeVisualizer(item));
         continue;
       }
       const mode = displayMode(this.database, monitor, { allowUpscale });

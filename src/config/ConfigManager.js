@@ -95,11 +95,8 @@ const REPLACED_KEYS = {
 // Keys in user that the defaults do not have, as warnings naming the closest known key. Mappings are
 // followed where both sides have one; lists and values are left to the code that reads them.
 // A key as the sections spell it, without the hosts.<name>. a machine's settings are under
-function sectionKey(key) {
-  return key.startsWith(`${HOSTS_KEY}.`) ? key.split('.').slice(2).join('.') : key;
-}
-
-export function unknownKeys(user, defaults, prefix = '') {
+// host: the part of prefix naming a host's section (a hostname can hold dots), which its keys are checked without
+export function unknownKeys(user, defaults, prefix = '', host = '') {
   const warnings = [];
   for (const [name, value] of Object.entries(user || {})) {
     const key = `${prefix}${name}`;
@@ -109,8 +106,8 @@ export function unknownKeys(user, defaults, prefix = '') {
     } else if (!Object.hasOwn(defaults, name)) {
       const [closest] = closestMatches(name, Object.keys(defaults), 1);
       warnings.push(`Unknown config key "${key}"${closest ? `; closest: "${prefix}${closest}"` : ''}`);
-    } else if (!SELF_CHECKED.includes(sectionKey(key)) && isPlainObject(value) && isPlainObject(defaults[name])) {
-      warnings.push(...unknownKeys(value, defaults[name], `${key}.`));
+    } else if (!SELF_CHECKED.includes(key.slice(host.length)) && isPlainObject(value) && isPlainObject(defaults[name])) {
+      warnings.push(...unknownKeys(value, defaults[name], `${key}.`, host));
     }
   }
   return warnings;
@@ -153,6 +150,17 @@ function renderBlock(keys, value, indent) {
   return YAML.stringify(nested, { indent: 2, lineWidth: 0, aliasDuplicateObjects: false }).trimEnd().split('\n').map(line => `${' '.repeat(indent)}${line}`).join('\n');
 }
 
+// The comment on an entry's first line (`order: random   # why`, `rules:  # why`), the space before it included, or ''
+function lineComment(text, pair) {
+  const end = lineEndAt(text, pair.key.range[1]);
+  const { range } = pair.value ?? {};
+  const after = range && range[0] < end && range[1] <= end ? Math.max(range[1], text.indexOf(':', pair.key.range[1]) + 1) : text.indexOf(':', pair.key.range[1]) + 1;
+  return /^[ \t]+#.*$/.exec(text.slice(after, end))?.[0] ?? '';
+}
+
+// A rendered entry with a comment on its first line
+const withComment = (block, comment) => block.replace(/^.*$/m, line => `${line}${comment}`);
+
 // text with keys set to value by replacing or inserting only that entry's lines, found through the parsed
 // document's source ranges. The deepest existing block mapping on the path gets the missing rest of it as a
 // new last entry, at the indentation of its other keys; an existing entry is replaced in place. The result
@@ -170,26 +178,27 @@ export function spliceYaml(text, keys, value) {
       const pair = parent.items.find(item => YAML.isScalar(item.key) && item.key.value === keys[depth]);
       const column = parent.items[0].key.range[0] - lineStart(text, parent.items[0].key.range[0]);
       if (pair && depth === keys.length - 1) {
-        // The entry's own lines, from its key to the end of its value, trailing comment included
+        // The entry's own lines, from its key to the end of its value; the comment on its first line stays
         const start = lineStart(text, pair.key.range[0]);
         const end = lineEndAt(text, Math.max(pair.key.range[1], entryEnd(pair) - 1));
-        output = `${text.slice(0, start)}${renderBlock([keys[depth]], value, column)}${text.slice(end)}`;
+        output = `${text.slice(0, start)}${withComment(renderBlock([keys[depth]], value, column), lineComment(text, pair))}${text.slice(end)}`;
         break;
       }
       if (pair && isBlockMap(pair.value)) {
         parent = pair.value;
         continue;
       }
-      // A section with every key commented out (`display:` alone, which reads as null) or written in flow style
+      // A section with every key commented out (`display:` alone, which reads as null; at the top also
+      // `display: ~`) or written in flow style
       // (`display: {order: random}`): the section written out again as a block, with what it held and the new value;
       // the lines after its key, comments included, stay as they are
-      if (pair && (emptyValue(pair.value) || (YAML.isMap(pair.value) && pair.value.flow))) {
+      if (pair && (emptyValue(pair.value) || (depth === 0 && YAML.isScalar(pair.value) && pair.value.value === null) || (YAML.isMap(pair.value) && pair.value.flow))) {
         const held = YAML.isMap(pair.value) ? pair.value.toJS(doc) : {};
         const rest = keys.slice(depth + 1);
         rest.slice(0, -1).reduce((node, key) => (node[key] = isPlainObject(node[key]) ? node[key] : {}), held)[rest.at(-1)] = value;
         const start = lineStart(text, pair.key.range[0]);
         const end = lineEndAt(text, Math.max(pair.key.range[1], entryEnd(pair) - 1));
-        output = `${text.slice(0, start)}${renderBlock([keys[depth]], held, column)}${text.slice(end)}`;
+        output = `${text.slice(0, start)}${withComment(renderBlock([keys[depth]], held, column), lineComment(text, pair))}${text.slice(end)}`;
         break;
       }
       if (pair) throw new Error(`Failed to edit config: ${keys.slice(0, depth + 1).join('.')} is not a block mapping`);
@@ -223,6 +232,8 @@ export function removeYaml(text, keys) {
   let parent = doc.contents;
   let pair;
   for (let index = 0; index < depth; index++) {
+    // Written in flow style (`display: {order: random}`): the section again as a block, without the key
+    if (index && YAML.isMap(parent) && parent.flow) return checkRemoved(withoutFlowKey(text, doc, pair, keys.slice(index, depth)), keys);
     if (!isBlockMap(parent)) throw new Error(`Failed to edit config: ${keys.slice(0, index).join('.') || 'the file'} is not a block mapping`);
     pair = parent.items.find(item => YAML.isScalar(item.key) && item.key.value === keys[index]);
     parent = pair.value;
@@ -230,6 +241,20 @@ export function removeYaml(text, keys) {
   const start = lineStart(text, pair.key.range[0]);
   const end = lineEndAt(text, Math.max(pair.key.range[1], entryEnd(pair) - 1));
   const output = `${text.slice(0, start)}${text.slice(Math.min(end + 1, text.length))}`;
+  return checkRemoved(output, keys);
+}
+
+// pair's entry as a block, its flow mapping without the key at rest
+function withoutFlowKey(text, doc, pair, rest) {
+  const held = pair.value.toJS(doc);
+  delete rest.slice(0, -1).reduce((node, key) => node[key], held)[rest.at(-1)];
+  const start = lineStart(text, pair.key.range[0]);
+  const end = lineEndAt(text, Math.max(pair.key.range[1], entryEnd(pair) - 1));
+  return `${text.slice(0, start)}${withComment(renderBlock([pair.key.value], held, pair.key.range[0] - start), lineComment(text, pair))}${text.slice(end)}`;
+}
+
+// output, once it is sure to read as a file without keys
+function checkRemoved(output, keys) {
   const check = YAML.parseDocument(output);
   if (check.errors.length || check.hasIn(keys)) throw new Error('Failed to edit config: the edited file would still hold the key');
   // An alias is resolved only on toJS: removing a node another key still merges or names (`<<: *calm`) would write a
@@ -493,7 +518,7 @@ export class ConfigManager {
       const defaults = this.getDefaultConfig();
       this.warnings = [
         ...unknownKeys(shared, defaults),
-        ...Object.entries(sections).flatMap(([name, section]) => unknownKeys(section, defaults, `${HOSTS_KEY}.${name}.`)),
+        ...Object.entries(sections).flatMap(([name, section]) => unknownKeys(section, defaults, `${HOSTS_KEY}.${name}.`, `${HOSTS_KEY}.${name}.`)),
         ...converted
       ];
       const merged = deepMerge(defaults, this.userConfig);
