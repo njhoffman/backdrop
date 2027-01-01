@@ -190,6 +190,22 @@ function withoutKeys(object, keys) {
   return Object.fromEntries(Object.entries(object).filter(([key]) => !keys.includes(key)));
 }
 
+// Whether a sleeve page draws a veil (a shade, color or cover over its window)
+const drawsVeil = instance => Boolean(instance.sleeve?.background) && instance.sleeve.background !== 'transparent';
+
+// A monitor's instances bottom to top: the section's order, but a page with a veil under the visualizers, wherever the
+// list has it (one added live goes last). projectM fills its window, so a page with lyrics stays above it, to be read;
+// a veil alone goes under that too.
+export function layerOrder(instances) {
+  const level = instance => {
+    if (!drawsVeil(instance)) return instance.engine === 'projectm' ? 1 : 3;
+    return instance.sleeve.lyricsArea === 'none' ? 0 : 2;
+  };
+  if (!instances.some(drawsVeil)) return [...instances];
+  return instances.map((instance, index) => ({ instance, index, level: level(instance) }))
+    .sort((a, b) => a.level - b.level || a.index - b.index).map(item => item.instance);
+}
+
 // The visualizer section's instances on each monitor they name, above that monitor's wallpaper. GLava stacks
 // itself at the bottom when its window maps, below the wallpaper, so a monitor's instances are placed once
 // their windows exist: each given its opacity and stacked above the wallpaper in the section's order, the
@@ -885,9 +901,12 @@ export class VisualizerManager {
       if (instance && entry.adapter.softReloads) reloads.set(entry.key, await entry.adapter.reloadLines(instance, entry.monitor.name));
     }
     const changed = new Set();
+    // The monitors where a page's veil comes or goes, which moves the page (layerOrder)
+    const reordered = new Set();
     for (const entry of this.entries.values()) {
       const instance = next.instances.find(item => item.name === entry.instance.name);
       if (!instance) continue;
+      if (drawsVeil(instance) !== drawsVeil(entry.instance) || (drawsVeil(instance) && instance.sleeve.lyricsArea !== entry.instance.sleeve.lyricsArea)) reordered.add(entry.monitor.name);
       const lines = reloads.get(entry.key);
       // One that exited, or was given up on (a define that failed to compile, say), starts again with a change that
       // would reload it, as a restart for that change always did
@@ -927,6 +946,7 @@ export class VisualizerManager {
     }
     // A projectM's own frame rate, which its instance carries
     this.applyFramerates();
+    for (const name of reordered) this.placeMonitor(name).catch(error => this.logger.warn('Cannot place the visualizer windows', { monitor: name, error: error.message }));
     const withWindow = [...changed].filter(entry => entry.window);
     if (withWindow.length) {
       try {
@@ -1956,7 +1976,7 @@ export class VisualizerManager {
 
   // Sets each instance's opacity and stacks the monitor's instances and overlays above its wallpaper, then
   // checks again once GLava has had time to lower itself. The order, bottom to top: the wallpaper, overlays
-  // marked 'below', the instances in the section's order, overlays marked 'above'. Without a running
+  // marked 'below', the instances in layerOrder, overlays marked 'above'. Without a running
   // wallpaper GLava stays at the bottom, over the bare root window, and a monitor with sleeve is stacked from
   // the bottom in the same order. Resolves to whether they ended up in order
   // (or no wallpaper runs); false when there is nothing to place.
@@ -2000,9 +2020,10 @@ export class VisualizerManager {
         // GLava lowers itself, but sleeve and projectM stay where they map, over every other window, unless it is placed. A
         // wallpaper whose window is not found yet is not the same as none: lowering would put sleeve beneath it.
         if (!wallpaper && (this.screens.has(name) || !placed.some(entry => entry.instance.engine !== 'glava'))) return !missing.length;
+        const inOrder = layerOrder(placed.map(entry => entry.instance)).map(instance => placed.find(entry => entry.instance === instance));
         const layers = [
           ...overlays.filter(overlay => overlay.position === 'below').map(overlay => ({ window: overlay.window })),
-          ...placed.map(entry => ({ window: entry.window, entry })),
+          ...inOrder.map(entry => ({ window: entry.window, entry })),
           ...overlays.filter(overlay => overlay.position === 'above').map(overlay => ({ window: overlay.window }))
         ];
         const stack = async () => {

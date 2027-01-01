@@ -446,7 +446,7 @@ The contract:
   in `state.json` as part of this contract. A request looks at every monitor; a monitor that had overlays at its last look, or that has instances,
   is looked at again on every later placement too, so a wallpaper restart keeps them in order.
 - An overlay belongs to the monitor holding its center. Bottom to top: the wallpaper, `below` overlays, the
-  instances in the section's order, `above` overlays; overlays keep their own order within each group.
+  instances in the section's order (a page with a veil under the visualizers, below), `above` overlays; overlays keep their own order within each group.
 - backdrop sets no opacity on overlays; the program owns its window's look.
 - `state.json` and `status --json` list each monitor's overlays as `{ window, name, position, geometry,
   colors }`. `colors` is `{ background, main }`: the average the wallpaper shows under the window after the
@@ -464,7 +464,9 @@ module options); keys at the top of the section are defaults the instances inher
 section without `instances` is one instance named `main`, so single-visualizer configs need no list. Each
 instance gets its own GLava config root (`<runtime>/visualizer/<name>`) and window title
 (`backdrop-visualizer-<monitor>-<name>`). Placement stacks a monitor's instances in list order: the first
-directly above the wallpaper, each next one above the one before.
+directly above the wallpaper, each next one above the one before. A sleeve page that draws a veil (a `background` other than
+`transparent`) is the exception (`layerOrder`): it goes under the visualizers wherever the list has it, and moves when its veil is turned
+on or off live. projectM's window is opaque, so a page with lyrics stays over it, and a veil alone goes under it, out of sight.
 
 A preset is a mapping laid over the section, objects merged and lists replaced, so it can change anything
 except `enabled`, `preset` and `presets`, including the instance list. Built-in presets live in

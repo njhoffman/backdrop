@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.135.1] - 2027-01-01
+
+### Fixed
+
+- The veil is always under the visualizers. Turned on over a preset that has none (halo-nova, say), it was drawn over them.
+  Over projectM, which fills the monitor, a page with lyrics still goes on top so they can be read.
+
 ## [3.135.0] - 2027-01-01
 
 ### Added

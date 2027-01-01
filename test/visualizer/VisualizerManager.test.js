@@ -3,7 +3,7 @@ import { PassThrough } from 'stream';
 import { expect } from 'chai';
 import { EventEmitter } from 'events';
 import { createVisualizer } from '../../src/visualizer/index.js';
-import { VisualizerManager, formatGeometry } from '../../src/visualizer/VisualizerManager.js';
+import { layerOrder, VisualizerManager, formatGeometry } from '../../src/visualizer/VisualizerManager.js';
 import { MAX_PARTIAL_LINE } from '../../src/visualizer/VisualizerManager.js';
 import { SLEEVE_COVERS, glavaFramerate } from '../../src/visualizer/settings.js';
 import { FakeChild, FakeMpvClient, makeConfig, silentLogger } from '../helpers/fakes.js';
@@ -3862,6 +3862,41 @@ describe('VisualizerManager', () => {
       expect(stacked()).to.deep.equal([[0x3400002, 0x1200001]]);
       expect(logs.find(log => log[1] === 'Failed to look for overlay windows')[2]).to.deep.equal({ monitor: 'DP-3', error: 'BadWindow' });
     });
+  });
+
+  it('keeps a page with a veil under the visualizers wherever the list has it, over projectM only for its lyrics', () => {
+    const page = (background, lyricsArea = null) => ({ name: 'page', engine: 'sleeve', sleeve: { background, lyricsArea } });
+    const [bars, ring, milk] = [{ name: 'bars', engine: 'glava' }, { name: 'ring', engine: 'glava' }, { name: 'milk', engine: 'projectm' }];
+    const order = (...list) => layerOrder(list).map(item => item.name);
+    expect(order(bars, ring, page('muted', 'none'))).to.deep.equal(['page', 'bars', 'ring']);
+    expect(order(bars, page('cover'), ring)).to.deep.equal(['page', 'bars', 'ring']);
+    expect(order(milk, bars, page('#00000080', '33%x100%+0+0'))).to.deep.equal(['milk', 'page', 'bars']);
+    expect(order(milk, page('auto', 'none'), bars)).to.deep.equal(['page', 'milk', 'bars']);
+    // Without a veil the list decides
+    expect(order(bars, page('transparent'), ring)).to.deep.equal(['bars', 'page', 'ring']);
+    expect(order(bars, page(null))).to.deep.equal(['bars', 'page']);
+  });
+
+  it('moves a page under the visualizers when its veil is turned on live, and back over them without it', async () => {
+    config.set('visualizer.instances', [{ name: 'bars' }, { name: 'lyrics', engine: 'sleeve' }]);
+    windows = new Map([['^backdrop-visualizer-DP-3-bars$', 0x3400002], ['^backdrop-visualizer-DP-3-lyrics$', 0x3800002]]);
+    await manager.configure();
+    await manager.sync();
+    await Promise.all([...manager.entries.values()].map(item => item.placed));
+    const stacked = async () => {
+      await manager.placeMonitor('DP-3');
+      return xcalls.filter(call => call[0] === 'stackAbove').slice(-2).map(call => call.slice(1));
+    };
+    expect(await stacked()).to.deep.equal([[0x3400002, 0x1200001], [0x3800002, 0x3400002]]);
+    const placed = [];
+    const { placeMonitor } = manager;
+    manager.placeMonitor = name => { placed.push(name); return placeMonitor.call(manager, name); };
+    await manager.setLive({ instance: 'lyrics', changes: { sleeve: { background: 'muted' } } });
+    expect(placed).to.deep.equal(['DP-3']);
+    expect(await stacked()).to.deep.equal([[0x3800002, 0x1200001], [0x3400002, 0x3800002]]);
+    await manager.setLive({ instance: 'lyrics', changes: { sleeve: { background: 'transparent' } } });
+    expect(await stacked()).to.deep.equal([[0x3400002, 0x1200001], [0x3800002, 0x3400002]]);
+    await manager.stop();
   });
 
   it('leaves the sleeve pages running beside a GLava that starts again on the relay\'s source', async () => {
