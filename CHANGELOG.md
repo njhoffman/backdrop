@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.131.1] - 2026-12-31
+
+### Fixed
+
+- `backdrop mode` works where there is no screen to ask for the pointer, as over ssh or from cron; since 3.125.0 it failed
+  there with two or more monitors.
+
 ## [3.131.0] - 2026-12-31
 
 ### Added

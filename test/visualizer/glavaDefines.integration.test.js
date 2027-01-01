@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import { execFileSync } from 'child_process';
 import { checkVisualizer } from '../../src/visualizer/check.js';
 import { GLAVA_FEATURES, glavaAtLeast, glavaVersion } from '../../src/visualizer/GlavaVisualizer.js';
+import { desktopDisplay } from '../helpers/setup.js';
 import { MODULES, RANGE_DEFINES, moduleOptionDefines } from '../../src/visualizer/settings.js';
 
 // The installed glava against backdrop's module options, so a glava release with a new setting says so here instead of
@@ -52,7 +53,14 @@ describe('glava module defines (integration)', function () {
   }
 
   it('compiles every built-in GLava preset with each binding read', async function () {
-    const results = await checkVisualizer({}, { hasSleeve: async () => false, hasProjectm: async () => false });
+    if (!desktopDisplay) this.skip();
+    process.env.DISPLAY = desktopDisplay;
+    let results;
+    try {
+      results = await checkVisualizer({}, { hasSleeve: async () => false, hasProjectm: async () => false });
+    } finally {
+      delete process.env.DISPLAY;
+    }
     const glava = results.filter(result => result.ok !== undefined && !/is not installed/.test(result.error ?? ''));
     const failed = glava.filter(result => !result.ok).map(result => `${result.preset ?? '(section)'}/${result.instance}: ${result.error ?? result.output.join(' | ')}`);
     const unread = glava.filter(result => result.output.some(line => /no shader stage reads/.test(line)))

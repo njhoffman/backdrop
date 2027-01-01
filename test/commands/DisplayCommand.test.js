@@ -269,6 +269,16 @@ describe('DisplayCommand', () => {
       expect(lines.join('\n')).to.include('Mode: video (showing images until the system load falls)');
     });
 
+    it('records a mode where the pointer cannot be asked, but not one for a monitor that is not there', async () => {
+      await writeDaemonState(dir, { pid: process.pid, wallpaper: false, monitors: monitors.map(monitor => ({ ...monitor, socket: null })) });
+      setMode(db, 'video');
+      command.control.exec = async () => { throw new Error('Can\'t open display: (null)'); };
+      await command.mode('image');
+      expect(getMode(db)).to.equal('image');
+      expect(await command.mode('video', { monitor: 'DP-9' }).catch(error => error.message)).to.include('DP-9 is not managed');
+      expect(getMode(db)).to.equal('image');
+    });
+
     it('shows each monitor\'s visualizer, one given up on, and why the visualizer is off', async () => {
       await writeDaemonState(dir, {
         pid: process.pid, version: '2.20.0', visualizer: { enabled: true, error: null, generation: 1 },

@@ -528,7 +528,9 @@ export class DisplayService {
   // Returns { mode, held, counts, running, playing }, playing being null when nothing reloaded.
   async mode(requested, options = {}) {
     const running = await this.control.state({ required: false });
-    const target = running?.monitors?.length ? await this.control.targetMonitor(options.monitor) : null;
+    // Recorded for every monitor either way: with no pointer to ask (over ssh, from cron) it is, and none switches first
+    const target = running?.monitors?.length
+      ? await this.control.targetMonitor(options.monitor).catch(error => { if (options.monitor) throw error; return null; }) : null;
     const playing = target?.socket ? await this.control.switchTo(target.name, () => this.control.mode(requested, { monitor: target.name })) : null;
     const { mode, held, counts, streams } = playing?.result ?? await this.control.mode(requested, { monitor: options.monitor });
     if (streams) await this.send(running, { reload: streams });

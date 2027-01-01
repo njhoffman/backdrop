@@ -17,6 +17,12 @@ for (const [name, dir] of [['XDG_CONFIG_HOME', 'config'], ['XDG_DATA_HOME', 'dat
   fs.mkdirSync(process.env[name], { mode: 0o700 });
 }
 
+// A test that asks the real screen (xdotool, xrandr) fails here as it does in CI, which has none; the integration tests
+// start one of their own, but for the one that has glava compile its shaders, which needs a graphics card (desktopDisplay)
+export const desktopDisplay = process.env.DISPLAY;
+delete process.env.DISPLAY;
+delete process.env.WAYLAND_DISPLAY;
+
 // Tests run from a systemd service start no daemon through systemd-run (DisplayService.start)
 delete process.env.INVOCATION_ID;
 

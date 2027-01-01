@@ -26,7 +26,7 @@ To run the CLI without touching your real config or data, point the XDG variable
 directory: `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_RUNTIME_DIR`. Keep `XDG_RUNTIME_DIR`
 short: mpv socket paths must fit in 107 bytes. `test/helpers/setup.js` does this for the whole test run (removed
 afterwards), and `makeConfig()` in `test/helpers/fakes.js` points `paths.runtime`
-at a missing directory, so a test never reaches a running daemon; tests that need state set their own. `test/display/mpv.integration.test.js` runs a headless mpv
+at a missing directory, so a test never reaches a running daemon; tests that need state set their own. It also unsets `DISPLAY`, as in CI. `test/display/mpv.integration.test.js` runs a headless mpv
 and is skipped when mpv or ffmpeg is missing. `test/commands/menu.integration.test.js` draws the menus with real rofi on its own Xvfb
 (skipped without Xvfb, rofi, xdotool or ImageMagick's `import`); `test/display/hotplug.integration.test.js` changes the resolution of an Xephyr nested in Xvfb under a real daemon
 (add and remove cannot be simulated there), and `test/display/stacking.integration.test.js` runs
