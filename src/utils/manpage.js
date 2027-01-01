@@ -197,6 +197,7 @@ const PATHS = [
   ['paths.thumbnails', '$XDG_CACHE_HOME/backdrop/thumbnails'],
   ['paths.bounce', '$XDG_CACHE_HOME/backdrop/bounce'],
   ['paths.smooth', '$XDG_CACHE_HOME/backdrop/smooth'],
+  ['paths.worker', '$XDG_CACHE_HOME/backdrop/worker'],
   ['paths.runtime', '$XDG_RUNTIME_DIR/backdrop (keep it short: mpv socket paths must fit in 107 bytes)']
 ];
 

@@ -53,7 +53,8 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   `src/utils/helpTopics.js`) has a one-line summary, from `VALUE_HELP` in `helpText.js` or the row of its command's
   Commands or Arguments table naming it, shown in zsh's list, and a page, `backdrop help VALUE`, made from every switch
   or operand taking it (`TOPIC_HELP` gives the summary of a word with several meanings, and examples where the made
-  ones are not whole commands); `test/utils/helpTopics.test.js` fails on a value without either.
+  ones are not whole commands); `test/utils/helpTopics.test.js` fails on a value without either. An operand whose
+  words depend on the action before it has a `{ by: { ACTION: spec } }` spec (`visualizer:name`).
 - The man pages (`share/man`) are generated from the command tree and the config schema by `src/utils/manpage.js`
   (`backdrop man 1|5`, hidden); `test/utils/manpage.test.js` fails until `npm run man` writes them again after a
   change to a command, option, config key or the version; it also writes README's usage block from the examples.
@@ -84,6 +85,7 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   `loadConfig()` collects `warnings` for keys the defaults do not have (`unknownKeys`), so every new config key
   needs a default in `getUserDefaults()` or it is reported as unknown, and a check with its form info in
   `src/config/schema.js` (`field(check, { kind, help, ... })`, listed by `configFields()` for the web Config page).
+  It also needs its line in `docs/specs/config.md`, a path its row, and a new `--json` one in `docs/specs/json.md` (`test/config/docs.test.js`).
   `removeInFile()` drops a key's lines (`removeYaml`), and a mapping it leaves empty. The file's `hosts` section maps
   hostnames to settings laid over the rest on that machine (`splitHosts`, `hostKey`, `this.hostname`, which tests and
   every fresh load set): `userConfig` is what applies here, and `setInFile` writes to `hosts.<this machine>` when that

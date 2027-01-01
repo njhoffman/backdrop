@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   daemon came up anyway.
 - `backdrop doctor` checks the programs the audio relay, rating sync and offloading run (`pacat`, `parec`, `pactl`, `ssh`,
   `rsync`) where they are on.
+- The configuration reference (`docs/specs/config.md`) has every setting and path with its default again, and the JSON one
+  `copies` and `audio`; the man page names `paths.worker`.
 
 ## [3.122.0] - 2026-12-31
 

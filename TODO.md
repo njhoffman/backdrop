@@ -228,7 +228,7 @@ Categories: risk cleanup contract security
       `src/commands/DoctorCommand.js:44-60`. The done item about flagging a missing pacat or parec shows only as
       "relay down" while a daemon runs as client. Fix: add them to `TOOLS` with matching `wanted` conditions.
       Test each condition.
-- [~] **config.md is behind the config.** (p3) [docs] (added 2026-12-31) It puts the inbox under `$XDG_CACHE_HOME` (under data since 2.67.0) and leaves out whole sections.
+- [x] **config.md is behind the config.** (p3) [docs] (added 2026-12-31) (done 2026-12-31 18:50) It puts the inbox under `$XDG_CACHE_HOME` (under data since 2.67.0) and leaves out whole sections.
       `docs/specs/config.md:253`: no `audio_relay`, `power`, `offload.accept`/`send`, `display.span`,
       `schedule`, `rating_weights`, `notify_actions` or `wallpapers`, no `thumbnails`, `bounce` or `smooth`
       path, and "Saving" says the file is written in two places only. json.md has no row for `copies --json` or

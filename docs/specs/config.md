@@ -47,6 +47,9 @@ library:
                            #   0 for any length. Imports are not checked
 
 display:
+  wallpapers: {}           # wallpaper presets, which a visualizer preset names with wallpaper: <name>:
+                           #   name: { kind: video|image, stars: 0-3, tag, query, keywords, image_duration, video_duration }
+                           #   or name: { streams: [url or { url, title, speed }], shuffle, video_duration }
   monitors: auto           # auto (xrandr) or a list of output names
   image_duration: 300      # seconds per image in a slideshow
   video_duration: 120      # seconds of wall time per video before the next; 0 loops each video forever.
@@ -95,6 +98,13 @@ display:
                            #   expected time; without a readable kernel log it stays on the CPU. A hang on the GPU
                            #   the desktop draws on can freeze the machine (doctor warns)
   allow_upscale: false     # true allows media smaller than the monitor
+  span: false              # one wallpaper over every monitor, playing only items about as wide as them together;
+                           #   `backdrop span on|off|reset` goes over it
+  rating_weights: null     # { new: 1, 1: 1, 2: 2, 3: 3 }: times each shuffle cycle holds an item, by rating, spread
+                           #   apart; null for once each
+  schedule: []             # playlist filters by time of day: - { time: 21:00-06:00, filter: 'tag:dark' }, the filter as
+                           #   tag:, query: and keywords: terms or keys; the first rule whose time it is goes over
+                           #   `backdrop playlist`'s filter
   order: random            # how next with filters picks a match: random (any still ahead this pass) or shuffle
                            #   (the next in playlist order); --random / --no-random override it per command.
                            #   Without filters next always plays the next entry of the shuffled playlist
@@ -103,6 +113,7 @@ display:
   info_label_seconds: 8    # 1 to 600
   notify: commands         # notify-send on media changes: commands (navigation commands), all (every load
                            #   by the daemon, including automatic advances) or off
+  notify_actions: true     # Keep and Skip buttons on the notification for what plays, rating it on that monitor
   xwinwrap_args: [-b, -s, -st, -sp, -nf, -ov, -fdt, -ni]  # -g <geometry> is added per monitor
   mpv_args: []             # extra mpv options; mpv runs with --no-config, so mpv.conf is not read. They win over
                            # backdrop's own, such as --gpu-api=opengl, given where NVIDIA's driver is loaded
@@ -116,6 +127,18 @@ offload:                   # reversed and smoothed copies made on another machin
   hosts: []                # SSH destinations running backdrop, tried in order, e.g. [minerva]; empty encodes here
   worker_command: backdrop worker  # what a host runs for a job, in a login shell there
   memory_max: 4G           # systemd-run MemoryMax for a job on the host; null for no limit
+  accept: true             # this machine takes jobs from others; `backdrop offload accept` goes over it
+  send: true               # its daemon sends its encodes to hosts; `backdrop offload send` goes over it
+
+audio_relay:               # music shared between two machines (docs/specs/audio-relay.md)
+  enabled: false           # the quiet machine shows the other's music and sends its audio keys there
+  peer: null               # the other machine, an SSH destination, passwordless; null for none
+  players: [spotify, mpd, musicman]  # players whose streams count as music, by application name or program
+  grace: 10                # seconds of silence before a machine stops counting as playing
+  watch_command: backdrop audio watch  # what the peer runs to report what it plays, in a login shell there
+  rate: 48000              # samples a second of the relayed music (about 1.5 Mbit/s in stereo); 24000 for a slow link
+  channels: 2              # 1 halves the stream
+  lyrics: true             # as the client, sleeve shows the song the peer plays, from its sleeved over SSH
 
 web:
   port: 7737               # `backdrop web` listens on 127.0.0.1 here; a taken port falls back to a free one (docs/specs/web.md)
@@ -183,6 +206,12 @@ visualizer:                # see docs/specs/visualizer.md; checked at daemon sta
   sound: null              # {gravity_step, smooth_factor, avg_frames, mirror}: how glava follows the sound (its
                            #   setgravitystep, setsmoothfactor, setavgframes and setmirror); a change goes live
   glava: {shader_dir: auto, args: [], framerate: 0, load_framerate: 20}  # frame rates: 0 is glava's own, and no drop under load
+
+power:                     # on battery (/sys/class/power_supply), lighten the display
+  enabled: true
+  images: true             # images only
+  visualizer_off: true     # no visualizer
+  poll_seconds: 30         # how often the battery is read, 5 to 3600
 
 load:                      # see "System load" in docs/specs/main.md
   enabled: false
@@ -255,7 +284,10 @@ individually:
 | `logfile` | `$XDG_DATA_HOME/backdrop/backdrop.log` |
 | `media` | `$XDG_DATA_HOME/backdrop/media` |
 | `trash` | `$XDG_DATA_HOME/backdrop/trash` |
-| `inbox` | `$XDG_CACHE_HOME/backdrop/inbox` |
+| `inbox` | `$XDG_DATA_HOME/backdrop/inbox` (unrated downloads; under the cache before 2.67.0) |
+| `thumbnails` | `$XDG_CACHE_HOME/backdrop/thumbnails` |
+| `bounce` | `$XDG_CACHE_HOME/backdrop/bounce` (reversed copies) |
+| `smooth` | `$XDG_CACHE_HOME/backdrop/smooth` (smoothed copies, and their reversed copies) |
 | `worker` | `$XDG_CACHE_HOME/backdrop/worker` (sources and copies of `backdrop worker` jobs for other machines) |
 | `runtime` | `$XDG_RUNTIME_DIR/backdrop`, or `$TMPDIR/backdrop-<uid>` without it |
 
@@ -263,8 +295,9 @@ Paths and `library.import_dirs` expand a leading `~`, `$VAR` and `${VAR}`; unkno
 
 ## Saving
 
-backdrop writes the config file in two places only: the first run creates it from the user defaults, and
-`ConfigManager.setInFile()` (the menu's saved visualizer presets) changes one key in place through `spliceYaml`,
-keeping every comment and the file's layout. `set()` changes the loaded config in memory only. Environment
-credentials and derived paths never end up on disk. (A `save()` that rewrote the whole file with
-`YAML.stringify` was removed in 2.33.0: nothing called it, and it would have dropped every comment.)
+The first run creates the config file from the user defaults. After that backdrop changes single keys in it and
+nothing else: `ConfigManager.setInFile()` writes one through `spliceYaml` and `removeInFile()` takes one out, both
+keeping every comment and the file's layout. They serve the menu (saved presets, the info label), the web Config page,
+`backdrop visualizer label` and `backdrop encodes gate`, and the daemon's one conversion of load thresholds from before
+they were per CPU. `set()` changes the loaded config in memory only. Environment credentials and derived paths never end
+up on disk.

@@ -305,10 +305,11 @@ names the command that fixes each problem. It changes nothing; `--visualizer` al
 command refuses.
 
 - X11 is supported; Wayland is out of scope.
-- The screensaver is not implemented yet.
 - Skipped files stay in trash for `library.trash_days` (default 30, `0` keeps them forever). The daemon
   purges older ones at start and daily; a purged skip cannot be undone.
-- Import folders rescan on startup or `backdrop import`; live watching is not implemented.
+- Import folders are scanned at start, on `backdrop import` and, with `library.watch_imports` (on by default), when a
+  file appears in them; writes by other machines to a network share wait for the next scan.
+- A skipped item stays skipped: importing its file again, by name too, does not bring it back.
 - Moving a newly kept file from the inbox refreshes affected playlists and restarts that file.
   Re-rating a file already in the library keeps it playing.
 - Avoid manually moving or deleting managed library files while Backdrop runs. Files that fail to load
