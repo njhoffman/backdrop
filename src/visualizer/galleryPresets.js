@@ -112,6 +112,40 @@ export function parsePreset(name, text) {
   };
 }
 
+// Where an imported preset of each module goes; along the bottom, any other
+const CENTERED = { circle: ['50%', '80%'], radial: ['50%', '80%'], halo: ['50%', '80%'], vu: ['50%', '40%'], wave: ['100%', '50%'] };
+
+// A preset file as a preset for the config's visualizer.presets, { preset, dropped }: what backdrop has an option for
+// as that, any other define as GLava's own (`defines`), and placed as its module usually is. dropped names what it does
+// not take. Throws for a file that is none (parsePreset).
+export function importPreset(name, text) {
+  const look = parsePreset(name, text);
+  if (!look) throw new Error('Not a preset backdrop can show: it needs a "-m MODULE" line of a module backdrop has, and no --pipe lines');
+  const values = Object.fromEntries([...text.matchAll(/^\s*-D\s*([A-Z_][A-Z0-9_]*)=(.*)$/gm)].map(([, key, value]) => [key, value.trim()]));
+  const [width, height] = CENTERED[look.module] ?? ['100%', '30%'];
+  const instance = {
+    name: look.module, module: look.module,
+    placement: { anchor: CENTERED[look.module] ? 'center' : 'bottom', width, height },
+    ...(Object.keys(look.options).length ? { [look.module]: look.options } : {}),
+    // null: the module's own colors
+    ...(look.palette ? { palette: Object.fromEntries(Object.entries(look.palette).filter(([, value]) => value !== null)) } : {}),
+    ...(look.autogain ? { autogain: look.autogain } : {}),
+    ...(look.sound ? { sound: look.sound } : {})
+  };
+  const description = look.shows ? `${look.title}: ${look.shows}` : look.title;
+  const dropped = [];
+  for (const define of look.dropped) {
+    const defines = { ...instance.defines, [define]: values[define] };
+    try {
+      visualizerSettings({ instances: [{ ...instance, defines }] });
+      instance.defines = defines;
+    } catch {
+      dropped.push(define);
+    }
+  }
+  return { preset: { description, instances: [instance] }, dropped };
+}
+
 // The presets a glava of this version draws (its modules and palette modes), by name; none before 1.36, whose
 // gallery's defines and colors bindings (1.35) the reading assumes
 export async function readPresets(version, dirs = presetDirs()) {

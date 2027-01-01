@@ -3,7 +3,7 @@
 
 export const SCREENSAVER_ACTIONS = ['toggle', 'on', 'off', 'status'];
 export const ENCODES_ACTIONS = ['status', 'gate', 'force'];
-export const VISUALIZER_ACTIONS = ['reload', 'preset', 'check', 'auto', 'prefer', 'random', 'label', 'shots', 'projectm'];
+export const VISUALIZER_ACTIONS = ['reload', 'preset', 'check', 'auto', 'prefer', 'random', 'label', 'shots', 'projectm', 'import'];
 // What `visualizer projectm`, `auto` and `prefer` take after them
 export const PROJECTM_COMMANDS = ['next', 'previous', 'lock', 'unlock', 'skip', '1', '2', '3', 'unrate', 'undo', 'retry-slow'];
 export const AUTO_VALUES = ['on', 'off', 'toggle'];

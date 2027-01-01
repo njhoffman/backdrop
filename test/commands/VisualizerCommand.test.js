@@ -4,6 +4,7 @@ import os from 'os';
 import path from 'path';
 import sinon from 'sinon';
 import { VisualizerCommand } from '../../src/commands/VisualizerCommand.js';
+import { presetShotPath } from '../../src/visualizer/PresetShots.js';
 import { controlPath, statePath } from '../../src/display/Daemon.js';
 import { makeConfig, silentLogger, writeDaemonState } from '../helpers/fakes.js';
 
@@ -44,6 +45,42 @@ describe('VisualizerCommand', () => {
     expect(lines.slice(1)).to.deep.equal(['  DP-3 main: bars at 2560x360+0+1080', '  HDMI-1 no visualizer']);
   });
 
+  it('imports a gallery preset file into the config, over one of that name only with --replace', async () => {
+    const file = path.join(dir, 'night-bars.preset');
+    await fs.writeFile(file, '# title: Night\n# shows: dark bars\n-m bars\n-D BAR_WIDTH=PX(12)\n-D COLOR=vec4(d, 0.2, 0.5, 1.0)\n-r setmirror true\n');
+    sinon.stub(config, 'fileHas').resolves(false);
+    const write = sinon.stub(config, 'setInFile').resolves();
+    await command().run('import', file);
+    const [keys, preset] = write.firstCall.args;
+    expect(keys).to.deep.equal(['visualizer', 'presets', 'night-bars']);
+    expect(preset).to.deep.equal({
+      description: 'Night: dark bars',
+      instances: [{
+        name: 'bars', module: 'bars', placement: { anchor: 'bottom', width: '100%', height: '30%' },
+        bars: { width: 12 }, sound: { mirror: true }, defines: { COLOR: 'vec4(d, 0.2, 0.5, 1.0)' }
+      }]
+    });
+    expect(lines[0]).to.equal('Preset night-bars added');
+
+    await command().run('import', file, { value: 'night' });
+    expect(write.secondCall.args[0].at(-1)).to.equal('night');
+    const refused = async (...args) => command().run('import', ...args).then(() => null, error => error.message);
+    expect(await refused(file, { value: 'aurora' })).to.equal('A preset named aurora exists; --replace writes over it');
+    expect(await refused(file, { value: 'two words' })).to.include('A preset name is');
+    expect(await refused(undefined)).to.include('import takes a preset file');
+    await fs.writeFile(file, '-m bars\n--pipe=fg\n');
+    expect(await refused(file)).to.include('Not a preset backdrop can show');
+    expect(write.callCount).to.equal(2);
+    await fs.writeFile(file, '-m radial\n');
+    // The screenshot of the look replaced goes with it; another preset's stays
+    config.set('paths.thumbnails', dir);
+    const [shot, other] = ['aurora', 'night'].map(name => presetShotPath(dir, name));
+    for (const each of [shot, other]) await fs.outputFile(each, 'x');
+    await command().run('import', file, { value: 'aurora', replace: true });
+    expect([await fs.pathExists(shot), await fs.pathExists(other)]).to.deep.equal([false, true]);
+    expect(lines).to.include('Preset aurora replaced');
+  });
+
   it('reports the error the daemon found, or that it is off', async () => {
     await state({ enabled: false, error: null, generation: 1 });
     answer = () => state({ enabled: false, error: 'GLava shaders not found in /x (no bars.glsl); set visualizer.glava.shader_dir', generation: 2 });
@@ -67,7 +104,7 @@ describe('VisualizerCommand', () => {
 
     await state({ enabled: true, error: null, generation: 4 });
     expect(await fails()).to.include('The daemon did not reload the visualizer');
-    expect(await command().run('restart').catch(error => error.message)).to.equal('Unknown action restart; use reload, preset, check, auto, prefer, random, label, shots, projectm');
+    expect(await command().run('restart').catch(error => error.message)).to.equal('Unknown action restart; use reload, preset, check, auto, prefer, random, label, shots, projectm, import');
   });
 
   it('refuses a switch or a name the action does not take, before doing anything', async () => {

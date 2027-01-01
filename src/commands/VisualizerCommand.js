@@ -1,3 +1,5 @@
+import fs from 'fs/promises';
+import path from 'path';
 import { VISUALIZER_ACTIONS } from './actions.js';
 import { readState } from '../display/state.js';
 import { AUTO_SETTING, DEFAULT_PREFER, PREFER_SETTING } from '../display/daemon/AutoPreset.js';
@@ -7,13 +9,16 @@ import { sendControl } from '../display/control.js';
 import { presetsOf, visualizerSettings } from '../visualizer/settings.js';
 import { AUTO_VALUES, PREFER_VALUES, PROJECTM_COMMANDS } from './actions.js';
 import { LABEL_MODES } from '../config/schema.js';
+import { PRESET_NAME } from '../services/VisualizerService.js';
 import { SETTLE_S, ShotsService } from '../services/ShotsService.js';
 import { RANDOM_GALLERIES, RANDOM_SETTING, randomModes, randomValue, randomWords } from '../visualizer/random.js';
 import { checkVisualizer, compositorRuns } from '../visualizer/check.js';
+import { presetShotPath } from '../visualizer/PresetShots.js';
+import { importPreset } from '../visualizer/galleryPresets.js';
 import { displayPath, out, fmt } from '../utils/output.js';
 
 // The actions each switch goes with, and those that take no name
-const SWITCH_ACTIONS = { next: ['preset'], clear: ['preset'], monitor: ['preset', 'shots'], check: ['reload'], all: ['shots'], settle: ['shots'] };
+const SWITCH_ACTIONS = { next: ['preset'], clear: ['preset'], monitor: ['preset', 'shots'], check: ['reload'], all: ['shots'], settle: ['shots'], replace: ['import'] };
 const NAMELESS_ACTIONS = ['reload', 'check'];
 
 export { VISUALIZER_ACTIONS };
@@ -52,9 +57,10 @@ export class VisualizerCommand {
       }
     }
     if (name !== undefined && NAMELESS_ACTIONS.includes(action)) throw new Error(`visualizer ${action} takes no name: ${name}`);
-    if (options.value !== undefined && action !== 'random') throw new Error(`visualizer ${action} takes one name, not ${options.value} too`);
+    if (options.value !== undefined && !['random', 'import'].includes(action)) throw new Error(`visualizer ${action} takes one name, not ${options.value} too`);
     if (action === 'check') return this.check();
     if (action === 'random') return this.random(name, options.value);
+    if (action === 'import') return this.import(name, options.value, options);
     if (action === 'label') return this.label(name);
     if (action === 'shots') return this.shots(name, options);
     if (action === 'preset') return this.preset(name, options);
@@ -238,6 +244,26 @@ export class VisualizerCommand {
 
   randomStatus(modes, what) {
     for (const name of what ? [what] : RANDOM_GALLERIES) out.print(`${name.padEnd(8)} ${fmt.bold(randomWords(modes[name]))}`);
+  }
+
+  // `backdrop visualizer import FILE [NAME]`: a preset file of glava's gallery as visualizer.presets.NAME in the config
+  // file (the file's own name by default). One of that name there is replaced only with --replace.
+  async import(file, name, { replace = false } = {}) {
+    if (!file) throw new Error('import takes a preset file of glava\'s gallery');
+    const as = name ?? path.basename(file).replace(/\.preset$/, '');
+    if (!PRESET_NAME.test(as)) throw new Error(`A preset name is letters, digits, - and _, not "${as}"`);
+    const { preset, dropped } = importPreset(as, await fs.readFile(file, 'utf8'));
+    const section = this.config.get().visualizer;
+    const exists = await this.config.fileHas(['visualizer', 'presets', as]) || Boolean(presetsOf(section)[as]);
+    if (exists && !replace) throw new Error(`A preset named ${as} exists; --replace writes over it`);
+    visualizerSettings({ ...section, presets: { ...(section.presets ?? {}), [as]: preset } }, { preset: as });
+    await this.config.setInFile(['visualizer', 'presets', as], preset);
+    // A screenshot of what the name looked like before no longer shows it
+    await fs.rm(presetShotPath(this.config.get().paths.thumbnails, as), { force: true }).catch(() => {});
+    // The daemon reads the config file again when it changes
+    out.success(`Preset ${as} ${exists ? 'replaced' : 'added'}`);
+    if (dropped.length) out.warn(`Left out, as backdrop takes no such value: ${dropped.join(', ')}`);
+    out.detail(`Switch to it with \`backdrop visualizer preset ${as}\``);
   }
 
   // `backdrop visualizer label [VALUE]`: display.info_label, kept in the config file; the daemon follows the file

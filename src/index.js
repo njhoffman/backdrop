@@ -455,15 +455,16 @@ class BackdropApp {
       .action(this.action(options => worker.run(options)));
     program.command('complete-values', { hidden: true }).argument('<kind>', 'queries, tags, monitors or topics')
       .action(this.action(kind => completion.printValues(kind, program)));
-    program.command('visualizer').description('Apply the visualizer section to the running daemon (reload), list and switch presets (preset), change looks by themselves (random), name the looks selected on the screen (label), take the presets\' screenshots (shots), try every instance and preset briefly (check), pick the preset automatically (auto, and prefer for the image it follows), or step through and rate the projectM presets (projectm)')
+    program.command('visualizer').description('Apply the visualizer section to the running daemon (reload), list and switch presets (preset), change looks by themselves (random), name the looks selected on the screen (label), take the presets\' screenshots (shots), try every instance and preset briefly (check), pick the preset automatically (auto, and prefer for the image it follows), step through and rate the projectM presets (projectm), or add a preset of GLava\'s gallery to the config (import)')
       .argument('<action>', VISUALIZER_ACTIONS.join(' or '))
-      .argument('[name]', 'Preset to switch to, until the daemon restarts; with auto, on, off or toggle; with prefer, cover, wallpaper or toggle; with random, presets, gallery or lyrics; with label, off, change or always; with shots, the preset; with projectm, next, previous, lock, unlock, skip, 1, 2, 3, unrate, undo or retry-slow')
-      .argument('[value]', 'With random: now, off, song or minutes')
+      .argument('[name]', 'Preset to switch to, until the daemon restarts; with auto, on, off or toggle; with prefer, cover, wallpaper or toggle; with random, presets, gallery or lyrics; with label, off, change or always; with shots, the preset; with projectm, next, previous, lock, unlock, skip, 1, 2, 3, unrate, undo or retry-slow; with import, the preset file')
+      .argument('[value]', 'With random: now, off, song or minutes; with import: the preset\'s name here')
       .option('--next', 'Switch to the preset after the active one')
       .option('--clear', 'Go back to visualizer.preset (with -m, the monitor to the preset for all)')
       .option('--check', 'With reload: check every instance and preset first, and reload only if all run')
       .option('--all', 'With shots: every preset, not only those without a screenshot')
       .option('--settle <SECONDS>', 'With shots: how long each preset plays before its screenshot (5 to 300; default: 30)')
+      .option('--replace', 'With import: write over a preset of that name')
       .option('-m, --monitor <MONITOR>', 'With preset: that monitor\'s own preset, until the daemon restarts; with shots: the monitor to take them on')
       .action(this.action((action, name, value, options) => visualizer.run(action, name, { ...options, value })));
     program.command('screensaver').description('Show nothing but the wallpaper and visualizers on an empty workspace, until asked to stop: on, off, toggle (the default) or status')
