@@ -37,6 +37,8 @@ function program() {
   root.command('offload').addArgument(new Argument('[action]', 'What to do').choices(['status', 'accept', 'stop']))
     .argument('[value]', 'on, off or default').option('--host <name>', 'Machine')
     .addOption(new Option('--order <order>', 'Order').choices(['random', 'sequential']));
+  root.command('visualizer').argument('<action>', 'Action').argument('[name]', 'Name').argument('[value]', 'Value').option('-m, --monitor <name>', 'Monitor');
+  root.command('retry').argument('[MONITOR]', 'Monitor');
   return root;
 }
 
@@ -76,7 +78,7 @@ describe('CompletionCommand', () => {
     it('lists saved queries newest first, once per spelling, and tags most used first', () => {
       expect(command.values('queries')).to.deep.equal(['forest', 'night sky', 'Ocean']);
       expect(command.values('tags')).to.deep.equal(['sea', 'blue', 'dark sky']);
-      expect(() => command.values('moods')).to.throw('Unknown completion values: moods (available: queries, tags, query-counts, tag-counts, monitors, monitor-sizes, topics)');
+      expect(() => command.values('moods')).to.throw('Unknown completion values: moods (available: queries, tags, query-counts, tag-counts, monitors, monitor-sizes, presets, preset-details, topics)');
     });
 
     it('lists the running daemon\'s monitors, without its overlays, and none without a daemon', async () => {
@@ -85,6 +87,16 @@ describe('CompletionCommand', () => {
         pid: 1, monitors: [{ name: 'DP-1', overlays: [{ name: 'sleeve-lyrics' }] }, { name: 'HDMI-0', overlays: [] }]
       });
       expect(command.values('monitors')).to.deep.equal(['DP-1', 'HDMI-0']);
+    });
+
+    it('lists the presets, the config\'s own too, with their descriptions, but not the screensaver\'s', () => {
+      config.set('visualizer.presets', { 'a:mine': { description: 'My own:\n  look' } });
+      const names = command.values('presets');
+      expect(names).to.include.members(['bars', 'ring', 'lyrics-veil', 'a:mine']).and.not.include('screensaver');
+      const details = command.values('preset-details');
+      expect(details).to.have.length(names.length);
+      expect(details).to.include('a\\:mine:My own: look');
+      for (const line of details) expect(line).to.match(/[^\\]:\S/);
     });
 
     it('prints one per line for complete-values, and nothing for none', () => {
@@ -140,9 +152,24 @@ describe('CompletionCommand', () => {
     });
 
     it('completes commands, argument values and monitors from the daemon state', () => {
-      expect(complete('backdrop ')).to.deep.equal(['help', 'import', 'keep', 'list-videos', 'mode', 'next', 'offload', 'speed']);
+      expect(complete('backdrop ')).to.deep.equal(['help', 'import', 'keep', 'list-videos', 'mode', 'next', 'offload', 'retry', 'speed', 'visualizer']);
       expect(complete('backdrop mode ')).to.deep.equal(['image', 'toggle', 'video']);
       expect(complete('backdrop next --monitor ')).to.deep.equal(['DP-1', 'HDMI-0']);
+    });
+
+    it('completes the visualizer\'s operands by its action, presets with their names and retry\'s monitors', async () => {
+      const bin = path.join(dir, 'bin');
+      await fs.outputFile(path.join(bin, 'backdrop'), '#!/bin/sh\n[ "$1 $2" = "complete-values preset-details" ] && printf \'%s\\n\' "ring:A ring of bars" wave\n', { mode: 0o755 });
+      const before = process.env.PATH;
+      process.env.PATH = `${bin}:${before}`;
+      try {
+        expect(complete('backdrop visualizer preset ')).to.deep.equal(['ring', 'wave']);
+        expect(complete('backdrop visualizer -m DP-1 preset r')).to.deep.equal(['ring']);
+      } finally { process.env.PATH = before; }
+      expect(complete('backdrop visualizer label ')).to.deep.equal(['always', 'change', 'off']);
+      expect(complete('backdrop visualizer random ')).to.deep.equal(['gallery', 'lyrics', 'presets']);
+      expect(complete('backdrop visualizer random lyrics ')).to.include.members(['now', 'off', 'song']);
+      expect(complete('backdrop retry ')).to.deep.equal(['DP-1', 'HDMI-0']);
     });
 
     it('completes a switch\'s value after = and the topics of help', () => {
@@ -198,6 +225,26 @@ describe('CompletionCommand', () => {
       expect(complete('backdrop offload accept ')).to.deep.equal(['default', 'off', 'on']);
       expect(complete('backdrop offload --order ')).to.deep.equal(['random', 'sequential']);
       expect(complete('backdrop offload --host local')).to.include('localhost');
+    });
+
+    it('completes the visualizer\'s operands by its action, presets and retry\'s monitors', async () => {
+      const bin = path.join(dir, 'bin');
+      await fs.outputFile(path.join(bin, 'backdrop'), '#!/bin/sh\n[ "$1 $2" = "complete-values presets" ] && printf \'%s\\n\' ring wave\n', { mode: 0o755 });
+      const before = process.env.PATH;
+      process.env.PATH = `${bin}:${before}`;
+      try {
+        for (const line of ['backdrop visualizer preset ', 'backdrop visualizer shots ', 'backdrop visualizer -m DP-1 preset ']) expect(complete(line), line).to.deep.equal(['ring', 'wave']);
+        expect(complete('backdrop visualizer preset r')).to.deep.equal(['ring']);
+      } finally { process.env.PATH = before; }
+      expect(complete('backdrop visualizer auto ')).to.deep.equal(['off', 'on', 'toggle']);
+      expect(complete('backdrop visualizer prefer ')).to.deep.equal(['cover', 'toggle', 'wallpaper']);
+      expect(complete('backdrop visualizer label ')).to.deep.equal(['always', 'change', 'off']);
+      expect(complete('backdrop visualizer random ')).to.deep.equal(['gallery', 'lyrics', 'presets']);
+      expect(complete('backdrop visualizer random lyrics s')).to.deep.equal(['song']);
+      expect(complete('backdrop visualizer projectm ')).to.include.members(['next', 'retry-slow', '3']);
+      expect(complete('backdrop visualizer reload ')).to.deep.equal([]);
+      expect(complete('backdrop visualizer auto on ')).to.deep.equal([]);
+      expect(complete('backdrop retry ')).to.deep.equal(['DP-1', 'HDMI-0']);
     });
 
     it('completes after --switch=VALUE, by position past it, and the topics of help', () => {

@@ -2,7 +2,7 @@
 // and their help pages: `backdrop help VALUE` (help-format v1: line 1, Usage, Description, Examples), made from every
 // switch or operand that takes the value. Completions, help and their tests all read valueSpecs and literalValues, so
 // a value offered without a summary or a page fails test/utils/helpTopics.test.js. Loads no config or database.
-import { SHELLS, VISUALIZER_ACTIONS } from '../commands/actions.js';
+import { AUTO_VALUES, PREFER_VALUES, PROJECTM_COMMANDS, SHELLS, VISUALIZER_ACTIONS } from '../commands/actions.js';
 import { TOPIC_HELP, VALUE_HELP } from './helpText.js';
 import { argumentTerm, fullName, specOf, visibleCommands, visibleOptions } from './help.js';
 
@@ -10,7 +10,9 @@ import { argumentTerm, fullName, specOf, visibleCommands, visibleOptions } from 
 export const SOURCE_NAMES = Object.keys(VALUE_HELP['--source']);
 
 // Value completions by "<command>:<option or argument>" first, then by option alone, in a shell-neutral
-// form: a word list, a helper (monitors, resolutions), files matching a pattern, or directories.
+// form: a word list, a helper (monitors, resolutions, presets), files matching a pattern, directories, or { by }: one of
+// these for each word the command's first operand can be (visualizer auto takes other words than visualizer random),
+// with before, the operands its help page's usage line has before the word.
 // Anything not listed completes nothing (zsh shows the argument name).
 export function valueSpecs(sources = SOURCE_NAMES) {
   const words = key => ({ words: Object.keys(VALUE_HELP[key]) });
@@ -40,7 +42,20 @@ export function valueSpecs(sources = SOURCE_NAMES) {
     'bounce:value': { words: ['on', 'off', 'toggle', 'reset'] },
     'import:dirs': { directories: true },
     'completion:shell': { words: SHELLS },
+    'retry:MONITOR': { helper: 'monitors' },
     'visualizer:action': { words: VISUALIZER_ACTIONS },
+    'visualizer:name': {
+      by: {
+        preset: { helper: 'presets' },
+        shots: { helper: 'presets' },
+        auto: { words: AUTO_VALUES },
+        prefer: { words: PREFER_VALUES },
+        random: words('visualizer:name:random'),
+        label: words('visualizer:name:label'),
+        projectm: { words: PROJECTM_COMMANDS }
+      }
+    },
+    'visualizer:value': { by: { random: { ...words('visualizer:value:random'), before: ['random', 'WHAT'] } } },
     'offload:value': { words: ['on', 'off', 'default'] },
     'audio:value': { words: ['server', 'client', 'auto'] },
     '--host': { hosts: true },
@@ -72,12 +87,14 @@ function rowSummary(command, word) {
   return null;
 }
 
-// A value's summary where command takes it through name (a switch's long form or an argument's name)
-export function valueSummary(command, name, word) {
-  return VALUE_HELP[`${command.name()}:${name}`]?.[word] ?? VALUE_HELP[name]?.[word] ?? rowSummary(command, word);
+// A value's summary where command takes it through name (a switch's long form or an argument's name), and for an operand
+// that follows another ({ by }), after that word
+export function valueSummary(command, name, word, after = null) {
+  return (after && VALUE_HELP[`${command.name()}:${name}:${after}`]?.[word]) ?? VALUE_HELP[`${command.name()}:${name}`]?.[word] ?? VALUE_HELP[name]?.[word] ?? rowSummary(command, word);
 }
 
-// Every fixed word the completions offer: { command, option, argument, word, summary } (summary null when missing)
+// Every fixed word the completions offer: { command, option, argument, word, summary } (summary null when missing), with
+// after, the first operand it follows, for one offered after that alone
 export function literalValues(program, sources = SOURCE_NAMES) {
   const specs = valueSpecs(sources);
   const values = [];
@@ -89,8 +106,14 @@ export function literalValues(program, sources = SOURCE_NAMES) {
       }
     }
     for (const argument of command.registeredArguments) {
-      for (const word of argumentSpec(specs, command, argument)?.words ?? []) {
+      const spec = argumentSpec(specs, command, argument);
+      for (const word of spec?.words ?? []) {
         values.push({ command, argument, word: String(word), summary: valueSummary(command, argument.name(), String(word)) });
+      }
+      for (const [after, { words = [], before = [after] }] of Object.entries(spec?.by ?? {})) {
+        for (const word of words) {
+          values.push({ command, argument, after, before, word: String(word), summary: valueSummary(command, argument.name(), String(word), after) });
+        }
       }
     }
   }
@@ -99,11 +122,12 @@ export function literalValues(program, sources = SOURCE_NAMES) {
 
 // The usage line of one use: the command, its required operands, then the value where it goes
 function useLine(use) {
-  const { command, option, argument, word } = use;
+  const { command, option, argument, after, before, word } = use;
   if (option) {
     const operands = command.registeredArguments.filter(each => each.required).map(each => argumentTerm(each));
     return [fullName(command), ...operands, `${option.long}=${word}`].join(' ');
   }
+  if (after) return [fullName(command), ...before, word].join(' ');
   const operands = command.registeredArguments.map(each => (each === argument ? word : argumentTerm(each)));
   // Trailing optional operands after the value are left out
   const last = operands.indexOf(word);
@@ -117,7 +141,7 @@ const PLACEHOLDER = /(^|\s)(\[?[A-Z][A-Z0-9_]*(\.\.\.)?\]?)(?=\s|$)/;
 function useExample(use) {
   const examples = (specOf(use.command).examples ?? []).map(([text]) => text);
   const words = text => text.split(/\s+/);
-  const having = examples.find(text => words(text).includes(use.word) && (!use.option || text.includes(use.option.long)));
+  const having = examples.find(text => words(text).includes(use.word) && (!use.option || text.includes(use.option.long)) && (!use.after || words(text).includes(use.after)));
   if (having) return [having, use.summary];
   if (use.option && examples[0] && !examples[0].includes(use.option.long)) return [`${examples[0]} ${use.option.long} ${use.word}`, use.summary];
   const line = useLine(use);
@@ -132,7 +156,7 @@ export function helpTopic(program, word, sources = SOURCE_NAMES) {
   const extra = TOPIC_HELP[word] ?? {};
   const summaries = [...new Set(uses.map(use => use.summary))];
   const summary = extra.summary ?? (summaries.length === 1 ? summaries[0] : null);
-  const where = use => `${fullName(use.command)} ${use.option ? use.option.long : argumentTerm(use.argument, { brackets: false })}`;
+  const where = use => `${fullName(use.command)} ${use.after ? use.after : use.option ? use.option.long : argumentTerm(use.argument, { brackets: false })}`;
   // One sentence per meaning, naming every switch or operand that has it; one example per meaning
   const meanings = new Map();
   for (const use of uses) {

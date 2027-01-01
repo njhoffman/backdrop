@@ -633,19 +633,37 @@ export const VALUE_HELP = {
   'offload:action': { pause: 'Hold every encode of this machine\'s daemon', resume: 'Let held encodes go again' },
   'offload:value': { on: 'With accept or send: switch it on', off: 'With accept or send: switch it off', default: 'With accept or send: back to offload.accept or offload.send' },
   'encodes:kind': { bounce: 'With gate and force: only the reversed copies', smooth: 'With gate and force: only the smoothed copies' },
+  'visualizer:name:auto': { on: 'The daemon picks the preset itself', off: 'The preset stays as you set it', toggle: 'The other of on and off' },
+  'visualizer:name:prefer': {
+    cover: 'The automatic preset follows the song\'s cover', wallpaper: 'The automatic preset follows the wallpaper', toggle: 'The other of cover and wallpaper'
+  },
+  'visualizer:name:random': {
+    presets: 'Another of the whole backdrop presets', gallery: 'Another of GLava\'s gallery looks, for each GLava visualizer shown',
+    lyrics: 'Another look of the lyric text'
+  },
+  'visualizer:name:label': { off: 'No info label', change: 'The info label for some seconds when a look changes', always: 'The info label stays' },
+  'visualizer:name:projectm': {
+    next: 'The next projectM preset', previous: 'The projectM preset before', lock: 'Hold the projectM preset shown', unlock: 'Let projectM change presets again',
+    skip: 'Never show this projectM preset again', 1: 'Rate the projectM preset 1', 2: 'Rate the projectM preset 2', 3: 'Rate the projectM preset 3, the highest',
+    unrate: 'Take the projectM preset\'s rating away', undo: 'Undo the last projectM rating or skip', 'retry-slow': 'Show the projectM presets that were too slow again'
+  },
+  'visualizer:value:random': {
+    now: 'Another look at once', song: 'Another look with every song', off: 'No other look by itself',
+    10: 'Another look every 10 minutes', 30: 'Another look every 30 minutes', 60: 'Another look every hour'
+  },
   'encodes:value': { on: 'With force: force the queue (the default)', off: 'With force: back to the load gates' }
 };
 
 // Pages of values that appear in several places with different meanings: the page's line-1 summary, and examples
 // where the ones made from each use would not be whole commands
 export const TOPIC_HELP = {
-  1: { summary: 'Rating 1 for keep and the lists, or the normal speed' },
-  2: { summary: 'Rating 2 for keep and the lists' },
-  3: { summary: 'Rating 3, the highest, for keep and the lists' },
+  1: { summary: 'Rating 1 for keep, the lists and projectM presets, or the normal speed' },
+  2: { summary: 'Rating 2 for keep, the lists and projectM presets' },
+  3: { summary: 'Rating 3, the highest, for keep, the lists and projectM presets' },
   reset: { summary: 'Back to the default: the speed, dim or bounce of a video, or span' },
-  on: { summary: 'Switch on: bounce, span, the screensaver, offloading or forcing' },
-  off: { summary: 'Switch off: bounce, span, the screensaver, offloading or forcing' },
-  toggle: { summary: 'Switch to the other state: mode, bounce, span or the screensaver' },
+  on: { summary: 'Switch on: bounce, span, screensaver, automatic preset, offloading' },
+  off: { summary: 'Switch off: bounce, span, screensaver, random looks, label, offloading' },
+  toggle: { summary: 'The other state: mode, bounce, span, screensaver or automatic preset' },
   video: { summary: 'Videos and GIFs: the mode, or the tags of that kind' },
   image: { summary: 'Images: the mode, or the tags of that kind' },
   pexels: { summary: 'Pexels, the free photo and video source' },
@@ -653,6 +671,13 @@ export const TOPIC_HELP = {
   portrait: { summary: 'Items taller than wide' },
   status: { summary: 'Show the state: of the screensaver, audio relay, offloading or encodes' },
   auto: { summary: 'Let backdrop decide: the visualizer preset, or the audio role' },
+  lyrics: { examples: [['backdrop visualizer random lyrics now', 'Another look of the lyric text, at once']] },
+  now: { summary: 'At once: another look, or a sync with the other machine', examples: [
+    ['backdrop visualizer random lyrics now', 'Another look of the lyric text, at once'], ['backdrop sync now', 'Sync the ratings at once']
+  ] },
+  10: { examples: [['backdrop visualizer random presets 10', 'Another preset every 10 minutes']] },
+  30: { examples: [['backdrop visualizer random presets 30', 'Another preset every 30 minutes']] },
+  60: { examples: [['backdrop visualizer random presets 60', 'Another preset every hour']] },
   default: { examples: [['backdrop offload send default', 'Send jobs as offload.send says again']] },
   all: { examples: [['backdrop encodes force all', 'Start every reversed and smoothed copy waiting, now']] }
 };

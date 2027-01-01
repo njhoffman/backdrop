@@ -1,7 +1,9 @@
 import { SHELLS } from './actions.js';
 import fs from 'fs';
 import { SourceRegistry } from '../sources/SourceRegistry.js';
+import { reservedPresets } from '../display/daemon/Screensaver.js';
 import { statePath } from '../display/runtimeFiles.js';
+import { presetInfo } from '../visualizer/settings.js';
 import { argumentSpec, helpTopic, literalValues, optionSpec, topicWords, valueSpecs, valueSummary } from '../utils/helpTopics.js';
 
 export { SHELLS };
@@ -30,13 +32,52 @@ function zshAction(spec, describe = () => null) {
     return `((${spec.words.map(entry).join(' ')}))`;
   }
   if (spec.hosts) return '_hosts';
+  if (spec.by) return byFunction(spec);
   if (spec.helper) return `_backdrop_${spec.helper}`;
   if (spec.files) return `_files -g '*.${spec.files}(-.)'`;
   return '_directories';
 }
 
-// Sets COMPREPLY for the word being completed ($cur)
+// The zsh function completing an operand by the word before it ({ by }), set by withNames
+const byFunction = spec => `_backdrop_by_${spec.name}`;
+
+// The specs with each { by } given the name its zsh function goes by
+function withNames(specs) {
+  return Object.fromEntries(Object.entries(specs).map(([key, spec]) => [key, spec.by ? { ...spec, name: key.replace(/\W+/g, '_') } : spec]));
+}
+
+// The zsh functions of a command's { by } operands. The action is looked for by name among the words typed, since a
+// switch with its value can stand before it. _arguments offers a later optional operand in an earlier one's place too, so
+// each waits until its own place.
+function zshByFunctions(command, specs) {
+  return command.registeredArguments.flatMap((argument, index) => {
+    const spec = argumentSpec(specs, command, argument);
+    if (!spec?.by) return [];
+    const cases = Object.entries(spec.by).map(([after, each]) => {
+      if (!each.words) return `      ${after}) ${zshAction(each)}; return ;;`;
+      const values = each.words.map(word => quote(`${String(word).replace(/:/g, '\\:')}:${valueSummary(command, argument.name(), String(word), after) ?? ''}`));
+      return `      ${after}) values=(${values.join(' ')}); _describe -t values ${quote(`${after} value`)} values; return ;;`;
+    });
+    return [`# ${command.name()}'s ${argument.name()}, by the word before it
+${byFunction(spec)}() {
+  local i
+  local -a values
+  for (( i = 2; i <= CURRENT - ${index}; i++ )); do
+    case $words[i] in
+${cases.join('\n')}
+    esac
+  done
+  return 1
+}
+`];
+  });
+}
+
+// Sets COMPREPLY for the word being completed ($cur); $first is the command's first operand
 function bashAction(spec) {
+  if (spec.by) {
+    return `case $first in ${Object.entries(spec.by).map(([after, each]) => `${after}) ${bashAction(each)} ;;`).join(' ')} esac`;
+  }
   if (spec.words) return `COMPREPLY=($(compgen -W ${quote(spec.words.join(' '))} -- "$cur"))`;
   if (spec.hosts) return 'COMPREPLY=($(compgen -A hostname -- "$cur"))';
   if (spec.lines) return `local IFS=$'\\n'; COMPREPLY=($(compgen -W "$(_backdrop_${spec.helper})" -- "$cur")); (( \${#COMPREPLY[@]} )) && COMPREPLY=($(printf '%q\\n' "\${COMPREPLY[@]}"))`;
@@ -73,6 +114,8 @@ export class CompletionCommand {
   values(kind, program) {
     if (kind === 'monitors') return this.monitors();
     if (kind === 'monitor-sizes') return this.monitors({ sizes: true });
+    if (kind === 'presets') return this.presets();
+    if (kind === 'preset-details') return this.presets({ details: true });
     // The values with a help page, each with its summary: WORD<TAB>SUMMARY, the summary empty when a switch or
     // operand offers the word without one (the tests)
     if (kind === 'topics') {
@@ -80,7 +123,7 @@ export class CompletionCommand {
       return topicWords(program).map(word => `${word}\t${missing.has(word) ? '' : helpTopic(program, word).summary ?? ''}`);
     }
     const sql = COMPLETION_SQL[kind];
-    if (!sql) throw new Error(`Unknown completion values: ${kind} (available: ${[...Object.keys(COMPLETION_SQL), 'monitors', 'monitor-sizes', 'topics'].join(', ')})`);
+    if (!sql) throw new Error(`Unknown completion values: ${kind} (available: ${[...Object.keys(COMPLETION_SQL), 'monitors', 'monitor-sizes', 'presets', 'preset-details', 'topics'].join(', ')})`);
     return this.database.db.prepare(sql).all().map(row => Object.values(row)[0]);
   }
 
@@ -94,6 +137,17 @@ export class CompletionCommand {
     } catch {
       return [];
     }
+  }
+
+  // The visualizer presets, built-in and the config's, without the screensaver's own, which no command switches to
+  // details: NAME:DESCRIPTION, zsh's described form
+  presets({ details = false } = {}) {
+    const config = this.config.get();
+    const reserved = reservedPresets(config, false);
+    return Object.entries(presetInfo(config.visualizer ?? {})).filter(([name]) => !reserved.includes(name)).map(([name, { description, summary }]) => {
+      const text = (description ?? summary ?? '').replace(/\s+/g, ' ');
+      return details ? `${name.replace(/:/g, '\\:')}${text ? `:${text}` : ''}` : name;
+    });
   }
 
   // What `backdrop help` takes, each with its summary: the commands first, then the values with a help page of their own
@@ -151,7 +205,7 @@ export class CompletionCommand {
   }
 
   zsh(program, version) {
-    const specs = valueSpecs(this.sources.names());
+    const specs = withNames(valueSpecs(this.sources.names()));
     const commands = program.commands.filter(command => !command._hidden);
     const describe = [...commands.map(command => [command.name(), command.summary() || command.description()]), ['help', HELP_SUMMARY]]
       .map(([name, summary]) => `    ${quote(`${name.replace(/:/g, '\\:')}:${summary}`)}`);
@@ -214,11 +268,18 @@ _backdrop_queries() {
   _describe -t queries 'saved search query' queries
 }
 
+# The visualizer presets, each with its description
+_backdrop_presets() {
+  local -a presets=(\${(f)"$(backdrop complete-values preset-details 2>/dev/null)"})
+  _describe -t presets 'visualizer preset' presets
+}
+
 _backdrop_tags() {
   local -a tags=(\${(f)"$(_backdrop_library_values tags)"})
   _describe -t tags tag tags
 }
 
+${commands.flatMap(command => zshByFunctions(command, specs)).join('\n')}
 # What backdrop help takes: a command, or a value with a page of its own
 _backdrop_help_topics() {
   local -a topics=(
@@ -287,7 +348,7 @@ fi
       // Options that take every word up to the next switch (--query A B)
       variadic: valued.filter(option => option.variadic).flatMap(option => [option.short, option.long].filter(Boolean)),
       body: `${name}() {
-  local cur=$1 prev=$2 position=$3
+  local cur=$1 prev=$2 position=$3 first=$4
   case $prev in
 ${optionCases.join('\n') || '    *) ;;'}
   esac
@@ -304,7 +365,7 @@ ${argumentCases.join('\n') || '    *) ;;'}
   }
 
   bash(program, version) {
-    const specs = valueSpecs(this.sources.names());
+    const specs = withNames(valueSpecs(this.sources.names()));
     const commands = program.commands.filter(command => !command._hidden);
     const built = commands.map(command => ({ command, ...this.bashCommand(command, specs) }));
     const state = statePath(this.config.get().paths.runtime);
@@ -357,6 +418,7 @@ _backdrop_library_values() {
 
 _backdrop_queries() { _backdrop_library_values queries; }
 _backdrop_tags() { _backdrop_library_values tags; }
+_backdrop_presets() { backdrop complete-values presets 2>/dev/null; }
 
 ${built.map(({ body }) => body).join('\n\n')}
 
@@ -396,7 +458,7 @@ ${dispatch.join('\n')}
   # Position of the word being completed among the command's arguments, skipping options and their values: a value
   # after = (split off by bash), the word after a valued switch, and every word up to the next switch after a variadic
   # one, whose values the word being completed continues (prev then names that switch)
-  local position=1 word taking=
+  local position=1 word taking= first=
   for ((i = start + 1; i < COMP_CWORD; i++)); do
     word=\${COMP_WORDS[i]}
     if [[ $word == = ]]; then
@@ -411,11 +473,12 @@ ${dispatch.join('\n')}
         ((i++))
       fi
     elif [[ -z $taking ]]; then
+      ((position == 1)) && first=$word
       ((position++))
     fi
   done
   [[ -n $taking && $cur != -* ]] && prev=$taking
-  "$handler" "$cur" "$prev" "$position"
+  "$handler" "$cur" "$prev" "$position" "$first"
 }
 
 complete -F _backdrop backdrop

@@ -4,6 +4,10 @@
 export const SCREENSAVER_ACTIONS = ['toggle', 'on', 'off', 'status'];
 export const ENCODES_ACTIONS = ['status', 'gate', 'force'];
 export const VISUALIZER_ACTIONS = ['reload', 'preset', 'check', 'auto', 'prefer', 'random', 'label', 'shots', 'projectm'];
+// What `visualizer projectm`, `auto` and `prefer` take after them
+export const PROJECTM_COMMANDS = ['next', 'previous', 'lock', 'unlock', 'skip', '1', '2', '3', 'unrate', 'undo', 'retry-slow'];
+export const AUTO_VALUES = ['on', 'off', 'toggle'];
+export const PREFER_VALUES = ['cover', 'wallpaper', 'toggle'];
 export const AUDIO_ACTIONS = ['status', 'hold', 'watch'];
 export const SHELLS = ['zsh', 'bash'];
 export const OFFLOAD_ACTIONS = ['status', 'accept', 'send', 'pause', 'resume', 'stop'];

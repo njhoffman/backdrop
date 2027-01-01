@@ -182,7 +182,7 @@ backdrop systemd --web > ~/.config/systemd/user/backdrop-web.service  # The web 
 ```
 <!-- usage end -->
 
-Shell completion for zsh and bash (commands, options, monitor names from the running daemon, and fixed values
+Shell completion for zsh and bash (commands, options, monitor names from the running daemon, preset names, and fixed values
 such as modes and types):
 
 ```bash

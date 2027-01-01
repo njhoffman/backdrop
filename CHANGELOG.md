@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Completion of the visualizer command's operands, in zsh and bash: preset names with their descriptions after `preset`
+  and `shots`, and the words `auto`, `prefer`, `random`, `label` and `projectm` take, each with a help page
+  (`backdrop help song`). `backdrop retry` completes the monitors.
+
 ### Changed
 
 - `backdrop import FILE` no longer brings back an item you skipped whose file was purged from the trash: skipped stays

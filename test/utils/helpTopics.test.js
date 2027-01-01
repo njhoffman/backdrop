@@ -3,7 +3,10 @@ import { execFile } from 'child_process';
 import path from 'path';
 import { promisify } from 'util';
 import { SourceRegistry } from '../../src/sources/SourceRegistry.js';
-import { SOURCE_NAMES } from '../../src/utils/helpTopics.js';
+import { SOURCE_NAMES, valueSpecs } from '../../src/utils/helpTopics.js';
+import { VISUALIZER_ACTIONS } from '../../src/commands/actions.js';
+import { LABEL_MODES } from '../../src/config/schema.js';
+import { RANDOM_GALLERIES, randomValue } from '../../src/visualizer/random.js';
 import { makeConfig } from '../helpers/fakes.js';
 
 const run = promisify(execFile);
@@ -30,6 +33,14 @@ describe('help topics', function () {
     topics = stdout.trim().split('\n').map(line => line.split('\t'));
     commands = (await backdrop(['--help'])).stdout.split('Commands:\n')[1].split('\n\n')[0]
       .split('\n').map(line => line.trim().split(/\s+/)[0]);
+  });
+
+  it('offers the words the visualizer command takes after random and label', () => {
+    const { by } = valueSpecs()['visualizer:name'];
+    expect(by.random.words).to.have.members(RANDOM_GALLERIES);
+    expect(by.label.words).to.have.members(LABEL_MODES);
+    for (const word of valueSpecs()['visualizer:value'].by.random.words) expect(word === 'now' || randomValue(word) !== null, word).to.equal(true);
+    expect(VISUALIZER_ACTIONS).to.include.members(Object.keys(by));
   });
 
   it('gives every value the completions offer a summary of at most 70 characters, with no final period', () => {

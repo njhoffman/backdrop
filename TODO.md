@@ -219,7 +219,7 @@ Categories: risk cleanup contract security
       `src/commands/MenuCommand.js:1269`, `:2925-2960`. After picking `bars` the highlight is on `subtle`, so
       Enter to keep it tries `subtle`. Reproduced. Fix: set `menu.selected` from the preset's index plus the
       offset. Test: the entry selected after the first try.
-- [~] **Completion does not offer preset names.** (p3) [contract] (added 2026-12-31) `completion --help` says it completes presets, but `visualizer preset <Tab>` offers nothing, nor `retry <Tab>` monitors.
+- [x] **Completion does not offer preset names.** (p3) [contract] (added 2026-12-31) (done 2026-12-31 18:48) `completion --help` says it completes presets, but `visualizer preset <Tab>` offers nothing, nor `retry <Tab>` monitors.
       `src/utils/helpText.js:414`, `src/utils/helpTopics.js:19-60`, `src/index.js:219`; the generated bash has
       `2) COMPREPLY=()` for `visualizer`. `auto`, `prefer` and `projectm` lack their words too. Fix: a `presets`
       helper in `complete-values` with descriptions, the second operand chosen by the action word, monitors for
