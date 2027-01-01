@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.122.0] - 2026-12-31
+
 ### Added
 
 - The region of a visualizer has many more choices (halves, thirds, quarters, bars, strips, center), in the order they
