@@ -320,11 +320,11 @@ and the rest of the style is sent, since a refused name would keep the page from
 
 ### Styles
 
-Agreed by the user 2027-01-01. sleeve's side is in 0.118.0; nothing is built here yet. Today 49 built-in presets
-hold a sleeve page, and 26 of them are three layouts (the panel on the left, a strip along the bottom, the strip with a
-wave under it) in other backgrounds, two of those in other colors or words as well. So a preset here says the layout, GLava's instances and the
-wallpaper, and the rest of the page's look is picked apart from it, a style of each kind: `background`, `colors`,
-`lettering` and `words`. sleeve has the styles (since 0.113.0) and keeps them.
+Agreed by the user 2027-01-01. sleeve's side is in 0.118.0; nothing is built here yet. A preset says everything about where things are and
+what moves behind them: the layout, positions and sizes, GLava's instances, the wallpaper, and the page's background with
+its cover animation or shader. Picked apart from it are only the looks of the text, a style of each of three kinds: `colors`,
+`lettering` (fonts, weight, case, spacing, outline) and `words` (how words show as they are sung). The user's rule: a style
+never has to do with position, placement or which shader runs. sleeve's `layout` and `background` styles are so not offered here.
 
 **What sleeve promises**
 
@@ -338,31 +338,29 @@ wallpaper, and the rest of the page's look is picked apart from it, a style of e
   with the kind it is of, a line of help, the version it came in (values a setting got later are not told apart), what it is when no look sets it, and its range or values.
   With it backdrop knows what to clear when a style takes the place of a preset's own settings of that kind.
 - `background` is more than the page's: also the lyrics' background, `--lyrics-background-*`, the halo, the mask, the scrim, the plate
-  (`--lyrics-current-background`) and the now panel's backing. The lyrics gallery counts those as the text.
+  (`--lyrics-current-background`) and the now panel's backing. All of it stays the preset's.
 
 **What backdrop does with them**
 
 - It reads both from the installed sleeve and keeps the answer by sleeve's version, so a menu never waits for it. For a page that
   another version of sleeve serves, `since` says what to leave out. New styles show up by themselves. With a sleeve too old, the pickers are left out and the presets look as they do now.
 - A preset names a style of each kind to start from, and may have settings of its own over them. A style picked clears all of its
-  kind that the preset sets, with null for each name; for `background` that is `cover` too.
+  kind that the preset sets, with null for each name, and nothing of `layout` or `background`.
 - A style picked **stays when the preset changes**, until "preset's own" is picked. So it is no live change, which is kept by instance
   name: the picked styles are a layer of their own, over the preset and under the live changes, for the sleeve page of
   whichever preset shows. It outlives `backdrop restart` as the live changes do. One set for every monitor to begin with.
-- A preset with `wallpaper: false` has it because its cover hides the wallpaper. With a background picked that lets the wallpaper
-  through (`auto`, `muted`, `clear`), the wallpaper shows.
-- A background picked moves the page under or over the GLava windows, by the rule there is (3.135.1).
-- The backgrounds that follow the wallpaper (`auto`, `auto@0.5`, `muted`) are styles of backdrop's own, listed with sleeve's.
-- The four pickers take the lyrics gallery's place. Its 20 looks become styles, or a few styles under one
-  name; the user's own `lyric_looks` go on working.
-- The 26 presets become three, and every old name goes on working as that layout with its styles, wherever a name is kept: the
+- The three pickers take the lyrics gallery's place. Its 20 looks become styles, or a few styles under one
+  name, without what they set behind the words; the user's own `lyric_looks` go on working.
+- Presets that differ only in colors, lettering or words become one; those with another background stay presets of their own. An
+  old name that goes this way goes on working as its preset with its styles, wherever a name is kept: the
   config's `preset`, `monitor_presets`, `preset_elsewhere`, the rules, `screensaver.preset` and `preset_without_lyrics`, the restart
   handover, the check before a delete, the screenshots' names, and ratings once there are any. A preset the user saved
   under a built-in's name wins over the old name. The user's own presets are left as they are.
-- Open, for the user: whether random presets pick among the old names still, or among the fewer presets with random styles.
+- Random presets pick a preset and a random style of each of the three kinds, passing over colors that are hard to read on the preset's
+  background (`hardToReadWith`, where its background is one of sleeve's). Decided by the user 2027-01-01.
 - New presets are only the layouts missing here: a few lines low on the screen as subtitles, a strip along the top, and a
   card above the lyrics for a monitor on its side.
-- The pickers mark what is hard to read with the other kind in force (`hardToReadWith`): dark ink on anything but paper, light colors on paper.
+- The colors picker marks what is hard to read on the preset's background (`hardToReadWith`): dark ink on anything but paper, light colors on paper.
 
 ### The lyrics background
 
