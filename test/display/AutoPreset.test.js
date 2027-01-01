@@ -30,7 +30,7 @@ function fakeDaemon({ settings = {}, rules = [], songGrace } = {}) {
 function auto(daemon, { cover = GREY } = {}) {
   const hooks = {};
   const preset = new AutoPreset(daemon, {
-    followLyrics: ({ onMessage }) => { hooks.lyrics = onMessage; return { start() {}, stop() {} }; },
+    followLyrics: ({ onMessage, onClose }) => { Object.assign(hooks, { lyrics: onMessage, close: onClose }); return { start() {}, stop() {} }; },
     coverUrl: async () => 'https://example.invalid/cover.jpg',
     sampleArt: async () => hooks.cover ?? cover
   });
@@ -365,6 +365,24 @@ describe('AutoPreset', () => {
       expect(daemon.presets).to.deep.equal(['lyrics-veil', 'radials']);
       await clock.tickAsync(20000);
       expect(daemon.presets).to.deep.equal(['lyrics-veil', 'radials']);
+    });
+
+    it('keeps the preset while sleeved restarts in the middle of a song', async () => {
+      const { daemon } = fakeDaemon({ settings: { [AUTO_SETTING]: true }, songGrace: 8 });
+      const { preset, hooks } = auto(daemon);
+      preset.begin();
+      await hooks.screensaver(true);
+      await hooks.lyrics(playback('playing'));
+      await hooks.lyrics(song('a', [{ text: 'la' }]));
+      daemon.presets.length = 0;
+      await hooks.close();
+      expect(preset.lyrics).to.equal(null);
+      await hooks.lyrics(playback('playing'));
+      await hooks.lyrics({ type: 'lyrics', key: 'a', result: null, loading: true });
+      await hooks.lyrics(song('a', [{ text: 'la' }]));
+      expect(daemon.presets).to.deep.equal([]);
+      expect(preset.lyrics).to.equal(true);
+      preset.stop?.();
     });
 
     it('picks with what is known once the grace is over, counted from when the song stopped', async () => {

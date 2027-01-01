@@ -2865,6 +2865,33 @@ describe('VisualizerManager', () => {
       expect(writes.map(([, line]) => line)).to.deep.equal(['fg = #800000ff\n', 'fg2 = #800000ff\n', 'fg = #400080ff\n', 'fg2 = #400080ff\n', 'fg = #0000ffff\n', 'fg2 = #0000ffff\n']);
     });
 
+    for (const batches of [false, true]) {
+      it(`sends commands between the steps of a fade, in order${batches ? ', for a glava that takes lines together' : ''}`, async () => {
+        config.set('visualizer.palette', { source: 'wallpaper', transition: 0.5 });
+        manager = pipedManager();
+        const base = manager.create;
+        manager.create = (...args) => Object.assign(base(...args), { batchesLines: batches });
+        manager.fadeStep = 15;
+        colors = () => ({ fg: '#000000ff', fg2: '#202020ff' });
+        await manager.configure();
+        await manager.sync();
+        await settled();
+        writes.length = 0;
+        colors = () => ({ fg: '#ffffffff', fg2: '#a0a0a0ff' });
+        const fade = manager.recolor('DP-3');
+        const [entry] = [...manager.entries.values()].filter(item => item.monitor.name === 'DP-3');
+        await Promise.all([manager.sendCommands(entry, ['reload']), manager.sendCommands(entry, ['framerate 20'])]);
+        const lines = () => writes.map(([, line]) => line).join('').trim().split('\n');
+        expect(lines().slice(-2)).to.deep.equal(['reload', 'framerate 20']);
+        expect(lines().length).to.be.below(10);
+        await fade;
+        expect(lines().at(-1)).to.equal('fg2 = #a0a0a0ff');
+        // With the fade over, commands go through the queue again
+        await manager.sendCommands(entry, ['reload']);
+        expect(lines().at(-1)).to.equal('reload');
+      });
+    }
+
     it('writes no colors and runs no cycle for an instance whose palette GLava draws, only its background', async () => {
       config.set('visualizer.palette', { source: 'cycle' });
       config.set('visualizer.background', '#102030');

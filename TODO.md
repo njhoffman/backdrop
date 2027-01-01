@@ -299,12 +299,12 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [x] **Tests for artist backgrounds in the helpers.** (p3) [test] (added 2026-12-30) (done 2026-12-30 00:42) `withStrength`/`strengthOf` with `artist@x`,
       `stillBackground`, `staleColors`, and settings refusing `artist@1.5`; and a sleeve page started while
       lightened with a cover behind the lyrics alone, on a sleeve whose version is known.
-- [ ] **Commands to GLava wait behind a running color fade.** (p2) [bug] (added 2026-12-31) `sendCommands` chains on `entry.writing`, which holds the whole fade, sleeps included: up to 30 s for a tint or wallpaper change.
+- [x] **Commands to GLava wait behind a running color fade.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 19:32) `sendCommands` chains on `entry.writing`, which holds the whole fade, sleeps included: up to 30 s for a tint or wallpaper change.
       `src/visualizer/VisualizerManager.js:1416`, `:1669`. A preset or menu change, a move after a monitor
       change and the lower frame rate under load all wait, when the colors stay the same (new ones cut the fade
       short). Reproduced: a reload during a 3 s fade was written after 2.99 s. Fix: let queued commands out
       between fade steps, in order. Test: a reload during a fade goes out within a step.
-- [ ] **A sleeved restart mid-song switches the look away from lyrics and back.** (p2) [bug] (added 2026-12-31) Closing the connection reports "no lyrics" for the same track, so the song grace does not hold the look.
+- [x] **A sleeved restart mid-song switches the look away from lyrics and back.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 19:32) Closing the connection reports "no lyrics" for the same track, so the song grace does not hold the look.
       `src/display/daemon/NowPlaying.js:151-178`, `AutoPreset.js:75`. The "loading" message after the reconnect
       is ignored since the song is not new. Reproduced with a fake follower: lyrics-veil, radials, lyrics-veil.
       Unchecked: that a real sleeved sends a loading lookup after its restart. Fix: lyrics and words unknown

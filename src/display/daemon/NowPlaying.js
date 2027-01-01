@@ -149,7 +149,7 @@ export class NowPlaying {
         return daemon.enqueue(() => this.lyricsMessage(message.key ?? null, lyrics, track, words));
       },
       onClose: () => daemon.enqueue(async () => {
-        await this.lyricsMessage(this.track ?? null, false);
+        await this.forgetLyrics();
         await this.musicMessage(false);
       })
     });
@@ -175,6 +175,16 @@ export class NowPlaying {
       await this.sampleTheCover(key);
       await this.tell('cover');
     }
+    await this.tell('lyrics');
+  }
+
+  // The connection closed: whether the song has timed lyrics is not known until sleeved is back, rather than no, so the
+  // automatic preset keeps its look for the grace between songs
+  async forgetLyrics() {
+    if (!this.running) return;
+    this.track ??= null;
+    this.lyrics = null;
+    this.words = null;
     await this.tell('lyrics');
   }
 

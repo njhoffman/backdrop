@@ -1415,16 +1415,41 @@ export class VisualizerManager {
     void this.recolor(entry.monitor.name);
   }
 
-  // Writes pipe commands, one line each, together after any earlier writes; resolves once written, or once the pipe is full (written)
+  // Writes pipe commands, one line each, together after any earlier writes; resolves once written, or once the pipe is full (written).
+  // While colors fade they go out between two steps, in order, rather than after the fade, which can take 30 s.
   sendCommands(entry, lines) {
     // What it deals changes: milkglass says again when it still has none to show
     if (entry.projectm?.problem && lines.some(line => REDEALS.test(line))) {
       entry.projectm = { ...entry.projectm, problem: null };
       this.onState();
     }
-    entry.writing = entry.writing.then(async () => {
+    const write = async () => {
       if (!entry.child.stdin || entry.child.stdin.destroyed) return;
       await this.pipeWrite(entry, lines.map(line => `${line}\n`).join(''));
+    };
+    if (entry.fades) return this.written(entry, new Promise(resolve => { entry.between.push(() => write().finally(resolve)); }));
+    entry.writing = entry.writing.then(write);
+    return this.written(entry);
+  }
+
+  // Queues a fade (steps: a function making its writes, which calls between() before each), the commands sent from now
+  // until its end going out between its steps
+  queueFade(entry, steps) {
+    entry.fades = (entry.fades ?? 0) + 1;
+    entry.between ??= [];
+    const between = async () => {
+      const sent = entry.between.length > 0;
+      while (entry.between.length) await entry.between.shift()();
+      return sent;
+    };
+    entry.writing = entry.writing.then(async () => {
+      try {
+        await steps(between);
+      } finally {
+        // Checked and counted down with no wait between, so none is left behind
+        while (entry.between.length) await entry.between.shift()();
+        entry.fades--;
+      }
     });
     return this.written(entry);
   }
@@ -1682,33 +1707,35 @@ export class VisualizerManager {
     // Every value of a step in one write for a glava that takes them together, FADE_STEP_MS apart; else one line per gap
     if (entry.adapter.batchesLines) {
       const steps = Math.max(1, Math.round((seconds * 1000) / this.fadeStep));
-      entry.writing = entry.writing.then(async () => {
+      return this.queueFade(entry, async between => {
         for (let step = 1; step <= steps; step++) {
+          await between();
           if (!entry.child.stdin || entry.child.stdin.destroyed || entry.colors !== colors) return;
           await this.pipeWrite(entry, names.map(name => value(name, step, steps)).join(''));
           if (step < steps) await sleep(this.fadeStep);
         }
       });
-      return this.written(entry);
     }
     const steps = Math.max(1, Math.round((seconds * 1000) / (this.pipeGap * names.length)));
-    entry.writing = entry.writing.then(async () => {
+    return this.queueFade(entry, async between => {
       for (let step = 1; step <= steps; step++) {
         for (const name of names) {
+          // A GLava before batchesLines reads one line a frame
+          if (await between()) await sleep(this.pipeGap);
           if (!entry.child.stdin || entry.child.stdin.destroyed || entry.colors !== colors) return;
           await this.pipeWrite(entry, value(name, step, steps));
           await sleep(this.pipeGap);
         }
       }
     });
-    return this.written(entry);
   }
 
   // What a caller of sendColors, fadeColors or sendCommands waits for: the writes queued so far, or only until the
   // pipe is found full. A GLava that stops reading (one before 1.16.5 while hidden) keeps it full for as long as it
   // is hidden, and the callers include the daemon's queue (a song's cover colors, the automatic preset's samples): it
   // must not wait for GLava to show again. The writes still go out in order once it drains, the newest colors last.
-  written(entry) {
+  // writes: the ones to wait for, the queue by default
+  written(entry, writes = entry.writing) {
     if (entry.blocked) return Promise.resolve();
     return new Promise(resolve => {
       const waiters = (entry.waiters ??= new Set());
@@ -1717,7 +1744,7 @@ export class VisualizerManager {
         resolve();
       };
       waiters.add(resolve);
-      entry.writing.then(done, done);
+      writes.then(done, done);
     });
   }
 

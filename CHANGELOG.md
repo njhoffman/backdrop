@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.126.1] - 2026-12-31
+
+### Fixed
+
+- A preset or setting changed while the visualizer's colors fade applies at once, rather than after the fade (up to 30 s).
+- The automatic preset keeps its look when sleeved restarts in the middle of a song, instead of leaving the lyrics and
+  coming back.
+
 ## [3.126.0] - 2026-12-31
 
 ### Added
