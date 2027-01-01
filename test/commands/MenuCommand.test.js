@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { lyricLookChanges, lyricLooks } from '../../src/visualizer/lyricLooks.js';
-import { lookInstances } from '../../src/visualizer/settings.js';
+import { lookInstances, presetKind } from '../../src/visualizer/settings.js';
 import YAML from 'yaml';
 import { EventEmitter } from 'events';
 import fs from 'fs-extra';
@@ -1727,8 +1727,8 @@ describe('MenuCommand', () => {
       const loads = shown.filter(menu => menu.prompt === 'load');
       expect(loads[0]).to.include({ title: 'visualizer  ›  presets' });
       // The target first, with two monitors
-      expect(loads[0].entries.slice(0, 5).map(entry => entry.label)).to.deep.equal(['monitor: all', 'random', 'randomize', 'info label', 'none']);
-      expect(loads[2].entries[4].caption).to.equal('keep wave');
+      expect(loads[0].entries.slice(0, 6).map(entry => entry.label)).to.deep.equal(['monitor: all', 'show: visualizer only', 'random', 'randomize', 'info label', 'none']);
+      expect(loads[2].entries[5].caption).to.equal('keep wave');
       expect(loads[2].message).to.include('trying wave');
       expect(vis.preset).to.equal(null);
     });
@@ -1770,13 +1770,36 @@ describe('MenuCommand', () => {
       await open().open({ page: 'visualizer' });
       const loads = shown.filter(menu => menu.prompt === 'load');
       const tools = menu => menu.entries.filter(entry => entry.tool).map(entry => entry.label);
-      expect(tools(loads[0])).to.deep.equal(['monitor: all', 'random', 'randomize', 'info label']);
-      expect(tools(loads[1])).to.deep.equal(['monitor: all', 'random', 'randomize', 'info label', 'keep', 'none']);
+      expect(tools(loads[0])).to.deep.equal(['monitor: all', 'show: visualizer only', 'random', 'randomize', 'info label']);
+      expect(tools(loads[1])).to.deep.equal(['monitor: all', 'show: visualizer only', 'random', 'randomize', 'info label', 'keep', 'none']);
       const monitor = loads[2].entries[0].caption;
       expect(loads[2].entries.find(entry => entry.label === 'randomize').about).to.include(`on ${monitor} alone`);
       expect(requests.filter(request => request.random)).to.deep.equal([
         { random: { what: 'presets', value: 'song', monitor } }, { random: { what: 'presets', value: 60, monitor } }
       ]);
+    });
+
+    it('shows the presets with lyrics apart, opening on the group of the one in force, and picks random ones from it', async () => {
+      picks = ['load preset ▸', { key: 't' }, 'lyrics-only', 'random', { stepOn: 'show: with lyrics', step: 1 }, 'ring', 'ring', null];
+      await open().open({ page: 'visualizer' });
+      const loads = shown.filter(menu => menu.prompt === 'load');
+      const has = (menu, label) => menu.entries.some(entry => entry.label === label);
+      expect([has(loads[0], 'ring'), has(loads[0], 'lyrics-only'), has(loads[0], 'none')]).to.deep.equal([true, false, true]);
+      expect([has(loads[1], 'ring'), has(loads[1], 'lyrics-only'), has(loads[1], 'none')]).to.deep.equal([false, true, true]);
+      expect(entryOf(loads[1], 'show: with lyrics').caption).to.match(/^with lyrics \(\d+\)$/);
+      expect(loads[2].entries[loads[2].selected].label).to.equal('lyrics-only');
+      const sent = requests.filter(request => request.preset !== undefined).map(request => request.preset);
+      expect(sent[0]).to.equal('lyrics-only');
+      expect(presetKind({}, sent[1])).to.equal('lyrics');
+      expect(sent[2]).to.equal('ring');
+      // What is tried in the other group can still be kept
+      expect(has(loads[4], 'keep')).to.equal(true);
+      shown = [];
+      picks = ['load preset ▸', null, null];
+      vis.preset = 'lyrics-only';
+      await open().open({ page: 'visualizer' });
+      const again = shown.find(menu => menu.prompt === 'load');
+      expect(again.entries[again.selected].label).to.equal('lyrics-only');
     });
 
     it('tries a random preset as any other, and steps the random ones through the daemon', async () => {
@@ -1842,7 +1865,7 @@ describe('MenuCommand', () => {
       const loads = shown.filter(menu => menu.prompt === 'load');
       expect(entryOf(loads[0], 'wave')).to.include({ detail: 'DP-1' });
       // Stepped to DP-1: its own preset is current, and none means the one for every monitor
-      expect(loads[1].entries.slice(0, 5).map(entry => entry.label)).to.deep.equal(['monitor: DP-1', 'random', 'randomize', 'info label', 'as all']);
+      expect(loads[1].entries.slice(0, 6).map(entry => entry.label)).to.deep.equal(['monitor: DP-1', 'show: visualizer only', 'random', 'randomize', 'info label', 'as all']);
       expect(entryOf(loads[1], 'wave').active).to.equal(true);
       expect(loads[1].message).to.include('preset on DP-1: wave');
       expect(loads[3].message).to.include('trying party on DP-1');
@@ -1860,7 +1883,7 @@ describe('MenuCommand', () => {
       await open().open({ page: 'visualizer' });
       const loads = shown.filter(menu => menu.prompt === 'load');
       expect(loads.map(menu => menu.entries[0].label)).to.deep.equal(['monitor: all', 'monitor: DP-1', 'monitor: HDMI-1', 'monitor: HDMI-1']);
-      expect(loads[3].entries[4].caption).to.equal('keep as all');
+      expect(loads[3].entries[5].caption).to.equal('keep as all');
       expect(requests).to.deep.equal([{ monitor_preset: { monitor: 'HDMI-1', preset: null } }]);
       expect(vis.monitorPresets).to.deep.equal({});
     });
@@ -1993,9 +2016,9 @@ describe('MenuCommand', () => {
     // A swirl look's i also says how its cover moves and what the long look at it showed
     it('shows how a look\'s cover moves and its notes with i', async () => {
       config.set('paths.thumbnails', path.join(runtime, 'empty'));
-      picks = ['load preset ▸', { inspect: 'lyrics-blurred-soft' }, null, null, null];
+      picks = ['load preset ▸', { key: 't' }, { inspect: 'lyrics-blurred-soft' }, null, null, null];
       await open().open({ page: 'visualizer' });
-      const soft = shown.filter(menu => menu.prompt === 'load')[1];
+      const soft = shown.filter(menu => menu.prompt === 'load')[2];
       expect(soft.title).to.equal('visualizer  ›  presets  ›  lyrics-blurred-soft');
       expect(soft.message).to.include('CSS swirl (Sunamu\'s, full-resolution cover): layers 2x the screen, brightness 0.75')
         .and.include('blur 50px').and.include('Seen over 80 s on 1440p').and.include('The top pick.');

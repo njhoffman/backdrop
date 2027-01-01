@@ -579,7 +579,12 @@ automatic preset off, as turning that on turns them off. A monitor with a preset
 monitor's own preset (`monitors` in the setting and in state.json's `random`) and leaves the others and the automatic
 preset as they are. Turned off, the monitor keeps the preset it has.
 
-In the menu's grids the buttons that are no look to pick (the monitor, random, randomize, the info label, keep, none) are
+The presets are listed in two groups (`presetKind`): with lyrics, when a visible sleeve page draws them, and visualizer only, the rest, which
+takes in a page with the song card alone (`lyrics_area: none`). The menu's grid shows one group, opening on the one of the preset in force, and
+`t` or the button naming it goes to the other; `random now` there picks from the group shown. The web page and `backdrop visualizer preset`
+have a heading for each. Random presets by themselves, `--next` and the keys go through both.
+
+In the menu's grids the buttons that are no look to pick (the monitor, the group, random, randomize, the info label, keep, none) are
 amber: rofi's urgent state, which the panel themes color (`tool` and `tool-alt`) and backdrop uses for nothing else.
 
 ## Ratings and keys

@@ -485,6 +485,12 @@ code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size:
   gap: 12px;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
 }
+
+.gallery h3 {
+  grid-column: 1 / -1;
+  margin: 0.5rem 0 0;
+  font-size: 1rem;
+}
 .preset-card {
   display: grid;
   gap: 4px;

@@ -1243,6 +1243,19 @@ export function presetsOf(section = {}) {
   }));
 }
 
+// The two groups the presets are listed in: lyrics for one with a visible sleeve page that draws them, visualizer for the
+// rest, a page of the song card or cover alone among them
+export const PRESET_KINDS = ['visualizer', 'lyrics'];
+export const PRESET_KIND_WORDS = { visualizer: 'visualizer only', lyrics: 'with lyrics' };
+export function presetKind(section = {}, name) {
+  const { presets: _, preset: __, ...base } = section;
+  const preset = presetsOf(section)[name];
+  const raw = isObject(preset) ? deepMerge(base, preset) : base;
+  const items = (Array.isArray(raw.instances) ? raw.instances : [raw]).filter(isObject);
+  return items.some(item => (item.engine ?? raw.engine) === 'sleeve' && (item.visible ?? raw.visible) !== false
+    && String(item.sleeve?.lyrics_area ?? raw.sleeve?.lyrics_area ?? '').trim() !== SLEEVE_NO_LYRICS) ? 'lyrics' : 'visualizer';
+}
+
 // What each part of a look draws, for a preset without a description
 function partName(item, raw) {
   const engine = item.engine ?? raw.engine ?? 'glava';

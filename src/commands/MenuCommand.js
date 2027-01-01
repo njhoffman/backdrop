@@ -21,7 +21,7 @@ import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { SETTING_COLORS, SETTING_STEPS, STEP_LIMITS, SWATCHES, moduleSettings, settingChange, settingShown, settingValue } from '../visualizer/moduleSettings.js';
 import { styleFields } from '../visualizer/styleFields.js';
-import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_LATER_EFFECTS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary, mainLive, monitorLive, deepMerge } from '../visualizer/settings.js';
+import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_LATER_EFFECTS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, PRESET_KINDS, PRESET_KIND_WORDS, presetKind, presetsOf, presetSummary, mainLive, monitorLive, deepMerge } from '../visualizer/settings.js';
 import { RATINGS, pickRated, ratePreset, readRatings } from '../visualizer/presetRatings.js';
 import { RANDOM_CHOICES, pickOther, randomModeOf, randomModes, randomWords } from '../visualizer/random.js';
 import { lyricLookChanges, lyricLookOf, lyricLooks } from '../visualizer/lyricLooks.js';
@@ -166,6 +166,8 @@ const VISUALIZER_KEY = 'z';
 const WEB_KEY = 'o';
 // Steps the info label (display.info_label) wherever its button is; the main menu has no key left for it
 const LABEL_KEY = 'i';
+// Between the presets that are a visualizer only and the ones with lyrics
+const KIND_KEY = 't';
 // t opens the playlist menu: the most used tags, one of which becomes the playlist
 const PLAYLIST_KEY = 't';
 const PLAYLIST_TAGS = 20;
@@ -3073,11 +3075,14 @@ export class MenuCommand {
   // each monitor: for a monitor a pick gives it its own preset (VisualizerService.setMonitorPreset), and `as all` gives
   // it the one for every monitor again. Rows say which monitors have them. A switch of target keeps what was tried, and
   // Escape goes back to what the target had when it was taken.
+  // The presets are in two groups, a visualizer only and with lyrics (presetKind): it opens on the one of the preset in force,
+  // and the button after the target's goes to the other.
   // target: the monitor to start on (the monitors menu), else every monitor
   async presetMenu(state, section, active, { target: startTarget = null } = {}) {
     // The screensaver's own look only while it is on
     const reserved = this.visualizer.reserved(state);
-    const names = Object.keys(presetsOf(section)).filter(name => !reserved.includes(name) || name === active);
+    const everyName = Object.keys(presetsOf(section)).filter(name => !reserved.includes(name) || name === active);
+    const kinds = Object.fromEntries(everyName.map(name => [name, presetKind(section, name)]));
     const details = await this.visualizer.presetDetails();
     const none = { description: 'No preset: the visualizer section as the config file sets it', summary: presetSummary(section, null), shot: null };
     const asAll = { description: 'The preset for every monitor on this one too', summary: null, shot: null };
@@ -3092,9 +3097,12 @@ export class MenuCommand {
     // The preset to highlight: the one shown, then the one tried. By name, since a try puts keep above the list and the
     // index show() remembers would then be one preset up; undefined leaves the highlight on the button picked last
     let highlighted = current;
+    // The group shown, opening on the one of the preset in force
+    let kind = kinds[current ?? all] ?? PRESET_KINDS[0];
     // The value under inspection (an index into values), or null for the grid of pictures
     let inspected = null;
     for (;;) {
+      const names = everyName.filter(name => kinds[name] === kind);
       const values = [null, ...names];
       const ratings = readRatings(this.database);
       const starred = name => (ratings[name] === undefined ? {} : { caption: `${name} ${ratings[name] ? '★'.repeat(ratings[name]) : '✕'}` });
@@ -3106,7 +3114,7 @@ export class MenuCommand {
       // On one line like the others; i describes a preset where rofi shows no details
       const { detail: labelled, key: labelKey, ...infoLabel } = this.labelEntry();
       random.push({ ...infoLabel, inlineIcon: this.fork, tool: true, caption: `info label: ${labelled}`, ...(this.fork ? { key: labelKey } : {}) });
-      const offset = (targeting ? 1 : 0) + random.length + (tried ? 1 : 0);
+      const offset = (targeting ? 2 : 1) + random.length + (tried ? 1 : 0);
       const deletable = Object.keys(section.presets ?? {}).filter(name => name !== current && name !== section.preset && !Object.values(assigned).includes(name));
       // On the rofi fork each button carries its preset's description as its details and its screenshot as the banner
       // while highlighted; elsewhere the names alone, and i shows one in full
@@ -3118,6 +3126,11 @@ export class MenuCommand {
         target = next;
         opened = current = target ? assigned[target] ?? null : all;
         inspected = null;
+        kind = kinds[current ?? all] ?? kind;
+      };
+      const stepKind = () => {
+        kind = PRESET_KINDS.find(other => other !== kind);
+        inspected = null;
       };
       const stepTarget = delta => takeTarget(targets[(targets.indexOf(target) + delta + targets.length) % targets.length]);
       const entries = [
@@ -3126,6 +3139,9 @@ export class MenuCommand {
         ...(targeting ? [{ icon: VISUALIZER_ICONS.monitor, inlineIcon: this.fork, tool: true, label: `monitor: ${target ?? 'all'}`, caption: target ?? 'all', active: target !== null,
           about: escapeMarkup(`the preset for ${target ?? 'every monitor'}; Shift+H and Shift+L (or Enter) step through all, ${targets.slice(1).join(', ')}`),
           step: delta => stepTarget(delta), target: true }] : []),
+        { icon: kind === 'lyrics' ? VISUALIZER_ICONS.lyrics : VISUALIZER_ICONS.glava, inlineIcon: this.fork, tool: true, label: `show: ${PRESET_KIND_WORDS[kind]}`, caption: `${PRESET_KIND_WORDS[kind]} (${names.length})`, key: KIND_KEY,
+          about: escapeMarkup(`${kind === 'lyrics' ? 'the presets with lyrics' : 'the presets without lyrics'}; Enter, Shift+H and Shift+L go to the ${PRESET_KINDS.filter(other => other !== kind).map(other => `${everyName.filter(name => kinds[name] === other).length} ${PRESET_KIND_WORDS[other]}`)}. random now picks from the ones shown`),
+          step: stepKind, kind: true },
         ...random,
         ...(tried ? [{ icon: VISUALIZER_ICONS.save, inlineIcon: this.fork, tool: true, label: 'keep', caption: `keep ${label(current)}`, ...described(current),
           ...(this.fork && !target ? { about: `${escapeMarkup(`keeps ${current ?? 'none'}, which the automatic preset then holds`)}\n${presetAbout(current, about(current))}` } : {}) }] : []),
@@ -3176,6 +3192,10 @@ export class MenuCommand {
       }
       if (entries[picked]?.target) {
         stepTarget(1);
+        continue;
+      }
+      if (picked.key === KIND_KEY || entries[picked]?.kind) {
+        stepKind();
         continue;
       }
       const button = picked.key ? random.find(entry => entry.key === picked.key) : random.find(entry => entry === entries[picked]);

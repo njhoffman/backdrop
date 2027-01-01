@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.137.0] - 2027-01-01
+
+### Changed
+
+- The presets are split into visualizer only and with lyrics. The menu's load preset shows one group at a time, opening on the one of the
+  preset in use; `t`, or the button naming the group, goes to the other, and `random now` picks from the group shown. The web page and
+  `backdrop visualizer preset` list them under two headings.
+
 ## [3.136.0] - 2027-01-01
 
 ### Added

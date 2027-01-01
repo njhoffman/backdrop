@@ -73,7 +73,12 @@ function render(next, changed = null) {
   enabled.disabled = !next.running;
 
   const preset = $('#preset');
-  preset.replaceChildren(new Option('None', ''), ...next.presets.map(({ name, source }) => new Option(`${name} (${source})`, name)));
+  preset.replaceChildren(new Option('None', ''), ...byKind(next.presets).map(([title, group]) => {
+    const options = document.createElement('optgroup');
+    options.label = title;
+    options.append(...group.map(({ name, source }) => new Option(`${name} (${source})`, name)));
+    return options;
+  }));
   preset.value = next.preset ?? '';
   preset.disabled = !next.running;
   renderGallery(next);
@@ -373,9 +378,19 @@ function presetCard({ name, description, details = [], summary, animation = null
   return card;
 }
 
+// The presets' two groups, each under its heading
+const KINDS = [['visualizer', 'Visualizer only'], ['lyrics', 'With lyrics']];
+const byKind = presets => KINDS.map(([kind, title]) => [title, presets.filter(preset => (preset.kind ?? 'visualizer') === kind)]).filter(([, group]) => group.length);
+
+function galleryTitle(title, count) {
+  const heading = document.createElement('h3');
+  heading.textContent = `${title} (${count})`;
+  return heading;
+}
+
 function renderGallery(next) {
   const none = { name: null, description: 'No preset: the visualizer section as the config file sets it', summary: next.none?.summary ?? null, screenshot: null };
-  const shown = [none, ...next.presets].map(preset => presetCard(preset, next));
+  const shown = [presetCard(none, next), ...byKind(next.presets).flatMap(([title, group]) => [galleryTitle(title, group.length), ...group.map(preset => presetCard(preset, next))])];
   keepFocus($('#gallery'), element => element.dataset.preset, () => $('#gallery').replaceChildren(...shown));
 }
 

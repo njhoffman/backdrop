@@ -15,7 +15,7 @@ import { lyricLookChanges, lyricLookFields, lyricLooks, textOf } from '../visual
 import { pageSleeveVersion, readStyleDefaults, sleeveCommand } from '../visualizer/sleeveVersion.js';
 import { STYLE_GROUPS, styleFields } from '../visualizer/styleFields.js';
 import {
-  ANCHORS, MODULES, PALETTE_PICKS, PROJECTM_TRAITS, commandSetting, deepMerge, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, instanceLook, instanceRaw, lookAsPreset, presetInfo, presetsOf, monitorLive, presetSummary, visualizerSettings
+  ANCHORS, MODULES, PALETTE_PICKS, PROJECTM_TRAITS, commandSetting, deepMerge, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, instanceLook, instanceRaw, lookAsPreset, presetInfo, presetKind, presetsOf, monitorLive, presetSummary, visualizerSettings
 } from '../visualizer/settings.js';
 
 // The running visualizer's look, its presets and live changes, for the rofi menu and the web interface's Visualizer page
@@ -130,7 +130,7 @@ export class VisualizerService {
       // moving cover is drawn (or null), and when its screenshot was taken (ms, or null: none yet), which
       // /visualizer-shots/<name>.jpg serves
       presets: Object.keys(presetsOf(section)).filter(name => !this.reserved(state).includes(name) || name === options.preset).map(name => ({
-        name, source: own[name] ? (BUILTIN_PRESETS[name] ? 'config, over the built-in one' : 'config') : 'built in',
+        name, kind: presetKind(section, name), source: own[name] ? (BUILTIN_PRESETS[name] ? 'config, over the built-in one' : 'config') : 'built in',
         description: details[name].description, details: details[name].details, summary: details[name].summary,
         animation: details[name].animation, screenshot: details[name].shot?.mtime ?? null
       })),

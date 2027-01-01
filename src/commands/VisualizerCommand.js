@@ -6,7 +6,7 @@ import { AUTO_SETTING, DEFAULT_PREFER, PREFER_SETTING } from '../display/daemon/
 import { reservedMessage, reservedPresets } from '../display/daemon/Screensaver.js';
 import { DisplayControl } from '../display/DisplayControl.js';
 import { sendControl } from '../display/control.js';
-import { presetsOf, visualizerSettings } from '../visualizer/settings.js';
+import { PRESET_KINDS, presetKind, presetsOf, visualizerSettings } from '../visualizer/settings.js';
 import { AUTO_VALUES, PREFER_VALUES, PROJECTM_COMMANDS, RATE_VALUES } from './actions.js';
 import { ratePreset, ratingValue, ratingWords, readRatings, stepRated } from '../visualizer/presetRatings.js';
 import { LABEL_MODES } from '../config/schema.js';
@@ -26,6 +26,8 @@ export { VISUALIZER_ACTIONS };
 const RELOAD_TIMEOUT_MS = 5000;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+const PRESET_KIND_TITLES = { visualizer: 'Visualizer only', lyrics: 'With lyrics' };
 
 export class VisualizerCommand {
   constructor(config, database, logger, {
@@ -143,11 +145,16 @@ export class VisualizerCommand {
     const reserved = reservedPresets(this.config.get(), Boolean(state?.screensaver?.active));
     const ratings = readRatings(this.database);
     if (!name && !delta && !clear) {
-      for (const preset of names) {
-        const note = reserved.includes(preset) ? fmt.dim('  (screensaver only)') : '';
-        const monitors = Object.keys(assigned).filter(key => assigned[key] === preset).sort();
-        const on = monitors.length ? fmt.dim(`  (${monitors.join(', ')})`) : '';
-        out.print(`${preset === active ? fmt.bold(`* ${preset}`) : `  ${preset}`}${on}${ratings[preset] === undefined ? '' : fmt.dim(`  rated ${ratings[preset]}`)}${note}`);
+      // Visualizer only and with lyrics apart, each in the order next goes through them all
+      for (const kind of PRESET_KINDS) {
+        const group = names.filter(preset => presetKind(section, preset) === kind);
+        if (group.length) out.print(fmt.bold(`${PRESET_KIND_TITLES[kind]} (${group.length})`));
+        for (const preset of group) {
+          const note = reserved.includes(preset) ? fmt.dim('  (screensaver only)') : '';
+          const monitors = Object.keys(assigned).filter(key => assigned[key] === preset).sort();
+          const on = monitors.length ? fmt.dim(`  (${monitors.join(', ')})`) : '';
+          out.print(`${preset === active ? fmt.bold(`* ${preset}`) : `  ${preset}`}${on}${ratings[preset] === undefined ? '' : fmt.dim(`  rated ${ratings[preset]}`)}${note}`);
+        }
       }
       out.detail('Switch with `backdrop visualizer preset NAME`, `--next`, `--previous`, or `--clear` for visualizer.preset; `-m MONITOR` for one monitor');
       return;

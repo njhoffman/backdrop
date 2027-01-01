@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { SLEEVE_COVERS, animationInfo, glavaFramerate, applyLive, liveTarget, lookOn, lookOfInstance, coverShown, instanceLook, layoutFor, lookAsPreset, lookInstances, lookWallpaper, presetInfo, presetSummary, presetsOf, resolveGeometry, visualizerSettings, enginesOf, resolveArea } from '../../src/visualizer/settings.js';
+import { SLEEVE_COVERS, animationInfo, glavaFramerate, applyLive, liveTarget, lookOn, lookOfInstance, coverShown, instanceLook, layoutFor, lookAsPreset, lookInstances, lookWallpaper, presetInfo, presetKind, presetSummary, presetsOf, resolveGeometry, visualizerSettings, enginesOf, resolveArea } from '../../src/visualizer/settings.js';
 import { BUILTIN_PRESETS } from '../../src/visualizer/presets.js';
 import { makeConfig } from '../helpers/fakes.js';
 
@@ -932,6 +932,10 @@ describe('visualizer settings', () => {
     });
 
     it('sums a preset up from its instances, counting repeats, for one without a description', () => {
+      expect(['party', 'radials', 'cover-radials', 'screensaver-instrumental', 'lyrics', 'artist-stage', 'screensaver-projectm'].map(name => presetKind({}, name)))
+        .to.deep.equal(['visualizer', 'visualizer', 'visualizer', 'visualizer', 'lyrics', 'lyrics', 'lyrics']);
+      const mine = { page: { engine: 'sleeve' }, hidden: { instances: [{ name: 'a', engine: 'sleeve', visible: false }] }, blank: { visible: false } };
+      expect(Object.keys(mine).map(name => presetKind({ presets: mine }, name))).to.deep.equal(['lyrics', 'visualizer', 'visualizer']);
       expect(presetSummary({}, 'party')).to.equal('bars (bottom) · radial (center)');
       expect(presetSummary({}, 'screensaver-instrumental')).to.equal('lyrics (full screen) · bars (bottom bar) · radial (own area) ×2');
       expect(presetSummary({}, 'lyrics-stage')).to.equal('lyrics (full screen) · bars (below beside lyrics) · radial (beside lyrics) · no wallpaper');
