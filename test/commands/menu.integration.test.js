@@ -264,9 +264,9 @@ async function startXvfb(attempts = 3) {
         }
       };
       const config = makeConfig({ 'paths.runtime': runtime, 'paths.thumbnails': thumbs, 'menu.workspace': false, 'visualizer.enabled': true });
-      // p opens load preset, seven Rights and i inspect ring (random, randomize, none, subtle, bars, graph, radials, ring), Escape goes back
+      // p opens load preset, which starts on none, the preset shown; five Rights and i inspect ring (random, randomize, none, subtle, bars, graph, radials, ring), Escape goes back
       // to the list, Escape leaves load, Escape closes
-      const view = driven(panelView, ['p', 'Right Right Right Right Right Right Right i', 'Escape', 'Escape', 'Escape']);
+      const view = driven(panelView, ['p', 'Right Right Right Right Right i', 'Escape', 'Escape', 'Escape']);
       const command = new MenuCommand(config, db, silentLogger, {
         display, rating: {}, view, thumbnail: async () => null, workspace: async () => async () => {}, control: async () => ({ monitors, visualizer })
       });
