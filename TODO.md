@@ -139,7 +139,7 @@ Categories: risk cleanup contract security
 - [x] **Pre-calculate average brightness.** (p3) [feature] (added 2026-10-31) (done 2027-01-01 03:27) Each item is measured once (3.141.0: brightness, contrast,
       color, detail, main colors, motion and how uneven it is; `look:` tags for the filters), and wallpapers and projectM presets can be evened out by it
       (3.142.0, `display.even_out`; projectM needs milkglass 0.13).
-- [ ] **Evening out goes by what a projectM preset drew for the analysis, not by what it draws now.** (p2) [bug] (added 2027-01-01) "Serge + cope - the
+- [x] **Evening out goes by what a projectM preset drew for the analysis, not by what it draws now.** (p2) [bug] (added 2027-01-01) (done 2027-01-01 03:50) "Serge + cope - the
       drain" is 0.63 bright in `~/.local/share/milkglass/analysis` (made-up music) and about 0.11 on screen with a song, lyrics panel included, so `display.even_out`
       at 100 darkened it to 0.05. Fix: milkglass measures its own frames (a small mipmap of its texture, a few times a second) and eases its level toward a
       target backdrop sends (`even BRIGHTNESS COLOR STRENGTH`), which also follows presets that change with the music; `presetLevel` then only serves

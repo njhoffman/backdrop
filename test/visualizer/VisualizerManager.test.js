@@ -1932,6 +1932,19 @@ describe('VisualizerManager', () => {
           expect(sent.slice(2)).to.deep.equal(['level 0.5 0.5', 'level off']);
         });
 
+        it('leaves the evening out to milkglass from 0.14, which goes by what it draws', async () => {
+          version = '0.14.0';
+          await start();
+          let percent = 50;
+          manager.evenOut = () => percent;
+          sent.length = 0;
+          await say({ event: 'preset', file: '/p/a.milk', numbers: { brightness: 0.7, color: 0.5 } });
+          await say({ event: 'preset', file: '/p/b.milk' });
+          percent = 0;
+          manager.applyLevels();
+          expect(sent).to.deep.equal(['even 0.35 0.25 0.5', 'even off']);
+        });
+
         it('reports each preset it shows, unless projectm.notify is off', async () => {
           config.set('visualizer.instances', [{ name: 'pm', engine: 'projectm', placement: { anchor: 'fill' }, projectm: { preset_path: '/p' } }]);
           await start();

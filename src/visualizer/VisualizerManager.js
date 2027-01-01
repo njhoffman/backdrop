@@ -1,5 +1,4 @@
 import path from 'path';
-import { presetLevel } from '../display/evening.js';
 import { withX11 } from '../display/x11.js';
 import { X11Watcher } from '../display/X11Watcher.js';
 import { readGlavaVersion } from './GlavaVisualizer.js';
@@ -626,12 +625,10 @@ export class VisualizerManager {
     await this.applyLightened();
   }
 
-  // Takes the projectM preset showing toward the even brightness and color (display.even_out), by what milkglass (0.13) says of it
+  // Takes projectM toward the even brightness and color (display.even_out), as its milkglass can (levelLine)
   applyLevel(entry) {
-    if (!entry.adapter?.levels || !this.current(entry)) return;
-    const { brightness, saturation } = presetLevel(entry.numbers, this.evenOut());
-    const line = brightness === 1 && saturation === 1 ? 'level off' : `level ${brightness} ${saturation}`;
-    if (line === (entry.level ?? 'level off')) return;
+    const line = this.current(entry) ? entry.adapter?.levelLine?.(entry.numbers, this.evenOut()) ?? null : null;
+    if (line === null || line === entry.level || (!entry.level && line.endsWith(' off'))) return;
     entry.level = line;
     this.sendCommands(entry, [line]);
   }

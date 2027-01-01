@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.142.1] - 2027-01-01
+
+### Fixed
+
+- Evening out goes by what a projectM preset draws at the time, with milkglass 0.14: one that a song left dark was darkened further, since its analysis, with
+  made-up music, had found it bright. Presets need no analysis for it any more.
+
 ## [3.142.0] - 2027-01-01
 
 ### Added

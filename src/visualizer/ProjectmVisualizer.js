@@ -1,3 +1,4 @@
+import { EVEN_BRIGHTNESS, EVEN_COLOR, presetLevel } from '../display/evening.js';
 import os from 'os';
 import path from 'path';
 
@@ -19,6 +20,8 @@ const DEAL_VERSION = [0, 6, 0];
 const RETRY_VERSION = [0, 7, 0];
 // It evens out (level), and says what was measured of a preset
 const LEVEL_VERSION = [0, 13, 0];
+// It evens out by what it draws as it goes (even)
+const EVEN_VERSION = [0, 14, 0];
 // Before 0.12 it knew the trait sound by this name, which later ones still take
 const OLD_TRAITS = { sound: 'follows the sound', '-sound': '-follows the sound' };
 const traitWords = traits => traits.map(trait => OLD_TRAITS[trait] ?? trait).join('|');
@@ -65,6 +68,7 @@ export class ProjectmVisualizer {
     this.deals = false;
     this.retries = false;
     this.levels = false;
+    this.evens = false;
     // Under load (VisualizerManager.setLightened)
     this.lowered = false;
   }
@@ -144,6 +148,15 @@ export class ProjectmVisualizer {
     ];
   }
 
+  // The stdin line that evens it out by percent: milkglass does it by what it draws from 0.14, before that by the numbers of
+  // the preset showing; null for one that cannot
+  levelLine(numbers, percent) {
+    if (this.evens) return percent > 0 ? `even ${EVEN_BRIGHTNESS} ${EVEN_COLOR} ${percent / 100}` : 'even off';
+    if (!this.levels) return null;
+    const { brightness, saturation } = presetLevel(numbers, percent);
+    return brightness === 1 && saturation === 1 ? 'level off' : `level ${brightness} ${saturation}`;
+  }
+
   // The stdin lines that move its window
   placeLines(monitor, { x, y, width, height }) {
     return [`geometry ${width}x${height}+${x}+${y}`];
@@ -189,6 +202,7 @@ export class ProjectmVisualizer {
     this.deals = false;
     this.retries = false;
     this.levels = false;
+    this.evens = false;
     const { projectm } = this.instance;
     if (!this.exec || !mayUseMilkglass(projectm)) return;
     try {
@@ -200,6 +214,7 @@ export class ProjectmVisualizer {
       this.deals = this.takesCommands && atLeast(version, DEAL_VERSION);
       this.retries = this.takesCommands && atLeast(version, RETRY_VERSION);
       this.levels = this.takesCommands && atLeast(version, LEVEL_VERSION);
+      this.evens = this.takesCommands && atLeast(version, EVEN_VERSION);
     } catch {
       // Not installed
     }

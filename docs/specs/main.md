@@ -138,7 +138,8 @@ IPC socket) would break a wallpaper.
   by its measured numbers (Looks), as mpv's `gamma`, which `contrast` (the dims) and `brightness` (the fades) leave free, and `saturation`, which mpv has only for
   YUV pictures (not PNG or GIF). The exponent stays within 0.55 to 2.4, so the extremes come closer without washing out. An item not measured yet is measured when
   it shows. The veil and the colors picked from the wallpaper are worked out from its sample at that level (`levelSample`, which matches what mpv draws).
-  projectM presets get milkglass's `level` (0.13) by the `numbers` of its `preset` event; one not analyzed is as drawn. A stream is left as it is.
+  projectM presets are evened out by milkglass itself (`even`, 0.14), which looks at what it draws four times a second: a preset's analysis, of made-up music, can
+  be far from what a song makes of it. An older one (0.13) gets `level` by the `numbers` of its `preset` event, as drawn when not analyzed. A stream is left as it is.
 - **Night dim:** `display.night_dim` (`{ time: 22:00-06:00, dim: 30 }`, null by default) is one more dim in
   `Dims.shownDim`'s maximum with the item's and the music dim; `Dims.scheduleNight` keeps a timer for its next start or
   end, which fades every wallpaper to its dim (`applyDims`), and a saved change sets it again.
