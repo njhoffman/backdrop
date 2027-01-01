@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.132.0] - 2026-12-31
+
+### Added
+
+- Ten veils that play with focus (they need sleeve 0.115.0; 0.115.1 also keeps the dark layer behind the lyrics off where
+  the picture is soft): `focus-pull` (the turning cover comes into focus and melts into color again), `focus-trade` (one copy
+  sharpens as the other melts), `sharp-over-soft`, `sharp-in-haze`, `sharp-in-shadow` and `bokeh` (one copy sharp and one
+  blurred, mixed four ways), `focus-rim` (sharp at the edges, soft under the lyrics), `focus-lens` (the reverse),
+  `focus-sweep` (a band of focus drifting across) and `develop` (each song's cover sharpens once from its colors, like a
+  photograph). They are in the menu's veils and covers, and as `cover` in the config.
+- Seven presets of them: `lyrics-focus-pull`, `lyrics-focus-trade`, `lyrics-sharp-over-soft`, `lyrics-bokeh`, `lyrics-focus-rim`,
+  `lyrics-focus-sweep` and `lyrics-develop`.
+
 ## [3.131.1] - 2026-12-31
 
 ### Fixed

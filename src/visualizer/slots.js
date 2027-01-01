@@ -335,10 +335,13 @@ export const NOW_COVER_SPINS = { still: '0s', slow: '16s', record: '8s', fast: '
 // start and in ctl display alike): the opacities (0.78), the panel's look (0.80), the song fade (0.81) and the panel's
 // halo (0.82). The soft backings (0.79) are not here: older sleeves take their names and ignore them. The menu offers
 // the same by their fields' since.
+// The cover shaders' soft focus, and the blends of the swirl's copies
+export const SOFT_FOCUS_SINCE = [0, 115];
 export const SLEEVE_STYLE_SINCE = [
   [/^--(?:lyrics|lyrics-current|lyrics-coming|lyrics-past|lyrics-glow|background|now|now-cover|now-text)-opacity$/, PART_OPACITIES_SINCE],
   [/^--now-(?:text-scale|cover-scale|color|color-dim|glow|weight|title-weight|background|background-[a-z-]+)$/, NOW_STYLE_SINCE],
   [/^--song-fade$/, SONG_FADE_SINCE],
+  [/^--(?:lyrics-)?art-soft(?:-[a-z]+)?$|^--(?:lyrics-)?swirl-blend$/, SOFT_FOCUS_SINCE],
   [/^--now-halo(?:-size)?$/, NOW_HALO_SINCE],
   [/^--lyrics-count-in$/, COUNT_IN_SINCE],
   [/^--lyrics-backing-(?:size|opacity)$/, BACKING_VOCALS_SINCE],

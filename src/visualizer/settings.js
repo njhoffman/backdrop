@@ -69,7 +69,10 @@ const BLURRED_COVER = {
   '--swirl-period': '60', '--swirl-size': '2',
   // sleeve's own defaults for the swirls' other names, set so that every cover sets the same names and a switch from a
   // Sunamu cover leaves none of its own behind
-  '--swirl-delay': '10', '--swirl-brightness': '0.5', '--swirl-timing': 'ease-in-out', '--swirl-blur': '180px', '--swirl-tint': 'none'
+  '--swirl-delay': '10', '--swirl-brightness': '0.5', '--swirl-timing': 'ease-in-out', '--swirl-blur': '180px', '--swirl-tint': 'none',
+  // The soft focus and the blends of sleeve 0.115.0 (slots.js SOFT_FOCUS_SINCE; not sent to an older one), off
+  '--swirl-blend': 'exclusion', '--flow-zoom': '1.4', '--flow-resolution': '0.25', '--art-soft': '0', '--art-soft-second': 'auto', '--art-soft-to': 'none',
+  '--art-soft-period': '40', '--art-soft-phase': '0', '--art-soft-repeat': 'infinite', '--art-soft-shape': 'even', '--art-soft-edge': '0.8'
 };
 const SWIRL_COVER = {
   ...BLURRED_COVER, '--art-animation': 'sleeve-art-swirl', '--art-opacity': '1', '--art-dim': '0', '--art-saturation': '1.5',
@@ -86,6 +89,12 @@ const SUNAMU_COVER = {
 const SOFT_COVER = { ...SUNAMU_COVER, '--swirl-blur': '50px', '--swirl-brightness': '0.75', '--art-saturation': '1.25', '--art-opacity': '0.75' };
 // Unblurred copies turning evenly: the cover's own shapes in an exclusion collage
 const SHARP_SUNAMU_COVER = { ...SUNAMU_COVER, '--swirl-blur': '0px', '--swirl-brightness': '1', '--art-saturation': '1', '--art-opacity': '0.5', '--swirl-timing': 'linear' };
+// Soft focus (sleeve 0.115.0): the cover is given sharp to the shader, which blurs it as it draws, so the blur can move
+// and differ between the copies and over the picture. At most 0.36 ms of a GTX 960 a frame at 1440p (2026-12-31). An
+// older sleeve leaves the focus out and shows the sharp copies turning or warping
+const SHARP_DRAWN = { '--art-size': '1024', '--art-blur': '0', '--flow-resolution': '0.5', '--art-opacity': '1', '--art-dim': '0.1', '--art-saturation': '1.2' };
+const TURNING_FOCUS = { ...BLURRED_COVER, ...SHARP_DRAWN, '--art-animation': 'sleeve-art-swirl', '--swirl-size': '1.2' };
+const FLOWING_FOCUS = { ...BLURRED_COVER, ...SHARP_DRAWN, '--art-animation': 'sleeve-art-flow', '--flow-zoom': '1.2' };
 export const SLEEVE_COVERS = {
   blurred: BLURRED_COVER,
   // The blurred cover warping slowly (WebGL)
@@ -109,7 +118,23 @@ export const SLEEVE_COVERS = {
   'sharp-tinted': { ...SHARP_SUNAMU_COVER, '--swirl-tint': 'cover' },
   collage: { ...SHARP_SUNAMU_COVER, '--swirl-brightness': '1.4' },
   'collage-tinted': { ...SHARP_SUNAMU_COVER, '--swirl-brightness': '1.4', '--swirl-tint': 'cover' },
-  duotone: { ...SHARP_SUNAMU_COVER, '--swirl-tint': '#4a6a9a' }
+  duotone: { ...SHARP_SUNAMU_COVER, '--swirl-tint': '#4a6a9a' },
+  // Both copies coming into focus and melting into color again
+  'focus-pull': { ...TURNING_FOCUS, '--swirl-brightness': '0.7', '--art-soft': '0.8', '--art-soft-to': '0' },
+  // One copy sharpening as the other melts
+  'focus-trade': { ...TURNING_FOCUS, '--swirl-blend': 'average', '--swirl-brightness': '1.1', '--art-soft': '0.75', '--art-soft-to': '0', '--art-soft-phase': '0.5' },
+  // One copy sharp and one soft, held so, in four blends: contrast, light, shade, and whichever is lighter
+  'sharp-over-soft': { ...TURNING_FOCUS, '--swirl-blend': 'overlay', '--swirl-brightness': '1', '--art-soft': '0.7', '--art-soft-second': '0' },
+  'sharp-in-haze': { ...TURNING_FOCUS, '--swirl-blend': 'screen', '--swirl-brightness': '0.6', '--art-soft': '0.75', '--art-soft-second': '0.05' },
+  'sharp-in-shadow': { ...TURNING_FOCUS, '--swirl-blend': 'multiply', '--swirl-brightness': '1.3', '--art-soft': '0.6', '--art-soft-second': '0.1' },
+  bokeh: { ...TURNING_FOCUS, '--swirl-blend': 'lighten', '--swirl-brightness': '0.8', '--art-soft': '0.7', '--art-soft-second': '0.1' },
+  // Sharp around the edges and soft in the middle, where the lyrics are; and the reverse
+  'focus-rim': { ...TURNING_FOCUS, '--swirl-blend': 'average', '--swirl-brightness': '1', '--art-soft-shape': 'rim', '--art-soft-edge': '0.85' },
+  'focus-lens': { ...FLOWING_FOCUS, '--art-soft-shape': 'lens', '--art-soft-edge': '0.85' },
+  // A band of focus crossing the soft cover
+  'focus-sweep': { ...FLOWING_FOCUS, '--art-soft-shape': 'sweep', '--art-soft-period': '30' },
+  // Each song's cover starts as its colors and sharpens over 15 s, then stays
+  develop: { ...FLOWING_FOCUS, '--art-soft': '1', '--art-soft-to': '0', '--art-soft-repeat': 'once', '--art-soft-period': '30' }
 };
 // Whether an instance's look (instanceLook) draws the cover, so that its cover can be picked: a veil or a
 // see-through page shows none
@@ -1279,10 +1304,36 @@ export function animationInfo(section = {}, name) {
   if (animation === 'sleeve-art-swirl-css') {
     return `CSS swirl (Sunamu's, full-resolution cover): ${common()}, blur ${value('--swirl-blur', '180px')}, ${turn()}, ${tint()}`;
   }
+  // The soft focus: each copy's blur, where it goes and where in the picture it is sharp; '' without one
+  const focus = () => {
+    const percent = text => `${Math.round(Number(text) * 100)}%`;
+    const soft = value('--art-soft', '0');
+    const second = value('--art-soft-second', 'auto');
+    const to = value('--art-soft-to', 'none');
+    const shape = value('--art-soft-shape', 'even');
+    const blend = value('--swirl-blend', 'exclusion');
+    const parts = [];
+    if (second !== 'auto') parts.push(`one copy ${percent(soft)} soft, the other ${percent(second)}`);
+    else if (to !== 'none') parts.push(`from ${percent(soft)} soft to ${percent(to)}`);
+    else if (Number(soft) > 0) parts.push(`${percent(soft)} soft`);
+    if (to !== 'none') {
+      const period = Number(value('--art-soft-period', '40'));
+      parts.push(value('--art-soft-repeat', 'infinite') === 'once' ? `once a song over ${period / 2} s` : `and back every ${period} s`);
+      if (Number(value('--art-soft-phase', '0')) > 0) parts.push('the copies in turn');
+    }
+    if (shape !== 'even') {
+      const where = { lens: 'sharp in the middle', rim: 'sharp at the edges', sweep: `a sharp band crossing every ${value('--art-soft-period', '40')} s` }[shape] ?? shape;
+      parts.push(`${where}, ${percent(value('--art-soft-edge', '0.8'))} soft elsewhere`);
+    }
+    if (animation === 'sleeve-art-swirl' && blend !== 'exclusion') parts.push(`copies mixed by ${blend}`);
+    return parts.length ? `; focus: ${parts.join(', ')}` : '';
+  };
+  const drawn = () => `cover drawn at ${value('--art-size', '64')} px, blurred ${value('--art-blur', '6')}`;
   if (animation === 'sleeve-art-swirl') {
-    return `Shader swirl (cover drawn at ${value('--art-size', '64')} px, blurred ${value('--art-blur', '6')}, at a quarter resolution and 30 fps): ${common()}, ${turn()}`;
+    const resolution = { 0.25: 'a quarter', 0.5: 'half' }[value('--flow-resolution', '0.25')] ?? `${value('--flow-resolution', '0.25')} of the`;
+    return `Shader swirl (${drawn()}, at ${resolution} resolution and 30 fps): ${common()}, ${turn()}${focus()}`;
   }
-  if (animation === 'sleeve-art-flow') return `Flow: the cover drawn at ${value('--art-size', '64')} px, blurred ${value('--art-blur', '6')}, slowly warping`;
+  if (animation === 'sleeve-art-flow') return `Flow: the ${drawn()}, slowly warping${focus()}`;
   return null;
 }
 

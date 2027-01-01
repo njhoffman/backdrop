@@ -322,7 +322,17 @@ const VEIL_ABOUT = {
   'cover sharp-tinted': "unblurred copies turning evenly in the cover's dark accent: its shapes, faint, in deep fields",
   'cover collage': 'unblurred bright copies: a busy, patterned collage of the cover; better as a screensaver',
   'cover collage-tinted': 'the collage calmed toward one tone of the cover',
-  'cover duotone': 'unblurred copies in a fixed steel blue'
+  'cover duotone': 'unblurred copies in a fixed steel blue',
+  'cover focus-pull': 'the turning cover coming into focus and melting into color again, every 40 s (sleeve 0.115+)',
+  'cover focus-trade': 'two copies trading focus: one sharpens as the other melts (sleeve 0.115+)',
+  'cover sharp-over-soft': 'a sharp copy turning over a soft one, deep and contrasty (sleeve 0.115+)',
+  'cover sharp-in-haze': 'a sharp copy showing faintly through the light of a soft one (sleeve 0.115+)',
+  'cover sharp-in-shadow': 'a sharp copy lit and shaded by a soft one; the darkest of them (sleeve 0.115+)',
+  'cover bokeh': 'a sharp copy with the lights of a soft one glowing over it (sleeve 0.115+)',
+  'cover focus-rim': 'sharp around the edges, soft in the middle under the lyrics (sleeve 0.115+)',
+  'cover focus-lens': 'sharp in the middle, soft around it; better with the lyrics to a side (sleeve 0.115+)',
+  'cover focus-sweep': 'a band of focus drifting across the soft cover (sleeve 0.115+)',
+  'cover develop': "each song's cover developing like a photograph, from its colors to sharp in 15 s (sleeve 0.115+)"
 };
 
 // The choices of the pick menus, for their details: by the menu's name, then the value

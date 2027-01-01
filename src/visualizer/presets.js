@@ -827,6 +827,49 @@ const PRESETS = {
     details: ['Needs sleeve 0.101.0 or later.'],
     wallpaper: false,
     instances: page({ ...MIDDLE, background: 'cover', cover: 'blurred', lyrics_word_effects: 'focus', ...STRIP })
+  },
+  // Soft focus (sleeve 0.115.0): one sleeve page each, told apart by the cover alone
+  'lyrics-focus-pull': {
+    description: 'Two turning covers coming into focus and melting into color again, lyrics over a song strip',
+    details: ['Needs sleeve 0.115.0 or later: an older one shows the sharp cover moving, with no soft focus.'],
+    wallpaper: false,
+    instances: page({ ...MIDDLE, background: 'cover', cover: 'focus-pull', ...STRIP })
+  },
+  'lyrics-focus-trade': {
+    description: 'Two turning covers trading focus, one sharpening as the other melts, lyrics over a song strip',
+    details: ['Needs sleeve 0.115.0 or later: an older one shows the sharp cover moving, with no soft focus.'],
+    wallpaper: false,
+    instances: page({ ...MIDDLE, background: 'cover', cover: 'focus-trade', ...STRIP })
+  },
+  'lyrics-sharp-over-soft': {
+    description: 'A sharp cover turning over a soft one, deep in color, lyrics over a song strip',
+    details: ['Needs sleeve 0.115.0 or later: an older one shows the sharp cover moving, with no soft focus.'],
+    wallpaper: false,
+    instances: page({ ...MIDDLE, background: 'cover', cover: 'sharp-over-soft', ...STRIP })
+  },
+  'lyrics-bokeh': {
+    description: 'A sharp cover under the soft glowing lights of another, lyrics over a song strip',
+    details: ['Needs sleeve 0.115.0 or later: an older one shows the sharp cover moving, with no soft focus.'],
+    wallpaper: false,
+    instances: page({ ...MIDDLE, background: 'cover', cover: 'bokeh', ...STRIP })
+  },
+  'lyrics-focus-rim': {
+    description: 'The cover sharp around the edges and soft under the lyrics, over a song strip',
+    details: ['Needs sleeve 0.115.0 or later: an older one shows the sharp cover moving, with no soft focus.'],
+    wallpaper: false,
+    instances: page({ ...MIDDLE, background: 'cover', cover: 'focus-rim', ...STRIP })
+  },
+  'lyrics-focus-sweep': {
+    description: 'A band of focus drifting across the soft cover, lyrics over a song strip',
+    details: ['Needs sleeve 0.115.0 or later: an older one shows the sharp cover moving, with no soft focus.'],
+    wallpaper: false,
+    instances: page({ ...MIDDLE, background: 'cover', cover: 'focus-sweep', ...STRIP })
+  },
+  'lyrics-develop': {
+    description: "Each song's cover developing like a photograph behind its lyrics, over a song strip",
+    details: ['Needs sleeve 0.115.0 or later: an older one shows the sharp cover moving, with no soft focus.'],
+    wallpaper: false,
+    instances: page({ ...MIDDLE, background: 'cover', cover: 'develop', ...STRIP })
   }
 };
 

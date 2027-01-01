@@ -220,9 +220,9 @@ describe('VisualizerCommand', () => {
       config.set('visualizer.presets', { calm: { opacity: 0.3 } });
       await running({ preset: 'ring' });
       await command().run('preset');
-      expect(lines.slice(0, 83)).to.deep.equal([
+      expect(lines.slice(0, 90)).to.deep.equal([
         '  subtle', '  bars', '  graph', '  radials', '* ring', '  wave', '  wave-mix', '  glow-bars', '  glow-tinted', '  glow-ring', '  halo', '  halo-spectrum', '  halo-drift', '  halo-nova', '  halo-circle-mist', '  halo-scope', '  radial-inferno', '  radial-embers', '  radial-sparks', '  circle-wave', '  bars-bass', '  aurora', '  bars-pulse', '  bars-channels', '  bassline', '  dunes', '  oscilloscope', '  halo-channels', '  halo-comets', '  halo-corner', '  radial-sun', '  duet', '  waterfall', '  spectrogram', '  embers', '  studio', '  edge-bars', '  meters', '  meters-stacked', '  dials-stacked', '  party', '  lyrics', '  lyrics-only', '  lyrics-side', '  lyrics-ticker', '  lyrics-veil', '  lyrics-blend', '  screensaver  (screensaver only)',
-        '  screensaver-instrumental  (screensaver only)', '  screensaver-projectm', '  lyrics-stage', '  lyrics-cover', '  lyrics-artist', '  artist-stage', '  lyrics-blurred-swirl', '  lyrics-blurred-swirl-tinted', '  lyrics-blurred-slow', '  lyrics-blurred-sunamu', '  lyrics-blurred-tinted', '  lyrics-blurred-soft', '  lyrics-blurred-soft-tinted', '  lyrics-blurred-soft-tinted-strip', '  lyrics-blurred-offset', '  lyrics-blurred-vivid', '  lyrics-blurred-vivid-strip', '  lyrics-sharp-tinted', '  lyrics-sharp-tinted-strip', '  lyrics-sharp-bright', '  lyrics-sharp-bright-tinted', '  lyrics-sharp-duotone', '  lyrics-sharp-duotone-strip', '  cover-radials', '  lyrics-now', '  lyrics-oval', '  lyrics-frosted', '  lyrics-fade', '  lyrics-record', '  lyrics-depth', '  lyrics-crawl', '  lyrics-neon', '  lyrics-typed', '  lyrics-focus', '  calm'
+        '  screensaver-instrumental  (screensaver only)', '  screensaver-projectm', '  lyrics-stage', '  lyrics-cover', '  lyrics-artist', '  artist-stage', '  lyrics-blurred-swirl', '  lyrics-blurred-swirl-tinted', '  lyrics-blurred-slow', '  lyrics-blurred-sunamu', '  lyrics-blurred-tinted', '  lyrics-blurred-soft', '  lyrics-blurred-soft-tinted', '  lyrics-blurred-soft-tinted-strip', '  lyrics-blurred-offset', '  lyrics-blurred-vivid', '  lyrics-blurred-vivid-strip', '  lyrics-sharp-tinted', '  lyrics-sharp-tinted-strip', '  lyrics-sharp-bright', '  lyrics-sharp-bright-tinted', '  lyrics-sharp-duotone', '  lyrics-sharp-duotone-strip', '  cover-radials', '  lyrics-now', '  lyrics-oval', '  lyrics-frosted', '  lyrics-fade', '  lyrics-record', '  lyrics-depth', '  lyrics-crawl', '  lyrics-neon', '  lyrics-typed', '  lyrics-focus', '  lyrics-focus-pull', '  lyrics-focus-trade', '  lyrics-sharp-over-soft', '  lyrics-bokeh', '  lyrics-focus-rim', '  lyrics-focus-sweep', '  lyrics-develop', '  calm'
       ]);
     });
 
@@ -252,7 +252,7 @@ describe('VisualizerCommand', () => {
     });
 
     it('wraps --next around from the last preset to the first', async () => {
-      await running({ preset: 'lyrics-focus' });
+      await running({ preset: 'lyrics-develop' });
       answer = answering();
       await command().run('preset', undefined, { next: true });
       expect((await fs.readJson(controlPath(dir))).preset).to.equal('subtle');

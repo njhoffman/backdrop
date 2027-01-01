@@ -2510,7 +2510,7 @@ describe('MenuCommand', () => {
       expect(veil.entries.map(entry => entry.label)).to.deep.equal(['strength ▸', 'disabled', 'follows brightness', 'muting', 'neutral shade', 'rich tint',
         'complement tint', 'adaptive', 'deep shade', 'gentle shade', 'light shade', 'dark', 'black', 'cover blurred', 'cover flow', 'cover swirl', 'cover sharp',
         'cover slow-swirl', 'cover sunamu', 'cover sunamu-tinted', 'cover soft', 'cover soft-tinted', 'cover offset', 'cover vivid', 'cover sharp-tinted',
-        'cover collage', 'cover collage-tinted', 'cover duotone', 'artist blurred', 'artist sharp', 'artist swirl', 'artist flow']);
+        'cover collage', 'cover collage-tinted', 'cover duotone', 'cover focus-pull', 'cover focus-trade', 'cover sharp-over-soft', 'cover sharp-in-haze', 'cover sharp-in-shadow', 'cover bokeh', 'cover focus-rim', 'cover focus-lens', 'cover focus-sweep', 'cover develop', 'artist blurred', 'artist sharp', 'artist swirl', 'artist flow']);
       expect(veil.entries.find(entry => entry.active)).to.equal(undefined);
       // The artist's pictures need sleeve 0.110.0; this one is older
       expect(veil.entries.find(entry => entry.label === 'artist sharp')).to.include({ disabled: true });
@@ -2791,7 +2791,7 @@ describe('MenuCommand', () => {
       expect(button(entryOf(shown[2], 'cover ▸'))).to.equal('cover swirl');
       expect(shown[3].prompt).to.equal('cover');
       expect(labels(shown[3])).to.deep.equal(['blurred', 'flow', 'swirl', 'sharp', 'slow-swirl', 'sunamu', 'sunamu-tinted', 'soft', 'soft-tinted', 'offset', 'vivid',
-        'sharp-tinted', 'collage', 'collage-tinted', 'duotone']);
+        'sharp-tinted', 'collage', 'collage-tinted', 'duotone', 'focus-pull', 'focus-trade', 'sharp-over-soft', 'sharp-in-haze', 'sharp-in-shadow', 'bokeh', 'focus-rim', 'focus-lens', 'focus-sweep', 'develop']);
       expect(shown[3].entries.find(entry => entry.active).label).to.equal('swirl');
       expect(requests).to.deep.equal([{ visualizer_set: { instance: 'lyrics', changes: { sleeve: { cover: 'sharp' } } } }]);
       expect(labels(shown.find(menu => menu.prompt === 'veiled'))).to.not.include('cover ▸');

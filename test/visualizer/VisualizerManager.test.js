@@ -107,7 +107,7 @@ describe('VisualizerManager', () => {
     expect(spawned).to.have.length(0);
     expect(prepared).to.deep.equal([]);
     expect(manager.summary()).to.deep.equal({
-      enabled: false, error: null, generation: 1, shot: null, preset: null, chosen: null, presets: ['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'wave-mix', 'glow-bars', 'glow-tinted', 'glow-ring', 'halo', 'halo-spectrum', 'halo-drift', 'halo-nova', 'halo-circle-mist', 'halo-scope', 'radial-inferno', 'radial-embers', 'radial-sparks', 'circle-wave', 'bars-bass', 'aurora', 'bars-pulse', 'bars-channels', 'bassline', 'dunes', 'oscilloscope', 'halo-channels', 'halo-comets', 'halo-corner', 'radial-sun', 'duet', 'waterfall', 'spectrogram', 'embers', 'studio', 'edge-bars', 'meters', 'meters-stacked', 'dials-stacked', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-ticker', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-artist', 'artist-stage', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'lyrics-oval', 'lyrics-frosted', 'lyrics-fade', 'lyrics-record', 'lyrics-depth', 'lyrics-crawl', 'lyrics-neon', 'lyrics-typed', 'lyrics-focus'], instances: ['main'], silenced: false, suspended: false, hidesWallpaper: false, hiddenWallpapers: [], monitorPresets: {}, autoMonitorPresets: {}, compositor: null, software: [], musicDim: 0, musicDims: {}, live: {}, sleevedVersion: null, sleevedSocket: null
+      enabled: false, error: null, generation: 1, shot: null, preset: null, chosen: null, presets: ['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'wave-mix', 'glow-bars', 'glow-tinted', 'glow-ring', 'halo', 'halo-spectrum', 'halo-drift', 'halo-nova', 'halo-circle-mist', 'halo-scope', 'radial-inferno', 'radial-embers', 'radial-sparks', 'circle-wave', 'bars-bass', 'aurora', 'bars-pulse', 'bars-channels', 'bassline', 'dunes', 'oscilloscope', 'halo-channels', 'halo-comets', 'halo-corner', 'radial-sun', 'duet', 'waterfall', 'spectrogram', 'embers', 'studio', 'edge-bars', 'meters', 'meters-stacked', 'dials-stacked', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-ticker', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-artist', 'artist-stage', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'lyrics-oval', 'lyrics-frosted', 'lyrics-fade', 'lyrics-record', 'lyrics-depth', 'lyrics-crawl', 'lyrics-neon', 'lyrics-typed', 'lyrics-focus', 'lyrics-focus-pull', 'lyrics-focus-trade', 'lyrics-sharp-over-soft', 'lyrics-bokeh', 'lyrics-focus-rim', 'lyrics-focus-sweep', 'lyrics-develop'], instances: ['main'], silenced: false, suspended: false, hidesWallpaper: false, hiddenWallpapers: [], monitorPresets: {}, autoMonitorPresets: {}, compositor: null, software: [], musicDim: 0, musicDims: {}, live: {}, sleevedVersion: null, sleevedSocket: null
     });
 
     config.set('visualizer.enabled', true);
@@ -1277,7 +1277,19 @@ describe('VisualizerManager', () => {
       await manager.setLive({ instance: 'main', changes: { sleeve: { cover: 'sharp' } } });
       expect(spawned).to.have.length(1);
       const sent = ctl.at(-1).filter(arg => arg.startsWith('--style='));
-      expect(sent).to.have.members(Object.entries(SLEEVE_COVERS.sharp).map(([name, value]) => `--style=${name}=${value}`));
+      // All but the soft focus, which that sleeve does not know
+      expect(sent).to.have.members(Object.entries(SLEEVE_COVERS.sharp).filter(([name]) => !/soft|blend/.test(name)).map(([name, value]) => `--style=${name}=${value}`));
+      await manager.stop();
+    });
+
+    it('sends a cover\'s soft focus to a sleeve that draws it', async () => {
+      config.set('visualizer.sleeve', { background: 'cover', cover: 'focus-trade' });
+      const manager = sleeveManager();
+      const exec = manager.exec;
+      manager.exec = async (file, args) => (args[0] === '--version' ? '0.115.0\n' : exec(file, args));
+      await manager.configure();
+      await manager.sync();
+      expect(spawned[0].args).to.include.members(['--style=--art-soft=0.75', '--style=--art-soft-to=0', '--style=--art-soft-phase=0.5', '--style=--swirl-blend=average']);
       await manager.stop();
     });
 
