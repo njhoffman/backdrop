@@ -221,15 +221,15 @@ describe('VisualizerCommand', () => {
       config.set('visualizer.presets', { calm: { opacity: 0.3 } });
       await running({ preset: 'ring' });
       await command().run('preset');
-      expect(lines.slice(0, 102)).to.deep.equal([
-        'Visualizer only (44)', '  subtle', '  bars', '  graph', '  radials', '* ring', '  wave', '  wave-mix', '  glow-bars', '  glow-tinted', '  glow-ring', '  halo', '  halo-spectrum', '  halo-drift', '  halo-nova', '  halo-circle-mist', '  halo-scope', '  radial-inferno', '  radial-embers', '  radial-sparks', '  circle-wave', '  bars-bass', '  aurora', '  bars-pulse', '  bars-channels', '  bassline', '  dunes', '  oscilloscope', '  halo-channels', '  halo-comets', '  halo-corner', '  radial-sun', '  duet', '  waterfall', '  spectrogram', '  embers', '  studio', '  edge-bars', '  meters', '  meters-stacked', '  dials-stacked', '  party', '  screensaver-instrumental  (screensaver only)', '  cover-radials', '  calm',
-        'With lyrics, panel left (12)', '  lyrics-blurred-sunamu', '  lyrics-blurred-tinted', '  lyrics-blurred-soft', '  lyrics-blurred-soft-tinted', '  lyrics-blurred-offset', '  lyrics-blurred-vivid', '  lyrics-sharp-tinted', '  lyrics-sharp-bright', '  lyrics-sharp-bright-tinted', '  lyrics-sharp-duotone', '  lyrics-now', '  lyrics-record',
-        'With lyrics, panel right (1)', '  lyrics-fade',
-        'With lyrics, left column (7)', '  lyrics-side', '  lyrics-veil', '  screensaver  (screensaver only)', '  screensaver-projectm', '  lyrics-stage', '  lyrics-cover', '  artist-stage',
-        'With lyrics, song below (18)', '  lyrics-only', '  lyrics-blurred-soft-tinted-strip', '  lyrics-blurred-vivid-strip', '  lyrics-sharp-tinted-strip', '  lyrics-sharp-duotone-strip', '  lyrics-oval', '  lyrics-frosted', '  lyrics-depth', '  lyrics-neon', '  lyrics-typed', '  lyrics-focus', '  lyrics-focus-pull', '  lyrics-focus-trade', '  lyrics-sharp-over-soft', '  lyrics-bokeh', '  lyrics-focus-rim', '  lyrics-focus-sweep', '  lyrics-develop',
+      expect(lines.slice(0, 113)).to.deep.equal([
+        'Visualizer only (45)', '  subtle', '  bars', '  graph', '  radials', '* ring', '  wave', '  wave-mix', '  glow-bars', '  glow-tinted', '  glow-ring', '  halo', '  halo-spectrum', '  halo-drift', '  halo-nova', '  halo-circle-mist', '  halo-scope', '  radial-inferno', '  radial-embers', '  radial-sparks', '  circle-wave', '  bars-bass', '  aurora', '  bars-pulse', '  bars-channels', '  bassline', '  dunes', '  oscilloscope', '  halo-channels', '  halo-comets', '  halo-corner', '  radial-sun', '  duet', '  waterfall', '  spectrogram', '  embers', '  studio', '  edge-bars', '  meters', '  meters-stacked', '  dials-stacked', '  party', '  screensaver-instrumental  (screensaver only)', '  artist-radials', '  cover-radials', '  calm',
+        'With lyrics, panel left (14)', '  artist-portrait', '  artist-swirl', '  lyrics-blurred-sunamu', '  lyrics-blurred-tinted', '  lyrics-blurred-soft', '  lyrics-blurred-soft-tinted', '  lyrics-blurred-offset', '  lyrics-blurred-vivid', '  lyrics-sharp-tinted', '  lyrics-sharp-bright', '  lyrics-sharp-bright-tinted', '  lyrics-sharp-duotone', '  lyrics-now', '  lyrics-record',
+        'With lyrics, panel right (2)', '  artist-fade', '  lyrics-fade',
+        'With lyrics, left column (8)', '  lyrics-side', '  lyrics-veil', '  screensaver  (screensaver only)', '  screensaver-projectm', '  lyrics-stage', '  lyrics-cover', '  artist-stage', '  artist-photo',
+        'With lyrics, song below (22)', '  lyrics-only', '  artist-oval', '  artist-horizon', '  artist-medallion', '  artist-pane', '  lyrics-blurred-soft-tinted-strip', '  lyrics-blurred-vivid-strip', '  lyrics-sharp-tinted-strip', '  lyrics-sharp-duotone-strip', '  lyrics-oval', '  lyrics-frosted', '  lyrics-depth', '  lyrics-neon', '  lyrics-typed', '  lyrics-focus', '  lyrics-focus-pull', '  lyrics-focus-trade', '  lyrics-sharp-over-soft', '  lyrics-bokeh', '  lyrics-focus-rim', '  lyrics-focus-sweep', '  lyrics-develop',
         'With lyrics, song and wave below (4)', '  lyrics-artist', '  lyrics-blurred-swirl', '  lyrics-blurred-swirl-tinted', '  lyrics-blurred-slow',
-        'With lyrics, song above (3)', '  lyrics', '  lyrics-blend', '  lyrics-strip-top',
-        'With lyrics, card above (1)', '  lyrics-tall',
+        'With lyrics, song above (4)', '  lyrics', '  lyrics-blend', '  artist-ghost', '  lyrics-strip-top',
+        'With lyrics, card above (2)', '  artist-ring', '  lyrics-tall',
         'With lyrics, lyrics alone (3)', '  lyrics-ticker', '  lyrics-crawl', '  lyrics-subtitles'
       ]);
     });
@@ -244,7 +244,7 @@ describe('VisualizerCommand', () => {
 
       // party is active now; --next goes to the next one without lyrics
       await command().run('preset', undefined, { next: true });
-      expect(await fs.readJson(controlPath(dir))).to.deep.equal({ pid: process.pid, preset: 'cover-radials' });
+      expect(await fs.readJson(controlPath(dir))).to.deep.equal({ pid: process.pid, preset: 'artist-radials' });
       await command().run('preset', undefined, { clear: true });
       expect(await fs.readJson(controlPath(dir))).to.deep.equal({ pid: process.pid, preset: null });
       expect(lines.at(-3)).to.include('Preset cleared');

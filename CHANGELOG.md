@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.157.0] - 2027-01-01
+
+### Added
+
+- Eleven presets with pictures of the artist, most beside or over the wallpaper rather than in its place: `artist-fade`, `artist-oval` and `artist-horizon` melt a
+  wide picture into the wallpaper behind the lyrics, `artist-photo` frames it, `artist-ghost` lays it faintly over the wallpaper, `artist-portrait`,
+  `artist-medallion` and `artist-ring` show the portrait (in a ring that moves with the music in the last), `artist-pane` and `artist-swirl` fill the screen, and
+  `artist-radials` is for songs without lyrics. An artist with no pictures shows the cover. Needs sleeve 0.110.0 or later.
+
 ## [3.156.1] - 2027-01-01
 
 ### Added

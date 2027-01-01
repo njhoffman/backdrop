@@ -410,7 +410,13 @@ variants, and under the cover in `lyrics-cover`; a panel (`full`) at the foot of
 and `lyrics-stage`, and beside them in the swirl looks; and a large `card` (cover, then the text and seek bar) in
 `lyrics-now` and `cover-radials`. Nine take up sleeve 0.100.0's containers and lettering and 0.101.0's word effects:
 `lyrics-oval`, `lyrics-frosted`, `lyrics-fade`, `lyrics-record`, `lyrics-depth`, `lyrics-crawl`, `lyrics-neon`,
-`lyrics-typed` and `lyrics-focus`; an older sleeve shows their layouts plain. Seven take up sleeve 0.116.0's soft focus, one page each told apart by its cover: `lyrics-focus-pull` (the turning cover comes into
+`lyrics-typed` and `lyrics-focus`; an older sleeve shows their layouts plain. Eleven show the artist (2027-01-01), nine of them as one part of the
+screen with the wallpaper round it: the wide picture behind the lyrics alone, fading out (`artist-fade` to the right, `artist-oval` all round, `artist-horizon`
+downward), whole in a frame beside them (`artist-photo`: `background: artist@0`, the window's own unseen, with `--art-fit: contain`) or faint over the
+wallpaper (`artist-ghost`); the portrait large (`artist-portrait`), small (`artist-medallion`), inside a ring (`artist-ring`, `portraitRing`: portrait and ring
+are both placed in pixels from the top, so they meet on any monitor) or between two (`artist-radials`, no lyrics). `artist-pane` (the cover blurred behind a
+pane of the artist) and `artist-swirl` hide the wallpaper. Pictures come from musicman on the machine whose sleeved serves the page; the cover stands in for an
+artist with none. Seven take up sleeve 0.116.0's soft focus, one page each told apart by its cover: `lyrics-focus-pull` (the turning cover comes into
 focus and melts again), `lyrics-focus-trade` (the two copies do so in turn), `lyrics-sharp-over-soft` and `lyrics-bokeh` (one
 copy held sharp, one soft), `lyrics-focus-rim` (sharp at the edges, soft under the lyrics), `lyrics-focus-sweep` (a band of
 focus crossing) and `lyrics-develop` (each song's cover sharpens once from its colors). The covers `sharp-in-haze`,

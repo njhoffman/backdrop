@@ -10,7 +10,7 @@ export const LAYOUTS = {
   below: { title: 'song below', about: 'Centered lyrics over the song along the bottom' },
   'below-visualizer': { title: 'song and wave below', about: 'Centered lyrics over the song and a visualizer along the bottom' },
   above: { title: 'song above', about: 'Centered lyrics under the song along the top' },
-  'card-above': { title: 'card above', about: 'A card with a large cover over centered lyrics, for a monitor on its side' },
+  'card-above': { title: 'card above', about: 'A large cover or portrait over centered lyrics' },
   alone: { title: 'lyrics alone', about: 'Nothing of the song but its lyrics' },
   other: { title: 'other', about: 'Lyrics and song placed some other way' }
 };

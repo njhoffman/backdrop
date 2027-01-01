@@ -191,7 +191,8 @@ visualizer:                # see docs/specs/visualizer.md; checked at daemon sta
   wallpaper: true          # false: stop mpv while this look is active, for a preset that hides it
   presets: {}              # name: settings laid over the section (objects merge, lists replace); built-in: subtle,
                            #   bars, graph, radials, ring, wave, party, lyrics, lyrics-only, lyrics-side, lyrics-ticker, lyrics-veil, lyrics-blend,
-                           #   lyrics-stage, lyrics-cover, lyrics-artist, artist-stage, lyrics-blurred-swirl, -swirl-tinted, -slow, -sunamu, -tinted, -soft,
+                           #   lyrics-stage, lyrics-cover, lyrics-artist, artist-stage, artist-fade, -oval, -horizon, -photo, -portrait, -medallion, -ring, -ghost, -pane, -radials,
+                           #   -swirl, lyrics-blurred-swirl, -swirl-tinted, -slow, -sunamu, -tinted, -soft,
                            #   -soft-tinted, -soft-tinted-strip, -offset, -vivid, -vivid-strip, lyrics-sharp-tinted, -tinted-strip,
                            #   -bright, -bright-tinted, -duotone, -duotone-strip, cover-radials, lyrics-now, -oval,
                            #   -frosted, -fade, -record, -depth, -crawl, -neon, -typed, -focus, -focus-pull, -focus-trade, -sharp-over-soft, -bokeh,

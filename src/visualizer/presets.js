@@ -78,6 +78,24 @@ const MIDDLE = { lyrics_area: '60%x86%+20%+0', lyrics_align: 'center' };
 // One sleeve page over the whole monitor, over the wallpaper (palette) or in its place
 const page = (sleeve, palette = null) => [{ name: 'lyrics', engine: 'sleeve', opacity: 1, ...(palette ? { palette } : {}), placement: { anchor: 'fill' }, sleeve }];
 
+const ARTIST_NOTE = 'Needs sleeve 0.110.0 or later, which finds the pictures through musicman; the cover stands in for an artist without any.';
+// The wide picture behind the lyrics alone, sharp and filling their area
+const WIDE_PICTURE = { '--lyrics-art-size': '1024', '--lyrics-art-blur': '0', '--lyrics-art-scale': '1', '--lyrics-art-opacity': '1', '--lyrics-art-saturation': '1.05' };
+// The portrait, round, in the middle of a ring. Both are sized in pixels, from the top of the screen down: the portrait's
+// middle is PORTRAIT.top + half its width, and the ring's box is that high twice, whatever the monitor. The panel's words stay
+// unseen, since they would stand under the ring
+const PORTRAIT = { width: 440, top: 240 };
+function portraitRing(sleeve) {
+  const unseen = Object.fromEntries(['title', 'artist', 'album', 'source', 'seek', 'times', 'badge'].map(part => [`--now-${part}-opacity`, '0']));
+  return [
+    ...page({
+      ...sleeve, now: 'card', now_position: 'top-center', now_area: '100%x100%+0+0',
+      style: { '--now-scale': String(PORTRAIT.width / 220), '--now-margin': `${PORTRAIT.top}px`, '--now-art': 'artist', '--now-cover-radius': '50%', ...unseen }
+    }, WALLPAPER_COLORS),
+    { name: 'ring', module: 'radial', palette: WALLPAPER_COLORS, rect: { x: 0, y: 0, width: '100%', height: 2 * PORTRAIT.top + PORTRAIT.width }, radial: { ...VEIL_RING, radius: PORTRAIT.width / 2 + 14, amplify: 320 } }
+  ];
+}
+
 const PRESETS = {
   // Short, thin bars along the bottom, mostly see-through
   subtle: {
@@ -547,6 +565,108 @@ const PRESETS = {
       { name: 'bars', module: 'bars', rect: SIDE_RECTS.bars },
       { name: 'ring', module: 'radial', rect: SIDE_RECTS.ring, radial: RING }
     ]
+  },
+  // The artist as one part of the screen (2027-01-01), the wallpaper showing round it except where said. The wide picture goes
+  // behind the lyrics alone, faded out at its edges, or stands framed beside them; the portrait takes the song panel's cover
+  'artist-fade': {
+    description: 'The artist on the left fading into the wallpaper, lyrics over them, a song card on the right',
+    details: [ARTIST_NOTE],
+    instances: page({
+      lyrics_area: '66%x100%+0+0', background: 'transparent', lyrics_background: 'artist', ...styled(nowPanel('full', 'bottom-right', 2, '34%x100%+66%+0'), {
+        ...WIDE_PICTURE, '--lyrics-art-dim': '0.5', '--lyrics-background-mask': 'linear-gradient(to right, #000 50%, #00000080 75%, transparent)',
+        '--lyrics-margin': '6cqw', '--now-background': '#05070cb0', '--now-background-radius': '16px'
+      })
+    }, WALLPAPER_COLORS)
+  },
+  'artist-oval': {
+    description: 'Lyrics on a soft oval of the artist melting into the wallpaper, over a song strip',
+    details: [ARTIST_NOTE],
+    instances: page({
+      lyrics_area: '70%x84%+15%+1%', lyrics_align: 'center', background: 'transparent', lyrics_background: 'artist', ...styled(STRIP, {
+        ...WIDE_PICTURE, '--lyrics-art-dim': '0.5', '--lyrics-background-shape': 'ellipse', '--lyrics-background-edge': '40%',
+        '--lyrics-background-falloff': 'smooth', '--lyrics-margin': '20cqw', '--lyrics-anchor': '50%', '--now-background': '#05070cb0', '--now-background-radius': '16px'
+      })
+    }, WALLPAPER_COLORS)
+  },
+  'artist-horizon': {
+    description: 'The artist across the top fading down into the wallpaper, lyrics low on the screen',
+    details: [ARTIST_NOTE],
+    instances: page({
+      lyrics_area: '100%x92%+0+0', lyrics_align: 'center', background: 'transparent', lyrics_background: 'artist', ...styled(nowPanel('strip', 'bottom-center', 2.2), {
+        ...WIDE_PICTURE, '--lyrics-art-dim': '0.25', '--lyrics-background-mask': 'linear-gradient(to bottom, #000 45%, #00000070 72%, transparent 95%)',
+        '--lyrics-margin': '20cqw', '--lyrics-anchor': '76%', '--lyrics-past-opacity': '0', '--lyrics-mask-edge': '3%', '--now-background': '#05070cb0', '--now-background-radius': '16px'
+      })
+    }, WALLPAPER_COLORS)
+  },
+  'artist-photo': {
+    description: 'A framed photo of the artist on the wallpaper, lyrics on a dark fade to its left',
+    details: [ARTIST_NOTE],
+    instances: page({
+      lyrics_area: '45%x100%+0+0', background: 'artist@0', lyrics_background: '#05070ccc', ...styled(nowPanel('strip', 'bottom-center', 2.2, '55%x100%+45%+0'), {
+        // The picture across the window unseen (@0), only the framed one
+        '--art-fit': 'contain', '--art-fit-position': 'right', '--art-fit-margin': '9%', '--art-fit-radius': '18px',
+        '--lyrics-background-mask': 'linear-gradient(to right, #000 60%, #00000080 82%, transparent)', '--now-background': '#05070cb0', '--now-background-radius': '16px'
+      })
+    }, WALLPAPER_COLORS)
+  },
+  'artist-portrait': {
+    description: 'A large portrait over the song on the left, lyrics on the right, on a veil over the wallpaper',
+    details: [ARTIST_NOTE],
+    instances: page({
+      lyrics_area: '60%x100%+40%+0', background: 'auto', ...styled(nowPanel('card', 'center-left', 3, '40%x100%+0+0'), { '--now-margin': '96px', '--now-art': 'artist', '--now-cover-radius': '24px' })
+    }, WALLPAPER_COLORS)
+  },
+  'artist-medallion': {
+    description: 'A small round portrait beside the song in the corner, lyrics on a soft shade, the wallpaper clear around them',
+    details: [ARTIST_NOTE],
+    instances: page({
+      lyrics_area: '64%x76%+18%+2%', lyrics_align: 'center', background: 'transparent', lyrics_background: '#05070cb0', ...styled(nowPanel('full', 'bottom-left', 2.2), {
+        '--lyrics-background-edge': '18%', '--lyrics-background-falloff': 'smooth', '--lyrics-margin': '14cqw', '--lyrics-anchor': '50%',
+        '--now-art': 'artist', '--now-cover-radius': '50%', '--now-background': '#05070cb0', '--now-background-radius': '28px', '--now-background-padding': '1em'
+      })
+    }, WALLPAPER_COLORS)
+  },
+  'artist-ring': {
+    description: 'A round portrait in a ring that moves with the music, lyrics below, on a veil over the wallpaper',
+    details: [ARTIST_NOTE, 'The song is not named: its title would stand under the ring.'],
+    instances: portraitRing({ lyrics_area: '70%x36%+15%+64%', lyrics_align: 'center', background: 'auto' })
+  },
+  'artist-ghost': {
+    description: 'The artist faintly over the wallpaper, lyrics in the middle, a song strip along the top, bars along the bottom',
+    details: [ARTIST_NOTE],
+    instances: [
+      ...page({
+        lyrics_area: '60%x66%+20%+8%', lyrics_align: 'center', background: 'artist@0.55', cover: 'sharp', ...nowPanel('strip', 'top-center', 2.4)
+      }, WALLPAPER_COLORS),
+      { name: 'bars', module: 'bars', palette: WALLPAPER_COLORS, placement: { anchor: 'bottom', width: '100%', height: '22%' } }
+    ]
+  },
+  'artist-pane': {
+    description: 'Lyrics on a rounded pane with the artist in it, over the blurred cover and a song strip',
+    details: [ARTIST_NOTE],
+    wallpaper: false,
+    instances: page({
+      lyrics_area: '66%x76%+17%+6%', lyrics_align: 'center', background: 'cover', cover: 'blurred', lyrics_background: 'artist', ...styled(STRIP, {
+        ...WIDE_PICTURE, '--lyrics-art-dim': '0.5', '--lyrics-background-radius': '32px', '--lyrics-background-border': '1px solid #ffffff30',
+        '--lyrics-background-shadow': '0 18px 60px #000000b0', '--lyrics-margin': '10cqw', '--lyrics-mask': 'on', '--lyrics-mask-edge': '12%'
+      })
+    })
+  },
+  'artist-radials': {
+    description: 'A round portrait over the song between a ring for each speaker, bars along the bottom; for songs without lyrics',
+    details: [ARTIST_NOTE],
+    instances: radials().map(instance => {
+      if (instance.engine === 'sleeve') return { ...instance, sleeve: { background: 'auto@0.5', lyrics_area: 'none', ...styled(nowPanel('card', 'center', 2, '30%x75%+35%+0'), { '--now-art': 'artist', '--now-cover-radius': '50%' }) } };
+      return { ...instance, palette: WALLPAPER_COLORS, ...(instance.channel ? { rect: { ...instance.rect, width: '36%', ...(instance.channel === 'right' ? { x: '64%' } : {}) } } : {}) };
+    })
+  },
+  'artist-swirl': {
+    description: 'Two blurred pictures of the artist turning, a round portrait over the song on the left, lyrics on the right',
+    details: [ARTIST_NOTE],
+    wallpaper: false,
+    instances: page({
+      lyrics_area: '60%x100%+40%+0', background: 'artist', cover: 'swirl', ...styled(nowPanel('card', 'center-left', 2.6, '40%x100%+0+0'), { '--now-margin': '96px', '--now-art': 'artist', '--now-cover-radius': '50%' })
+    })
   },
   // Sunamu's moving background across the window, lyrics in the middle, a wave along the bottom
   'lyrics-blurred-swirl': {
