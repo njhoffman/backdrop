@@ -204,6 +204,8 @@ describe('DisplayService', () => {
       expect(result.daemon).to.deep.equal({ from: '2.94.0' });
       expect(service.kill.firstCall.args).to.deep.equal([process.ppid, 'SIGTERM']);
       expect(spawned).to.deep.equal([['web']]);
+      // For the new server, so open pages stay connected
+      expect(await fs.readJson(path.join(dir, 'web-handoff.json'))).to.include({ token: 't', port: 7737 });
       expect(result.web).to.deep.equal({ from: null });
     });
 

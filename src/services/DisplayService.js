@@ -16,7 +16,7 @@ import {
 import { matchFilters, matchingMedia } from '../library/match.js';
 import { SPAN, setSpan, spanArea, spanSetting } from '../display/span.js';
 import { displayPath, formatDecoder } from '../utils/output.js';
-import { readWebInfo } from '../web/info.js';
+import { leaveHandoff, readWebInfo } from '../web/info.js';
 import { mediaJson } from '../utils/mediaView.js';
 import { notifyCommand } from '../utils/notify.js';
 import { visualizerSettings } from '../visualizer/settings.js';
@@ -314,6 +314,8 @@ export class DisplayService {
 
   async restartWeb(web) {
     const unit = 'backdrop-web.service';
+    // Pages already open go on with the new server
+    await leaveHandoff(this.runtimeDir, web);
     if (await this.unitActive(unit)) {
       await this.exec('systemctl', ['--user', 'restart', unit]);
       return { from: web.version ?? null };

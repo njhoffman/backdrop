@@ -5,7 +5,8 @@ import path from 'path';
 import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { WebCommand, address } from '../../src/commands/WebCommand.js';
-import { webPath } from '../../src/display/runtimeFiles.js';
+import { webHandoffPath, webPath } from '../../src/display/runtimeFiles.js';
+import { leaveHandoff, takeHandoff } from '../../src/web/info.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
 
 // Waits until check holds, as run() reaches the point the test looks at in its own time (a fixed 20 ms wait failed
@@ -68,6 +69,27 @@ describe('WebCommand', () => {
     expect(await running).to.equal(7737);
     expect(servers[0].closed).to.equal(true);
     expect(await fs.pathExists(webPath(config.get().paths.runtime))).to.equal(false);
+  });
+
+  it('goes on with the token and port of the server a restart ended, once and not for long', async () => {
+    const { runtime } = config.get().paths;
+    await fs.ensureDir(runtime);
+    const token = 't'.repeat(32);
+    await leaveHandoff(runtime, { token, port: 7800, pid: 1 });
+    expect((await fs.stat(webHandoffPath(runtime))).mode & 0o777).to.equal(0o600);
+    const running = command().run();
+    await until(() => lines.some(line => String(line).includes('token=')));
+    expect(lines.at(-1)).to.equal(address(7800, token));
+    expect(servers[0].options.token).to.equal(token);
+    stop();
+    await running;
+    expect(await takeHandoff(runtime), 'taken').to.equal(null);
+    await leaveHandoff(runtime, { token, port: 7800 }, Date.now() - 61_000);
+    expect(await takeHandoff(runtime), 'too old').to.equal(null);
+    for (const wrong of [{ token: 'short', port: 7800 }, { port: 7800 }]) {
+      await leaveHandoff(runtime, wrong);
+      expect(await takeHandoff(runtime)).to.equal(null);
+    }
   });
 
   it('keeps the token out of what it prints under systemd, whose journal others may read, but opens with it', async () => {

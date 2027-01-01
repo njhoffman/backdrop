@@ -13,7 +13,7 @@ import { StatsService } from '../services/StatsService.js';
 import { VisualizerService } from '../services/VisualizerService.js';
 import { out } from '../utils/output.js';
 import { createToken } from '../web/auth.js';
-import { processAlive, readWebInfo, webAddress } from '../web/info.js';
+import { processAlive, readWebInfo, takeHandoff, webAddress } from '../web/info.js';
 import { WebServer } from '../web/server.js';
 
 // Opens an address in the desktop's browser, without waiting for it
@@ -68,8 +68,10 @@ export class WebCommand {
       if (options.open) this.open(address(existing.port, existing.token));
       return null;
     }
-    const wanted = options.port === undefined ? this.config.get().web.port : parsePort(options.port);
-    const token = createToken();
+    // In place of a server `backdrop restart` ended: its token and port, which the pages already open have
+    const before = await takeHandoff(this.config.get().paths.runtime);
+    const wanted = options.port === undefined ? before?.port ?? this.config.get().web.port : parsePort(options.port);
+    const token = before?.token ?? createToken();
     const display = new DisplayService({ config: this.config, database: this.database, logger: this.logger });
     const rating = new RatingService({ config: this.config, database: this.database, logger: this.logger, control: display.control });
     const library = new LibraryService({ config: this.config, database: this.database, logger: this.logger, control: display.control, rating });

@@ -40,6 +40,11 @@ export function nextFiltersLockPath(runtimeDir) {
   return path.join(runtimeDir, 'next-filters.lock');
 }
 
+// What `backdrop restart` leaves for the web server it starts in place of another: { token, port, at }, mode 0600 (src/web/info.js)
+export function webHandoffPath(runtimeDir) {
+  return path.join(runtimeDir, 'web-handoff.json');
+}
+
 // The running `backdrop web`: { pid, port, token }, mode 0600 (src/commands/WebCommand.js)
 export function webPath(runtimeDir) {
   return path.join(runtimeDir, 'web.json');

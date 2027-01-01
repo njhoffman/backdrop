@@ -91,7 +91,8 @@ site could post to `http://127.0.0.1:<port>/api/...` from the browser (CSRF), or
 | C. No authentication | Nothing to do. | Any web page you visit could skip, rate or delete your media. |
 
 The token is kept in `$XDG_RUNTIME_DIR/backdrop/web.json` (mode 0600) with the port, so `backdrop web --open` and
-`backdrop status` can find a running server.
+`backdrop status` can find a running server. `backdrop restart` (and so `just install`) hands the token and port to the server it starts
+through `web-handoff.json` (0600, read once, good for a minute), so pages already open stay connected; stopping and starting `backdrop web` by hand makes a new token.
 
 "Full control" stops short of running commands. The Config page shows the keys that run commands or pass arguments to
 them (`display.mpv_args`, whose `--script=` loads code into mpv, `display.xwinwrap_args`, `menu.rofi_args`,
@@ -212,7 +213,7 @@ sketch for the later steps. Every built changing route sends a snapshot to the p
 ## Decisions on scope
 
 - **Port:** `web.port`, 7737 by default, so a bookmark keeps working; when it is taken, `backdrop web` takes a free
-  port and says so (the token changes every run anyway). `web.json` records the port in use.
+  port and says so (the token changes every run anyway, but for `backdrop restart`). `web.json` records the port in use.
 - **Autostart:** not in the first version. `backdrop web` is started by hand or by its own systemd user unit; a
   `web.autostart` for `backdrop start` can follow once both have run side by side for a while.
 - **Video previews:** thumbnails only in the first version. Serving the files with HTTP range requests is a later

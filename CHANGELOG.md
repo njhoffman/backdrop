@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.151.1] - 2027-01-01
+
+### Fixed
+
+- Web pages already open stay connected when `backdrop restart` or an install restarts the web interface; they said `disconnected`
+  until the page was opened again with its new address.
+
 ## [3.151.0] - 2027-01-01
 
 ### Changed

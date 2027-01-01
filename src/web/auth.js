@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'crypto';
 
 // Who may use `backdrop web` (docs/specs/web.md, D5). Any local program and any page open in the browser can reach a
-// loopback port, so each run has a random token, which the URL printed at start carries once. The page keeps it in
+// loopback port, so each run has a random token (kept by `backdrop restart`), which the URL printed at start carries once. The page keeps it in
 // localStorage, which only this origin (this port) can read, and sends it in a header on every request; the event
 // stream and pictures, which cannot send headers, carry it as ?token= on a GET. There is no cookie: browsers send
 // 127.0.0.1 cookies to every port, so any other local server the browser visits would get it. A form or fetch from
