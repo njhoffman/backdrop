@@ -208,6 +208,32 @@ async function waitFor(check, timeout = 10000, what = 'condition') {
     }
     await expectStaysAbove('after start --wallpaper');
   });
+  it('puts the info label above the visualizer and below the other windows, and takes it away', async () => {
+    if (!daemon.wallpaper) await control({ wallpaper: true });
+    const windows = title => {
+      try {
+        return execFileSync('xdotool', ['search', '--name', title], { encoding: 'utf8' }).trim().split('\n').map(Number);
+      } catch {
+        return [];
+      }
+    };
+    const labels = () => windows('^backdrop info label$');
+    // Its instance has the preset's name
+    await control({ preset: 'bars' });
+    daemon.config.set('display.info_label', 'always');
+    await daemon.infoLabel.update();
+    await waitFor(async () => {
+      const { children } = await layout();
+      const [visualizer] = windows('^backdrop-visualizer-.*-bars$');
+      const ids = labels();
+      return ids.length === 1 && Boolean(visualizer) && children.indexOf(ids[0]) === children.indexOf(visualizer) + 1 ? true : { ids, children, visualizer };
+    }, 30000, 'the label directly above the visualizer');
+    daemon.config.set('display.info_label', 'off');
+    await daemon.infoLabel.update();
+    expect(labels()).to.deep.equal([]);
+    await control({ preset: null });
+  });
+
   it('stacks marked overlays below and above the visualizer as they map, and follows a change of mark, unasked', async () => {
     if (!daemon.wallpaper) await control({ wallpaper: true });
     await waitFor(async () => Boolean((await layout()).wallpaper), 30000, 'the wallpaper window');

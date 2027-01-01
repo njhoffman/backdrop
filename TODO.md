@@ -465,6 +465,9 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 
 ## Visualizer menu and galleries
 
+- [ ] **GLava's wave has a BRIGHTEN setting backdrop does not offer.** (p3) [feature] (added 2026-12-31) New in the glava
+  1.57.1 installed here; `test/visualizer/glavaDefines.integration.test.js` fails until `MODULE_OPTIONS.wave` has it, with
+  the glava version it needs, a menu and web setting (`moduleSettings.js`) and `docs/specs/visualizer.md`.
 - [x] **Command that takes the preset screenshots.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:29) `backdrop visualizer shots [--missing | --all | NAME...] -m MONITOR`: steps the presets on a monitor with nothing over it, takes each one's picture, and puts back what was there. 8 presets have none.
 - [x] **Info label with the selected presets.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:29) Bottom right, one line each for the backdrop preset, the visualizer gallery look and the lyrics look; off, on change, or always. Off by default.
 - [x] **Lyrics gallery.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:29) Looks for the lyric text alone (font, colors, glow, word effects, backing), over any preset: from the built-in lyrics presets, and saved ones.
