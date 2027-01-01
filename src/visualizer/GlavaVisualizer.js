@@ -97,14 +97,22 @@ export const GLAVA_FEATURES = {
   // setautogain LEVEL, setautogainattack and setautogainrelease, live on the pipe (an instance's autogain)
   autogain: [1, 31, 0],
   // CENTER and its settings, BEAT_RING, BASS_SWELL, halo's RING_AMPLIFY, and halo's particles and smoke in radial
-  ringEffects: [1, 46, 0]
+  ringEffects: [1, 46, 0],
+  // COLOR_MODE CHANNELS: the left channel in the palette's first half, the right in its second
+  paletteChannels: [1, 56, 0],
+  // wave's BRIGHTEN, which glava had fixed before
+  waveBrighten: [1, 54, 0],
+  // SAMPLE_LOW_HZ and SAMPLE_HIGH_HZ (smooth_parameters.glsl): the frequencies the spectrum runs from and to
+  frequencyRange: [1, 57, 0],
+  // the waterfall module: the spectrum's history, scrolling
+  waterfall: [1, 58, 0]
 };
 
 // The palette modes (COLOR_MODE) whose color reads neither the place in a bar nor its height (util/palette.glsl)
 const FLAT_MODES = ['SPECTRUM', 'CYCLE', 'DRIFT', 'FLOW', 'PULSE'];
 
 // The palette modes a glava has only from a feature
-export const MODE_FEATURES = { drift: 'paletteDrift', flow: 'paletteFlow', pulse: 'paletteFlow' };
+export const MODE_FEATURES = { drift: 'paletteDrift', flow: 'paletteFlow', pulse: 'paletteFlow', channels: 'paletteChannels' };
 
 // The defines a glava has only from a feature (DEFINE_FEATURES): left out for an older one, where they would match
 // nothing (and fail --check --strict). DISABLE_MONO is bars' own from the start
@@ -113,6 +121,7 @@ export const DEFINE_FEATURES = {
   BEAT_FLASH: 'beatFlash', BASS_PULSE: 'beatFlash', DRIFT_STOPS: 'paletteDrift',
   BLOOM_COLOR: 'moduleExtras', LAYOUT: 'moduleExtras', PEAK_NEEDLE: 'moduleExtras', CHANNEL: 'moduleExtras', DISABLE_MONO: 'moduleExtras',
   INNER: 'circleInner',
+  BRIGHTEN: 'waveBrighten', SAMPLE_LOW_HZ: 'frequencyRange', SAMPLE_HIGH_HZ: 'frequencyRange',
   RISE: 'haloMotion', PARTICLE_SHAPE: 'haloMotion', SMOKE_SPEED: 'haloMotion', SMOKE_SCALE: 'haloMotion',
   CENTER: 'ringEffects', CENTER_COLOR: 'ringEffects', CENTER_OPACITY: 'ringEffects', CENTER_AMPLIFY: 'ringEffects', BEAT_RING: 'ringEffects',
   BASS_SWELL: 'ringEffects', RING_AMPLIFY: 'ringEffects', PARTICLE_LIFT: 'ringEffects', PARTICLE_GAIN: 'ringEffects', PARTICLE_COLOR: 'ringEffects'

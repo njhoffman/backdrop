@@ -136,6 +136,20 @@ gallery looks with them are the built-in `halo-spectrum` and `halo-drift` (on 1.
 darkening translucent pixels with `setopacity none` or `xroot`; backdrop never compensated for that, so nothing
 changes here.
 
+glava 1.58.0 has the `waterfall` module (`waterfall` in `GLAVA_FEATURES` and `MODULE_FEATURES`): the spectrum's history,
+each moment a row colored by how loud each frequency was. Its options are `colors` (its `PALETTE`, the first two bound
+as fg and fg2, as halo's), `scroll` (pixels a second, scaled), `flip` (the newest sound at the bottom, the history
+rising), `vertical` (sideways: a spectrogram, low notes at the bottom), `direction` (`low_first` or `high_first`),
+`draws` (`left`, `right` or `mix`), `gain`, `floor` (percent: levels up to it stay clear), `fade` (percent: how far the
+oldest sound has faded) and the frequency limits. A change that reloads starts its history again. The built-in
+`waterfall`, `spectrogram`, `embers` (bars with their history rising behind them) and `studio` (a spectrogram beside two
+dials) use it; `visualizer check` skips them with an older glava.
+
+The other built-in looks of 3.124.0 use what glava had gained since 1.46: `aurora` and `halo-corner` the palette mode
+`flow`, `bars-pulse` `pulse`, `bars-channels` and `halo-channels` `channels`, `bassline` the frequency limits,
+`oscilloscope` `brighten`, `halo-comets`, `radial-sun` and `duet` (one circle per speaker) the rings' effects, and
+`dunes` slow smoothing. With an older glava they show without what it lacks.
+
 #### Later module settings
 
 Each is a module option, written as its #define only for a glava that has it (`DEFINE_FEATURES` in
@@ -157,7 +171,12 @@ off (`SHOWN_WHEN`: the particles' size without particles):
 | 1.36.0 | `layout` (`auto`, `side`, `stack`), `peak_needle` | `LAYOUT`, `PEAK_NEEDLE` | vu |
 | 1.36.0 | `draws` (`left`, `right`, `mix`: the channel the line follows) | `CHANNEL` | wave |
 | 1.39.0 | `inner` (the ring's inside, a color; piped as bg) | `INNER` | circle |
-| 1.46.0 | `bass_swell` (0.5: half as far again at full bass) | `BASS_SWELL` | all but vu |
+| 1.46.0 | `bass_swell` (0.5: half as far again at full bass) | `BASS_SWELL` | bars, graph, wave, radial, circle, halo |
+| 1.54.0 | `brighten` (how much each pixel from the middle brightens the line, 0.02; 0 keeps one color) | `BRIGHTEN` | wave |
+| 1.57.0 | `low_hz`, `high_hz` (the lowest and highest frequency shown, 0 for no limit) | `SAMPLE_LOW_HZ`, `SAMPLE_HIGH_HZ` | bars, graph, radial, circle, halo, waterfall (`SPECTRUM_MODULES`) |
+
+The frequency limits are defines of glava's `smooth_parameters.glsl`, not of a module's own file, so
+`glava --list=defines -m MODULE` lacks them (`RANGE_DEFINES`), and a change reloads.
 
 #### How GLava follows the sound
 
@@ -216,7 +235,7 @@ poll finds nothing to move, and a `monitor` event (the monitor is gone) is logge
 or moves the instance. A live move sends both requests. Before 1.33, and for `visualizer check`'s 1x1 window, the box
 goes in pixels on the root window.
 
-From glava 1.35.0 (`colorBindings`) every module's palette reads `@fg` (bars, graph, radial and, from 1.42, halo `@fg2` too), each
+From glava 1.35.0 (`colorBindings`) every module's palette reads `@fg` (bars, graph, radial and, from 1.42, halo and from 1.58 waterfall `@fg2` too), each
 keeping its default until its first value, so the adapter binds `fg`, `fg2` and `background` for every instance
 (`bindsColors`; `fg2` only where a stage reads it, not for circle, wave and vu, since glava 1.37 warns at each start
 and reload of a binding no stage reads, `pipedColorNames`) and leaves backdrop's own color define (`pipeDefine`) out: the module's own `COLOR`
@@ -226,7 +245,7 @@ and background out, so a first color, a second, dropping one, or a background co
 while GLava draws the palette (`palettePlan`) or a raw #define sets the color.
 
 From glava 1.24.0 (`palettes`, 3.66.0) GLava can draw the palette itself (`palettePlan`): with `palette.mode` (`height`,
-`spectrum`, `level`, `cycle`, `hue`, `drift` from 1.31, or `flow` and `pulse` from 1.48) and `palette.period` (seconds, 30) on an instance with
+`spectrum`, `level`, `cycle`, `hue`, `drift` from 1.31, `flow` and `pulse` from 1.48, or `channels` from 1.56: the left channel in the palette's first half, the right in its second) and `palette.period` (seconds, 30) on an instance with
 `palette.source: config`, and for `palette.source: cycle` as `HUE` over `palette.cycle`, the adapter leaves out the piped
 colors' define, so the module's own `@fg:palette_color(...)` stays, binds no `fg`/`fg2`, and sets `COLOR_MODE`,
 `PALETTE_PERIOD` and `PALETTE` (`palette.colors`, one to eight, else the module's configured colors, `paletteColors`, when it has any); the
@@ -240,12 +259,12 @@ own in `~/.config/glava/gallery/styles`. The colors menu's `style` (`s`) and the
 changes: `palette.mode`, `palette.colors` and `palette.period`, and the module's `bloom`, `beat_flash` and `drift`, those a
 style sets and the next does not going back to the module's default. `palette.colors` works in every module, those with
 one color too; a swatch or fixed colors picked over it clear it. Nothing notes which style is in force: it is the one the
-look matches (`styleOf`). All 25 passed `glava --check` on all seven modules (2026-12-10). The menu and page offer the modes
+look matches (`styleOf`). All 25 passed `glava --check` on the seven modules of then (2026-12-10). The menu and page offer the modes
 and styles the installed GLava draws.
 
 #### GLava's gallery
 
-glava's gallery presets (1.25.0; 76 in 1.49.1, in `~/.local/share/glava/presets/*.preset`, and from 1.48.0 the user's
+glava's gallery presets (1.25.0; 108 in 1.58.0, in `~/.local/share/glava/presets/*.preset`, and from 1.48.0 the user's
 own in `~/.config/glava/gallery/presets`, which win by name and are only ever read) are looks to pick
 (`galleryPresets.js`): the instance menu's `gallery` (`p`, `/` to filter) and the web page's `gallery` group. A file
 is `# title:` and `# shows:` lines, then `-m`, `-D` and `-r` lines. backdrop reads each `-D` back into the module's
@@ -267,7 +286,7 @@ with no unread binding (2026-12-11), once a palette mode that reads neither a ba
 
 #### What backdrop does not use
 
-Checked against glava 1.49.1 (2026-12-11), whose modules are the seven backdrop has (`MODULES`). Where a row has work
+Checked against glava 1.58.0 (2026-12-31), whose modules are the eight backdrop has (`MODULES`). Where a row has work
 to do, TODO.md section 9 has the item:
 
 | glava | Feature | In backdrop |
@@ -275,6 +294,7 @@ to do, TODO.md section 9 has the item:
 | any | modules of the user's own, in `~/.config/glava` | refused: `module` takes `MODULES`, and the empty `--config-dir` hides them |
 | 1.38.0 | for a binding no shader stage reads, a warning and the status event `pipe`, state `unused` | passed over; backdrop opens only the bindings it expects to be read |
 | 1.48.0 | `--status-fd` sends `{"event":"key","key":"H","shift":1,"ctrl":0,"alt":0}` for each key pressed in a focused window | passed over, as every event it does not know: backdrop's windows take no focus |
+| 1.58.0 | the uniforms `cursor` and `last`, for shaders of the user's own | no shader of the user's own runs here (the first row); glava's `waterfall` uses `last` |
 
 ### Background
 

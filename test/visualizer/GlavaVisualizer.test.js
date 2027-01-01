@@ -288,6 +288,18 @@ describe('GlavaVisualizer', () => {
       expect(fork('1.26.0', { bars: { swap_channels: true, flip: true } }).defineValues()).to.include({ INVERT: 1, FLIP: 1 });
     });
 
+    it('writes the channel colors, the wave\'s brighten and the frequency limits only for a glava that has them', () => {
+      const channels = { palette: { mode: 'channels', colors: ['#111111', '#222222'] } };
+      expect(fork('1.55.0', channels).drawsPalette).to.be.false;
+      expect(fork('1.56.0', channels).defineValues()).to.include({ COLOR_MODE: 'CHANNELS' });
+      const wave = { module: 'wave', wave: { brighten: 0 } };
+      expect(fork('1.53.0', wave).defineValues()).to.not.have.property('BRIGHTEN');
+      expect(fork('1.54.0', wave).defineValues()).to.have.property('BRIGHTEN');
+      const range = { bars: { low_hz: 30, high_hz: 250 } };
+      expect(fork('1.56.0', range).defineValues()).to.not.have.any.keys('SAMPLE_LOW_HZ', 'SAMPLE_HIGH_HZ');
+      expect(fork('1.57.0', range).defineValues()).to.include({ SAMPLE_LOW_HZ: 30, SAMPLE_HIGH_HZ: 250 });
+    });
+
     it('starts with the requests for autogain (from glava 1.31) and the sound after the instance\'s own', () => {
       const section = { requests: ['setgravitystep 3'], autogain: { level: 0.6, attack: 0.2 }, sound: { gravity_step: 1.2, mirror: true } };
       const requests = version => fork(version, section).command(monitor, geometry, env).args.filter((arg, i, all) => all[i - 1] === '-r');

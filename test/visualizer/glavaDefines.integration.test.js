@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import { execFileSync } from 'child_process';
 import { checkVisualizer } from '../../src/visualizer/check.js';
 import { GLAVA_FEATURES, glavaAtLeast, glavaVersion } from '../../src/visualizer/GlavaVisualizer.js';
-import { MODULES, moduleOptionDefines } from '../../src/visualizer/settings.js';
+import { MODULES, RANGE_DEFINES, moduleOptionDefines } from '../../src/visualizer/settings.js';
 
 // The installed glava against backdrop's module options, so a glava release with a new setting says so here instead of
 // being read by hand. Skipped without glava, or with one older than --list=defines (1.18).
@@ -17,11 +17,12 @@ function installedGlava() {
 
 // The defines every module has that backdrop writes from palette.* (palettePlan), not from a module option
 const PALETTE_DEFINES = ['COLOR_MODE', 'PALETTE', 'PALETTE_PERIOD'];
-// Left out on purpose: radial's bar outline (its outline_color is the ring's OUTLINE), and halo's COLOR, which reads its
-// PALETTE (its colors option)
+// Left out on purpose: radial's bar outline (its outline_color is the ring's OUTLINE), and halo's and waterfall's COLOR, which
+// reads their PALETTE (their colors option)
 const LEFT_OUT = {
   radial: ['BAR_OUTLINE', 'BAR_OUTLINE_WIDTH'],
-  halo: ['COLOR']
+  halo: ['COLOR'],
+  waterfall: ['COLOR']
 };
 
 function glavaDefines(module) {
@@ -41,8 +42,9 @@ describe('glava module defines (integration)', function () {
     it(`has an option for each of ${module}'s defines, and none glava lacks`, function () {
       if (module === 'vu' && !glavaAtLeast(version, GLAVA_FEATURES.vu)) this.skip();
       if (module === 'halo' && !glavaAtLeast(version, GLAVA_FEATURES.halo)) this.skip();
+      if (module === 'waterfall' && !glavaAtLeast(version, GLAVA_FEATURES.waterfall)) this.skip();
       const theirs = glavaDefines(module);
-      const ours = new Set([...moduleOptionDefines(module), ...PALETTE_DEFINES]);
+      const ours = new Set([...moduleOptionDefines(module), ...PALETTE_DEFINES].filter(name => !RANGE_DEFINES.includes(name)));
       const missing = theirs.filter(name => !ours.has(name) && !(LEFT_OUT[module] ?? []).includes(name));
       const unknown = [...ours].filter(name => !theirs.includes(name));
       expect({ missing, unknown }).to.deep.equal({ missing: [], unknown: [] });

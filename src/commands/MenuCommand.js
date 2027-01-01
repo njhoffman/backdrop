@@ -288,7 +288,7 @@ const SLOT_ABOUT = {
   lyrics: "the song's synced lyrics and the song panel (title, artist, cover, progress), from sleeve",
   projectm: "projectM's MilkDrop presets, changing as they go"
 };
-const GLAVA_ABOUT = 'a GLava visualizer: bars, graph, radial, circle or wave, in a region of the monitor';
+const GLAVA_ABOUT = 'a GLava visualizer: bars, graph, radial, circle, wave, vu, halo or waterfall, in a region of the monitor';
 
 // The veils, for their details
 const VEIL_ABOUT = {
@@ -331,7 +331,8 @@ const PICK_ABOUT = {
     spectrum: 'each bar a color by its place from low to high', level: 'each bar one color, by how high it is',
     cycle: 'every bar the same color, moving through them once a period', hue: 'the height gradient with its hue turned round once a period',
     drift: 'every bar the same color, easing to a new random one each period',
-    flow: 'the colors moving along the bars, once through them a period', pulse: 'every bar one color, from the first with no bass to the last at full bass'
+    flow: 'the colors moving along the bars, once through them a period', pulse: 'every bar one color, from the first with no bass to the last at full bass',
+    channels: 'the left channel in the first half of the colors, the right in the second'
   },
   layout: {
     lyrics: 'no panel: the lyrics alone', minimal: 'the title and artist, small', full: 'the cover, title, artist, album and progress',
@@ -341,7 +342,8 @@ const PICK_ABOUT = {
     bars: 'bars rising with each band', graph: 'a filled graph of the spectrum', radial: 'bars around a circle',
     circle: 'a ring that swells with the sound', wave: 'the waveform as a line',
     vu: 'left and right VU meters, dials or LED ladders (glava 1.34)',
-    halo: 'particles rising off a ring, bright with the spectrum, over drifting smoke (glava 1.42)'
+    halo: 'particles rising off a ring, bright with the spectrum, over drifting smoke (glava 1.42)',
+    waterfall: 'the history of the sound scrolling away, bright where it was loud (glava 1.58)'
   },
   cover: {
     blurred: 'the cover blurred and dimmed', flow: 'the blurred cover warping slowly', swirl: 'two copies turning opposite ways',
@@ -2454,9 +2456,9 @@ export class MenuCommand {
             (value, current, now) => ({ [now.module]: { amplify: stepValue(value, current, { min: 10, digits: 0 }) } })) }
       ]),
       // Along the window's height: bars in every glava, graph and wave from 1.34
-      ...(isGlava && ['bars', 'graph', 'wave'].includes(look.module) && (look.module === 'bars' || this.glavaHas('mirrorYX')) ? [
+      ...(isGlava && ['bars', 'graph', 'wave', 'waterfall'].includes(look.module) && (look.module === 'bars' || this.glavaHas('mirrorYX')) ? [
         { icon: VISUALIZER_ICONS.toggle, label: 'vertical', caption: 'vertical', detail: look.vertical ? 'on' : 'off', key: 'v', active: look.vertical,
-          about: escapeMarkup(look.vertical ? 'drawn across the window again' : `drawn down the window's height, for a placement along the left or right edge${look.module === 'wave' ? '' : ' (flip puts it on the right)'}`),
+          about: escapeMarkup(look.vertical ? 'drawn across the window again' : look.module === 'waterfall' ? 'the history runs sideways, low notes at the bottom' : `drawn down the window's height, for a placement along the left or right edge${look.module === 'wave' ? '' : ' (flip puts it on the right)'}`),
           run: () => this.changeVisualizer(instance, { [look.module]: { vertical: !look.vertical } }) }
       ] : []),
       // glava 1.34's glow around what it draws: one more pass a frame

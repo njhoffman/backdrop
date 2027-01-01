@@ -46,6 +46,7 @@ describe('paletteStyles', () => {
 
   it('offers the modes each glava has', () => {
     expect(paletteModes('1.48.0')).to.deep.equal(['height', 'spectrum', 'level', 'cycle', 'hue', 'drift', 'flow', 'pulse']);
+    expect(paletteModes('1.56.0')).to.include('channels');
     expect(paletteModes('1.47.0')).to.include('drift').and.not.include('flow');
     expect(paletteModes('1.30.0')).to.not.include('drift');
     expect(paletteModes('1.23.0')).to.deep.equal([]);
@@ -53,7 +54,7 @@ describe('paletteStyles', () => {
 
   it('gives any module a style, recognizes it, and takes back what the last one set', () => {
     const look = live => instanceLook({}, { live: { main: live } });
-    for (const module of ['bars', 'graph', 'wave', 'radial', 'circle', 'halo', 'vu']) {
+    for (const module of ['bars', 'graph', 'wave', 'radial', 'circle', 'halo', 'vu', 'waterfall']) {
       const plain = look({ module });
       const changes = styleChanges(ember, plain, styles);
       expect(changes).to.deep.equal({ palette: { source: 'config', mode: 'pulse', colors: ember.colors }, [module]: { bloom: 60, beat_flash: 0.3 } });

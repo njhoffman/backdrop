@@ -2,7 +2,7 @@
 // page: what each is, which glava brought it, and the values it takes. A new one goes here (and in settings.js, which
 // checks it) once.
 import { GLAVA_FEATURES, glavaAtLeast } from './GlavaVisualizer.js';
-import { MODULES, RING_CENTERS } from './settings.js';
+import { MODULES, RING_CENTERS, SPECTRUM_MODULES } from './settings.js';
 
 // Fixed gradients for the swatches, base color first (bars run from the first to the second)
 export const SWATCHES = {
@@ -67,7 +67,8 @@ export const MODULE_SETTINGS = {
     bassSwell('further the line reaches out'), ...CENTER_SETTINGS,
     ['spread', 'distance', 'ringEffects', 'how far a beat ring goes', 120], ['particle_size', 'particle', 'ringEffects', 'the size of the center\'s sparks', 5]],
   wave: [['min_thickness', 'thickness', null, 'the line\'s width in silence', 1], ['max_thickness', 'thickness', null, 'the line\'s width at its loudest', 6],
-    ['draws', ['left', 'right', 'mix'], 'moduleExtras', 'the channel the line follows: mix averages both'], bassSwell('taller the wave grows')],
+    ['draws', ['left', 'right', 'mix'], 'moduleExtras', 'the channel the line follows: mix averages both'], bassSwell('taller the wave grows'),
+    ['brighten', 'brighten', 'waveBrighten', 'how much each pixel from the middle brightens the line (0 keeps one color)', 0.02]],
   vu: [['style', ['needle', 'leds'], null, 'analog dials, or LED ladders colored along the palette (a change restarts)'],
     ['reference', [-24, -20, -18, -14, -12], null, 'the level in dBFS that reads 0 VU'], ['gap', 'pixels', null, 'the gap between the two meters', 12],
     ['peak_lamp', [-6, -3, -1, 0], null, 'dials: the peak lamp lights at this level, dBFS'],
@@ -89,8 +90,21 @@ export const MODULE_SETTINGS = {
     ['particle_shape', ['dot', 'streak'], 'haloMotion', 'round particles, or streaks along the way they go (a change reloads)'],
     ['smoke_speed', 'speed', 'haloMotion', 'how fast the smoke drifts (0 holds it still)', 1],
     ['smoke_scale', 'puff', 'haloMotion', 'the size of the smoke\'s puffs', 46],
-    ['ring_amplify', 'reach', 'ringEffects', 'how far the spectrum pushes the ring\'s line out (0 a plain ring)'], bassSwell('further the particles go'), ...CENTER_SETTINGS]
+    ['ring_amplify', 'reach', 'ringEffects', 'how far the spectrum pushes the ring\'s line out (0 a plain ring)'], bassSwell('further the particles go'), ...CENTER_SETTINGS],
+  waterfall: [['scroll', 'scroll', null, 'how fast the history moves, pixels a second', 60],
+    ['flip', 'flag', null, 'the newest sound at the bottom, the history rising (sideways: the newest on the left)'],
+    ['direction', ['low_first', 'high_first'], null, 'which notes come first, from the left (sideways: from the bottom)'],
+    ['draws', ['left', 'right', 'mix'], null, 'the channel it draws: mix averages both'],
+    ['gain', 'factor', null, 'how loud the sound counts: higher brightens quiet sounds', 1.5],
+    ['floor', 'percent', null, 'levels up to this many percent are left clear', 4],
+    ['fade', 'percent', null, 'how far the oldest sound has faded, in percent', 40]]
 };
+// glava 1.57's, in the modules that draw the spectrum
+for (const module of SPECTRUM_MODULES) {
+  MODULE_SETTINGS[module].push(
+    ['low_hz', 'lowHertz', 'frequencyRange', 'the lowest frequency shown, in Hz (0 no limit; a change reloads)', 0],
+    ['high_hz', 'highHertz', 'frequencyRange', 'the highest frequency shown, in Hz (0 no limit; a change reloads)', 0]);
+}
 // How GLava follows the sound, in every module: instance options rather than the module's (each carries its scope and
 // key there: autogain.level, sound.gravity_step), sent as requests live or at the next reload (GlavaVisualizer.requestLines)
 const SOUND_SETTINGS = [
@@ -154,7 +168,11 @@ export const SETTING_STEPS = {
   nbars: ['60', '100', '160', '200', '240', '-10', '+10'],
   barwidth: ['1', '2', '4.5', '6', '10', '-0.5', '+0.5'],
   thickness: ['0.5', '1', '2', '4', '6', '10', '-0.5', '+0.5'],
-  segments: ['12', '16', '24', '32', '48', '-2', '+2']
+  segments: ['12', '16', '24', '32', '48', '-2', '+2'],
+  brighten: ['0', '0.005', '0.01', '0.02', '0.05', '-0.005', '+0.005'],
+  scroll: ['15', '30', '60', '100', '160', '-10', '+10'],
+  lowHertz: ['0', '30', '60', '150', '500', '-10', '+10'],
+  highHertz: ['0', '250', '1000', '4000', '8000', '-100', '+100']
 };
 export const STEP_LIMITS = {
   fraction: { min: 0, max: 1 }, pixels: { min: 0, digits: 0 }, alias: { min: 0.1 }, brightness: { min: 1, digits: 0 },
@@ -163,7 +181,8 @@ export const STEP_LIMITS = {
   attack: { min: 0.01, digits: 2 }, release: { min: 0.1, digits: 1 }, gravity: { min: 0.1, digits: 1 }, smoothing: { min: 0, max: 1, digits: 3 },
   frames: { min: 1, digits: 0 }, bar: { min: 1, digits: 0 }, gap: { min: 0, digits: 0 }, radius: { min: 1, digits: 0 }, line: { min: 0.5, digits: 1 },
   degrees: { min: -360, max: 360, digits: 0 }, nbars: { min: 2, digits: 0 }, barwidth: { min: 0.5, digits: 1 }, thickness: { min: 0.5, digits: 1 },
-  segments: { min: 1, digits: 0 }
+  segments: { min: 1, digits: 0 }, brighten: { min: 0, digits: 3 }, scroll: { min: 0, digits: 0 },
+  lowHertz: { min: 0, max: 48000, digits: 0 }, highHertz: { min: 0, max: 48000, digits: 0 }
 };
 // The colors a color setting picks from: the swatches' bright ones, white and red
 export const SETTING_COLORS = { ...Object.fromEntries(Object.entries(SWATCHES).map(([name, pair]) => [name, pair[1]])), white: '#ffffff', red: '#e03030' };
@@ -182,7 +201,7 @@ export function moduleSettings(look, version) {
   return [...own, ...sound];
 }
 
-const GROUPS = [['center', /^(center|beat_ring)/], ['particles and smoke', /^(particle|sectors|spread|smoke|rise|beat_swell)/]];
+const GROUPS = [['sound', /^(low|high)_hz$/], ['center', /^(center|beat_ring)/], ['particles and smoke', /^(particle|sectors|spread|smoke|rise|beat_swell)/]];
 const groupOf = ([name, , , , , place]) => (place ? 'sound' : GROUPS.find(([, pattern]) => pattern.test(name))?.[0] ?? 'module settings');
 
 // A setting's value in words, for the menu's button and the web page: a color by its name, else the value; unset, the

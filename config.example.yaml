@@ -50,7 +50,7 @@ visualizer:
   # sleeve: {background: cover, cover: swirl}   # how the cover is drawn: blurred, flow, swirl, sharp, slow-swirl, sunamu(-tinted), soft(-tinted), offset, vivid, sharp-tinted, collage(-tinted), duotone
   # sleeve: {background: cover, cover: sharp, style: {--art-dim: 0.4}}   # sleeve's stylesheet variables, over the cover's
   monitors: all                      # all, a list [DP-3], or a mapping with per-monitor placement/rect: {DP-3: {placement: {anchor: top}}}
-  module: bars                       # bars, graph, radial, circle or wave
+  module: bars                       # bars, graph, radial, circle, wave, vu, halo or waterfall
   audio: pulseaudio                  # or fifo (source then defaults to /tmp/mpd.fifo)
   source: auto                       # pulseaudio sink or device, or the fifo path
   opacity: 0.8                       # whole visualizer over the wallpaper, 0 to 1 (bar color alpha blends the bars too)
@@ -79,6 +79,8 @@ visualizer:
   #          gradient: 95, rotate: 90, outline_color: '#333333', offset_x: 0, offset_y: 0}
   # circle: {radius: 128, line: 1.5, color: '#333333', amplify: 150, rotate: 90, fill: false, smooth: true}
   # wave: {color: '#b33373', min_thickness: 1, max_thickness: 6, amplify: 500, outline_color: '#262626'}
+  # waterfall: {colors: ['#7030c0', '#ffc070'], scroll: 60, flip: false, vertical: false, gain: 1.5, floor: 4, fade: 40}  # glava 1.58
+  # bars: {low_hz: 30, high_hz: 250}   # only these frequencies (glava 1.57; any module that draws the spectrum)
   defines: {}                        # raw GLava #defines for the module, e.g. {C_LINE: 2}; override the typed options
   requests: []                       # raw GLava requests, e.g. ['setframerate 60']
   # Several visualizers at once: the settings above are defaults each instance inherits; list order is stacking order

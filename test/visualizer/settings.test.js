@@ -115,7 +115,7 @@ describe('visualizer settings', () => {
 
   it('names the key of a bad value', () => {
     const fails = (section, message) => expect(() => visualizerSettings(section)).to.throw(message);
-    fails({ module: 'spiral' }, 'visualizer.module must be bars, graph, radial, circle, wave, vu, halo, not "spiral"');
+    fails({ module: 'spiral' }, 'visualizer.module must be bars, graph, radial, circle, wave, vu, halo, waterfall, not "spiral"');
     fails({ enabled: 'yes' }, 'visualizer.enabled must be true or false');
     fails({ opacity: 1.5 }, 'visualizer.opacity must be a number from 0 to 1');
     fails({ opacity: '80%' }, 'visualizer.opacity must be a number from 0 to 1');
@@ -179,7 +179,7 @@ describe('visualizer settings', () => {
     let settings = visualizerSettings(section);
     expect(settings.preset).to.equal('calm');
     expect(settings.instances[0]).to.include({ module: 'wave', opacity: 0.3 });
-    expect(settings.presets).to.deep.equal(['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'wave-mix', 'glow-bars', 'glow-tinted', 'glow-ring', 'halo', 'halo-spectrum', 'halo-drift', 'halo-nova', 'halo-circle-mist', 'halo-scope', 'radial-inferno', 'radial-embers', 'radial-sparks', 'circle-wave', 'bars-bass', 'edge-bars', 'meters', 'meters-stacked', 'dials-stacked', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-ticker', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-artist', 'artist-stage', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'lyrics-oval', 'lyrics-frosted', 'lyrics-fade', 'lyrics-record', 'lyrics-depth', 'lyrics-crawl', 'lyrics-neon', 'lyrics-typed', 'lyrics-focus', 'calm']);
+    expect(settings.presets).to.deep.equal(['subtle', 'bars', 'graph', 'radials', 'ring', 'wave', 'wave-mix', 'glow-bars', 'glow-tinted', 'glow-ring', 'halo', 'halo-spectrum', 'halo-drift', 'halo-nova', 'halo-circle-mist', 'halo-scope', 'radial-inferno', 'radial-embers', 'radial-sparks', 'circle-wave', 'bars-bass', 'aurora', 'bars-pulse', 'bars-channels', 'bassline', 'dunes', 'oscilloscope', 'halo-channels', 'halo-comets', 'halo-corner', 'radial-sun', 'duet', 'waterfall', 'spectrogram', 'embers', 'studio', 'edge-bars', 'meters', 'meters-stacked', 'dials-stacked', 'party', 'lyrics', 'lyrics-only', 'lyrics-side', 'lyrics-ticker', 'lyrics-veil', 'lyrics-blend', 'screensaver', 'screensaver-instrumental', 'screensaver-projectm', 'lyrics-stage', 'lyrics-cover', 'lyrics-artist', 'artist-stage', 'lyrics-blurred-swirl', 'lyrics-blurred-swirl-tinted', 'lyrics-blurred-slow', 'lyrics-blurred-sunamu', 'lyrics-blurred-tinted', 'lyrics-blurred-soft', 'lyrics-blurred-soft-tinted', 'lyrics-blurred-soft-tinted-strip', 'lyrics-blurred-offset', 'lyrics-blurred-vivid', 'lyrics-blurred-vivid-strip', 'lyrics-sharp-tinted', 'lyrics-sharp-tinted-strip', 'lyrics-sharp-bright', 'lyrics-sharp-bright-tinted', 'lyrics-sharp-duotone', 'lyrics-sharp-duotone-strip', 'cover-radials', 'lyrics-now', 'lyrics-oval', 'lyrics-frosted', 'lyrics-fade', 'lyrics-record', 'lyrics-depth', 'lyrics-crawl', 'lyrics-neon', 'lyrics-typed', 'lyrics-focus', 'calm']);
     // Built-in presets bring their own instances; the section's ring replaces the built-in one
     settings = visualizerSettings(section, { preset: 'party' });
     expect(settings.instances.map(item => [item.name, item.module, item.opacity])).to.deep.equal([['base', 'bars', 0.7], ['ring', 'radial', 0.7]]);
@@ -187,7 +187,7 @@ describe('visualizer settings', () => {
     expect(visualizerSettings(section, { preset: null }).preset).to.be.null;
 
     const fails = (value, message, options) => expect(() => visualizerSettings(value, options)).to.throw(message);
-    fails(section, 'visualizer.preset must be one of the presets (subtle, bars, graph, radials, ring, wave, wave-mix, glow-bars, glow-tinted, glow-ring, halo, halo-spectrum, halo-drift, halo-nova, halo-circle-mist, halo-scope, radial-inferno, radial-embers, radial-sparks, circle-wave, bars-bass, edge-bars, meters, meters-stacked, dials-stacked, party, lyrics, lyrics-only, lyrics-side, lyrics-ticker, lyrics-veil, lyrics-blend, screensaver, screensaver-instrumental, screensaver-projectm, lyrics-stage, lyrics-cover, lyrics-artist, artist-stage, lyrics-blurred-swirl, lyrics-blurred-swirl-tinted, lyrics-blurred-slow, lyrics-blurred-sunamu, lyrics-blurred-tinted, lyrics-blurred-soft, lyrics-blurred-soft-tinted, lyrics-blurred-soft-tinted-strip, lyrics-blurred-offset, lyrics-blurred-vivid, lyrics-blurred-vivid-strip, lyrics-sharp-tinted, lyrics-sharp-tinted-strip, lyrics-sharp-bright, lyrics-sharp-bright-tinted, lyrics-sharp-duotone, lyrics-sharp-duotone-strip, cover-radials, lyrics-now, lyrics-oval, lyrics-frosted, lyrics-fade, lyrics-record, lyrics-depth, lyrics-crawl, lyrics-neon, lyrics-typed, lyrics-focus, calm), not "loud"', { preset: 'loud' });
+    fails(section, 'visualizer.preset must be one of the presets (subtle, bars, graph, radials, ring, wave, wave-mix, glow-bars, glow-tinted, glow-ring, halo, halo-spectrum, halo-drift, halo-nova, halo-circle-mist, halo-scope, radial-inferno, radial-embers, radial-sparks, circle-wave, bars-bass, aurora, bars-pulse, bars-channels, bassline, dunes, oscilloscope, halo-channels, halo-comets, halo-corner, radial-sun, duet, waterfall, spectrogram, embers, studio, edge-bars, meters, meters-stacked, dials-stacked, party, lyrics, lyrics-only, lyrics-side, lyrics-ticker, lyrics-veil, lyrics-blend, screensaver, screensaver-instrumental, screensaver-projectm, lyrics-stage, lyrics-cover, lyrics-artist, artist-stage, lyrics-blurred-swirl, lyrics-blurred-swirl-tinted, lyrics-blurred-slow, lyrics-blurred-sunamu, lyrics-blurred-tinted, lyrics-blurred-soft, lyrics-blurred-soft-tinted, lyrics-blurred-soft-tinted-strip, lyrics-blurred-offset, lyrics-blurred-vivid, lyrics-blurred-vivid-strip, lyrics-sharp-tinted, lyrics-sharp-tinted-strip, lyrics-sharp-bright, lyrics-sharp-bright-tinted, lyrics-sharp-duotone, lyrics-sharp-duotone-strip, cover-radials, lyrics-now, lyrics-oval, lyrics-frosted, lyrics-fade, lyrics-record, lyrics-depth, lyrics-crawl, lyrics-neon, lyrics-typed, lyrics-focus, calm), not "loud"', { preset: 'loud' });
     fails({ presets: { bad: { bars: { width: 0 } } } }, 'visualizer.presets.bad.bars.width must be an integer from 1');
     fails({ presets: { bad: { enabled: true } } }, 'visualizer.presets.bad.enabled must be left out of a preset');
   });
@@ -394,6 +394,25 @@ describe('visualizer settings', () => {
       expect(() => visualizerSettings({ module: 'halo', halo: { sectors: 2.5 } })).to.throw(/halo.sectors/);
       expect(instanceLook({ module: 'halo' })).to.include({ bloom: 40, amplify: undefined });
       expect(instanceLook({ module: 'halo', halo: { bloom: 0 } })).to.include({ bloom: 0 });
+    });
+
+    it('takes the waterfall\'s options, its colors as its palette and its speed scaled', () => {
+      const waterfall = { colors: ['#112233', '#445566', '#778899'], scroll: 90, flip: true, vertical: true, direction: 'high_first', draws: 'left', gain: 2, floor: 10, fade: 0 };
+      const [item] = visualizerSettings({ module: 'waterfall', waterfall }).instances;
+      expect(item.defines).to.include({ SCROLL_SPEED: '90.0', FLIP: 1, MIRROR_YX: 1, DIRECTION: 1, CHANNEL: 'LEFT', GAIN: '2.0', LEVEL_FLOOR: 10, FADE: 0 });
+      expect(item.defines.PALETTE).to.equal('@fg:#112233 , @fg2:#445566 , #778899');
+      expect(item.scaled).to.include('SCROLL_SPEED');
+      expect(() => visualizerSettings({ module: 'waterfall', waterfall: { fade: 101 } })).to.throw(/waterfall.fade/);
+      expect(() => visualizerSettings({ module: 'waterfall', waterfall: { draws: 'both' } })).to.throw(/waterfall.draws/);
+    });
+
+    it('takes frequency limits where the spectrum is drawn, and the wave\'s brighten', () => {
+      for (const module of ['bars', 'graph', 'radial', 'circle', 'halo', 'waterfall']) {
+        expect(visualizerSettings({ module, [module]: { low_hz: 30, high_hz: 250 } }).instances[0].defines, module).to.include({ SAMPLE_LOW_HZ: 30, SAMPLE_HIGH_HZ: 250 });
+      }
+      for (const module of ['wave', 'vu']) expect(() => visualizerSettings({ module, [module]: { low_hz: 30 } }), module).to.throw(`${module}.low_hz`);
+      expect(() => visualizerSettings({ bars: { high_hz: -1 } })).to.throw(/bars.high_hz/);
+      expect(visualizerSettings({ module: 'wave', wave: { brighten: 0 } }).instances[0].defines).to.include({ BRIGHTEN: '0.0' });
     });
 
     it('takes glava 1.46\'s ring effects and bass swell, in the modules that have them', () => {

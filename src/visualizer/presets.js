@@ -228,6 +228,150 @@ const PRESETS = {
     details: ['Needs glava 1.46 or later.'],
     instances: [{ name: 'bars', module: 'bars', placement: { anchor: 'bottom', width: '100%', height: '20%' }, bars: { bass_swell: 1, colors: ['#402080', '#ff50a0'] } }]
   },
+  // From glava 1.48 to 1.58 (the modes, the frequency limits and the waterfall module); their sizes as glava's gallery
+  // has them. palette.mode takes every color of the list, where the piped ones are the first two
+  aurora: {
+    description: 'Fine glowing bars along the bottom, northern-light colors flowing through them',
+    details: ['Needs glava 1.48 or later.'],
+    instances: [{
+      name: 'bars', module: 'bars', placement: { anchor: 'bottom', width: '100%', height: '30%' }, palette: { mode: 'flow', period: 20, colors: ['#20ffa0', '#20c0ff', '#8040ff', '#ff40c0'] },
+      bars: { width: 4, gap: 1, amplify: 300, bloom: 100, bloom_radius: 30 }
+    }]
+  },
+  'bars-pulse': {
+    description: 'Bars along the bottom, all one color: blue at rest, hot when the bass hits',
+    details: ['Needs glava 1.48 or later.'],
+    instances: [{
+      name: 'bars', module: 'bars', placement: { anchor: 'bottom', width: '100%', height: '25%' }, palette: { mode: 'pulse', colors: ['#2030a0', '#a030e0', '#ff4080', '#ffe0a0'] },
+      bars: { width: 12, gap: 4, bass_swell: 0.5, bloom: 70 }
+    }]
+  },
+  'bars-channels': {
+    description: 'Bars along the bottom, the left channel in warm colors and the right in cool ones',
+    details: ['Needs glava 1.56 or later.'],
+    instances: [{
+      name: 'bars', module: 'bars', placement: { anchor: 'bottom', width: '100%', height: '25%' }, palette: { mode: 'channels', colors: ['#ff3060', '#ffb060', '#2060ff', '#60ffe0'] },
+      bars: { width: 10, gap: 3, gradient: 150, bloom: 50 }
+    }]
+  },
+  bassline: {
+    description: 'Only the kick and the bass, in thick bars along the bottom',
+    details: ['Needs glava 1.57 or later: an older one shows every frequency.'],
+    instances: [{
+      name: 'bars', module: 'bars', placement: { anchor: 'bottom', width: '100%', height: '25%' }, sound: { mirror: true }, palette: { mode: 'level', colors: ['#301060', '#c02080', '#ffb040'] },
+      bars: { width: 40, gap: 8, gradient: 200, low_hz: 30, high_hz: 250, bloom: 60 }
+    }]
+  },
+  dunes: {
+    description: 'Slow sand-colored hills along the bottom',
+    instances: [{
+      name: 'graph', module: 'graph', placement: { anchor: 'bottom', width: '100%', height: '25%' }, sound: { smooth_factor: 0.1, gravity_step: 1.5, avg_frames: 8 }, palette: { mode: 'height', colors: ['#402030', '#c06040', '#ffd090'] },
+      graph: { gradient: 140, join_channels: true, highlight: false, anti_alias: true }
+    }]
+  },
+  oscilloscope: {
+    description: 'A thin green line with a phosphor glow across the middle',
+    details: ['Needs glava 1.54 or later: an older one brightens the line as it swings.'],
+    instances: [{
+      name: 'wave', module: 'wave', placement: { anchor: 'center', width: '100%', height: '50%' },
+      wave: { color: '#50ff70', outline_color: '#00000000', min_thickness: 1, max_thickness: 2, brighten: 0, amplify: 350, bloom: 90, bloom_react: 0 }
+    }]
+  },
+  'halo-channels': {
+    description: 'A halo with the left channel warm and the right one cool',
+    details: ['Needs glava 1.56 or later.'],
+    instances: [{
+      name: 'halo', module: 'halo', opacity: 0.9, placement: { anchor: 'center', width: '50%', height: '80%' }, palette: { mode: 'channels', colors: ['#ff4040', '#ffb060', '#3070ff', '#60ffe0'] },
+      halo: { radius: 160, spread: 220, ring_amplify: 100 }
+    }]
+  },
+  'halo-comets': {
+    description: 'A small ring throwing long-lived comets far across the screen',
+    details: ['Needs glava 1.43 or later.'],
+    instances: [{
+      name: 'halo', module: 'halo', opacity: 0.9, placement: { anchor: 'center', width: '70%', height: '100%' },
+      halo: { radius: 90, spread: 400, particle_shape: 'streak', sectors: 28, particles: 3, particle_life: 4.5, particle_size: 9, beat_swell: 1, smoke: 0, bloom: 70, colors: ['#ffffff', '#60b0ff'] }
+    }]
+  },
+  // The ring's center in the window's corner, whatever its size: half the window left and down of the middle
+  'halo-corner': {
+    description: 'A glowing quarter ring in the bottom left corner, particles rising from it',
+    details: ['Needs glava 1.48 or later.'],
+    instances: [{
+      name: 'halo', module: 'halo', opacity: 0.9, rect: { x: 0, y: '50%', width: '28%', height: '50%' }, palette: { mode: 'flow', period: 20, colors: ['#ff4f6d', '#ffb347', '#40d0ff'] },
+      defines: { CENTER_OFFSET_X: '(float(screen.x) * 0.5)', CENTER_OFFSET_Y: '(float(screen.y) * 0.5)' },
+      halo: { radius: 200, spread: 260, sectors: 110, fit: false }
+    }]
+  },
+  'radial-sun': {
+    description: 'A burning sun in the middle with long rays, smoke drifting off it',
+    details: ['Needs glava 1.46 or later.'],
+    instances: [{
+      name: 'ring', module: 'radial', placement: { anchor: 'center', width: '50%', height: '80%' }, palette: { mode: 'height', colors: ['#fff0a0', '#ffa020', '#ff3010'] },
+      radial: { radius: 90, bars: 120, width: 4, amplify: 400, gradient: 200, outline_color: '#ffc040', center: 'orb', center_opacity: 1, smoke: 50, smoke_color: '#ff5010', bloom: 80, bloom_radius: 22 }
+    }]
+  },
+  // One circle for each speaker, as radials has its rings
+  duet: {
+    description: 'Two circles side by side, one for each speaker, rippling with the bass',
+    details: ['Needs glava 1.46 or later.'],
+    instances: [
+      {
+        name: 'left', module: 'circle', channel: 'left', rect: { x: '5%', y: '15%', width: '42%', height: '70%' },
+        circle: { radius: 160, line: 3, center: 'ripples', bass_pulse: 20, bloom: 60, color: '#ff6080' }
+      },
+      {
+        name: 'right', module: 'circle', channel: 'right', rect: { x: '53%', y: '15%', width: '42%', height: '70%' },
+        circle: { radius: 160, line: 3, center: 'ripples', bass_pulse: 20, bloom: 60, color: '#50b0ff' }
+      }
+    ]
+  },
+  waterfall: {
+    description: 'The history of the sound falling down the top of the screen',
+    details: ['Needs glava 1.58 or later.'],
+    instances: [{
+      name: 'waterfall', module: 'waterfall', placement: { anchor: 'top', width: '100%', height: '35%' }, palette: { mode: 'height', colors: ['#30208c', '#b02a8c', '#ff7038', '#ffe8a0'] },
+      waterfall: { fade: 100 }
+    }]
+  },
+  spectrogram: {
+    description: 'A spectrogram along the bottom, the newest sound on the right',
+    details: ['Needs glava 1.58 or later.'],
+    instances: [{
+      name: 'waterfall', module: 'waterfall', placement: { anchor: 'bottom', width: '100%', height: '20%' }, palette: { mode: 'height', colors: ['#200840', '#a01890', '#ff6060', '#ffe0a0'] },
+      waterfall: { vertical: true, scroll: 90, fade: 30, high_hz: 8000 }
+    }]
+  },
+  // The bars' own history behind them, rising: both draw one spectrum, low notes on the left
+  embers: {
+    description: 'Bars along the bottom with their history rising off them like embers',
+    details: ['Needs glava 1.58 or later.'],
+    instances: [
+      {
+        name: 'history', module: 'waterfall', rect: { x: 0, y: '50%', width: '100%', height: '50%' }, palette: { mode: 'height', colors: ['#601008', '#ff5010', '#ffd060'] },
+        waterfall: { flip: true, fade: 100, bloom: 60 }
+      },
+      {
+        name: 'bars', module: 'bars', placement: { anchor: 'bottom', width: '100%', height: '12%' }, sound: { mirror: true }, palette: { mode: 'height', colors: ['#ffd060', '#ff5010'] },
+        bars: { width: 12, gap: 4, amplify: 200, bloom: 50 }
+      }
+    ]
+  },
+  // glava's own instruments together: dials over a spectrogram
+  studio: {
+    description: 'Two lit level dials bottom right, a spectrogram beside them',
+    details: ['Needs glava 1.58 or later.'],
+    instances: [
+      {
+        name: 'history', module: 'waterfall', rect: { x: '2%', y: '80%', width: '70%', height: '17%' }, palette: { mode: 'height', colors: ['#103060', '#2080c0', '#a0e0ff', '#ffffff'] },
+        waterfall: { vertical: true, scroll: 90, fade: 20 }
+      },
+      {
+        name: 'dials', module: 'vu', rect: { x: '74%', y: '80%', width: '24%', height: '17%' },
+        vu: { style: 'needle', layout: 'side', color: '#ffffff', face: '#0c2448', scale_color: '#a0d8ff', peak_needle: true, peak_color: '#ffb030', bloom: 40 }
+      }
+    ]
+  },
   // Bars down the left and right edges, rising inward (MIRROR_YX; bars have had it in every glava)
   'edge-bars': {
     description: 'Bars down the left and right edges, pointing inward',

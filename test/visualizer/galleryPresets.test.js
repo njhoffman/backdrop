@@ -34,6 +34,12 @@ describe('glava gallery presets', () => {
     expect(preset.palette).to.deep.equal({ source: 'config', mode: 'spectrum', colors: null, period: 12 });
   });
 
+  it('takes the channel colors, the frequency limits and the waterfall', () => {
+    const preset = parsePreset('waterfall-bass', '-m waterfall\n-D SAMPLE_LOW_HZ=30\n-D SAMPLE_HIGH_HZ=300\n-D SCROLL_SPEED=PX(100)\n-D FADE=100\n-D COLOR_MODE=CHANNELS\n-D PALETTE=#200840, #a01890\n');
+    expect(preset).to.deep.include({ module: 'waterfall', options: { low_hz: 30, high_hz: 300, scroll: 100, fade: 100 }, dropped: [] });
+    expect(preset.palette.mode).to.equal('channels');
+  });
+
   it('offers no preset that needs a writer for its bindings, or of a module it lacks', () => {
     expect(parsePreset('bars-piped', '-m bars\n--pipe=fg\n')).to.equal(null);
     expect(parsePreset('mine', '-m spiral\n')).to.equal(null);

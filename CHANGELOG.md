@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.124.0] - 2026-12-31
+
+### Added
+
+- Fifteen visualizer presets: `aurora`, `bars-pulse`, `bars-channels`, `bassline`, `dunes`, `oscilloscope`,
+  `halo-channels`, `halo-comets`, `halo-corner`, `radial-sun`, `duet` (a circle for each speaker), and with glava 1.58
+  `waterfall`, `spectrogram`, `embers` and `studio`. Each one's details name the glava version it needs.
+- glava 1.58's `waterfall` module, the history of the sound scrolling away, with its options in the config, the menu and
+  the web page.
+- `low_hz` and `high_hz` (glava 1.57): only the frequencies between them, in every module that draws the spectrum.
+- `palette.mode: channels` (glava 1.56): the left channel in the palette's first half of colors, the right in its second.
+- The wave's `brighten` (glava 1.54): 0 keeps the line one color however far it swings.
+- glava's gallery presets that use any of these show them in full.
+
 ## [3.123.0] - 2026-12-31
 
 ### Added

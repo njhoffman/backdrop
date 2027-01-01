@@ -115,9 +115,9 @@ export const SLEEVE_COVERS = {
 // see-through page shows none
 // The artist's picture (sleeve 0.110.0) stands where the cover does, and takes the same looks
 export const coverShown = look => look.engine === 'sleeve' && /^(?:cover|artist)(@|$)/.test(String(look.sleeve?.background ?? ''));
-export const MODULES = ['bars', 'graph', 'radial', 'circle', 'wave', 'vu', 'halo'];
+export const MODULES = ['bars', 'graph', 'radial', 'circle', 'wave', 'vu', 'halo', 'waterfall'];
 // Modules that need a newer glava than the rest: module -> its GLAVA_FEATURES name (the menu and check go by it)
-export const MODULE_FEATURES = { vu: 'vu', halo: 'halo' };
+export const MODULE_FEATURES = { vu: 'vu', halo: 'halo', waterfall: 'waterfall' };
 export const AUDIO_BACKENDS = ['pulseaudio', 'fifo'];
 export const ANCHORS = ['bottom', 'top', 'left', 'right', 'center', 'fill'];
 const DIRECTIONS = { inward: 0, outward: 1 };
@@ -127,8 +127,8 @@ export const PALETTE_SOURCES = ['config', 'wallpaper', 'cover', 'cycle'];
 export const DEFAULT_CYCLE_SECONDS = 300;
 export const PALETTE_PICKS = ['vivid', 'dominant', 'complement'];
 // palette.mode: how GLava 1.24's modules take their colors from the palette (COLOR_MODE); drift from glava 1.31,
-// flow and pulse from 1.48
-export const PALETTE_MODES = ['height', 'spectrum', 'level', 'cycle', 'hue', 'drift', 'flow', 'pulse'];
+// flow and pulse from 1.48, channels from 1.56
+export const PALETTE_MODES = ['height', 'spectrum', 'level', 'cycle', 'hue', 'drift', 'flow', 'pulse', 'channels'];
 // palette.period when unset: GLava's own PALETTE_PERIOD default, the seconds cycle and hue take to come round
 const DEFAULT_PALETTE_PERIOD = 30;
 // The most colors a palette holds (GLava's PALETTE)
@@ -400,6 +400,8 @@ const MODULE_OPTIONS = {
     max_thickness: ['MAX_THICKNESS', 'size'],
     amplify: ['AMPLIFY', 'count'],
     outline_color: ['OUTLINE', 'background'],
+    // How much each pixel from the center line brightens the color (glava 1.54; 0 keeps the color everywhere)
+    brighten: ['BRIGHTEN', 'size'],
     // The channel the line follows (glava 1.36): left, right, or both averaged; apart from the instance's channel, the
     // speaker it listens to
     draws: ['CHANNEL', choice({ left: 'LEFT', right: 'RIGHT', mix: 'MIX' })],
@@ -470,10 +472,34 @@ const MODULE_OPTIONS = {
     offset_y: ['CENTER_OFFSET_Y', 'offset'],
     // The ring and the particles' rise drawn smaller to fit a small window (glava 1.44; on by default)
     fit: ['FIT', 'flag']
+  },
+  // glava 1.58's waterfall: the spectrum's history, each moment a row colored by how loud each frequency was
+  waterfall: {
+    colors: ['PALETTE', (key, value) => paletteList(key, value)],
+    // Pixels a second the history moves, scaled with the window
+    scroll: ['SCROLL_SPEED', 'size'],
+    // The newest sound at the bottom, the history rising (sideways: the newest on the left)
+    flip: ['FLIP', 'flag'],
+    // Sideways: a spectrogram, low notes at the bottom
+    vertical: ['MIRROR_YX', 'flag'],
+    direction: ['DIRECTION', choice({ low_first: 0, high_first: 1 })],
+    draws: ['CHANNEL', choice({ left: 'LEFT', right: 'RIGHT', mix: 'MIX' })],
+    gain: ['GAIN', 'size'],
+    // Percent: levels up to it stay transparent, and how far the oldest sound has faded
+    floor: ['LEVEL_FLOOR', 'percent'],
+    fade: ['FADE', 'percent']
   }
 };
 MODULE_OPTIONS.graph.keep_stereo = ['DISABLE_MONO', 'flag'];
 for (const module of ['graph', 'wave', 'radial', 'circle', 'halo']) Object.assign(MODULE_OPTIONS[module], BASS_OPTIONS);
+
+// glava 1.57's frequency limits, of the modules that draw the spectrum: the lowest and highest shown, in Hz (0 none).
+// They are defines of glava's smooth_parameters.glsl, not of a module's own file, so `--list=defines -m` lacks them
+const hertz = Object.assign((key, value) => integer(key, value, { min: 0, max: 48000 }), { numeric: true });
+const RANGE_OPTIONS = { low_hz: ['SAMPLE_LOW_HZ', hertz], high_hz: ['SAMPLE_HIGH_HZ', hertz] };
+export const RANGE_DEFINES = Object.values(RANGE_OPTIONS).map(([define]) => define);
+export const SPECTRUM_MODULES = ['bars', 'graph', 'radial', 'circle', 'halo', 'waterfall'];
+for (const module of SPECTRUM_MODULES.filter(name => name !== 'bars')) Object.assign(MODULE_OPTIONS[module], RANGE_OPTIONS);
 
 // glava 1.34's glow in every module (GlavaVisualizer leaves these out for an older glava): BLOOM, how strong in
 // percent (0 off; a #define glava tests with #if, so a change reloads), its radius in pixels and the share that
@@ -503,7 +529,7 @@ for (const options of Object.values(MODULE_OPTIONS)) Object.assign(options, SHAR
 // The bars' options beyond barsDefines' own: its outline's color, keeping two halves with setmirror's mono, and the
 // left and right channels swapped (its flip is FLIP, the way the bars grow)
 const BARS_EXTRA_OPTIONS = {
-  ...SHARED_OPTIONS, ...BASS_OPTIONS, outline_color: ['BAR_OUTLINE', 'background'], keep_stereo: ['DISABLE_MONO', 'flag'],
+  ...SHARED_OPTIONS, ...BASS_OPTIONS, ...RANGE_OPTIONS, outline_color: ['BAR_OUTLINE', 'background'], keep_stereo: ['DISABLE_MONO', 'flag'],
   swap_channels: ['INVERT', 'flag']
 };
 const BARS_OPTIONS = ['width', 'gap', 'outline', 'amplify', 'colors', 'gradient', 'direction', 'flip', 'vertical', ...Object.keys(BARS_EXTRA_OPTIONS)];
@@ -557,7 +583,8 @@ const PIPED_COLORS = {
   wave: { define: 'BASE_COLOR', option: 'color', fallback: '#b33373' },
   vu: { define: 'NEEDLE_COLOR', option: 'color', fallback: '#f2f2f2' },
   // Its palette itself: the colors go in as a list (list), not a gradient
-  halo: { define: 'PALETTE', option: 'colors', fallback: ['#ffb347', '#ff4f6d'], list: true }
+  halo: { define: 'PALETTE', option: 'colors', fallback: ['#ffb347', '#ff4f6d'], list: true },
+  waterfall: { define: 'PALETTE', option: 'colors', fallback: ['#7030c0', '#ffc070'], list: true }
 };
 
 function paletteSettings(value, prefix) {
@@ -909,7 +936,8 @@ const SCALED_DEFINES = {
   circle: ['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'AMPLIFY', 'SPREAD', 'PARTICLE_SIZE', 'BLOOM_RADIUS'],
   wave: ['MIN_THICKNESS', 'MAX_THICKNESS', 'AMPLIFY', 'BLOOM_RADIUS'],
   vu: ['METER_GAP', 'SCALE_WIDTH', 'NEEDLE_WIDTH', 'SEGMENT_GAP', 'BLOOM_RADIUS'],
-  halo: ['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'RING_AMPLIFY', 'SPREAD', 'PARTICLE_SIZE', 'SMOKE_SCALE', 'BLOOM_RADIUS']
+  halo: ['C_RADIUS', 'BASS_PULSE', 'C_LINE', 'RING_AMPLIFY', 'SPREAD', 'PARTICLE_SIZE', 'SMOKE_SCALE', 'BLOOM_RADIUS'],
+  waterfall: ['SCROLL_SPEED', 'BLOOM_RADIUS']
 };
 
 function instance(raw, prefix) {

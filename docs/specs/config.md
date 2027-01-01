@@ -157,7 +157,7 @@ visualizer:                # see docs/specs/visualizer.md; checked at daemon sta
   projectm: {}             # for engine: projectm: fps, preset_duration, preset_path, next_on_song, min_rating, transparency, tint, blend, folders, traits, match_colors, pointer, scale, notify, args, command (docs/specs/visualizer.md)
   sleeve: {}               # for engine: sleeve: now, now_position, lyrics_align, lyrics_direction (vertical or horizontal; sleeve 0.97+), lyrics_words (fill, word, pop, underline or none; sleeve 0.67+), lyrics_word_ease (linear, ease-out, ease-in-out or steps; 0.69+), lyrics_word_effects (none, or any of pulse, ripple, wave, swell, spotlight, bounce, rise, trail; 0.77+), lyrics_area (or none: no lyrics; sleeve 0.54+), now_area, background (a color, cover, artist (sleeve 0.110+), or a veil from the wallpaper: auto, muted, neutral, rich, complement, adaptive, deep or gentle, each with a strength such as auto@0.5), lyrics_background (none, a color, cover or cover@0.6 behind the lyrics alone; sleeve 0.57+; artist or artist@0.6, sleeve 0.110+), cover (how a cover background is drawn: blurred, flow, swirl, sharp, slow-swirl, sunamu, sunamu-tinted, soft, soft-tinted, offset, vivid, sharp-tinted, collage, collage-tinted or duotone), style (sleeve's --art-*, --flow-*, --swirl-*, --lyrics-scrim* variables, 0.46+; the lyric text's --lyrics-scale, --lyrics-color and the like, 0.56+, where a color name may be wallpaper: a tint of the wallpaper's hue, worked out on each load; --lyrics-sung-color and --lyrics-sung-glow, 0.68+; --lyrics-current-color and --lyrics-word-color, -glow, -scale, -lift, 0.77+; --lyrics-background-* and --lyrics-art-*, 0.57+), map_below, no_sandbox, command
   monitors: all            # all, [names], or {name: true | false | {placement, rect}}
-  module: bars             # bars, graph, radial, circle, wave
+  module: bars             # bars, graph, radial, circle, wave, vu, halo (glava 1.42+), waterfall (1.58+)
   audio: pulseaudio        # pulseaudio or fifo
   source: auto             # GLava setsource: a sink or device, or the fifo path
   opacity: 0.8             # window opacity (_NET_WM_WINDOW_OPACITY), 0 to 1
@@ -199,6 +199,9 @@ visualizer:                # see docs/specs/visualizer.md; checked at daemon sta
   radial: {}               #   src/visualizer/settings.js); every module section is checked, unknown options
   circle: {}               #   rejected, but only the active module's is applied
   wave: {}
+  vu: {}
+  halo: {}
+  waterfall: {}            #   the sound's history, scrolling: colors, scroll, flip, vertical, direction, draws, gain, floor, fade
   defines: {}              # raw #defines written into the module's .glsl, applied over the typed options
   requests: []             # raw GLava requests (-r), applied after backdrop's
   autogain: null           # {level: 0.6, attack, release}: glava 1.31 scales the sound so quiet and loud tracks fill the

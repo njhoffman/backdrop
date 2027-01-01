@@ -473,7 +473,9 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 
 ## Visualizer menu and galleries
 
-- [ ] **GLava's wave has a BRIGHTEN setting backdrop does not offer.** (p3) [feature] (added 2026-12-31) New in the glava
+- [x] **glava 1.58's settings and module, and presets that use them.** (p2) [contract] (added 2026-12-31) (done 2026-12-31 19:10) The waterfall module, `low_hz`/`high_hz`,
+  `palette.mode: channels`, and fifteen built-in presets (`docs/specs/visualizer.md`).
+- [x] **GLava's wave has a BRIGHTEN setting backdrop does not offer.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 19:10) New in the glava
   1.57.1 installed here; `test/visualizer/glavaDefines.integration.test.js` fails until `MODULE_OPTIONS.wave` has it, with
   the glava version it needs, a menu and web setting (`moduleSettings.js`) and `docs/specs/visualizer.md`.
 - [x] **Command that takes the preset screenshots.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:29) `backdrop visualizer shots [--missing | --all | NAME...] -m MONITOR`: steps the presets on a monitor with nothing over it, takes each one's picture, and puts back what was there. 8 presets have none.
