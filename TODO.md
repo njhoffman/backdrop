@@ -233,11 +233,15 @@ Categories: risk cleanup contract security
       `schedule`, `rating_weights`, `notify_actions` or `wallpapers`, no `thumbnails`, `bounce` or `smooth`
       path, and "Saving" says the file is written in two places only. json.md has no row for `copies --json` or
       `audio --json`; the man page's paths lack `worker`. Test: every default and path appears.
-- [~] **Dependency updates.** (p3) [chore] (added 2026-12-31) axios 1.23, x11 4.5 and playwright-core 1.66 together; @inquirer/prompts 10 (two majors) on its own.
+- [x] **Dependency updates.** (p3) [chore] (added 2026-12-31) (done 2026-12-31 18:51) axios 1.23, x11 4.5 and playwright-core 1.66 together; @inquirer/prompts 10 (two majors) on its own.
       x11 is the exposed one (`terminate`, `close`, `sync`, `fixes` in `src/display/x11.js` and
       `X11Watcher.js`), and CI cannot catch a break, so run stacking, placement and hotplug locally. For
       prompts, check its Node range still has 22.13 and Ctrl-C still throws `ExitPromptError`, which `ask()`
       matches by name; add a test running the real package in a pty. Changelogs not read yet.
+- [ ] **@inquirer/prompts 10 needs a newer Node.** (p3) [chore] (added 2026-12-31) 9.0 and later ask for Node 22.22.2, 24.15
+  or 26; backdrop supports 22.13 on, so it stays on 8.8.2. Take it when the minimum in `package.json` goes up (README and
+  AGENTS name it too); `test/utils/prompts.test.js` runs the real package, Ctrl-C included.
+
 - [x] **The kept-rofi customize test can time out beside other suites.** (p3) [test] (added 2026-12-31) (done 2026-12-31 16:11) `menu.integration.test.js:569` passed its 30 s limit once with three parts of the suite running at once.
       Alone it takes 2-3 s and passed 3 of 3, then again in a full rerun of its part. Its own waits (20 s for the window,
       15 s per key) add up to more than the limit, so mocha's timeout hides which one was stuck: give the whole test one

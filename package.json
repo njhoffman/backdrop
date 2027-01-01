@@ -24,18 +24,18 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
-    "@inquirer/prompts": "^8.8.1",
-    "axios": "^1.22.0",
+    "@inquirer/prompts": "^8.8.2",
+    "axios": "^1.23.0",
     "commander": "^15.1.0",
     "fs-extra": "^11.4.1",
     "winston": "^3.19.0",
-    "x11": "^4.4.0",
+    "x11": "^4.5.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
     "chai": "^6.3.0",
     "mocha": "^12.0.3",
-    "playwright-core": "^1.65.2",
+    "playwright-core": "^1.66.1",
     "sinon": "^22.1.0"
   },
   "engines": {
