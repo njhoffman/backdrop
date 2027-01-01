@@ -529,8 +529,9 @@ export class DisplayService {
   async mode(requested, options = {}) {
     const running = await this.control.state({ required: false });
     const target = running?.monitors?.length ? await this.control.targetMonitor(options.monitor) : null;
-    const playing = target?.socket ? await this.control.switchTo(target.name, () => this.control.mode(requested)) : null;
-    const { mode, held, counts } = playing?.result ?? await this.control.mode(requested);
+    const playing = target?.socket ? await this.control.switchTo(target.name, () => this.control.mode(requested, { monitor: target.name })) : null;
+    const { mode, held, counts, streams } = playing?.result ?? await this.control.mode(requested, { monitor: options.monitor });
+    if (streams) await this.send(running, { reload: streams });
     if (playing) await this.announce(playing);
     return { mode, held, counts, running: Boolean(running), playing };
   }

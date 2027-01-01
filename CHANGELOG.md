@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.125.0] - 2026-12-31
+
 ### Changed
 
 - The details window (Shift+I in the menus) shows every setting at once: the whole look's, each visualizer's with its
@@ -14,9 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Enter on a heading opens that part alone, and `/` filters.
 - A visualizer moved, turned or resized still shows its gallery look as the current one, and keeps its place and size for
   the next look you pick.
+- The info label is offered in customize, the preset list and the galleries as well as in the visualizer menu, and the main
+  menu's status says what it is set to.
 
 ### Fixed
 
+- `backdrop mode`, the menu's mode button and the web page switch between videos and images also under a visualizer preset
+  that plays a wallpaper preset of one kind (`still`'s pictures). The choice used to be saved without anything changing. It
+  holds until another look is shown, and toggle goes by what the monitor shows.
 - A gallery look picked over options set in the `visualizer` section is now recognized as the current one, as are the looks
   that differ from another only in colors or sound. A look that backdrop can only draw as another is no longer offered.
 

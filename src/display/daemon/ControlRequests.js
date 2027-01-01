@@ -69,6 +69,12 @@ export class ControlRequests {
   async applyRequest(request) {
     if (typeof request.wallpaper === 'boolean') await this.setWallpaper(request.wallpaper);
     if (request.durations) await this.applyDurations();
+    // `backdrop mode`, back to videos under a wallpaper preset of streams: { reload: [screen names] }, which only the
+    // daemon can load
+    for (const name of Array.isArray(request.reload) ? request.reload : []) {
+      const screen = this.daemon.screens.get(name);
+      if (screen) await this.daemon.loadScreenPlaylist(screen);
+    }
     // backdrop span: the setting changed in the database; the wallpapers follow it
     if (request.span) await this.daemon.syncSpan?.();
     // `backdrop offload pause|resume|send`: the switches are read again

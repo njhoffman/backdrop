@@ -163,6 +163,8 @@ const MONITOR_KEY = 'Tab';
 const VISUALIZER_KEY = 'z';
 // o opens the web interface's Now playing page: the running `backdrop web`'s, or a new one started for it
 const WEB_KEY = 'o';
+// Steps the info label (display.info_label) wherever its button is; the main menu has no key left for it
+const LABEL_KEY = 'i';
 // t opens the playlist menu: the most used tags, one of which becomes the playlist
 const PLAYLIST_KEY = 't';
 const PLAYLIST_TAGS = 20;
@@ -1037,6 +1039,8 @@ async function done(action) {
   return warnings?.length ? { warnings } : {};
 }
 
+const labelWords = mode => (mode === 'change' ? 'on change' : mode ?? 'off');
+
 // Menus are built as { prompt, title, message, status, preview, banner ('tall' for a 16:9 preview), selected (the row
 // to start on), entries: [{ icon, image (a picture for the panel's button), label, caption, detail (a small line
 // under it), key, active, disabled }], keys } and drawn by a view, which resolves to an entry index, { key, index }
@@ -1288,6 +1292,7 @@ export class MenuCommand {
     if (filters.image_duration !== undefined) lines.push(field('images', formatSetting(filters.image_duration)));
     if (filters.video_duration !== undefined) lines.push(field('videos', formatSetting(filters.video_duration)));
     lines.push(`${field('visualizer', 'menu')}  (${VISUALIZER_KEY})${this.fork ? `  ${field('details', 'Shift+I')}` : ''}`);
+    lines.push(`${field('info label', labelWords(this.config.get().display?.info_label))}  (${VISUALIZER_KEY}, ${LABEL_KEY} there)`);
     const web = await this.webInfo(this.config.get().paths.runtime);
     lines.push(`${field('web', web ? `port ${web.port}` : 'off')}  (${WEB_KEY} opens it)`);
     if (monitors.length > 1) {
@@ -1455,16 +1460,17 @@ export class MenuCommand {
     this.monitor = monitor;
     const item = await this.describe(monitor);
     const { media } = item;
-    const { monitors } = await this.control.state();
+    const state = await this.control.state();
+    const { monitors } = state;
     const target = { monitor };
     // The item shown: a rating, speed or dim is for it, and refused when the daemon moved on while the menu was open
     const shown = { monitor, expect: media?.id };
     const video = Boolean(media && MODE_KINDS.video.includes(media.kind));
     // Buttons that need mpv stay in place, faded, while the wallpaper is off
     const off = Boolean(item.wallpaperOff);
-    // From the chosen mode, not the one in force: during a load hold the choice is what the button changes, and the
-    // caption says what holds it
-    const chosen = getChosenMode(this.database);
+    // What shows but for the load's hold (a look's wallpaper preset may play the other kind than the one chosen): during
+    // a hold the choice is what the button changes, and the caption says what holds it
+    const chosen = this.control.switchedMode?.(state, monitor) ?? getChosenMode(this.database);
     const other = otherMode(chosen);
     const hold = getModeHold(this.database);
     const held = Boolean(hold && hold !== chosen);
@@ -1727,8 +1733,8 @@ export class MenuCommand {
       this.config.set('display.info_label', next);
       return {};
     };
-    return { icon: VISUALIZER_ICONS.label, label: 'info label', detail: mode === 'change' ? 'on change' : mode, key: 'i', active: mode !== 'off',
-      ...setting(mode === 'change' ? 'on change' : mode, 'names the preset, visualizer look and lyrics look selected at the bottom right of the screen: always, or for some seconds when one changes. Shift+H and Shift+L step it'),
+    return { icon: VISUALIZER_ICONS.label, label: 'info label', detail: labelWords(mode), key: LABEL_KEY, active: mode !== 'off',
+      ...setting(labelWords(mode), 'names the preset, visualizer look and lyrics look selected at the bottom right of the screen: always, or for some seconds when one changes. Shift+H and Shift+L step it'),
       step, run: () => step(1) };
   }
 
@@ -1854,7 +1860,8 @@ export class MenuCommand {
           icon: VISUALIZER_ICONS.instance, label: `${item.name} ▸`, caption: item.name, detail: item.visible ? item.module : 'hidden', active: item.visible,
           about: escapeMarkup(`${item.visible ? `shown, ${item.module}` : 'hidden'}: an instance no slot holds; Enter opens its own settings`),
           run: () => this.instanceMenu(monitor, item.name)
-        }))
+        })),
+        this.labelEntry()
       ];
       const item = await this.describe(monitor);
       const picked = await this.show({ prompt: 'customize', title: crumbs('customize', this.customKeyed ? `${options.preset} on ${this.customTarget}` : options.preset ?? 'none'), message: item.message, preview: item.preview,
@@ -2542,7 +2549,8 @@ export class MenuCommand {
       const apply = name => this.changeVisualizer(instance, changes(name));
       const first = [
         ...this.randomEntries(state, what, { words, run: () => { const name = pickOther(shown.map(look => look.name), current); return name ? apply(name) : {}; } }),
-        ...extra({ current, options })
+        ...extra({ current, options }),
+        this.labelEntry()
       ];
       const entries = [...first, ...shown.map(look => ({ icon: this.fork ? null : VISUALIZER_ICONS.look, label: look.name, active: look.name === current, look,
         about: `${look.about}\n${faint(escapeMarkup(look.name === current ? 'The current look: Enter goes back' : 'Enter shows it at once'))}`, run: () => apply(look.name) }))];
@@ -3030,6 +3038,9 @@ export class MenuCommand {
       // Random ones by themselves are for every monitor
       const pool = names.filter(name => presetsOf(section)[name].visible !== false);
       const random = this.randomEntries(state, 'presets', { words: 'preset' }).slice(0, target ? 1 : 2);
+      // On one line like the others; i describes a preset where rofi shows no details
+      const { detail: labelled, key: labelKey, ...infoLabel } = this.labelEntry();
+      random.push({ ...infoLabel, inlineIcon: this.fork, caption: `info label: ${labelled}`, ...(this.fork ? { key: labelKey } : {}) });
       const offset = (targeting ? 1 : 0) + random.length + (tried ? 1 : 0);
       const deletable = Object.keys(section.presets ?? {}).filter(name => name !== current && name !== section.preset && !Object.values(assigned).includes(name));
       // On the rofi fork each button carries its preset's description as its details and its screenshot as the banner

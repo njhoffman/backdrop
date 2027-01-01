@@ -569,6 +569,7 @@ automatic preset off, as turning that on turns them off. A monitor with a preset
 look and the lyrics look (`selectedLooks.js`). `daemon/InfoLabel.js` compares them after every write of the state;
 `labelWindow.js` has ffmpeg draw the text and shows it in a window of backdrop's own, which takes no clicks and carries
 the `_BACKDROP_OVERLAY` mark (Overlays above), so it is stacked over the visualizers and under every other window.
+The menus offer it (`labelEntry`) in the visualizer menu, customize, the preset list and both galleries.
 
 ## Automatic preset
 
@@ -654,7 +655,9 @@ A look can name what the wallpaper plays (2026-12-04): `wallpaper` in the sectio
 look needs none) or the name of a wallpaper preset from `display.wallpapers`, over the built-in ones (`all videos`,
 `all images`, `3 star videos`, `3 star images`, `all videos 60s`, `src/display/wallpapers.js`). The look for every
 monitor names it only while the visualizer is on; a monitor's own preset (`monitor_presets`) names it whatever the
-visualizer does (2026-12-12), so a monitor kept on stills stays on them with the visualizer off:
+visualizer does (2026-12-12), so a monitor kept on stills stays on them with the visualizer off. A mode the user picks
+meanwhile (`backdrop mode`, the menu) goes before the preset's kind (`mode_over` in the database, by the preset's name and
+the daemon's pid), until a look without that wallpaper preset is shown:
 
 ```yaml
 display:

@@ -44,6 +44,9 @@ export function getMode(database, monitor) {
 // Stored as { look, monitors, pid }: the look for every monitor, and for each monitor given its own visualizer preset
 // the one that names (null: none, the user's own choices there). A stored look without `look` is the form before 3.108.
 export const WALLPAPER_PRESET = 'wallpaper_preset';
+// The wallpaper presets in force when the user chose a mode: { pid, presets: [names] }. Their kind no longer counts, so
+// `backdrop mode` and the menu's button always do something, until a look without the preset is shown (setWallpaperPreset).
+const MODE_OVER = 'mode_over';
 
 // monitor: a monitor or its name, for the look there
 export function getWallpaperPreset(database, { alive = running, monitor } = {}) {
@@ -54,11 +57,18 @@ export function getWallpaperPreset(database, { alive = running, monitor } = {}) 
   const look = name && Object.hasOwn(monitors, name) ? monitors[name] : 'look' in stored ? stored.look : stored;
   if (!look || typeof look !== 'object') return null;
   const { look: _look, monitors: _monitors, ...rest } = look;
-  return { ...rest, pid: stored.pid, mode: MODES.includes(look.mode) ? look.mode : null };
+  const over = database.getSetting(MODE_OVER, null);
+  const own = over?.pid === stored.pid && Array.isArray(over.presets) && over.presets.includes(look.name);
+  return { ...rest, pid: stored.pid, mode: !own && MODES.includes(look.mode) ? look.mode : null };
 }
 
 // monitors: { monitor name: look or null } for the monitors given their own visualizer preset
 export function setWallpaperPreset(database, look, pid = process.pid, monitors = {}) {
+  const over = database.getSetting(MODE_OVER, null);
+  if (over) {
+    const presets = (over.pid === pid ? over.presets ?? [] : []).filter(name => [look, ...Object.values(monitors)].some(item => item?.name === name));
+    database.setSetting(MODE_OVER, presets.length ? { pid, presets } : null);
+  }
   database.setSetting(WALLPAPER_PRESET, look || Object.keys(monitors).length ? { look: look ?? null, monitors, pid } : null);
 }
 
@@ -123,11 +133,11 @@ export function setModeHold(database, mode, pid = process.pid) {
 }
 
 // The mode a monitor shows. A monitor with nothing eligible in the held mode keeps the chosen one, since
-// a blank screen is worse than the video.
-export function displayMode(database, monitor, { allowUpscale = false } = {}) {
+// a blank screen is worse than the video. held: false leaves the load's hold out, for what a toggle turns round.
+export function displayMode(database, monitor, { allowUpscale = false, held = true } = {}) {
   const chosen = getChosenMode(database);
   // The first that applies and has something here: the load's hold, then the preset's kind
-  for (const mode of [getModeHold(database), getWallpaperPreset(database, { monitor })?.mode]) {
+  for (const mode of [held ? getModeHold(database) : null, getWallpaperPreset(database, { monitor })?.mode]) {
     if (mode && (mode === chosen || eligibleMedia(database, mode, monitor, { allowUpscale }).length)) return mode;
   }
   return chosen;
@@ -138,6 +148,10 @@ export function setMode(database, mode) {
     throw new Error(`Unknown mode: ${mode} (expected ${MODES.join(' or ')})`);
   }
   database.setSetting('mode', mode);
+  // Chosen over the wallpaper presets in force now, whose kind would hide the choice
+  const stored = database.getSetting(WALLPAPER_PRESET, null);
+  const presets = stored && Number.isInteger(stored.pid) ? [stored.look ?? stored, ...Object.values(stored.monitors ?? {})].map(look => look?.name).filter(Boolean) : [];
+  if (presets.length) database.setSetting(MODE_OVER, { pid: stored.pid, presets });
 }
 
 export function otherMode(mode) {

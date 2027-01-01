@@ -158,8 +158,8 @@ describe('Playlist', () => {
 
     it('keeps the chosen mode on a monitor with nothing of the preset\'s kind, and gives way to the load hold', () => {
       named('image', 1, 'a.jpg');
-      setWallpaperPreset(db, { name: 'all videos', mode: 'video', filter: null });
       setMode(db, 'image');
+      setWallpaperPreset(db, { name: 'all videos', mode: 'video', filter: null });
       expect(displayMode(db, MONITOR)).to.equal('image');
       named('video', 2, 'b.mp4');
       expect(displayMode(db, MONITOR)).to.equal('video');

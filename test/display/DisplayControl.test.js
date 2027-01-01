@@ -557,6 +557,42 @@ describe('DisplayControl', () => {
         }
       });
 
+      describe('under a look whose wallpaper preset has a kind', () => {
+        const stills = { name: 'stills', mode: 'image', filter: null, image_duration: 1800, video_duration: null };
+
+        beforeEach(() => {
+          db.addMedia({ kind: 'image', source: 'local', source_id: 1, path: '/m/i.png', width: 4000, height: 4000 });
+          db.addMedia({ kind: 'video', source: 'local', source_id: 2, path: '/m/v.mp4', width: 4000, height: 4000 });
+          setMode(db, 'video');
+          setWallpaperPreset(db, null, process.pid, { 'DP-1': stills });
+        });
+
+        it('toggles from what the monitor shows, and back', async () => {
+          expect(getMode(db, 'DP-1')).to.equal('image');
+          expect((await control.mode('toggle', { monitor: 'DP-1' })).mode).to.equal('video');
+          expect(getMode(db, 'DP-1')).to.equal('video');
+          expect(clientFor('DP-1').commands.findLast(cmd => cmd[0] === 'loadfile' && cmd[2] === 'replace')[1]).to.equal('/m/v.mp4');
+          expect((await control.mode('toggle', { monitor: 'DP-1' })).mode).to.equal('image');
+        });
+
+        it('keeps the choice while the look stays, and gives the preset its kind again once it was left', async () => {
+          await control.mode('video');
+          setWallpaperPreset(db, null, process.pid, { 'DP-1': stills, 'HDMI-1': null });
+          expect(getMode(db, 'DP-1')).to.equal('video');
+          setWallpaperPreset(db, null, process.pid, {});
+          setWallpaperPreset(db, null, process.pid, { 'DP-1': stills });
+          expect(getMode(db, 'DP-1')).to.equal('image');
+        });
+
+        it('leaves a preset\'s streams to the daemon', async () => {
+          setWallpaperPreset(db, null, process.pid, { 'DP-1': { ...stills, mode: 'video', streams: ['https://example.com/live'] } });
+          expect((await control.mode('image')).counts).to.have.property('DP-1');
+          const result = await control.mode('video');
+          expect(result.streams).to.deep.equal(['DP-1']);
+          expect(result.counts).to.not.have.property('DP-1');
+        });
+      });
+
       it('sets an explicit mode', async () => {
         setMode(db, 'image');
         expect((await control.mode('image')).mode).to.equal('image');

@@ -364,9 +364,18 @@ export class DisplayControl {
     return preset ?? (await readNextFilters(this.config.get().paths.runtime)).image_duration;
   }
 
-  // Sets the mode ('video', 'image' or 'toggle') and reloads every monitor if the daemon is running
-  async mode(requested = 'toggle') {
-    const mode = requested === 'toggle' ? otherMode(getChosenMode(this.database)) : requested;
+  // The mode a toggle turns round: what monitor (a name) shows but for the load's hold, which a wallpaper preset may
+  // decide, or the first monitor showing its wallpaper when that one shows none
+  switchedMode(state, monitor) {
+    const shown = wallpaperMonitors(state);
+    const on = shown.find(item => item.name === monitor) ?? shown[0];
+    return on ? displayMode(this.database, on, { allowUpscale: this.config.get().display.allow_upscale, held: false }) : getChosenMode(this.database);
+  }
+
+  // Sets the mode ('video', 'image' or 'toggle', from what monitor shows) and reloads every monitor if the daemon is
+  // running. streams: the monitors whose preset plays streams again, which the daemon has to load
+  async mode(requested = 'toggle', { monitor: from } = {}) {
+    const mode = requested === 'toggle' ? otherMode(this.switchedMode(await this.state({ required: false }), from)) : requested;
     if (!MODES.includes(mode)) {
       throw new Error(`Unknown mode: ${requested} (expected video, image or toggle)`);
     }
@@ -378,10 +387,14 @@ export class DisplayControl {
     setMode(this.database, mode);
 
     const counts = {};
+    const streams = [];
     for (const monitor of monitors) {
       const shown = this.monitorMode(monitor);
       if (hold && shown === before.get(monitor.name)) continue;
-      if (this.playsStreams(monitor)) continue;
+      if (this.playsStreams(monitor)) {
+        if (shown !== before.get(monitor.name)) streams.push(monitor.name);
+        continue;
+      }
       const imageDuration = await this.imageDuration(monitor);
       counts[monitor.name] = await this.withClient(monitor, client => loadPlaylist(client, {
         database: this.database,
@@ -392,7 +405,7 @@ export class DisplayControl {
         exclude: state?.dropped
       }));
     }
-    return { mode, ...(hold && hold !== mode ? { held: hold } : {}), running: Boolean(state), counts };
+    return { mode, ...(hold && hold !== mode ? { held: hold } : {}), running: Boolean(state), counts, ...(streams.length ? { streams } : {}) };
   }
 
   // Sets the playlist filter (`backdrop playlist`; null clears it) and loads every showing monitor's playlist again,

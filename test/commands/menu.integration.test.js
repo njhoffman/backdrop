@@ -264,7 +264,7 @@ async function startXvfb(attempts = 3) {
         }
       };
       const config = makeConfig({ 'paths.runtime': runtime, 'paths.thumbnails': thumbs, 'menu.workspace': false, 'visualizer.enabled': true });
-      // p opens load preset, which starts on none, the preset shown; five Rights and i inspect ring (random, randomize, none, subtle, bars, graph, radials, ring), Escape goes back
+      // p opens load preset, which starts on none, the preset shown; five Rights and i inspect ring (random, randomize, info label, none, subtle, bars, graph, radials, ring), Escape goes back
       // to the list, Escape leaves load, Escape closes
       const view = driven(panelView, ['p', 'Right Right Right Right Right i', 'Escape', 'Escape', 'Escape']);
       const command = new MenuCommand(config, db, silentLogger, {
@@ -275,7 +275,7 @@ async function startXvfb(attempts = 3) {
       expect(runs.map(run => run.code)).to.deep.equal([11, 13, 1, 1, 1]);
       // Names alone in the buttons; the screenshot only in the inspection's banner
       expect(runs[1].args).to.not.include('-show-icons');
-      expect(runs[2].args).to.include.members(['-selected-row', '7', 'preview { padding: 205px 0px; }']);
+      expect(runs[2].args).to.include.members(['-selected-row', '8', 'preview { padding: 205px 0px; }']);
       expect(runs[3].args).to.not.include('-show-icons');
       cleanStderr();
     } finally {

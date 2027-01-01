@@ -37,3 +37,12 @@ describe('ControlRequests force (backdrop encodes force)', () => {
     expect(daemon.smoothing.forced).to.equal(true);
   });
 });
+
+describe('ControlRequests reload (backdrop mode under a preset of streams)', () => {
+  it('loads the named screens\' playlists again, leaving out one that is gone', async () => {
+    const loaded = [];
+    const daemon = { screens: new Map([['DP-1', { monitor: { name: 'DP-1' } }], ['HDMI-1', { monitor: { name: 'HDMI-1' } }]]), loadScreenPlaylist: async screen => { loaded.push(screen.monitor.name); } };
+    await new ControlRequests(daemon).applyRequest({ reload: ['DP-1', 'DP-9'] });
+    expect(loaded).to.deep.equal(['DP-1']);
+  });
+});
