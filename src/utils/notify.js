@@ -155,16 +155,16 @@ export async function notifyPlaying(database, { monitor, media, rating }, { logg
   await sendReplacing(database, monitor.name, { summary, body, titleEnd, picture }, logger, actions && media.id ? { monitor: monitor.name, media: media.id } : null);
 }
 
-// A preset's name, and under it its author, kind of preset and monitor, then what analyzing it found: its colors as
-// dots and its traits
+// A preset's name, and under it its author, kind of preset and monitor, then the traits analyzing it found. Its colors
+// are dots in caption, sent as notifyd's x-notifyd-image-caption hint (drawn centered under the picture; other servers ignore it)
 export function describePreset({ monitor, rating = null, info, traits = [], colors = [] }) {
   const details = [info.author, info.category, monitor.name].filter(Boolean).join(' · ');
-  const dots = colors.map(color => `<span foreground="${escapeMarkup(color)}">●</span>`).join(' ');
+  const caption = colors.map(color => `<span foreground="${escapeMarkup(color)}">●</span>`).join(' ');
   const tags = richTags(traits);
-  const found = [dots, tags].filter(Boolean).join('  ');
   return {
     summary: info.title,
-    body: [`<span alpha="70%">${escapeMarkup(details)}</span>`, ...(found ? [found] : [])].join('\n'),
+    body: [`<span alpha="70%">${escapeMarkup(details)}</span>`, ...(tags ? [tags] : [])].join('\n'),
+    caption,
     titleEnd: ratingEnd(Number.isInteger(rating) ? { rating } : null)
   };
 }
@@ -179,7 +179,7 @@ export async function notifyPreset(database, { image, ...preset }, { logger } = 
 // A low-urgency notification in place of the last one sent under this name
 // actions: { monitor, media } for Keep and Skip, waited for by notify-wait; the waiter of the last one sent under this
 // name ends first, so a press never rates an item that has gone on
-async function sendReplacing(database, name, { summary, body, titleEnd, picture }, logger, actions = null) {
+async function sendReplacing(database, name, { summary, body, titleEnd, caption, picture }, logger, actions = null) {
   const key = `notify_id:${name}`;
   const previous = database.getSetting(key);
   endWaiter(database, name);
@@ -187,6 +187,7 @@ async function sendReplacing(database, name, { summary, body, titleEnd, picture 
     '--print-id', '--app-name=backdrop', '--urgency=low',
     `--hint=string:x-dunst-stack-tag:backdrop-${name}`,
     `--hint=string:x-notifyd-title-end:${titleEnd}`,
+    ...(caption ? [`--hint=string:x-notifyd-image-caption:${caption}`] : []),
     picture,
     ...(previous ? [`--replace-id=${previous}`] : []),
     ...(actions ? ['--action=keep=Keep', '--action=skip=Skip'] : []),

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.143.1] - 2027-01-01
+
+### Changed
+
+- The notification of a projectM preset shows the preset's colors centered under its picture, with notifyd 0.79; they stood before the traits. Other notification
+  servers leave them out.
+
 ## [3.143.0] - 2027-01-01
 
 ### Changed

@@ -96,12 +96,13 @@ describe('notify', () => {
   it('describes a projectM preset, with what analyzing it found', () => {
     const info = { title: 'Swirl', author: 'Geiss & Co', category: 'Fractal / Deep' };
     expect(describePreset({ monitor, info })).to.deep.equal({
-      summary: 'Swirl', body: '<span alpha="70%">Geiss &amp; Co · Fractal / Deep · DP-1</span>', titleEnd: '<span alpha="70%">none</span>'
+      summary: 'Swirl', body: '<span alpha="70%">Geiss &amp; Co · Fractal / Deep · DP-1</span>', caption: '', titleEnd: '<span alpha="70%">none</span>'
     });
-    const found = describePreset({ monitor, info: { title: '--help', author: null, category: null }, rating: 2, traits: ['calm', 'dark'], colors: ['#102030'] });
+    const found = describePreset({ monitor, info: { title: '--help', author: null, category: null }, rating: 2, traits: ['calm', 'dark'], colors: ['#102030', '#aabbcc'] });
     expect(found.titleEnd).to.equal('★★☆');
     expect(found.body.split('\n')).to.deep.equal(['<span alpha="70%">DP-1</span>',
-      '<span foreground="#102030">●</span>  <span foreground="#7aa2f7">calm</span>  <span foreground="#9ece6a">dark</span>']);
+      '<span foreground="#7aa2f7">calm</span>  <span foreground="#9ece6a">dark</span>']);
+    expect(found.caption).to.equal('<span foreground="#102030">●</span> <span foreground="#aabbcc">●</span>');
     expect(describePreset({ monitor, info, rating: 0 }).titleEnd).to.equal('<span alpha="70%">skip</span>');
   });
 
@@ -109,12 +110,15 @@ describe('notify', () => {
     const preset = { monitor, info: { title: '--help', author: null, category: null } };
     await notifyPlaying(db, { monitor, media: video(), rating: null });
     await notifyPreset(db, { ...preset, image: '/nowhere.jpg' });
-    await notifyPreset(db, { ...preset, image: APP_ICON });
+    await notifyPreset(db, { ...preset, image: APP_ICON, colors: ['#102030'] });
     expect(recorded[1]).to.include(`--icon=${APP_ICON}`).and.include('--hint=string:x-dunst-stack-tag:backdrop-projectm-DP-1');
     expect(recorded[1].some(arg => arg.startsWith('--replace-id'))).to.equal(false);
     // A name is never taken for an option
     expect(recorded[1].slice(-3, -1)).to.deep.equal(['--', '--help']);
     expect(recorded[2]).to.include('--replace-id=2').and.include(`--hint=string:image-path:file://${APP_ICON}`);
+    // The colors go under the picture, and without any there is no caption
+    expect(recorded[2]).to.include('--hint=string:x-notifyd-image-caption:<span foreground="#102030">●</span>');
+    expect(recorded[1].some(arg => arg.includes('image-caption'))).to.equal(false);
   });
 
   it('uses the image itself as the icon and skips files outside the library', async () => {
