@@ -21,16 +21,15 @@ box-banner {
     background-color: @background-alt;
 }
 
-/* The panel theme's banner is a box called preview; the fork's preview widget is an image. size asks for the picture's
-   longer side (squared: false keeps its shape), and the picture then fills the room the layout gives the widget: here
-   225px high, so 16:9 screenshots draw at about 400x225, centered on the banner's background (rofi-theme(5), nh.40).
-   hide-empty: false keeps its room without a picture, so the buttons stay where they are (nh.39) */
+/* The panel theme's banner is a box called preview; the fork's preview widget is an image, 225px high whatever the
+   picture's shape: it is drawn to fit, so 16:9 screenshots are about 400x225, centered on the banner's background.
+   Not squared: false, which gives the widget each picture's own shape (rofi-theme(5), nh.66), and the window another
+   height with each. hide-empty: false keeps its room without a picture, so the buttons stay where they are (nh.39) */
 preview {
     hide-empty:       false;
     expand:           false;
     padding:          6px 0px;
     size:             225px;
-    squared:          false;
     border-radius:    8px;
     background-color: @background-alt;
 }

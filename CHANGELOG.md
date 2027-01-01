@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.154.1] - 2027-01-01
+
+### Fixed
+
+- The picture at the top of load preset keeps its height with rofi 2.1.2-dev+nh.66, which would otherwise show it smaller, and the buttons under it at another
+  height for each screenshot's shape.
+
 ## [3.154.0] - 2027-01-01
 
 ### Changed
