@@ -148,12 +148,32 @@ export function importPreset(name, text) {
 
 // The presets a glava of this version draws (its modules and palette modes), by name; none before 1.36, whose
 // gallery's defines and colors bindings (1.35) the reading assumes
+// Reading them all takes about a second of work, so what was read is kept until a file of theirs changes; not to be changed
+// by a caller
 export async function readPresets(version, dirs = presetDirs()) {
   if (!glavaAtLeast(version, GLAVA_FEATURES.moduleExtras)) return [];
-  const found = new Map();
+  const listed = [];
   for (const dir of dirs) {
-    const files = await fs.readdir(dir).catch(() => []);
-    for (const file of files.filter(item => item.endsWith('.preset')).sort()) {
+    const files = (await fs.readdir(dir).catch(() => [])).filter(item => item.endsWith('.preset')).sort();
+    const stats = await Promise.all(files.map(file => fs.stat(path.join(dir, file)).catch(() => null)));
+    listed.push({ dir, files, stamps: stats.map(stat => stat && [stat.mtimeMs, stat.size]) });
+  }
+  const key = JSON.stringify([version, listed]);
+  if (read?.key !== key) {
+    const entry = { key, presets: parsePresets(version, listed) };
+    read = entry;
+    entry.presets.catch(() => { if (read === entry) read = null; });
+  }
+  return read.presets;
+}
+let read = null;
+
+async function parsePresets(version, listed) {
+  const found = new Map();
+  for (const { dir, files } of listed) {
+    for (const file of files) {
+      // A turn for whatever else waits: each file is some ms of work
+      await new Promise(resolve => setImmediate(resolve));
       const name = file.slice(0, -'.preset'.length);
       const preset = parsePreset(name, await fs.readFile(path.join(dir, file), 'utf8').catch(() => ''));
       if (!preset) continue;
@@ -165,10 +185,12 @@ export async function readPresets(version, dirs = presetDirs()) {
   const presets = [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
   // One that is another's look once what backdrop has no option for is left out (bars-glsl, its color written in GLSL)
   // would show as that one: only the other is offered
-  const drawn = ({ module, options, palette, autogain, sound }) => JSON.stringify([module, Object.entries(options).sort(), palette, autogain, sound]);
+  const drawn = new Map(presets.map(preset => [preset, JSON.stringify([preset.module, Object.entries(preset.options).sort(), preset.palette, preset.autogain, preset.sound])]));
   const whole = new Set();
+  const shown = new Set();
   for (const preset of [...presets].sort((a, b) => a.dropped.length - b.dropped.length || a.name.length - b.name.length)) {
-    if (presets.some(other => other !== preset && whole.has(other.name) && drawn(other) === drawn(preset))) continue;
+    if (shown.has(drawn.get(preset))) continue;
+    shown.add(drawn.get(preset));
     whole.add(preset.name);
   }
   return presets.filter(preset => whole.has(preset.name));

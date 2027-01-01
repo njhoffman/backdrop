@@ -729,9 +729,9 @@ export class DatabaseManager {
     return new Map(rows.map(row => [row.media_id, row.rating]));
   }
 
-  // The latest rating undo can act on; final ratings are skipped
+  // The latest rating undo can act on; final ratings are skipped, and so are the ones an import gave by itself
   getLastRating() {
-    return this.db.prepare('SELECT * FROM ratings WHERE final = 0 ORDER BY id DESC LIMIT 1').get() ?? null;
+    return this.db.prepare('SELECT * FROM ratings WHERE final = 0 AND is_default = 0 ORDER BY id DESC LIMIT 1').get() ?? null;
   }
 
   // Takes one rating, or every rating of an item, out of undo's reach without changing the item

@@ -62,6 +62,21 @@ export class Power {
     return this.enabled && this.battery && this.settings.visualizer_off !== false;
   }
 
+  // Whether the battery keeps this machine from encoding copies (daemon/Bounce.js, daemon/Smooth.js), forced ones and ones
+  // made on another machine aside
+  get holdsEncodes() {
+    return this.enabled && this.battery;
+  }
+
+  // What runs here stops, keeping its chunks, or what waits starts
+  applyEncodes() {
+    const { bounce, smoothing } = this.daemon;
+    if (this.holdsEncodes) {
+      bounce?.pause?.();
+      smoothing?.pause?.();
+    } else if (!bounce?.kick?.()) smoothing?.kick?.();
+  }
+
   summary() {
     if (!this.enabled) return null;
     return { on_battery: this.battery, since: this.since, images: this.holdsImages, visualizer_off: this.stopsVisualizer };
@@ -82,6 +97,7 @@ export class Power {
     this.battery = battery;
     this.since = battery ? new Date(this.daemon.now()).toISOString() : null;
     this.daemon.logger.info(battery ? 'On battery: lightened' : 'Back on AC power', this.summary() ?? {});
+    this.applyEncodes();
     await this.daemon.syncHolds();
     await this.announce();
   }
@@ -92,6 +108,7 @@ export class Power {
     const battery = this.enabled && this.read();
     this.battery = battery;
     this.since = battery ? (this.since ?? new Date(this.daemon.now()).toISOString()) : null;
+    this.applyEncodes();
     await this.daemon.syncHolds();
   }
 

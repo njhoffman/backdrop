@@ -23,6 +23,12 @@ export class SyncSchedule {
     return this.daemon.config.get().sync ?? {};
   }
 
+  // The section changed (another peer, a new interval): the next tick syncs, whatever came of the last one
+  reconfigure() {
+    this.failed = false;
+    this.lastRun = null;
+  }
+
   // The newest change made here, or 0
   head() {
     const { database } = this.daemon;

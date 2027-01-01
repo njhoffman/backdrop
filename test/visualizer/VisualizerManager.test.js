@@ -2718,7 +2718,7 @@ describe('VisualizerManager', () => {
     expect(spawned).to.have.length(2);
   });
 
-  it('restarts an instance that exits, and gives up after five exits in a minute until reload', async () => {
+  it('restarts an instance that exits, and gives up after five exits in a minute until a later try or a reload', async () => {
     await manager.configure();
     await manager.sync();
     for (let exit = 0; exit < 5; exit++) {
@@ -2732,11 +2732,16 @@ describe('VisualizerManager', () => {
     spawned.at(-1).child.exit(1);
     await pause(5);
     expect(spawned).to.have.length(6);
-    expect(logs.filter(log => log[0] !== 'info').at(-1)[1]).to.equal('Visualizer keeps exiting, giving up on it until reload');
+    expect(logs.filter(log => log[0] !== 'info').at(-1)[1]).to.equal('Visualizer keeps exiting, trying it again later');
     expect(manager.describe('DP-3')[0].running).to.be.false;
+    expect(manager.retryFailed('HDMI-9')).to.equal(0);
+    expect(manager.retryFailed()).to.equal(1);
+    expect(spawned).to.have.length(7);
+    expect(manager.describe('DP-3')[0].running).to.be.true;
+    expect(manager.retryFailed(), 'none failed').to.equal(0);
 
     await manager.reload();
-    expect(spawned).to.have.length(7);
+    expect(spawned).to.have.length(8);
     expect(manager.describe('DP-3')[0].running).to.be.true;
     expect(manager.summary().generation).to.equal(2);
   });

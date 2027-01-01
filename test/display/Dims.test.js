@@ -21,6 +21,11 @@ describe('Dims', () => {
     sinon.restore();
   });
 
+  it('dims a monitor with a preset of its own by that preset\'s wallpaper_dim', () => {
+    dims.daemon.visualizers = { musicDim: 20, musicDims: { 'DP-2': 50, 'DP-3': 0 } };
+    expect(['DP-1', 'DP-2', 'DP-3', null].map(monitor => dims.shownDim({ dim: 10 }, monitor))).to.deep.equal([20, 50, 10, 20]);
+  });
+
   it('dims by night_dim in its hours, as the most of an item\'s dim and the music dim', () => {
     expect(dims.shownDim({ dim: 10 })).to.equal(10);
     time = at(23, 30);

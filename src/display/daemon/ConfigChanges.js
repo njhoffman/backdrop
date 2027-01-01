@@ -164,6 +164,11 @@ export class ConfigChanges {
       this.daemon.logger.info('Power settings changed', next.power);
       await this.daemon.power.reconfigure();
     }
+    if (JSON.stringify(settings.sync) !== JSON.stringify(next.sync)) {
+      settings.sync = next.sync;
+      this.daemon.logger.info('Sync settings changed', next.sync);
+      this.daemon.sync?.reconfigure();
+    }
     // Read by the CLI only, which loads the file on every run, or by the daemon each time it uses them (offload:
     // RemoteEncoder reads its settings for each job and host check); kept current for anything else that asks
     for (const section of ['sources', 'menu', 'output', 'screensaver', 'web', 'offload']) settings[section] = next[section];

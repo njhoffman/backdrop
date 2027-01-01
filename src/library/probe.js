@@ -83,7 +83,10 @@ export const PROBE_TIMEOUT_MS = 60_000;
 
 export async function probeMedia(file, exec = run, header = readHeader) {
   const output = await exec('ffprobe', [...PROBE_ARGS, file], { timeout: PROBE_TIMEOUT_MS, killSignal: 'SIGKILL' }).catch(error => {
-    if (error.killed) throw new Error(`ffprobe did not finish in ${PROBE_TIMEOUT_MS / 1000} s`);
+    // passing: no word on the file, so the importer tries it again. A timeout, a killed ffprobe or one that could not run
+    // (a spawn error's code is a string); an ffprobe that ends with an error has read the file
+    if (error.killed) throw Object.assign(new Error(`ffprobe did not finish in ${PROBE_TIMEOUT_MS / 1000} s`), { passing: true });
+    if (error.signal || typeof error.code === 'string') error.passing = true;
     throw error;
   });
   const info = parseProbe(output);

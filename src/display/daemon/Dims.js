@@ -16,9 +16,10 @@ export class Dims {
   }
 
   // The dim an item shows with: its own, visualizer.wallpaper_dim while music plays, or display.night_dim in its hours,
-  // whichever is most
-  shownDim(media) {
-    return Math.max(media?.dim ?? 0, this.daemon.visualizers.musicDim ?? 0, this.nightDim());
+  // whichever is most. monitor: its name, as one with a preset of its own has that preset's wallpaper_dim
+  shownDim(media, monitor = null) {
+    const { musicDims, musicDim } = this.daemon.visualizers;
+    return Math.max(media?.dim ?? 0, musicDims?.[monitor] ?? musicDim ?? 0, this.nightDim());
   }
 
   // display.night_dim's dim while its time range holds, else 0
@@ -61,7 +62,7 @@ export class Dims {
       if (!screen.client || (!screen.media && !screen.stream)) return;
       if (screen.media) screen.media = daemon.database.getMedia(screen.media.id) ?? screen.media;
       try {
-        await this.fadeContrast(screen, contrastFor(this.shownDim(screen.media)));
+        await this.fadeContrast(screen, contrastFor(this.shownDim(screen.media, screen.monitor.name)));
       } catch (error) {
         daemon.logger.warn('Failed to set contrast', { monitor: screen.monitor.name, error: error.message });
       }

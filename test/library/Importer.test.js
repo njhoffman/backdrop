@@ -375,6 +375,20 @@ describe('Importer', () => {
     expect(await fs.readdir(config.getPath('media'))).to.deep.equal(['local-1.png']);
   });
 
+  it('tries a failed file again an hour later, and a probe that did not finish is no word on the file', async () => {
+    const file = path.join(source, 'late.png');
+    await fs.outputFile(file, 'late');
+    importer.probe = async () => { throw Object.assign(new Error('ffprobe did not finish in 60 s'), { passing: true }); };
+    await importer.importDirs([source]);
+    expect(db.getImportedFile(file)).to.include({ status: 'failed', detail: 'ffprobe did not finish in 60 s' });
+    const known = db.getImportedFile(file);
+    const checked = Date.parse(`${known.checked_at.replace(' ', 'T')}Z`);
+    importer.now = () => checked + 60_000;
+    expect(importer.recheck(known)).to.equal(false);
+    importer.now = () => checked + 3600_000;
+    expect(importer.recheck(known)).to.equal(true);
+  });
+
   it('records a file that fails to read as failed without stopping the run', async () => {
     await write('a.png', 'image 2000x2000');
     await write('b.png', 'image 2000x2000 b');

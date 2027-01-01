@@ -15,6 +15,9 @@ function lazy(load) {
   return new Proxy({}, { get: (_, method) => async (...args) => (await (loaded ??= load()))[method](...args) });
 }
 
+// Commands for a daemon already running, which a mistake in the config must not keep from it
+const LENIENT_COMMANDS = ['status', 'stop', 'next', 'prev', 'mode', 'retry', 'keep', 'skip', 'undo', 'go-next'];
+
 class BackdropApp {
   constructor() {
     this.config = null;
@@ -32,11 +35,13 @@ class BackdropApp {
   }
 
   // tolerant (backdrop doctor) keeps going on invalid config values, which the command then reports; output
-  // falls back to its defaults when output.* is among them
-  async initialize({ tolerant = false } = {}) {
+  // falls back to its defaults when output.* is among them. lenient (LENIENT_COMMANDS) warns of them and uses the defaults in
+  // their place, but for a path: a wrong one would have files moved, or another daemon asked.
+  async initialize({ tolerant = false, lenient = false } = {}) {
     try {
       // Only the daemon writes converted old load values back into the file (convertAbsoluteLoads)
-      await this.config.initialize({ tolerant, writeConversions: process.argv[2] === 'daemon' });
+      await this.config.initialize({ tolerant: tolerant || lenient, writeConversions: process.argv[2] === 'daemon' });
+      const invalid = lenient ? this.config.defaultInvalid() : [];
       try {
         configureOutput({ config: this.config });
       } catch (error) {
@@ -44,6 +49,7 @@ class BackdropApp {
         configureOutput();
       }
       if (this.config.created) out.notice(`Created default config file at: ${this.config.configPath}`);
+      for (const error of invalid) out.warn(`${error} (the default is used)`);
       for (const warning of this.config.warnings) out.warn(warning);
       // Not fatal: the daemon runs the wallpaper without the visualizer
       if (this.config.visualizerError) out.warn(`${this.config.visualizerError} (the visualizer stays off until this is fixed)`);
@@ -516,7 +522,7 @@ class BackdropApp {
         this.config.config = this.config.getDefaultConfig();
         this.config.userConfig = {};
         this.logger = silent;
-      } else await this.initialize({ tolerant: process.argv[2] === 'doctor' });
+      } else await this.initialize({ tolerant: process.argv[2] === 'doctor', lenient: LENIENT_COMMANDS.includes(process.argv[2] ?? 'status') });
     }
     this.setupCommands();
     // backdrop help VALUE: the page of a switch value or operand word (src/utils/helpTopics.js); a command's name

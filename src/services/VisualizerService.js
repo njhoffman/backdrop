@@ -348,6 +348,20 @@ export class VisualizerService {
     return { name, look };
   }
 
+  // What names a preset and would break, or show nothing, without it: config keys, and the monitors it was given to
+  presetUsers(name, state = null) {
+    const { screensaver = {} } = this.config.get();
+    const { auto, monitor_presets: monitors, preset_elsewhere: elsewhere } = this.section;
+    const given = Object.entries(state?.visualizer?.monitorPresets ?? {}).filter(([, preset]) => preset === name).map(([monitor]) => monitor);
+    return [
+      ...(auto?.rules ?? []).flatMap((rule, index) => (rule?.preset === name ? [`visualizer.auto.rules (rule ${index + 1})`] : [])),
+      ...Object.entries(monitors ?? {}).filter(([, preset]) => preset === name).map(([monitor]) => `visualizer.monitor_presets.${monitor}`),
+      ...(elsewhere === name ? ['visualizer.preset_elsewhere'] : []),
+      ...['preset', 'preset_without_lyrics'].filter(key => screensaver[key] === name).map(key => `screensaver.${key}`),
+      ...given.filter(monitor => monitors?.[monitor] !== name).map(monitor => `monitor ${monitor}`)
+    ];
+  }
+
   // Removes a preset saved in the config file (removeInFile), and has the daemon read its presets again. A built-in
   // preset has nothing in the file to remove; one the config sets over a built-in one goes back to the built-in. The
   // preset in use, the daemon's or the config's own visualizer.preset, is refused.
@@ -363,6 +377,15 @@ export class VisualizerService {
     if (active === name || this.section.preset === name) {
       throw Object.assign(new Error(`${name} is in use; switch to another preset first`), { status: 409 });
     }
+    // Deleting one over a built-in leaves the built-in under its name
+    if (!BUILTIN_PRESETS[name]) {
+      if (this.reload && await this.hasFile()) await this.config.reloadSection('screensaver');
+      const users = this.presetUsers(name, state);
+      if (users.length) throw Object.assign(new Error(`${name} is used by ${users.join(', ')}; change that first`), { status: 409 });
+    }
+    // Whatever else would leave a section the daemon refuses: nothing is written
+    const presets = Object.fromEntries(Object.entries(this.section.presets ?? {}).filter(([key]) => key !== name));
+    visualizerSettings({ ...this.section, presets });
     await this.config.removeInFile(['visualizer', 'presets', name]);
     await this.written();
     await fs.remove(presetShotPath(this.config.get().paths.thumbnails, name)).catch(() => {});

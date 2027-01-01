@@ -33,6 +33,15 @@ describe('ConfigChanges.applySettings', () => {
     expect(applied).to.deep.equal([]);
   });
 
+  it('takes a saved sync change in, and syncs at the next tick whatever came of the last', async () => {
+    daemon.sync = { reconfigure: () => calls.push('sync') };
+    await saved(next => { next.sync.peer = 'minerva'; });
+    expect(config.get().sync.peer).to.equal('minerva');
+    expect(calls).to.include('sync');
+    await saved(() => {});
+    expect(calls.filter(call => call === 'sync')).to.have.length(1);
+  });
+
   it('starts the audio relay again on a change to its section, and only then', async () => {
     await saved(next => { next.offload.hosts = ['minerva']; });
     expect(calls).to.not.include('audioRelay');

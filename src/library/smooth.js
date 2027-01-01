@@ -1,6 +1,6 @@
 import fs from 'fs-extra';
 import path from 'path';
-import { ENCODERS, ENCODER_ORDER, SEEK, SHA256, copyKey, copyProblem, probeVideo, run, seekTime, tellProgress } from './reverse.js';
+import { DiskFullError, ENCODERS, ENCODER_ORDER, SEEK, SHA256, copyKey, copyProblem, failureOf, isDiskFull, probeVideo, run, seekTime, tellProgress } from './reverse.js';
 
 // Smoothed copies of slowed videos (display.smooth): RIFE (rife-ncnn-vulkan, on the CPU or display.smooth_gpu) makes the
 // frames in between, so a video slowed to a speed still shows display.smooth_fps frames a second. A copy has the same
@@ -168,6 +168,11 @@ export class RifeTimeoutError extends Error {
   }
 }
 
+// How often RIFE is run on a chunk before the job gives up, and the wait before each try but the first: most of its crashes
+// pass (33 over 18 items in three weeks on one machine, nearly all fine on a later try)
+const RIFE_TRIES = 3;
+const RIFE_RETRY_MS = 1000;
+
 // Before any chunk of a job is timed: 30 s a 1080p frame (six times what the CPU took on Charon, 30 times the iGPU),
 // plus the minute loading the model can take on a busy machine
 const FIRST_SECONDS_PER_MEGAPIXEL = 30 / (1920 * 1080 / 1e6);
@@ -186,10 +191,12 @@ export function rifeTimeLimit({ frames, pixels, rate = null }) {
 // binary; gpu RIFE's device (-1 the CPU); size from smoothSize; target is display.smooth_fps. Work happens in
 // smoothWorkPath: each finished chunk is kept there, so a job stopped by the load or a daemon restart starts again at
 // its first missing chunk, with the encoder it was using. A finished copy, or a failure with every encoder, removes the
-// folder. A RIFE chunk past timeLimit (rifeTimeLimit) is stopped and throws RifeTimeoutError, keeping the work.
+// folder. A RIFE chunk past timeLimit (rifeTimeLimit) is stopped and throws RifeTimeoutError, keeping the work; a full disk
+// throws DiskFullError and keeps it too. So does a failure that is not the encoder's (taking the frames, RIFE after
+// RIFE_TRIES, a killed ffmpeg), since no other encoder would do better: the next try goes on from the finished chunks.
 export async function smoothVideo(media, dir, {
   rife, size, target = SMOOTH_FPS, gpu = SMOOTH_GPU, exec = run, probe = probeVideo, logger, signal, encoders = ENCODER_ORDER, now = Date.now,
-  nice = true, timeLimit = rifeTimeLimit,
+  nice = true, timeLimit = rifeTimeLimit, retryDelay = RIFE_RETRY_MS,
   // { done, total } chunks, as reverseVideo's
   onProgress = null
 } = {}) {
@@ -216,6 +223,28 @@ export async function smoothVideo(media, dir, {
     const seconds = (now() - begun) / 1000;
     const megapixels = (frames * size.width * size.height) / 1e6;
     if (megapixels > 0) rate = Math.max(rate ?? 0, seconds / megapixels);
+  };
+  // A step no encoder has a part in: its failure is marked so
+  const apart = async step => {
+    try {
+      return await step();
+    } catch (error) {
+      if (error && typeof error === 'object') error.apart = true;
+      throw error;
+    }
+  };
+  const interpolateAgain = async (input, output, frames) => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await interpolate(input, output, frames);
+      } catch (error) {
+        if (attempt >= RIFE_TRIES || signal?.aborted || error instanceof RifeTimeoutError || isDiskFull(error)) throw error;
+        logger?.warn('RIFE failed on a chunk, trying it again', { mediaId: media.id, attempt, ...failureOf(error) });
+        await new Promise(resolve => setTimeout(resolve, retryDelay));
+        if (signal?.aborted) throw error;
+        await fs.emptyDir(output);
+      }
+    }
   };
   // Chunks start at frame numbers (seekTime)
   const perChunk = Math.max(2, Math.round(CHUNK_SECONDS * media.fps));
@@ -268,14 +297,14 @@ export async function smoothVideo(media, dir, {
         const count = perChunk + (last ? 0 : 1);
         // passthrough: the decoded frames as they are; the image muxer's constant rate would repeat one at a gap in
         // the timestamps, which plays as a stall
-        await command('ffmpeg', ['-v', 'error', '-y', '-ss', String(start), '-i', media.path, '-frames:v', String(count),
-          '-an', '-sn', '-dn', '-vf', `scale=${size.width}:${size.height}:flags=lanczos`, '-fps_mode', 'passthrough', path.join(frames, '%06d.png')]);
+        await apart(() => command('ffmpeg', ['-v', 'error', '-y', '-ss', String(start), '-i', media.path, '-frames:v', String(count),
+          '-an', '-sn', '-dn', '-vf', `scale=${size.width}:${size.height}:flags=lanczos`, '-fps_mode', 'passthrough', path.join(frames, '%06d.png')]));
         const taken = (await fs.readdir(frames)).length;
         if (!taken) break;
         // factor - 1 frames between each pair: (taken - 1) * factor + 1 in all, ending on the last frame taken
         const wanted = taken === 1 ? 1 : (taken - 1) * factor + 1;
         if (taken > 1) {
-          await interpolate(frames, out, wanted);
+          await apart(() => interpolateAgain(frames, out, wanted));
         } else {
           await fs.copy(path.join(frames, '000001.png'), path.join(out, '00000001.png'));
         }
@@ -330,7 +359,16 @@ export async function smoothVideo(media, dir, {
         logger?.info('Smoothing stopped: the file moved', { mediaId: media.id });
         return null;
       }
-      logger?.warn('Smoothing failed', { mediaId: media.id, encoder: name, error: error.message.split('\n')[0] });
+      const failure = failureOf(error);
+      if (isDiskFull(error)) {
+        keepWork = true;
+        throw new DiskFullError(failure.error);
+      }
+      logger?.warn('Smoothing failed', { mediaId: media.id, encoder: name, ...failure });
+      if (error.apart || failure.signal) {
+        keepWork = true;
+        return null;
+      }
     } finally {
       // A stopped job keeps its chunks (p*.mp4, job.json), which are all a resume needs; the chunk under way starts
       // again, so its frames go: lossless PNGs, gigabytes at 4K, kept while the job waits and counted by no cache limit.

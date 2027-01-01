@@ -79,7 +79,11 @@ describe('DoctorCommand', () => {
       expect(byName(await doctor().run(), 'database backup')).to.include({ status: 'ok', detail: `the newest is 0 days old (${made})` });
 
       const raw = db.db;
-      db.db = { prepare: sql => (sql.includes('quick_check') ? { get: () => ({ quick_check: 'row 3 missing' }) } : raw.prepare(sql)) };
+      // The rest of the database cannot be read
+      db.db = { prepare: sql => {
+        if (!sql.includes('quick_check')) throw new Error('database disk image is malformed');
+        return { get: () => ({ quick_check: 'row 3 missing' }) };
+      } };
       const checks = await doctor().run();
       db.db = raw;
       expect(byName(checks, 'database').status).to.equal('fail');

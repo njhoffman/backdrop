@@ -5,7 +5,8 @@ import { probeMedia } from '../../library/probe.js';
 import { renameIdCopies } from '../../library/copies.js';
 import { OffloadUnavailable } from '../../offload/RemoteEncoder.js';
 import { UNAVAILABLE } from './Bounce.js';
-import { CHECKED_FILE, listReverseWork, removeBrokenCopies } from '../../library/reverse.js';
+import { FailedItems } from './FailedItems.js';
+import { CHECKED_FILE, isDiskFull, listReverseWork, removeBrokenCopies } from '../../library/reverse.js';
 import { MODE_KINDS } from '../Playlist.js';
 import { gpuTrouble, processName } from '../kernelLog.js';
 import { GATE_INTERVAL_MS, IdleGate } from '../IdleGate.js';
@@ -49,7 +50,7 @@ export class Smooth {
     this.urgent = new Set();
     // What the copies take, from the last prune: { bytes, items }
     this.usage = { bytes: 0, items: 0 };
-    this.failed = new Set();
+    this.failed = new FailedItems(() => this.daemon.monotonic());
     this.running = null;
     this.controller = null;
     this.encoding = null;
@@ -282,8 +283,14 @@ export class Smooth {
     const controller = new AbortController();
     this.controller = controller;
     this.encoding = id;
+    this.wasUrgent = urgent;
     this.running = this.make(media, controller.signal)
-      .catch(error => this.daemon.logger.warn('Smoothing failed', { mediaId: id, error: error.message }))
+      .catch(error => {
+        if (isDiskFull(error) && this.daemon.holdEncodes) {
+          this.requeue(media);
+          this.daemon.holdEncodes(error);
+        } else this.daemon.logger.warn('Smoothing failed', { mediaId: id, error: error.message });
+      })
       .finally(() => {
         this.running = null;
         this.controller = null;
@@ -295,16 +302,16 @@ export class Smooth {
       });
   }
 
-  // Whether this machine's load lets a job run: the load level and the idle gate, which neither a forced queue nor
+  // Whether this machine's load lets a job run: the load level, the battery and the idle gate, which neither a forced queue nor
   // jobs sent to another machine wait for
   get loadAllows() {
-    return this.forced || this.offloading || (this.daemon.load.level === 'normal' && this.gate.allowed);
+    return this.forced || this.offloading || (this.daemon.load.level === 'normal' && !this.daemon.power?.holdsEncodes && this.gate.allowed);
   }
 
   // Whether a job would start now, apart from reversing: one queued, none running, not paused, a monitor known, and
   // the load allows it
   canStart() {
-    return !this.running && !this.daemon.stopping && !this.daemon.encodesPaused && this.queue.size > 0 && this.enabled
+    return !this.running && !this.daemon.stopping && !this.daemon.encodesPaused && !this.daemon.encodesHeld && this.queue.size > 0 && this.enabled
       && this.daemon.monitors.size > 0 && this.loadAllows;
   }
 
@@ -332,7 +339,7 @@ export class Smooth {
           made = await this.daemon.smoothVideo(media, { dir, size, target: this.target, rife: display.smooth_rife, gpu, signal });
         } catch (error) {
           if (!(error instanceof RifeTimeoutError)) throw error;
-          // On a GPU a stalled chunk may be a hang coming; on the CPU the item is given up until the daemon restarts
+          // On a GPU a stalled chunk may be a hang coming; on the CPU the item is given up for a while
           if (gpu >= 0) {
             await this.fallBack(error.message);
             return this.requeue(media);
@@ -364,6 +371,7 @@ export class Smooth {
       if (reversed === UNAVAILABLE || signal.aborted) return this.requeue(media);
       if (!reversed || reversed !== smoothedReversedPath(media, dir)) this.daemon.logger.warn('No reversed smoothed copy', { mediaId: media.id });
     }
+    this.failed.delete(media.id);
     await this.daemon.enqueue(async () => {
       this.daemon.bounce.pending.add(media.id);
       await this.daemon.bounce.swap(this.daemon.bounce.pending);
@@ -380,8 +388,11 @@ export class Smooth {
     return items ? bytes + bytes / items <= limit : bytes < limit;
   }
 
+  // Back to the front, still first if it was for what plays now or next
   requeue(media) {
-    if (!this.daemon.stopping) this.queue = new Map([[media.id, media], ...this.queue]);
+    if (this.daemon.stopping) return;
+    this.queue = new Map([[media.id, media], ...this.queue]);
+    if (this.wasUrgent) this.urgent.add(media.id);
   }
 
   // The load left normal: a job here stops and waits, unless forced; one on another machine goes on

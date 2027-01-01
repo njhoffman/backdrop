@@ -24,6 +24,8 @@ function isInside(file, dir) {
 }
 
 // Outcomes `import --retry` checks again although the file is unchanged
+// How long after a failed import of a file the next run tries it again
+const FAILED_AGAIN_MS = 3600_000;
 export const RETRIED_STATUSES = ['unsupported', 'too_small', 'failed'];
 
 function emptySummary() {
@@ -33,7 +35,8 @@ function emptySummary() {
 // Copies approved local media into the library as local-<n>.<ext>, kept with the default rating.
 // Each source file's size and mtime are recorded, so unchanged files are skipped on later runs.
 export class Importer {
-  constructor({ config, database, logger, probe = probeMedia, probeVersion = ffprobeVersion, lock, fingerprint = fingerprintOf }) {
+  constructor({ config, database, logger, probe = probeMedia, probeVersion = ffprobeVersion, lock, fingerprint = fingerprintOf, now = Date.now }) {
+    this.now = now;
     this.config = config;
     this.database = database;
     this.logger = logger;
@@ -199,11 +202,13 @@ export class Importer {
     return this.commit(file, prepared, resolution);
   }
 
-  // Whether an unchanged file's record is worth another look: any unsupported, too small or failed one with retry; an
+  // Whether an unchanged file's record is worth another look: any unsupported, too small or failed one with retry; a
+  // failed one (a full disk, an ffprobe that did not finish) an hour after its last try; an
   // unsupported one probed with another FFmpeg (or before versions were recorded); a too small one the library's
   // minimum size now lets in
   recheck(known, { retry = false } = {}) {
     if (retry && RETRIED_STATUSES.includes(known.status)) return true;
+    if (known.status === 'failed') return !(this.now() - Date.parse(`${String(known.checked_at).replace(' ', 'T')}Z`) < FAILED_AGAIN_MS);
     if (known.status === 'unsupported') return Boolean(this.version) && known.ffprobe_version !== this.version;
     if (known.status === 'too_small') {
       const size = /^(\d+)x(\d+)$/.exec(known.detail ?? '');
@@ -240,6 +245,7 @@ export class Importer {
     const sha256 = (same && known.sha256) || await hashFile(file);
     let reason = null;
     const info = await this.probe(file).catch(error => {
+      if (error.passing) throw error;
       if (error instanceof UnsupportedMedia) reason = error.message;
       return null;
     });

@@ -328,6 +328,8 @@ export class Screensaver {
       if (!wasOn) {
         await visualizers.setEnabled(false);
         if (tookPreset) visualizers.presetOverride = preset;
+        // The desktop's settings again, or turning the visualizer on would show the screensaver's look
+        await visualizers.configure?.();
       } else if (tookPreset) {
         await visualizers.setPreset(preset);
       }

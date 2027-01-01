@@ -326,7 +326,8 @@ What it does is say so. GLava 1.17.0 exits with status 2 for an error in what it
 request or its value, a module, entry or include file, a shader that does not compile, `--check` included) and 1
 for a failure that may pass (no display yet, no audio server, GLX). An instance on such a GLava that exits 2 is
 given up on at once rather than restarted; one that exits 1, and any instance on an older GLava (which exits 1 for
-everything), is restarted, and given up on after five exits in a minute as before. Either way a given-up instance
+everything), is restarted, and after five exits in a minute tried again only after 10 minutes, or at once with
+`backdrop retry`. Either way a given-up instance
 (`giveUp`):
 
 - logs the reason and its last output lines;
@@ -573,10 +574,10 @@ automatic preset off, as turning that on turns them off. A monitor with a preset
 look, the lyrics look and the veil, as the customize menu names it, with its strength below full (`selectedLooks.js`). `daemon/InfoLabel.js` compares them after every write of the state;
 `labelWindow.js` has ffmpeg draw the text and shows it in a window of backdrop's own, which takes no clicks and carries
 the `_BACKDROP_OVERLAY` mark (Overlays above), so it is stacked over the visualizers and under every other window.
-With `display.info_label_stats` the label also says, every 3 s while it shows (`src/display/usage.js`): on its first line the
+With `display.info_label_stats` the label also says, every 3 s while it shows (`src/display/usage.js`): on its last line the
 whole machine's CPU and GPU use and how full the card's own memory is (amdgpu's own figures, `nvidia-smi`; on i915, which has no
 memory of its own, only the share of the time the card was awake) (`cpu`, `gpu`, `mem`);
-and under the looks, a line each with the numbers ending in one column, the frames a second each
+and above it, a line each with the numbers ending in one column, the frames a second each
 window there drew (`countFrames`: X's DAMAGE extension over one second, so the same for mpv, GLava, sleeve and milkglass;
 what stands still is left out). Each piece of text is drawn by itself and kept, so ffmpeg runs only for a text not seen lately.
 The menus offer it (`labelEntry`) in the visualizer menu, customize, the preset list and both galleries.
@@ -1098,8 +1099,8 @@ summary; `status` shows a line when it is false, `status --json` has `daemon.com
 ## Lifecycle
 
 `VisualizerManager` owns one process per monitor (detached, killed as a process group like xwinwrap). An
-instance that exits is restarted after a second, at most five times a minute, then given up on until the next
-reload; its last 20 lines of output go to the log, since GLava exits with code 1 and no message on a shader
+instance that exits is restarted after a second, at most five times a minute, then again after 10
+minutes (`retryLater`), with `backdrop retry` or on a reload; its last 20 lines of output go to the log, since GLava exits with code 1 and no message on a shader
 error. A bad visualizer section leaves the visualizer off and the wallpaper running.
 
 `backdrop start/stop --wallpaper/--visualizer` switch either part on a running daemon: the CLI writes

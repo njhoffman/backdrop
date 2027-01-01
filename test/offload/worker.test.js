@@ -117,6 +117,8 @@ describe('backdrop worker', () => {
     expect(await done).to.equal(1);
     clearInterval(beat);
     expect(aborted).to.equal(true);
+    // Told to a client that only slept, which puts the job back
+    expect(events.at(-1)).to.include({ event: 'failed', code: 'stopped' });
     // Four beats 20 ms apart kept it going past one timeout
     expect(Date.now() - started).to.be.at.least(100);
     input.end();

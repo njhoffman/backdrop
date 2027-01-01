@@ -3,8 +3,9 @@ import { bounces, entryPath, playsBounce, playUrl, smoothedFor } from '../bounce
 import { refreshEntries, removeEntry } from '../Playlist.js';
 import { GATE_INTERVAL_MS, IdleGate } from '../IdleGate.js';
 import fs from 'fs-extra';
+import { FailedItems } from './FailedItems.js';
 import { renameIdCopies } from '../../library/copies.js';
-import { CHECKED_FILE, listReverseWork, listReversed, recordEncode, removeBrokenCopies, reversedPath, reversedReady, removeStaleWork } from '../../library/reverse.js';
+import { CHECKED_FILE, isDiskFull, listReverseWork, listReversed, recordEncode, removeBrokenCopies, reversedPath, reversedReady, removeStaleWork } from '../../library/reverse.js';
 
 const GIGABYTE = 1024 ** 3;
 // What Daemon.reverseAnywhere returns when the other machine went away and the job may not run here
@@ -33,8 +34,8 @@ export class Bounce {
     this.queue = new Map();
     // Items whose entries may still need swapping (a copy made, or the item's bounce changed)
     this.pending = new Set();
-    // Items that no encoder could reverse, not tried again until the daemon restarts
-    this.failed = new Set();
+    // Items that no encoder could reverse, not tried again for a while
+    this.failed = new FailedItems(() => this.daemon.monotonic());
     this.running = null;
     this.controller = null;
     // The item being reversed now, which must not be queued again meanwhile
@@ -137,16 +138,16 @@ export class Bounce {
     this.kick();
   }
 
-  // Whether this machine's load lets an encode run: the load level and the idle gate, which neither a forced queue
+  // Whether this machine's load lets an encode run: the load level, the battery and the idle gate, which neither a forced queue
   // nor one sent to another machine waits for
   get loadAllows() {
-    return this.forced || this.offloading || (this.daemon.load.level === 'normal' && this.gate.allowed);
+    return this.forced || this.offloading || (this.daemon.load.level === 'normal' && !this.daemon.power?.holdsEncodes && this.gate.allowed);
   }
 
   // Whether an encode would start now, apart from smoothing: one queued, none running, not paused, and the load
   // allows it
   canStart() {
-    return !this.running && !this.daemon.stopping && !this.daemon.encodesPaused && this.queue.size > 0 && this.loadAllows;
+    return !this.running && !this.daemon.stopping && !this.daemon.encodesPaused && !this.daemon.encodesHeld && this.queue.size > 0 && this.loadAllows;
   }
 
   // Starts the oldest queued encode when canStart and no smoothing job runs: background encodes share one slot, so the
@@ -192,13 +193,19 @@ export class Bounce {
       } catch (error) {
         this.daemon.logger.warn('Failed to count the encode', { error: error.message });
       }
+      this.failed.delete(id);
       this.pending.add(id);
       await this.daemon.enqueue(async () => {
         await this.swap(this.pending);
         // The new copy is for an item about to play
         await this.prune(new Set([id]));
       });
-    })().catch(error => this.daemon.logger.warn('Bounce failed', { mediaId: id, error: error.message }))
+    })().catch(error => {
+      if (isDiskFull(error) && this.daemon.holdEncodes) {
+        this.queue = new Map([[id, media], ...this.queue]);
+        this.daemon.holdEncodes(error);
+      } else this.daemon.logger.warn('Bounce failed', { mediaId: id, error: error.message });
+    })
       .finally(() => {
         this.running = null;
         this.controller = null;

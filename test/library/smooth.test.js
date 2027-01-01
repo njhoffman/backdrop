@@ -7,6 +7,7 @@ import {
   smoothedSize, smoothedSizePath,
   smoothedReversedPath, stutters, wantsSmoothing
 } from '../../src/library/smooth.js';
+import { DiskFullError, ENCODER_ORDER } from '../../src/library/reverse.js';
 import { fakeSha, silentLogger } from '../helpers/fakes.js';
 
 // Ten frames a part, and the joined copy as many as the parts listed for the join
@@ -195,15 +196,50 @@ describe('smooth', () => {
       expect((await fs.readdir(dir)).filter(name => name.endsWith('.tmp'))).to.deep.equal([]);
     });
 
-    it('starts again with libx264 when VAAPI fails, and gives up when both do', async () => {
+    it('starts again with libx264 when VAAPI fails', async () => {
       const copy = await smoothVideo(media, dir, {
         rife: '/opt/rife', size: { width: 640, height: 360 }, exec: fakeExec({ fail: (file, args) => args.includes('h264_vaapi') }), nice: false, logger: silentLogger
       });
       expect(copy).to.equal(path.join(dir, `${S3}@0.5.mp4`));
-      await fs.remove(copy);
-      expect(await smoothVideo(media, dir, {
-        rife: '/opt/rife', size: { width: 640, height: 360 }, exec: fakeExec({ fail: file => file === '/opt/rife' }), nice: false, logger: silentLogger
-      })).to.equal(null);
+    });
+
+    it('tries a chunk again when RIFE crashes, and keeps the finished ones for the next try when it goes on', async () => {
+      const logged = [];
+      const logger = { ...silentLogger, warn: (message, meta) => logged.push([message, meta]), info: (message, meta) => logged.push([message, meta]) };
+      const crash = Object.assign(new Error('Command failed: nice -n 19 /opt/rife -i in'), { code: null, signal: 'SIGSEGV', stderr: '12.50%\nvkQueueSubmit failed -4\n' });
+      const inner = fakeExec();
+      let crashes = 0;
+      // The second chunk's RIFE crashes this often
+      const exec = times => async (file, args, ...rest) => {
+        if (file === '/opt/rife' && calls.filter(call => call[0] === '/opt/rife').length && crashes < times) {
+          crashes++;
+          throw crash;
+        }
+        return inner(file, args, ...rest);
+      };
+      const options = { rife: '/opt/rife', size: { width: 640, height: 360 }, nice: false, logger, retryDelay: 0 };
+      expect(await smoothVideo(media, dir, { ...options, exec: exec(3) })).to.equal(null);
+      expect(crashes).to.equal(3);
+      expect(logged.filter(([message]) => message === 'RIFE failed on a chunk, trying it again')).to.have.length(2);
+      expect(logged.at(-1)).to.deep.equal(['Smoothing failed', { mediaId: media.id, encoder: ENCODER_ORDER[0], error: 'vkQueueSubmit failed -4', signal: 'SIGSEGV' }]);
+      expect(await fs.pathExists(path.join(dir, `${S3}@0.5.smooth.work`, 'p00000.mp4')), 'the first chunk').to.equal(true);
+      // One crash is got over, and the first chunk is not made again
+      crashes = 0;
+      expect(await smoothVideo(media, dir, { ...options, exec: exec(1) })).to.equal(path.join(dir, `${S3}@0.5.mp4`));
+      expect(logged.some(([message, meta]) => message === 'Resuming smoothing' && /^1 of/.test(meta.chunks))).to.equal(true);
+    });
+
+    it('keeps its chunks and says so when the disk is full', async () => {
+      const full = Object.assign(new Error('Command failed: ffmpeg'), { code: 1, stderr: 'av_interleaved_write_frame(): No space left on device' });
+      const inner = fakeExec();
+      const exec = async (file, args, ...rest) => {
+        if (args.some(arg => String(arg).endsWith('partial-p00001.mp4'))) throw full;
+        return inner(file, args, ...rest);
+      };
+      let caught;
+      try { await smoothVideo(media, dir, { rife: '/opt/rife', size: { width: 640, height: 360 }, nice: false, logger: silentLogger, exec }); } catch (error) { caught = error; }
+      expect(caught).to.be.instanceOf(DiskFullError);
+      expect(await fs.pathExists(path.join(dir, `${S3}@0.5.smooth.work`, 'p00000.mp4'))).to.equal(true);
     });
 
     const options = (exec, extra = {}) => ({ rife: '/opt/rife', size: { width: 640, height: 360 }, exec, nice: false, logger: silentLogger, encoders: ['x264'], ...extra });

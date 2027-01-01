@@ -1145,6 +1145,25 @@ describe('MenuCommand', () => {
       expect(notifications).to.deep.equal([]);
     });
 
+    it('turns a monitor on that is off by itself, and says what holds a wallpaper', async () => {
+      const opened = async (target, more = {}) => {
+        shown.length = 0;
+        display.start.resetHistory();
+        display.control.state.resolves({ monitors: [{ ...monitors[0], socket: null, ...target }], wallpaper: true, visualizer: { enabled: true, preset: null, presets: [], instances: ['main'], live: {} }, ...more });
+        picks = [{ key: 'n' }, { key: 'q' }];
+        await command.open();
+        return shown[0];
+      };
+      await opened({ off: true });
+      expect(display.start.args).to.deep.equal([[{ monitor: monitors[0].name }]]);
+      display.retry = sinon.stub().resolves();
+      await opened({ given_up: { at: 'x', retry_at: 'y' } });
+      expect(display.retry.args).to.deep.equal([[monitors[0].name]]);
+      const menu = await opened({}, { load: { level: 'off' } });
+      expect(menu.message).to.equal(`${monitors[0].name}: wallpaper off, until the system load falls`);
+      expect(menu.entries[0]).to.include({ disabled: true, about: 'the wallpaper is off until the system load falls' });
+    });
+
     it('opens the visualizer menu without a preview', async () => {
       picks = [null];
       await command.open({ page: 'visualizer' });
@@ -1858,7 +1877,9 @@ describe('MenuCommand', () => {
       expect(requests.at(-1)).to.deep.include({ monitor_preset: { monitor: 'HDMI-1', preset: 'dusk' } });
     });
 
-    it('opens the lyrics text menu within the keys a kept rofi binds', async () => {
+    it('opens the lyrics text menu within the keys a kept rofi binds', async function () {
+      // Four levels of menus, over a second on an idle machine
+      this.timeout(15000);
       vis.instances = ['page'];
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full' } }]);
       picks = ['customize ▸', 'lyrics ▸', 'weights and fades ▸', null, null, null, null];

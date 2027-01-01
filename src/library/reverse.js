@@ -19,7 +19,31 @@ import { inOrder } from '../utils/pool.js';
 const execFileAsync = promisify(execFile);
 
 // execFile with an AbortSignal, which kills ffmpeg when the daemon stops or the load rises
-export const run = async (file, args, { signal } = {}) => (await execFileAsync(file, args, { signal })).stdout;
+export const run = async (file, args, { signal } = {}) => (await execFileAsync(file, args, { signal, maxBuffer: 16 * 1024 * 1024 })).stdout;
+
+// Why a command failed, for the log: the last lines it wrote, without its own command line (which is all the first line of
+// an execFile error says), its exit code and the signal that ended it
+export function failureOf(error) {
+  const code = typeof error?.code === 'number' ? error.code : null;
+  const signal = error?.signal ?? null;
+  const lines = String(error?.stderr || error?.message || error).split(/[\r\n]+/).map(line => line.trim()).filter(Boolean);
+  const said = lines.filter(line => !line.startsWith('Command failed:') && !/^\d+([.,]\d+)?%$/.test(line)).slice(-3).join(' | ').slice(-500);
+  return {
+    error: said || (signal ? `ended by ${signal}` : code !== null ? `exit ${code}` : lines[0]?.slice(0, 200) ?? 'unknown'),
+    ...(code !== null ? { code } : {}), ...(signal ? { signal } : {})
+  };
+}
+
+// No room left for a copy: no fault of the item, whose finished chunks stay. The queues wait for room (Daemon.holdEncodes).
+export class DiskFullError extends Error {
+  constructor(said) {
+    super(`The disk is full: ${said}`);
+    this.name = 'DiskFullError';
+    this.code = 'ENOSPC';
+  }
+}
+
+export const isDiskFull = error => error?.code === 'ENOSPC' || /No space left on device|ENOSPC/.test(`${error?.stderr ?? ''}${error?.message ?? ''}`);
 
 const CHUNK_BYTES = 256 * 1024 * 1024;
 const MIN_CHUNK = 0.25;
@@ -178,7 +202,8 @@ function sameJob(a, b) {
 // Makes the reversed copy, trying each encoder in turn; returns its path, or null when none could make it or
 // signal aborted it. Work happens in reverseWorkPath: each finished chunk is kept there, so a job stopped by the load
 // or a daemon restart starts again at its first missing chunk, with the encoder it was using. A finished copy, or a
-// failure with every encoder, removes the folder.
+// failure with every encoder, removes the folder; an ffmpeg that was killed leaves it, and so does a full disk, which
+// throws DiskFullError.
 export async function reverseVideo(media, dir, {
   exec = run, probe = probeVideo, logger, nice = true, signal, encoders = ENCODER_ORDER, now = Date.now,
   // Called with { done, total } chunks once the finished ones are known and after each one made (the offload worker's
@@ -273,7 +298,17 @@ export async function reverseVideo(media, dir, {
         logger?.info('Reverse stopped: the file moved', { mediaId: media.id });
         return null;
       }
-      logger?.warn('Reverse encode failed', { mediaId: media.id, encoder: name, error: error.message.split('\n')[0] });
+      const failure = failureOf(error);
+      if (isDiskFull(error)) {
+        keepWork = true;
+        throw new DiskFullError(failure.error);
+      }
+      logger?.warn('Reverse encode failed', { mediaId: media.id, encoder: name, ...failure });
+      // Ended from outside (out of memory, by hand): another encoder would do no better, and the chunks are good
+      if (failure.signal) {
+        keepWork = true;
+        return null;
+      }
     } finally {
       // A stopped job keeps its chunks; a finished or failed one leaves nothing
       if (!keepWork) await fs.remove(work).catch(() => {});

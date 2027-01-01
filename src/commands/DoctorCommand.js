@@ -152,18 +152,28 @@ export class DoctorCommand {
       }
     }
 
-    await this.checkDisplay(settings, add);
-    await this.checkGpu(add);
-    await this.checkSleeve(settings, add);
-    await this.checkMilkglass(settings, add);
-    await this.checkScreensaver(settings, add);
-    this.checkConfig(settings, add);
-    await this.checkDaemon(settings, add);
-    await this.checkAudio(settings, add);
-    await this.checkSync(settings, add);
-    await this.checkLibrary(add);
-    await this.checkStrays(settings, add, Boolean(options.fix));
-    if (options.visualizer) await this.checkVisualizer(settings, add);
+    // A check that breaks (on a damaged database, say) is a failure of its own: the others are still made and shown
+    const guarded = async (group, name, check) => {
+      try {
+        return await check();
+      } catch (error) {
+        this.logger?.error?.('A doctor check failed', { check: name, error: error.message, stack: error.stack });
+        add(group, name, 'fail', `could not be checked: ${error.message}`);
+      }
+    };
+    await guarded('display', 'display', () => this.checkDisplay(settings, add));
+    await guarded('display', 'graphics card', () => this.checkGpu(add));
+    await guarded('visualizer', 'sleeve', () => this.checkSleeve(settings, add));
+    await guarded('visualizer', 'milkglass', () => this.checkMilkglass(settings, add));
+    await guarded('screensaver', 'screensaver', () => this.checkScreensaver(settings, add));
+    await guarded('config', 'config', () => this.checkConfig(settings, add));
+    await guarded('daemon', 'daemon', () => this.checkDaemon(settings, add));
+    await guarded('audio', 'audio relay', () => this.checkAudio(settings, add));
+    await guarded('sync', 'sync', () => this.checkSync(settings, add));
+    const broken = await guarded('library', 'library', () => this.checkLibrary(add));
+    // --fix moves files by what the database says: not by a damaged one
+    if (!broken) await guarded('library', 'library files', () => this.checkStrays(settings, add, Boolean(options.fix)));
+    if (options.visualizer) await guarded('visualizer', 'visualizer', () => this.checkVisualizer(settings, add));
 
     const failed = checks.filter(check => check.status === 'fail').length;
     const warned = checks.filter(check => check.status === 'warn').length;
@@ -331,7 +341,9 @@ export class DoctorCommand {
       add('library', 'database', 'fail', error.message);
     }
     this.checkBackups(add, broken);
-    if (!broken) this.checkSimilar(add);
+    // The rest asks the database; whether it is damaged
+    if (broken) return true;
+    this.checkSimilar(add);
     await this.checkAnimatedWebp(add);
     await this.checkBounceCache(add);
     await this.checkEncoder(add);

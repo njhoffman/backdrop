@@ -42,6 +42,7 @@ import { settlesWithin } from '../utils/wait.js';
 import { daemonLockPath, statePath, nextFiltersPath } from './runtimeFiles.js';
 import { FileLock } from '../utils/fileLock.js';
 import { Screensaver, IDLE_CHECK_MS, reservedPresets } from './daemon/Screensaver.js';
+import { FileRetry } from './daemon/FileRetry.js';
 import { SyncSchedule, SYNC_CHECK_MS } from './daemon/Sync.js';
 
 // A queued task running longer than this is logged with where it was queued from; checked this often
@@ -81,6 +82,8 @@ import { SleevedHub } from '../visualizer/sleeved.js';
 const RESTART_WINDOW_MS = 60_000;
 // A monitor given up on is tried again after this, once its trouble may have passed (a driver reset, a file system back)
 const GIVE_UP_RETRY_MS = 10 * 60_000;
+// How long no copy is encoded after one found the disk full
+const ENCODE_HOLD_MS = 10 * 60_000;
 const MAX_RESTARTS = 5;
 export { HANGS_TO_DROP };
 
@@ -203,7 +206,7 @@ export class Daemon {
   constructor({
     config, database, logger,
     spawn = spawnProcess, exec = runBounded, connect = MpvClient.connect, kill = process.kill,
-    restartDelay = RESTART_DELAY_MS, giveUpRetry = GIVE_UP_RETRY_MS, firstFileTimeout = FIRST_FILE_TIMEOUT_MS, stopGrace = STOP_GRACE_MS, quitTimeout = QUIT_TIMEOUT_MS, queueBusy = QUEUE_BUSY_MS, dimFade = DIM_FADE_MS, wallpaperFadeStep = WALLPAPER_FADE_STEP_MS,
+    restartDelay = RESTART_DELAY_MS, encodeHold = ENCODE_HOLD_MS, giveUpRetry = GIVE_UP_RETRY_MS, firstFileTimeout = FIRST_FILE_TIMEOUT_MS, stopGrace = STOP_GRACE_MS, quitTimeout = QUIT_TIMEOUT_MS, queueBusy = QUEUE_BUSY_MS, dimFade = DIM_FADE_MS, wallpaperFadeStep = WALLPAPER_FADE_STEP_MS,
     healthInterval = HEALTH_INTERVAL_MS, purgeInterval = PURGE_INTERVAL_MS, importProgressInterval = IMPORT_PROGRESS_MS,
     monitorInterval = MONITOR_POLL_MS, now = Date.now,
     // Time awake, which play times and waits count by (a suspend is not time played); a test's clock stands for both
@@ -250,7 +253,7 @@ export class Daemon {
     infoLabelOptions = {},
     monitorFallback = MONITOR_FALLBACK_MS,
     // The failed streams' delays and reachability check (daemon/StreamRetry.js), for tests
-    streamRetry = {},
+    streamRetry = {}, fileRetry = {},
     // Runs a function with an X connection (src/display/x11.js), for the wallpaper window's placement
     x11 = withX11
   }) {
@@ -349,10 +352,14 @@ export class Daemon {
     // `backdrop offload pause`: the bounce and smoothing queues start nothing, here or on a host (read on start and on
     // each offload control request)
     this.encodesPaused = false;
+    // No room for copies (holdEncodes), for encodeHold ms
+    this.encodesHeld = false;
+    this.encodeHold = encodeHold;
     this.bounce = new Bounce(this, { loadavg, cpus });
     this.wallpaperFade = new WallpaperFade(this, { step: wallpaperFadeStep });
     this.smoothing = new Smooth(this, { loadavg, cpus });
     this.streamRetry = new StreamRetry(this, streamRetry);
+    this.fileRetry = new FileRetry(this, fileRetry);
     // One connection to sleeved for everything here that follows it (sleeved.js): the screensaver, NowPlaying and the
     // sleeve pages
     this.sleevedHub = new SleevedHub({ logger });
@@ -855,6 +862,17 @@ export class Daemon {
     return this.reverse(media, { signal, dir });
   }
 
+  // A copy found no room on the disk: no encode starts for a while, whatever waits, and then the queues try again
+  holdEncodes(error) {
+    this.logger.warn('No room for encoded copies, holding them', { error: error.message, minutes: Math.round(this.encodeHold / 60_000) });
+    if (this.encodesHeld) return;
+    this.encodesHeld = true;
+    setTimeout(() => {
+      this.encodesHeld = false;
+      if (!this.stopping && !this.bounce.kick()) this.smoothing.kick();
+    }, this.encodeHold).unref?.();
+  }
+
   // A tick's failure is logged rather than left to reach crash()
   every(interval, fn) {
     if (!(interval > 0)) return null;
@@ -1273,8 +1291,8 @@ export class Daemon {
   }
 
   // Each wallpaper's dim and the music dim's fade (daemon/Dims.js)
-  shownDim(media) {
-    return this.dims.shownDim(media);
+  shownDim(media, monitor = null) {
+    return this.dims.shownDim(media, monitor);
   }
 
   applyDims() {
@@ -1319,6 +1337,7 @@ export class Daemon {
     const before = screen.play;
     if (before?.mediaId && this.monotonic() - before.at >= CLEAN_PLAY_MS) this.passedHang(before.mediaId);
     screen.media = media;
+    if (media) this.fileRetry.played(screen);
     this.recordPlay(screen, media);
     // A bouncing video plays as its file and the reversed copy together (src/display/bounce.js)
     screen.bouncing = playsBounce(filename);
@@ -1331,7 +1350,7 @@ export class Daemon {
     // Up from black when the last item faded out (display.fade_ms), alongside the rest of the load
     this.wallpaperFade.loaded(screen).catch(error => this.logger.warn('Wallpaper fade failed', { monitor: screen.monitor.name, error: error.message }));
     try {
-      await screen.client.setProperty('contrast', contrastFor(this.shownDim(media)));
+      await screen.client.setProperty('contrast', contrastFor(this.shownDim(media, screen.monitor.name)));
     } catch (error) {
       this.logger.warn('Failed to set contrast', { monitor: screen.monitor.name, error: error.message });
     }
@@ -1431,7 +1450,7 @@ export class Daemon {
     // Up from black as for a library item: next/prev fade out before switching, and mpv keeps the brightness
     this.wallpaperFade.loaded(screen).catch(error => this.logger.warn('Wallpaper fade failed', { monitor: screen.monitor.name, error: error.message }));
     try {
-      await screen.client.setProperty('contrast', contrastFor(this.shownDim(null)));
+      await screen.client.setProperty('contrast', contrastFor(this.shownDim(null, screen.monitor.name)));
       await screen.client.setProperty('speed', stream.speed);
       if (this.wallpaperPresetOn(screen.monitor.name)?.shuffle !== false) screen.entryId = await reshuffleOnWrap(screen.client, screen.entryId);
       const position = await screen.client.getProperty('time-pos').catch(() => 0);
@@ -1562,7 +1581,7 @@ export class Daemon {
         monitor: screen.monitor.name, path: removed.filename, error: event.file_error
       });
       if (!removed.remaining) {
-        this.logger.warn('No playable media left', { monitor: screen.monitor.name });
+        this.fileRetry.failed(screen, removed.filename);
       }
     } catch (error) {
       this.logger.warn('Failed to drop unplayable file', { monitor: screen.monitor.name, error: error.message });
@@ -1790,10 +1809,12 @@ export class Daemon {
 
   async retryNow(name = null) {
     const names = name ? [name] : [...this.givenUp.keys()];
+    const started = this.visualizers.retryFailed?.(name) ?? 0;
+    if (started && (!names.length || !this.givenUp.has(name ?? names[0]))) return;
     if (name && !this.givenUp.has(name)) {
       throw new Error(this.monitors.has(name) ? `${name} was not given up` : `No monitor ${name}; the daemon shows ${[...this.monitors.keys()].join(', ') || 'none'}`);
     }
-    if (!names.length) throw new Error('No monitor was given up');
+    if (!names.length) throw new Error('No wallpaper or visualizer was given up');
     for (const each of names) {
       clearTimeout(this.retries.get(each));
       this.retries.delete(each);
@@ -1852,6 +1873,8 @@ export class Daemon {
         stream,
         // Whether the library plays because none of the preset's streams does
         streams_away: this.streamRetry.away(this.screenOn(monitor.name) ?? {}),
+        // The least the wallpaper here is dimmed now, as dim_floor below is for the rest
+        dim_floor: this.dims.shownDim(null, this.screenOn(monitor.name)?.monitor.name ?? monitor.name),
         // Whether backdrop is off here (`backdrop stop -m`)
         off: this.monitorsOff.has(monitor.name),
         // The wallpaper given up after failing again and again, and when it is tried again (ISO times), or null

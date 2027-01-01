@@ -96,7 +96,9 @@ IPC socket) would break a wallpaper.
   `/sys/class/power_supply` every `poll_seconds` (`daemon/Power.js`): while a system battery discharges with no
   mains or USB supply online (a wireless mouse's battery, scope Device, does not count), it holds images
   (`power.images`) and stops the visualizer (`power.visualizer_off`), as the load's levels do and alongside them
-  (`Daemon.syncHolds`: images while either asks, the visualizer suspended while either does), until back on AC.
+  (`Daemon.syncHolds`: images while either asks, the visualizer suspended while either does), until back on AC. No video is reversed or smoothed here meanwhile
+  (`holdsEncodes`; one being made stops and goes on later), unless `backdrop encodes force` asked; an offload host
+  still makes them. `backdrop status` says what waits for it.
 - **Schedule:** `display.schedule` lists playlist filters by time of day (`- { time: 21:00-06:00, filter: 'tag:dark' }`,
   the filter as `tag:`, `query:` and `keywords:` terms, a value with spaces in double quotes, read by
   `src/library/filterText.js`; or as `tag`, `query` and `keywords` keys, as `backdrop playlist` takes them, which add to
@@ -212,6 +214,9 @@ IPC socket) would break a wallpaper.
   from all running playlists before deleting its file and database row. Removing a playing entry advances
   mpv; an empty playlist becomes idle. Import records and original source files remain, so unchanged
   originals are not imported again. Removal by ID also works without a running daemon.
+- **Files gone:** an entry that fails to load leaves the playlist. When the last one goes, as when the library's disk is
+  away, `daemon/FileRetry.js` notifies once and loads the playlist again as soon as the folder is there, looking after
+  30 s and then at growing intervals up to 10 minutes, until something plays.
 - **Supervision:** an mpv that exits is relaunched after 1s, at most 5 times a minute per monitor; giving up
   notifies. One with media to show that opens no file within 15s of starting is killed and relaunched the same way,
   as is one that opened a file but set up no video output (`vo-configured`); when the relaunched one draws nothing

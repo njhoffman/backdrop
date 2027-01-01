@@ -7,11 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.131.0] - 2026-12-31
+
 ### Added
 
 - `backdrop visualizer import FILE [NAME]`: a preset file of GLava's gallery becomes a preset of the config
   (`visualizer.presets.NAME`), with its settings, colors and any GLSL of its own. `--replace` writes over one of that name.
   The gallery's web page (glava 1.59) exports with it.
+- `backdrop retry` also starts a visualizer that kept exiting and was given up on.
+
+### Changed
+
+- On battery no video is reversed or smoothed on this machine, unless `backdrop encodes force` asked for it; `backdrop
+  status` says what waits. An offload host still makes them.
+- A visualizer that keeps exiting is tried again every 10 minutes, where it stayed gone until a reload.
+- `status`, `stop`, `next`, `prev`, `mode`, `retry`, `keep`, `skip`, `undo` and `go-next` work in spite of an invalid value
+  in the config file: they warn of it and use the default. An invalid path still stops them.
+- The info label's line with `cpu`, `gpu` and `mem` is its last.
+
+### Fixed
+
+- Deleting a preset that an automatic rule, a monitor or the screensaver uses is refused, naming what uses it: it left a
+  config the visualizer could not start with.
+- A monitor whose files all failed to load, as when the library's disk was away for a moment, shows its wallpaper again
+  once they are back; it stayed black.
+- A crash of RIFE, a full disk or a killed ffmpeg no longer throws away the finished part of a smoothed or reversed copy.
+  RIFE is tried again on the spot, and a video that failed is tried again later rather than never.
+- The log says why an encode failed: the tool's own last line, exit code and signal.
+- An encode on another machine that lost touch while this one slept is made again rather than left out.
+- `undo` takes back your own last rating, not one an import gave.
+- A file whose import failed for a passing reason (a full disk, an ffprobe that did not finish) is tried again an hour
+  later.
+- A change to the `sync` settings reaches the running daemon.
+- A monitor with a preset of its own is dimmed by that preset's `wallpaper_dim`.
+- After a screensaver that turned the visualizer on for the time, turning it on again shows the desktop's preset.
+- Picking a random look of GLava's gallery no longer holds the daemon up for most of a second.
+- `doctor` goes on after a check that breaks, so a damaged database still gets its hint on restoring a backup.
+- The menu's `wallpaper on` works on a monitor that is off by itself or was given up on, and says what holds the wallpaper
+  when the load or a preset does.
 
 ## [3.130.0] - 2026-12-31
 

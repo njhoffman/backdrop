@@ -350,7 +350,7 @@ describe('Smooth (daemon)', () => {
     await settle();
     expect(paths).to.deep.equal([media.path, moved]);
     // The second failure, with the file where it is, is a real one
-    expect([...smooth.failed]).to.deep.equal([media.id]);
+    expect(smooth.failed.has(media.id)).to.equal(true);
   });
 
   it('marks an item failed when no copy could be made, and does not try it again', async () => {

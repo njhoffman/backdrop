@@ -1,7 +1,7 @@
 import fs from 'fs-extra';
 import path from 'path';
 import readline from 'readline';
-import { defaultEncoders, reverseVideo } from '../library/reverse.js';
+import { defaultEncoders, failureOf, isDiskFull, reverseVideo } from '../library/reverse.js';
 import { RifeTimeoutError, smoothVideo, smoothedSizePath } from '../library/smooth.js';
 import { processStart } from '../display/children.js';
 import { FileLock } from '../utils/fileLock.js';
@@ -82,10 +82,12 @@ export async function runWorker({
 
   const lines = readline.createInterface({ input, crlfDelay: Infinity });
   let timer = null;
+  let unheard = false;
   const heard = () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
       logger?.warn('Worker heard nothing from its client, stopping the job');
+      unheard = true;
       controller.abort();
     }, heartbeatMs);
   };
@@ -123,6 +125,8 @@ export async function runWorker({
     const code = await runJob();
     // Ended by hand: the client hears it, and puts the job back rather than count it as one the host cannot make
     if (stop?.aborted && !answered && first !== null) send({ event: 'failed', code: 'stopped', error: 'stopped on the host (backdrop offload stop)' });
+    // A client that was asleep (a laptop's lid) finds this when it wakes, and puts the job back: its chunks are kept here
+    else if (unheard && !answered && first !== null) send({ event: 'failed', code: 'stopped', error: `heard nothing from the client for ${Math.round(heartbeatMs / 1000)} s` });
     return code;
   } finally {
     clearTimeout(timer);
@@ -201,7 +205,9 @@ export async function runWorker({
     } catch (error) {
       if (signal.aborted) return 1;
       await fs.remove(source).catch(() => {});
-      return fail(error instanceof RifeTimeoutError ? 'rife-timeout' : 'encode', error.message.split('\n')[0]);
+      // No fault of the item: the client puts it back and asks this machine again later ('stopped', which every client knows)
+      if (isDiskFull(error)) return fail('stopped', 'the disk is full there');
+      return fail(error instanceof RifeTimeoutError ? 'rife-timeout' : 'encode', failureOf(error).error);
     }
     // Stopped: the input and the kept chunks stay for the next attempt, and nobody is listening
     if (signal.aborted) return 1;

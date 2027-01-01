@@ -17,8 +17,8 @@ const installedGlava = () => readGlavaVersion((file, args) => new Promise((resol
 // in): the backdrop preset, each visualizer's gallery look, the lyrics look and the veil, a line each; no label when none is.
 // change shows it for display.info_label_seconds whenever one of them changes, always keeps it there. The daemon calls
 // update after each write of its state, which is when a look may have changed. With display.info_label_stats
-// the first line is how busy the processor and graphics card are and how full the card's memory is, and under the looks are
-// the frames a second the wallpaper and each visualizer there draw, a line each, taken only while a label shows.
+// under the looks are the frames a second the wallpaper and each visualizer there draw, a line each, and last how busy the
+// processor and graphics card are and how full the card's memory is, taken only while a label shows.
 export class InfoLabel {
   constructor(daemon, { windows = new LabelWindows(), render = renderLabel, glavaVersion = installedGlava, gallery = readPresets, usage = new Usage(), frames = countFrames } = {}) {
     Object.assign(this, { daemon, windows, render, glavaVersion, gallery, usage, frames });
@@ -136,15 +136,15 @@ export class InfoLabel {
     return { fps, ...await this.usage.read() };
   }
 
-  // The looks' lines with the numbers around them (renderLabel); a figure that cannot be had is left out, and so is what
+  // The looks' lines with the numbers under them (renderLabel); a figure that cannot be had is left out, and so is what
   // stands still
   withNumbers(name, lines) {
     const { fps, ...figures } = this.numbers;
     const known = Object.entries(figures).filter(([, value]) => value !== null || !this.measured);
     const rates = this.layersOn(name).filter(layer => fps.get(layer.window)).map(layer => [String(fps.get(layer.window)), layer.name]);
     if (!rates.length) rates.push([this.measured ? '0' : '…', '']);
-    return [...(known.length ? [['usage', Object.fromEntries(known.map(([key, value]) => [key, value === null ? '…' : `${value}%`]))]] : []),
-      ...lines, ...rates.map(([rate, layer], index) => [index ? null : 'fps', rate, layer])];
+    return [...lines, ...rates.map(([rate, layer], index) => [index ? null : 'fps', rate, layer]),
+      ...(known.length ? [['usage', Object.fromEntries(known.map(([key, value]) => [key, value === null ? '…' : `${value}%`]))]] : [])];
   }
 
   async refresh(numbers) {

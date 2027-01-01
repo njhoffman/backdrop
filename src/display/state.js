@@ -15,7 +15,7 @@ export function isProcessRunning(pid) {
 
 // The least every wallpaper is dimmed now, whatever its own dim: the music and night dims (only the music's from a
 // daemon before 3.101.1)
-export const dimFloor = state => state?.dim_floor ?? state?.visualizer?.musicDim ?? 0;
+export const dimFloor = (state, monitor = null) => state?.monitors?.find(item => item.name === monitor)?.dim_floor ?? state?.dim_floor ?? state?.visualizer?.musicDim ?? 0;
 
 // The visualizer preset chosen, whatever one is laid over it now (visualizer.preset_elsewhere); in the screensaver, the
 // preset it took over: its own is no choice, and a new daemon refuses it

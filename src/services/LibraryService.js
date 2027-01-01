@@ -135,7 +135,7 @@ export class LibraryService {
         await this.control.withClient(current.monitor, async client => {
           if (changes.speed !== undefined) await client.setProperty('speed', changes.speed);
           if (changes.dim !== undefined) {
-            await client.setProperty('contrast', contrastFor(Math.max(changes.dim, dimFloor(state))));
+            await client.setProperty('contrast', contrastFor(Math.max(changes.dim, dimFloor(state, monitor.name))));
           }
         });
       } catch (error) {

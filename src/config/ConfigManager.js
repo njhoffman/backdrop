@@ -514,6 +514,21 @@ export class ConfigManager {
     }
   }
 
+  // After a tolerant load: the defaults in place of the values that do not check out, which are returned as messages.
+  // Throws, as a strict load does, for a path or a key with no default.
+  defaultInvalid() {
+    const defaults = this.getDefaultConfig();
+    for (const error of this.errors) {
+      const keys = /^([\w.]+) must be /.exec(error)?.[1].split('.') ?? [];
+      const value = keys.reduce((node, key) => node?.[key], defaults);
+      if (!keys.length || keys[0] === 'paths' || value === undefined) throw new Error(`invalid values in ${this.configPath}:\n  ${this.errors.join('\n  ')}`);
+      keys.slice(0, -1).reduce((node, key) => node[key], this.config)[keys.at(-1)] = value;
+    }
+    // The defaults are written as in a file ("10m"): converted as the rest was
+    validateConfig(this.config);
+    return this.errors;
+  }
+
   // Before 3.0.0 the load thresholds were absolute load averages, and every config file backdrop wrote spelled out
   // 12 and 24. One over the per-CPU limit can only be such a value: it is divided by this machine's CPU count, which
   // keeps its meaning here. Only the daemon's own load (write) writes it back (setInFile keeps the rest), so reading

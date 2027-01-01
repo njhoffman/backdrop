@@ -7,6 +7,8 @@ import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { Bounce, UNAVAILABLE } from '../../src/display/daemon/Bounce.js';
 import { bounceUrl, playUrl } from '../../src/display/bounce.js';
 import { FakeMpvClient, fakeSha, makeConfig, silentLogger } from '../helpers/fakes.js';
+import { Power } from '../../src/display/daemon/Power.js';
+import { DiskFullError } from '../../src/library/reverse.js';
 
 // A copy folder's entries but the record of checked copies (CHECKED_FILE)
 const listed = async folder => (await fs.readdir(folder)).filter(name => name !== '.checked.json');
@@ -185,7 +187,65 @@ describe('Bounce (daemon)', () => {
     await encodes[0].finish(false);
     await encodesReach(2);
     expect(encodes.map(encode => encode.media.path)).to.deep.equal([media.path, moved]);
-    expect(bounce.failed.size).to.equal(0);
+    expect(bounce.failed.has(media.id)).to.equal(false);
+  });
+
+  it('tries a failed item again after a while, longer each time', async () => {
+    let time = 0;
+    daemon.monotonic = () => time;
+    const media = await video(1);
+    bounce.want(media);
+    await encodes[0].finish(false);
+    await bounce.running;
+    bounce.want(media);
+    expect(encodes, 'at once').to.have.length(1);
+    time = 3600_000;
+    bounce.want(media);
+    expect(encodes, 'an hour later').to.have.length(2);
+    await encodes[1].finish(false);
+    await bounce.running;
+    time += 3600_000;
+    bounce.want(media);
+    expect(encodes, 'the second failure waits longer').to.have.length(2);
+    time += 5 * 3600_000;
+    bounce.want(media);
+    expect(encodes).to.have.length(3);
+  });
+
+  it('keeps what waits and holds every encode when the disk is full', async () => {
+    const media = await video(1);
+    const held = [];
+    daemon.holdEncodes = error => { held.push(error.code); daemon.encodesHeld = true; };
+    daemon.reverse = async () => { throw new DiskFullError('No space left on device'); };
+    bounce.want(media);
+    await bounce.running;
+    expect(held).to.deep.equal(['ENOSPC']);
+    expect([...bounce.queue.keys()]).to.deep.equal([media.id]);
+    expect(bounce.failed.has(media.id)).to.equal(false);
+    expect(bounce.canStart()).to.equal(false);
+    daemon.encodesHeld = false;
+    expect(bounce.canStart()).to.equal(true);
+  });
+
+  it('encodes nothing here on battery, unless forced', async () => {
+    daemon.power = new Power(daemon, { read: () => true });
+    daemon.syncHolds = async () => {};
+    config.set('power.enabled', true);
+    config.set('display.notify', 'off');
+    daemon.bounce = bounce;
+    const media = await video(1);
+    bounce.want(media);
+    expect(encodes).to.have.length(1);
+    await daemon.power.check();
+    await bounce.running;
+    expect(encodes[0].signal.aborted).to.equal(true);
+    expect([...bounce.queue.keys()]).to.deep.equal([media.id]);
+    bounce.forced = true;
+    expect(bounce.canStart()).to.equal(true);
+    bounce.forced = false;
+    daemon.power.read = () => false;
+    await daemon.power.check();
+    expect(encodes).to.have.length(2);
   });
 
   it('looks ahead only when something can bounce', async () => {

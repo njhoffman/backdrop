@@ -1459,7 +1459,7 @@ describe('Daemon', () => {
       expect(daemon.screens.has(name)).to.equal(true);
       expect(daemon.retries.has(name)).to.equal(false);
       expect((await readState(tempDir)).monitors.find(monitor => monitor.name === name).given_up).to.equal(null);
-      expect(await daemon.retryNow().catch(error => error.message)).to.equal('No monitor was given up');
+      expect(await daemon.retryNow().catch(error => error.message)).to.equal('No wallpaper or visualizer was given up');
       await daemon.stop();
     });
 
@@ -1686,6 +1686,27 @@ describe('Daemon', () => {
 
       expect(removals(client)).to.deep.equal([['playlist-remove', 2]]);
       expect(removals(clients[1].client)).to.deep.equal([]);
+      await daemon.stop();
+    });
+
+    it('loads the playlist again once the folder of files that all failed is back', async () => {
+      let there = false;
+      const daemon = makeDaemon({ fileRetry: { delay: 20, maxDelay: 20, exists: async () => there } });
+      await daemon.start();
+      const { client } = clients[0];
+      const screen = [...daemon.screens.values()][0];
+      let loads = 0;
+      daemon.loadScreenPlaylist = async () => { loads++; return 1; };
+      client.properties.playlist = [{ filename: '/gone/b.mp4', id: 2, current: true }];
+      client.emit('end-file', { event: 'end-file', reason: 'error', playlist_entry_id: 2, file_error: 'loading failed' });
+      await new Promise(resolve => setTimeout(resolve, 100));
+      expect(screen.files?.tries).to.be.above(1);
+      expect(loads, 'the folder is away').to.equal(0);
+      there = true;
+      for (let waited = 0; !loads && waited < 2000; waited += 10) await settle();
+      expect(loads).to.equal(1);
+      daemon.fileRetry.played(screen);
+      expect(screen.files).to.equal(null);
       await daemon.stop();
     });
 

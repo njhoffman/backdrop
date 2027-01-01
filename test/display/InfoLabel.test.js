@@ -134,17 +134,17 @@ describe('InfoLabel', () => {
 
     it('says what each window draws and how busy the machine is, anew every few seconds in the same window', async () => {
       await label.update();
-      expect(lines()).to.deep.equal([['usage cpu … gpu … memory …', 'preset lyrics', 'fps … ']]);
+      expect(lines()).to.deep.equal([['preset lyrics', 'fps … ', 'usage cpu … gpu … memory …']]);
       await clock.tickAsync(0);
-      expect(said()).to.deep.equal([['frames', 1, 2], ['lines', 'usage cpu 12% gpu 40% memory 44%', 'preset lyrics', 'fps 30 wallpaper', ' 60 lyrics'], ['update', 'DP-1']]);
+      expect(said()).to.deep.equal([['frames', 1, 2], ['lines', 'preset lyrics', 'fps 30 wallpaper', ' 60 lyrics', 'usage cpu 12% gpu 40% memory 44%'], ['update', 'DP-1']]);
       // A still picture under a page; no card that can tell
       rates = new Map([[1, 0], [2, 60]]);
       usage = { cpu: 50, gpu: null, memory: null };
       await clock.tickAsync(3000);
-      expect(lines()).to.deep.equal([['usage cpu 50%', 'preset lyrics', 'fps 60 lyrics']]);
+      expect(lines()).to.deep.equal([['preset lyrics', 'fps 60 lyrics', 'usage cpu 50%']]);
       rates = new Map();
       await clock.tickAsync(3000);
-      expect(lines()).to.deep.equal([['usage cpu 50%', 'preset lyrics', 'fps 0 ']]);
+      expect(lines()).to.deep.equal([['preset lyrics', 'fps 0 ', 'usage cpu 50%']]);
       daemon.config.set('display.info_label', 'off');
       await label.update();
       said();

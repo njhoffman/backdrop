@@ -267,7 +267,7 @@ export class DisplayControl {
     const dim = parseDim(spec, media.dim);
     this.database.setDim(media.id, dim);
     const state = await this.state({ required: false });
-    const shown = Math.max(dim, dimFloor(state));
+    const shown = Math.max(dim, dimFloor(state, monitor.name));
     await this.withClient(monitor, client => client.setProperty('contrast', contrastFor(shown)));
     return { monitor, media, dim, shown };
   }

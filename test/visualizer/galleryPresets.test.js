@@ -123,6 +123,10 @@ describe('glava gallery presets', () => {
       const names = presets => presets.map(item => item.name);
       expect(names(await readPresets('1.49.1', [glava, mine]))).to.deep.equal(['halo', 'radial-ripples', 'wave-flow']);
       expect((await readPresets('1.49.1', [glava, mine]))[1].title).to.equal('My ripples');
+      const first = await readPresets('1.49.1', [glava, mine]);
+      expect(await readPresets('1.49.1', [glava, mine]), 'kept').to.equal(first);
+      await fs.outputFile(path.join(mine, 'radial-ripples.preset'), RIPPLES.replace('Radial with ripples', 'My newer ripples'));
+      expect((await readPresets('1.49.1', [glava, mine]))[1].title, 'read again once a file changed').to.equal('My newer ripples');
       // halo is 1.42's, FLOW 1.48's
       expect(names(await readPresets('1.40.0', [glava, mine]))).to.deep.equal(['radial-ripples']);
       expect(await readPresets('1.35.0', [glava, mine])).to.deep.equal([]);

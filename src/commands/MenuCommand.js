@@ -1047,6 +1047,17 @@ const labelWords = mode => (mode === 'change' ? 'on change' : mode ?? 'off');
 // to start on), entries: [{ icon, image (a picture for the panel's button), label, caption, detail (a small line
 // under it), key, active, disabled }], keys } and drawn by a view, which resolves to an entry index, { key, index }
 // (index: the entry under the cursor) or null.
+// Why a monitor shows no wallpaper, from the daemon's state: part says what turns it on again ('monitor' after `stop -m`,
+// 'retry' for one given up on, 'wallpaper' when it is off everywhere), held what has to end first (then part is null)
+function offReason(state, target) {
+  if (target?.off) return { part: 'monitor', about: `backdrop is off on ${target.name}: turns it on again` };
+  if (state?.wallpaper === false || !target) return { part: 'wallpaper', about: 'the wallpaper is off: turns it on again' };
+  if (target.given_up) return { part: 'retry', about: 'the wallpaper kept failing here and was given up: tries it again now' };
+  if (state?.load?.level === 'off') return { part: null, held: 'until the system load falls' };
+  if (state?.visualizer?.hidesWallpaper || target.preset) return { part: null, held: 'while the preset hides it' };
+  return { part: 'wallpaper', about: 'the wallpaper is off: turns it on again' };
+}
+
 export class MenuCommand {
   constructor(config, database, logger, {
     display, rating, view, thumbnail = thumbnailFor, workspace = enterWorkspace, ask, control = sendControl,
@@ -1250,9 +1261,10 @@ export class MenuCommand {
   // panel, a preview banner. e.g. "#412  video  3840x2160\n0:18 · 25 fps · ★★☆ · DP-1\nocean, waves"
   // With the wallpaper off (the monitor has no mpv socket) there is nothing to ask mpv: wallpaperOff is set
   async describe(monitorName) {
-    const target = (await this.control.state()).monitors?.find(item => item.name === monitorName);
+    const state = await this.control.state();
+    const target = state.monitors?.find(item => item.name === monitorName);
     if (target && target.socket === null) {
-      return { media: null, rating: null, wallpaperOff: true, title: monitorName, message: escapeMarkup(`${monitorName}: wallpaper off`) };
+      return { media: null, rating: null, wallpaperOff: true, title: monitorName, message: escapeMarkup(`${monitorName}: wallpaper off${offReason(state, target).held ? `, ${offReason(state, target).held}` : ''}`) };
     }
     let selected;
     try {
@@ -1471,6 +1483,7 @@ export class MenuCommand {
     const video = Boolean(media && MODE_KINDS.video.includes(media.kind));
     // Buttons that need mpv stay in place, faded, while the wallpaper is off
     const off = Boolean(item.wallpaperOff);
+    const why = off ? offReason(state, state?.monitors?.find(each => each.name === monitor)) : null;
     // What shows but for the load's hold (a look's wallpaper preset may play the other kind than the one chosen): during
     // a hold the choice is what the button changes, and the caption says what holds it
     const chosen = this.control.switchedMode?.(state, monitor) ?? getChosenMode(this.database);
@@ -1487,8 +1500,9 @@ export class MenuCommand {
     const speed = video ? media.speed : null;
     const entries = [
       off
-        ? { icon: ICONS.image, label: 'wallpaper on', key: 'n', about: escapeMarkup('the wallpaper is off: turns it on again'),
-          run: () => done(this.display.start({ wallpaper: true })) }
+        ? { icon: ICONS.image, label: 'wallpaper on', key: 'n', disabled: Boolean(why.held),
+          about: escapeMarkup(why.held ? `the wallpaper is off ${why.held}` : why.about),
+          run: () => done(why.part === 'monitor' ? this.display.start({ monitor }) : why.part === 'retry' ? this.display.retry(monitor) : this.display.start({ wallpaper: true })) }
         : { icon: ICONS.next, label: 'next', key: 'n', about: escapeMarkup(`plays the next item on ${monitor}, by the playlist and order`),
           run: () => done(this.display.next(target)) },
       keep(1), keep(2), keep(3),

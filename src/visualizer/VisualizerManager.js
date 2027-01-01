@@ -29,6 +29,8 @@ export const GPU_AGAIN_LINE = 'sleeve shell: drawing with the GPU again';
 
 const RESTART_WINDOW_MS = 60_000;
 const MAX_RESTARTS = 5;
+// How long one that keeps exiting waits after its last restart
+const GIVE_UP_RETRY_MS = 10 * 60_000;
 // Lines of an instance's output kept for the log when it exits; GLava reports little else
 const OUTPUT_LINES = 20;
 // Polls for an instance's window and the wallpaper's after a start
@@ -204,7 +206,7 @@ export class VisualizerManager {
   constructor({
     config, logger, monitors, screens = new Map(), spawn, kill, exec, x11 = withX11,
     audioWatcher = options => new AudioWatcher(options),
-    restartDelay = 1000, stopGrace = 2000, softwareDelay = SOFTWARE_DELAY_MS, windowAttempts = WINDOW_ATTEMPTS, windowDelay = WINDOW_DELAY_MS,
+    restartDelay = 1000, giveUpRetry = GIVE_UP_RETRY_MS, stopGrace = 2000, softwareDelay = SOFTWARE_DELAY_MS, windowAttempts = WINDOW_ATTEMPTS, windowDelay = WINDOW_DELAY_MS,
     settleDelay = SETTLE_MS, now = Date.now, create = createVisualizer,
     colorsFor = () => null, veilFor = () => null, lyricColorsFor = () => null, pipeGap = PIPE_GAP_MS, onMusicDim = () => {}, onOverlays = () => {},
     sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onState = () => {}, onWallpaperPreset = () => {}, onCoverColors = () => {}, onSongs = () => {}, onPreset = () => {}, onSoftware = () => {}, beforeShot = () => {}, afterShot = () => {}, cycleStep = CYCLE_STEP_MS, pulseSeconds = PULSE_SECONDS,
@@ -220,7 +222,7 @@ export class VisualizerManager {
     this.helloWaiters = [];
     Object.assign(this, {
       config, logger, monitors, screens, spawn, kill, exec, x11, audioWatcher,
-      restartDelay, stopGrace, softwareDelay, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, lyricColorsFor, pipeGap, onMusicDim, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset, onCoverColors,
+      restartDelay, giveUpRetry, stopGrace, softwareDelay, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, lyricColorsFor, pipeGap, onMusicDim, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset, onCoverColors,
       onSongs, onPreset, onSoftware, beforeShot, afterShot, cycleStep, pulseSeconds, onState
     });
     // The one-speaker remap sources for instances with channel: left or right, and whether any were made
@@ -2204,7 +2206,8 @@ export class VisualizerManager {
       return;
     }
     if (entry.restarts.length >= MAX_RESTARTS) {
-      this.giveUp(entry, 'Visualizer keeps exiting, giving up on it until reload', { monitor: name, instance, code, signal, output });
+      this.giveUp(entry, 'Visualizer keeps exiting, trying it again later', { monitor: name, instance, code, signal, output, minutes: Math.round(this.giveUpRetry / 60_000) });
+      this.retryLater(entry);
       return;
     }
     entry.restarts.push(now);
@@ -2221,7 +2224,33 @@ export class VisualizerManager {
     }
   }
 
-  // An instance that will not run until the settings or the system change: logged, its last output line kept for
+  // One that kept exiting (a graphics reset, a resume) is started again after giveUpRetry, unless it went meanwhile
+  retryLater(entry) {
+    setTimeout(() => this.retryEntry(entry), this.giveUpRetry).unref?.();
+  }
+
+  retryEntry(entry) {
+    if (this.stopping || !entry.failed || this.entries.get(entry.key) !== entry) return false;
+    this.logger.info('Starting a visualizer given up on again', { monitor: entry.monitor.name, instance: entry.instance.name });
+    try {
+      this.start(entry.monitor, entry.instance, entry.geometry);
+    } catch (error) {
+      this.logger.error('Failed to restart visualizer', { monitor: entry.monitor.name, instance: entry.instance.name, error: error.message });
+      this.retryLater(entry);
+      return false;
+    }
+    // A look that hides the wallpaper does again
+    this.noteWallpaper();
+    return true;
+  }
+
+  // `backdrop retry`: every instance given up on, now, on one monitor or all. Returns how many were started.
+  retryFailed(monitor = null) {
+    return [...this.entries.values()].filter(entry => entry.failed && (monitor === null || entry.monitor.name === monitor))
+      .filter(entry => this.retryEntry(entry)).length;
+  }
+
+  // An instance that will not run until the settings or the system change, or for a while (retryLater): logged, its last output line kept for
   // state.json as its error, and a desktop notification (display.notify) once per instance and error until reload,
   // since a stopped visualizer otherwise only shows in the daemon's log
   giveUp(entry, message, meta, error = null) {
@@ -2233,8 +2262,9 @@ export class VisualizerManager {
     if (this.failureNotified.has(key)) return;
     this.failureNotified.add(key);
     if (notifyMode(this.config.get().display ?? {}) === 'off') return;
-    const what = message.replace(/, giving up on it until reload$/, '');
-    void notifyLoad(`Visualizer ${entry.instance.name} stopped (${what}): ${entry.error}. Fix it, then run backdrop visualizer reload.`,
+    const what = message.replace(/, (giving up on it until reload|trying it again later)$/, '');
+    const next = message.endsWith('later') ? 'It is tried again later, or now with backdrop retry.' : 'Fix it, then run backdrop visualizer reload.';
+    void notifyLoad(`Visualizer ${entry.instance.name} stopped (${what}): ${entry.error}. ${next}`,
       { logger: this.logger });
   }
 

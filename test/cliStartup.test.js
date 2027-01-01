@@ -1,6 +1,8 @@
 import { expect } from 'chai';
 import { execFileSync, spawnSync } from 'child_process';
 import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { fileURLToPath } from 'url';
 
 const index = fileURLToPath(new URL('../src/index.js', import.meta.url));
@@ -31,6 +33,27 @@ describe('the CLI\'s startup', () => {
     expect(run('mode')).to.match(/\S/);
     expect(run('completion', 'zsh')).to.contain('backdrop');
     expect(run('man', '1')).to.contain('.TH');
+  });
+
+  it('stops and steps a running daemon in spite of a bad config value, but not of a bad path', function () {
+    this.timeout(60000);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-lenient-'));
+    try {
+      fs.mkdirSync(path.join(dir, 'backdrop'));
+      const file = path.join(dir, 'backdrop', 'config.yaml');
+      const run = (...args) => spawnSync(process.execPath, [index, ...args], { encoding: 'utf8', timeout: 20000, env: { ...process.env, XDG_CONFIG_HOME: dir } });
+      fs.writeFileSync(file, 'display:\n  order: sideways\n');
+      const status = run('status');
+      expect(status.stderr).to.contain('display.order must be').and.contain('the default is used');
+      expect(status.stderr).to.not.contain('invalid values in');
+      expect(run('start').stderr).to.contain('invalid values in');
+      fs.writeFileSync(file, 'paths:\n  media: 5\n');
+      const stop = run('stop');
+      expect(stop.status).to.equal(1);
+      expect(stop.stderr).to.contain('invalid values in');
+    } finally {
+      fs.rmSync(dir, { recursive: true });
+    }
   });
 
   it('refuses --json with --line as a usage error, before the command runs', function () {

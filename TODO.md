@@ -116,11 +116,11 @@ Categories: risk cleanup contract security
       `Daemon.js:1404`, `ControlRequests.applyDurations`, `Playlist.js` `plannedPlay`; needs `display.fade_ms`.
       40 s into a 60 s play the fade was set 60 s ahead, not 20 (reproduced). Fix: subtract `elapsed` when no
       position is given. Test: that case.
-- [ ] **A library folder that goes away for a moment leaves the monitor black.** (p2) [bug] (added 2026-12-31) Every load error drops that entry (`onLoadFailed`), so an unmounted disk empties the playlist and nothing reloads it when it is back; streams have `StreamRetry`, files do not. Notify once and reload on a backoff.
-- [ ] **One passing encode failure loses hours of chunks and rules the item out.** (p2) [bug] (added 2026-12-31) A RIFE crash, a full disk or a killed ffmpeg deletes every finished chunk and starts over with x264 (`smooth.js`, `reverse.js`), then the item stays in `failed` until a daemon restart. 33 RIFE failures over 18 items since 2026-12-10, most fine on a later try. Keep the chunks, retry the chunk, expire `failed`, and hold the queue on a full disk.
-- [ ] **The log hides why an encode failed.** (p2) [bug] (added 2026-12-31) Only the first line of the error is kept, which is the command itself; RIFE's own last line, exit code and signal are dropped, in `smooth.js`, `reverse.js` and `worker.js`.
-- [ ] **Smoothing and reversing run on battery.** (p2) [improvement] (added 2026-12-31) An idle unplugged laptop is when the idle gate opens. Hold local jobs while `power.enabled` and on battery, unless forced.
-- [ ] **A paused smoothing job for the item playing loses its place.** (p3) [bug] (added 2026-12-31) `Smooth.kick` takes it out of `urgent` and `requeue` does not put it back, so with a full cache it is dropped until its next play.
+- [x] **A library folder that goes away for a moment leaves the monitor black.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) Every load error drops that entry (`onLoadFailed`), so an unmounted disk empties the playlist and nothing reloads it when it is back; streams have `StreamRetry`, files do not. Notify once and reload on a backoff.
+- [x] **One passing encode failure loses hours of chunks and rules the item out.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) A RIFE crash, a full disk or a killed ffmpeg deletes every finished chunk and starts over with x264 (`smooth.js`, `reverse.js`), then the item stays in `failed` until a daemon restart. 33 RIFE failures over 18 items since 2026-12-10, most fine on a later try. Keep the chunks, retry the chunk, expire `failed`, and hold the queue on a full disk.
+- [x] **The log hides why an encode failed.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) Only the first line of the error is kept, which is the command itself; RIFE's own last line, exit code and signal are dropped, in `smooth.js`, `reverse.js` and `worker.js`.
+- [x] **Smoothing and reversing run on battery.** (p2) [improvement] (added 2026-12-31) (done 2026-12-31 22:51) An idle unplugged laptop is when the idle gate opens. Hold local jobs while `power.enabled` and on battery, unless forced.
+- [x] **A paused smoothing job for the item playing loses its place.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 22:51) `Smooth.kick` takes it out of `urgent` and `requeue` does not put it back, so with a full cache it is dropped until its next play.
 - [ ] **The bounce switch ignores a monitor's own video duration.** (p3) [bug] (added 2026-12-31) `planSwitch` asks `videoDuration()` without the monitor (`daemon/Bounce.js`).
 - [ ] **A failed state write after an mpv restart stops the daemon.** (p3) [risk] (added 2026-12-31) The last `writeState` of `handleExit` has no catch, so a full runtime folder ends every wallpaper.
 - [ ] **Wallpaper colors go stale when a monitor changes its mode.** (p3) [bug] (added 2026-12-31) Samples are kept by monitor and item, cropped for the old shape, until the next item. Put the size in the key.
@@ -163,8 +163,8 @@ Categories: risk cleanup contract security
       sync covers ratings, not imports, tags or history. `VACUUM INTO` a dated file before a schema migration
       and weekly from the daemon, the last few kept, checked by doctor. Do "A rating made after restoring a
       backup never reaches the peer" (section 11) with it.
-- [ ] **Undo takes back an import's own rating instead of your last one.** (p2) [bug] (added 2026-12-31) `getLastRating` counts the rating an import gives (`is_default`), so after a skip and a watched import, `undo` un-keeps the imported file and the skip stays.
-- [ ] **A file whose import failed for a passing reason is never tried again.** (p2) [bug] (added 2026-12-31) A full disk marks it `failed`, which `Importer.recheck` ignores, and an ffprobe timeout marks it `unsupported`. Only `import --retry` helps, and nothing says so.
+- [x] **Undo takes back an import's own rating instead of your last one.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) `getLastRating` counts the rating an import gives (`is_default`), so after a skip and a watched import, `undo` un-keeps the imported file and the skip stays.
+- [x] **A file whose import failed for a passing reason is never tried again.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) A full disk marks it `failed`, which `Importer.recheck` ignores, and an ffprobe timeout marks it `unsupported`. Only `import --retry` helps, and nothing says so.
 
 ## 7. Screensaver
 
@@ -271,8 +271,8 @@ Categories: risk cleanup contract security
       fails, before raising `STEP_MS`. Not seen in 16 runs, four at a time at load 14 (2026-12-31).
       Found 2026-12-31: a page opened before the server had answered the first one lost the token (401, no tiles); a slow
       first snapshot reproduces it. `sessionStorage` now carries it for the tab until the server takes it.
-- [ ] **doctor can crash on a damaged database before its restore hint.** (p2) [bug] (added 2026-12-31) `checkLibrary` goes on to unguarded queries after the integrity check failed, and nothing is printed. Return after `checkBackups`.
-- [ ] **One invalid config value blocks stop, status, next and skip.** (p2) [improvement] (added 2026-12-31) Only `doctor` loads the file tolerantly, so the running daemon cannot even be stopped. At least `stop` and `status` should warn and go on.
+- [x] **doctor can crash on a damaged database before its restore hint.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) `checkLibrary` goes on to unguarded queries after the integrity check failed, and nothing is printed. Return after `checkBackups`.
+- [x] **One invalid config value blocks stop, status, next and skip.** (p2) [improvement] (added 2026-12-31) (done 2026-12-31 22:51) Only `doctor` loads the file tolerantly, so the running daemon cannot even be stopped. At least `stop` and `status` should warn and go on.
 - [ ] **Changing a setting deletes the comment on its line.** (p3) [bug] (added 2026-12-31) `setInFile` writes the whole line again (`order: random # why`). Replace only the value.
 - [ ] **A key in a flow-style section cannot be reset.** (p3) [bug] (added 2026-12-31) `removeInFile` throws for `display: {order: random}`, and setting one throws for `display: ~`.
 - [ ] **status does not say which monitor's wallpaper is off.** (p3) [improvement] (added 2026-12-31) The line has no monitor name, leaves out its visualizers, and blames the preset for any unknown reason.
@@ -355,10 +355,10 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       `src/visualizer/VisualizerManager.js:665-678`. Traced, no double start produced. The audio and
       sleeved-hello callbacks go through `this.enqueue` for this reason. Fix: the same here. Test: the call goes
       through the injected `enqueue`.
-- [ ] **The screensaver's look stays after start --visualizer.** (p2) [bug] (added 2026-12-31) Entered with the visualizer off, leaving only turns it off; the next `setEnabled(true)` skips `configure()` and shows the screensaver's settings on the desktop.
-- [ ] **A monitor's own preset ignores its wallpaper_dim.** (p2) [bug] (added 2026-12-31) `Dims.shownDim` uses the main look's `musicDim`; `musicDimOn` is computed and never read.
-- [ ] **A visualizer given up on is never tried again.** (p2) [improvement] (added 2026-12-31) Five exits in a minute (a GPU reset, a resume) leave it gone until a reload. Retry on a timer as the wallpaper does, and in `backdrop retry`.
-- [ ] **Each random gallery pick stalls the daemon.** (p2) [perf] (added 2026-12-31) It parses every GLava preset again, about 0.8 s of blocked work in the queue. Keep them by version and folder date.
+- [x] **The screensaver's look stays after start --visualizer.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) Entered with the visualizer off, leaving only turns it off; the next `setEnabled(true)` skips `configure()` and shows the screensaver's settings on the desktop.
+- [x] **A monitor's own preset ignores its wallpaper_dim.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) `Dims.shownDim` uses the main look's `musicDim`; `musicDimOn` is computed and never read.
+- [x] **A visualizer given up on is never tried again.** (p2) [improvement] (added 2026-12-31) (done 2026-12-31 22:51) Five exits in a minute (a GPU reset, a resume) leave it gone until a reload. Retry on a timer as the wallpaper does, and in `backdrop retry`.
+- [x] **Each random gallery pick stalls the daemon.** (p2) [perf] (added 2026-12-31) (done 2026-12-31 22:51) It parses every GLava preset again, about 0.8 s of blocked work in the queue. Keep them by version and folder date.
 - [ ] **The automatic preset ignores a changed monitor layout.** (p3) [bug] (added 2026-12-31) `reconcileMonitors` never calls `autoPreset.decide`, and a changed primary alone is not noticed.
 - [ ] **After one monitor's GLava restarts, changes can miss the other.** (p3) [bug] (added 2026-12-31) One adapter serves both, but `started`, `held` and `sentLive` describe only the last process started. Not seen on a real GLava.
 - [ ] **Sound that starts while the audio watcher starts can be missed.** (p3) [risk] (added 2026-12-31) The state is read before `pactl subscribe` runs, and checked again only after a reconnect.
@@ -504,8 +504,8 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       sync.md: a backfilled rating of the same value is kept since 3.113.1. database.md: also `sync.downloads_recent`. offload.md lists progress under "Not yet" though it
       was done in 3.28.0, and its failure codes lack `refused` and `stopped`. Test: database.md names
       `SCHEMA_VERSION` and every table.
-- [ ] **A change to the sync settings never reaches the daemon.** (p2) [bug] (added 2026-12-31) `ConfigChanges.applySettings` leaves `sync` out, while the Config page says it applied: a new `sync.peer` needs a restart, unannounced.
-- [ ] **A laptop suspended during an offloaded encode loses that item.** (p2) [bug] (added 2026-12-31) The worker ends after 90 s without a heartbeat and says nothing, so the client counts it as the item's failure rather than queueing it again.
+- [x] **A change to the sync settings never reaches the daemon.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) `ConfigChanges.applySettings` leaves `sync` out, while the Config page says it applied: a new `sync.peer` needs a restart, unannounced.
+- [x] **A laptop suspended during an offloaded encode loses that item.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) The worker ends after 90 s without a heartbeat and says nothing, so the client counts it as the item's failure rather than queueing it again.
 - [ ] **Sync holds its lock through the downloads.** (p3) [improvement] (added 2026-12-31) Up to 15 minutes in which ratings do not go out and the other machine's sync fails. Download under a lock of its own.
 - [ ] **A stalled download makes sync wait a day for the item.** (p3) [bug] (added 2026-12-31) "Download stalled" has no error code, so it does not count as a lost connection.
 - [ ] **A relay change starts the lyrics page twice.** (p3) [perf] (added 2026-12-31) `setRelaySource` reloads everything, sleeve included, then `setSleevedRoute` starts the pages again.
@@ -535,8 +535,8 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [x] **Every setting and preset has a clear, short description.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:10) The preset list shows dated tuning notes; those belong in the details window. A test finds a button without one.
 - [x] **More visualizer regions, in a sensible order.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:10) Edges, halves, thirds, corners and center, grouped as they lie on the screen.
 - [x] **Shift+I opens a details window in the menu.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:29) Aligned and colored: the preset or gallery look highlighted, else what plays on the monitor; `v` shows or hides settings at their defaults.
-- [ ] **Deleting a preset a rule or monitor uses breaks the visualizer.** (p1) [bug] (added 2026-12-31) `deletePreset` checks only the preset in force. One named by `auto.rules`, `monitor_presets` or `preset_elsewhere` makes the section invalid: saves are refused, and the next start has no visualizer. Refuse, naming what uses it.
-- [ ] **wallpaper on does nothing on a monitor that is off.** (p2) [bug] (added 2026-12-31) The menu's `n` sends `start --wallpaper`, which returns at once as the wallpaper counts as on. Turn that monitor on, or say why it is held.
+- [x] **Deleting a preset a rule or monitor uses breaks the visualizer.** (p1) [bug] (added 2026-12-31) (done 2026-12-31 22:51) `deletePreset` checks only the preset in force. One named by `auto.rules`, `monitor_presets` or `preset_elsewhere` makes the section invalid: saves are refused, and the next start has no visualizer. Refuse, naming what uses it.
+- [x] **wallpaper on does nothing on a monitor that is off.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) The menu's `n` sends `start --wallpaper`, which returns at once as the wallpaper counts as on. Turn that monitor on, or say why it is held.
 - [ ] **Picking a saved lyrics look to replace fails.** (p3) [bug] (added 2026-12-31) Chosen with the arrows it counts as typed, and the save throws "exists". Confirm as `savePreset` does.
 
 ## 13. Deep scan (2026-12-12, second pass)

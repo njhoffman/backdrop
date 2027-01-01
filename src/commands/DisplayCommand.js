@@ -273,9 +273,9 @@ export class DisplayCommand {
     }
     if (state.screensaver) out.row('Screensaver', this.describeScreensaver(state.screensaver));
     if (state.smoothing?.fallback) out.row('Smoothing', this.describeSmoothing(state.smoothing));
-    const waiting = this.describeIdleWait(state.smoothing);
+    const waiting = this.describeIdleWait(state.smoothing, state.power?.on_battery);
     if (waiting) out.row('Smoothing', waiting);
-    const reversing = this.describeIdleWait(state.bounce);
+    const reversing = this.describeIdleWait(state.bounce, state.power?.on_battery);
     if (reversing) out.row('Bounce', reversing);
     printRows(offloadRows);
     const busy = busyWith(state);
@@ -352,7 +352,8 @@ export class DisplayCommand {
   // (src/display/IdleGate.js; state.json smoothing or bounce) to open: how loaded
   // the machine is, and how long it has been idle enough. With an offload host (state.json host) the gate does not
   // hold them: where they are made instead.
-  describeIdleWait(queue) {
+  // battery: on battery nothing is made here until the power is back.
+  describeIdleWait(queue, battery = false) {
     const gate = queue?.gate;
     if (queue?.forced && queue.enabled !== false && (queue.waiting || queue.encoding)) {
       const videos = queue.waiting ? `${queue.waiting} ${queue.waiting === 1 ? 'video waits' : 'videos wait'}` : 'none waits';
@@ -361,6 +362,9 @@ export class DisplayCommand {
     if (queue?.host && queue.enabled !== false && (queue.waiting || queue.encoding)) {
       const videos = queue.waiting ? `${queue.waiting} ${queue.waiting === 1 ? 'video waits' : 'videos wait'}` : 'none waits';
       return `${fmt.green(`on ${queue.host}`)} ${fmt.dim(`(${queue.encoding ? `#${queue.encoding} now; ` : ''}${videos})`)}`;
+    }
+    if (battery && queue?.enabled !== false && queue?.waiting) {
+      return `${fmt.yellow('waiting for AC power')} ${fmt.dim(`(${queue.waiting} ${queue.waiting === 1 ? 'video waits' : 'videos wait'})`)}`;
     }
     if (!queue || queue.enabled === false || !queue.waiting || !gate || gate.open || gate.idle_load === null) return null;
     const perCpu = gate.load ? `load ${gate.load.five.toFixed(2)} a CPU` : 'load not read yet';

@@ -184,6 +184,14 @@ describe('DatabaseManager', () => {
   });
 
   describe('final ratings', () => {
+    it('leaves an import\'s own rating out of undo', () => {
+      const mine = db.addMedia({ kind: 'video', source: 'local', source_id: 'a', path: '/media/a.mp4' });
+      const rated = db.addRating(mine, 3, null);
+      const imported = db.addMedia({ kind: 'video', source: 'local', source_id: 'b', path: '/media/b.mp4' });
+      db.addRating(imported, 1, null, { isDefault: true });
+      expect(db.getLastRating().id).to.equal(rated);
+    });
+
     it('leaves final ratings out of undo and moves recorded paths along with a renamed file', () => {
       const id = db.addMedia({ kind: 'video', source: 'pexels', source_id: 'video:1', path: '/media/remote-1.mov' });
       const first = db.addRating(id, 2, '1920x1080', { previousPath: '/inbox/remote-1.mov', ratedPath: '/media/remote-1.mov' });

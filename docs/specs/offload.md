@@ -14,6 +14,10 @@ Agreed 2026-11-15. A laptop (charon) has its reversed (bounce) and smoothed copi
 - `src/offload/protocol.js` holds what both agree on: `PROTOCOL` (bumped on any change of shape), the job check and
   the heartbeat.
 
+- A worker that hears nothing for its heartbeat limit, as when this machine sleeps, or whose disk is full, answers
+  `failed { code: stopped }`: the job is no fault of the video's and goes back in the queue. An encode that fails is left
+  out for an hour, then 6, then a day (`daemon/FailedItems.js`), and a full disk here holds every encode for 10 minutes.
+
 ## A job
 
 1. rsync uploads the source to `<host's paths.worker>/in/<key><ext>` (`--partial`, so a cut upload resumes).

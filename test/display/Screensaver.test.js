@@ -222,6 +222,17 @@ describe('Screensaver', () => {
     expect(daemon.visualizers.changes.at(-1)).to.deep.equal(['enabled', false]);
   });
 
+  it('has a visualizer turned off again read the desktop\'s settings, not keep the screensaver\'s look', async () => {
+    daemon.visualizers.active = false;
+    let override;
+    daemon.visualizers.configure = async () => { override = daemon.visualizers.presetOverride; daemon.visualizers.changes.push('configure'); };
+    daemon.visualizers.presetOverride = 'bars';
+    await saver.enter('key');
+    await saver.leave();
+    expect(daemon.visualizers.changes.at(-1)).to.equal('configure');
+    expect(override).to.equal('bars');
+  });
+
   it('keeps the running preset with preset null', async () => {
     settings.preset = null;
     await saver.enter('key');

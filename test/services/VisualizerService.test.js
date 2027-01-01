@@ -106,7 +106,9 @@ describe('VisualizerService', () => {
     expect(versions).to.deep.equal(['1.48.0']);
   });
 
-  it('gives a sleeve instance its fields, reading sleeve\'s version once a minute and not at all without one', async () => {
+  it('gives a sleeve instance its fields, reading sleeve\'s version once a minute and not at all without one', async function () {
+    // Four descriptions, about 0.4 s each on an idle machine
+    this.timeout(15000);
     let reads = 0;
     let time = 0;
     const sleeveVersion = async () => { reads++; return '0.78.0'; };
@@ -326,6 +328,16 @@ describe('VisualizerService', () => {
       try { await service.deletePreset('calm'); } catch (error) { caught = error; }
       expect(caught).to.include({ status: 409, message: 'calm is in use; switch to another preset first' });
       expect(await fs.readFile(file, 'utf8')).to.include('calm:');
+    });
+
+    it('deletes no preset something else names, saying what does', async () => {
+      const service = make(config, { reload: true });
+      await fs.appendFile(file, '  presets:\n    dusk:\n      opacity: 0.3\n    calm:\n      opacity: 0.4\n  auto:\n    rules:\n      - when: { music: true }\n        preset: dusk\n  monitor_presets:\n    DP-1: dusk\nscreensaver:\n  preset_without_lyrics: calm\n');
+      const before = await fs.readFile(file, 'utf8');
+      const refused = async name => service.deletePreset(name).then(() => null, error => ({ status: error.status, message: error.message }));
+      expect(await refused('dusk')).to.deep.equal({ status: 409, message: 'dusk is used by visualizer.auto.rules (rule 1), visualizer.monitor_presets.DP-1; change that first' });
+      expect(await refused('calm')).to.deep.equal({ status: 409, message: 'calm is used by screensaver.preset_without_lyrics; change that first' });
+      expect(await fs.readFile(file, 'utf8')).to.equal(before);
     });
 
     it('saves a rule for the automatic preset first, replacing one for the same moment', async () => {
