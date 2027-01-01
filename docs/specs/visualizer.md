@@ -885,14 +885,16 @@ its own opening `instanceMenu` as before. A slot's menu (`slotMenu`) starts with
 backgrounds (`VEILS`: disabled, the shades worked out from the wallpaper (`VEIL_KINDS`), fixed light, dark and black shades,
 then the cover drawn each of the ways `SLEEVE_COVERS` has, the presets' Sunamu variations among them), after a `strength`
 entry while a veil shows (kept when another worked-out veil or cover is picked), the others an enable switch and,
-when on, the instance's settings, with a region (`REGIONS`, a rect each: bottom bar, top bar, full screen, halves,
-center, left third, right strip, beside lyrics, below beside lyrics) or an anchor for position. Disabled hides the
+when on, the instance's settings, with a region (`REGIONS` in `regions.js`, a rect each, six a row in the menu: the screen, its halves and center; bars and
+strips; thirds; quarters and the places beside lyrics, each with a small map of the screen as its details) or an anchor for position. Disabled hides the
 instance (`visible: false`), keeping its settings; the veil and the lyrics are switched within sleeve first (see-through
 background, `lyrics_area: none`) and hide the page only when both are off, and lyrics turned back on take the preset's
-own area and panel. A sleeve instance's `n` opens the now panel menu (`nowPanelMenu`), the panel's settings apart from
-the lyrics': `m` its layout (`now`), `p` its position (`now_position`), `s` its size (`--now-scale`, its text, cover and
-progress together, `NOW_SIZES` in `slots.js`) and `g` its margin from the page's edge (`--now-margin`, `NOW_MARGINS`),
-each stepping with Shift+H and Shift+L; the last three are disabled for the layout `lyrics`, which shows no panel. The
+own area and panel. A sleeve instance's `n` opens the song panel menu (`songPanelMenu`), the panel's settings apart from
+the lyrics', two rows of four: `m` its layout (`now`), `p` its position (`now_position`), `s` its size (`--now-scale`, its
+text, cover and progress together, `NOW_SIZES` in `slots.js`) and `g` its margin from the page's edge (`--now-margin`,
+`NOW_MARGINS`), then menus for its text (`t`), cover (`c`), backing (`b`) and opacity (`o`). All but the layout are
+disabled for the layout `lyrics`, which shows no panel. Every setting says what it is for (`FIELD_HELP` in
+`fieldHelp.js`, a module setting's own words), and its choices keep that above them (`settingMessage`). The
 walk test checks every customize menu binds no key twice and at most 16. The lyrics slot also sets what lies behind the lyrics (`u`: none, a light shade, a dark or deep veil, a
 light veil, the cover, faded or soft; `f` how far its edge fades in from each side, `--lyrics-background-edge`, and
 how round its corners are, `--lyrics-background-radius`, without a key since the menu has rofi's 16, both disabled with
@@ -921,7 +923,7 @@ amplify, position (anchor) and colors (palette source and pick, or a fixed swatc
 or sleeve's and projectM's own settings, as `{ visualizer_set: { instance, changes } }`. Load switches to each preset
 picked at once and keeps the list open to try the next; picking the one in force again, or keep, keeps it, and
 Escape goes back to the preset in force on opening. Its buttons carry the names alone. On the rofi fork (below) each
-carries its description, summary, cover animation and notes as its details and its screenshot as the banner while
+carries its description and what it is made of as its details and its screenshot as the banner while
 highlighted (`share/rofi/no-shot.png` for one without, the same shape, so the window keeps its size), and there is no
 `i`. A plain rofi reports no change of focus, so `i` describes the preset under the cursor: the views return `{ key, index }` for a bound key, and the menu
 draws again with that entry selected (`-selected-row`), its name, description and summary as the message and its

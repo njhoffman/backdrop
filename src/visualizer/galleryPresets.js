@@ -161,5 +161,5 @@ export function presetFields(look, presets) {
   const current = presetOf(look, presets)?.name ?? 'none';
   const choices = presets.map(preset => ({ name: preset.name, value: preset.name, changes: presetChanges(preset, look) }));
   if (current === 'none') choices.unshift({ name: 'none', value: null, changes: null });
-  return [{ group: 'gallery', id: 'gallery', label: 'Gallery look', current, choices, needs: null, disabled: null }];
+  return [{ group: 'gallery', id: 'gallery', label: 'Gallery look', about: 'A whole look from GLava\'s gallery: its module, settings and colors', current, choices, needs: null, disabled: null }];
 }

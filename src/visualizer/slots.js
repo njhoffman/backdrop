@@ -1,36 +1,16 @@
+import { REGIONS } from './regions.js';
 import { SLEEVE_COVERS } from './settings.js';
+
+export { REGIONS, regionOf } from './regions.js';
 
 // The visualizer menu's customize slots (2026-12-04): a fixed set of places a look can fill, as a view over the
 // instances of the preset in force, which keep their own names. The sleeve instance holds two slots, its background
-// (veil) and its lyrics with the now-playing panel; projectM one; GLava instances fill visualizer 1 to 4 in order.
+// (veil) and its lyrics with the song panel; projectM one; GLava instances fill visualizer 1 to 4 in order.
 // A slot with no instance behind it is disabled; turning it on adds an instance through a live change naming its
 // engine (settings.js addedNames), named for the slot. Disabled is hiding (visible: false), so turning a slot back on
 // keeps its settings; the veil and the lyrics are switched within sleeve first, and hide it only when both are off.
 
 export const GLAVA_SLOTS = 4;
-
-// Regions for a GLava or projectM instance, as rects in percent of the monitor; picking one sets the instance's rect
-export const REGIONS = {
-  'bottom bar': { x: 0, y: '75%', width: '100%', height: '25%' },
-  'top bar': { x: 0, y: 0, width: '100%', height: '25%' },
-  'full screen': { x: 0, y: 0, width: '100%', height: '100%' },
-  'left half': { x: 0, y: 0, width: '50%', height: '100%' },
-  'right half': { x: '50%', y: 0, width: '50%', height: '100%' },
-  center: { x: '25%', y: '25%', width: '50%', height: '50%' },
-  'left third': { x: 0, y: 0, width: '33%', height: '100%' },
-  'right strip': { x: '75%', y: 0, width: '25%', height: '100%' },
-  // Beside lyrics in the left third (the veil looks' ring and bars)
-  'beside lyrics': { x: '33%', y: 0, width: '67%', height: '75%' },
-  'below beside lyrics': { x: '33%', y: '75%', width: '67%', height: '25%' }
-};
-
-// The region a rect is, by name, or null for one of its own
-export function regionOf(rect) {
-  if (!rect) return null;
-  const same = (a, b) => String(a) === String(b);
-  const found = Object.entries(REGIONS).find(([, box]) => ['x', 'y', 'width', 'height'].every(key => same(box[key], rect[key])));
-  return found ? found[0] : null;
-}
 
 // Sleeve's backgrounds as veils, disabled (see-through) first: the sleeve settings each sets. The shades worked out from
 // the wallpaper under them come next (palette.VEIL_KINDS: their tint and strength follow its brightness), then fixed
@@ -144,7 +124,7 @@ export const NOW_ARTS = { cover: 'cover', artist: 'artist' };
 // 50%, where the two sides meet), and how round its corners are (--lyrics-background-radius)
 export const LYRICS_EDGES = { hard: '0%', soft: '6%', wide: '14%', 'very wide': '24%', 'fade out': '40%' };
 export const LYRICS_CORNERS = { square: '0px', rounded: '12px', round: '28px', pill: '64px' };
-// The now-playing panel's own size (--now-scale: its text, cover and progress together, sleeve 0.49.0) and its distance
+// The song panel's own size (--now-scale: its text, cover and progress together, sleeve 0.49.0) and its distance
 // from the window's edge (--now-margin), apart from the lyrics' text size
 export const NOW_SIZES = ['0.6', '0.8', '1', '1.2', '1.5', '2', '2.5'];
 export const NOW_MARGINS = { none: '0px', tight: '12px', normal: '24px', wide: '48px', far: '96px' };
@@ -209,7 +189,7 @@ export const PART_OPACITIES = [
     ['text shadow', '--lyrics-shadow-opacity', 'the text\'s shadow, over the strength worked out for it'],
     ['whole cover', '--art-fit-opacity', 'the whole cover beside the lyrics, where a look shows one']
   ].map(([name, variable, about, fallback = '1']) => ({ name, variable, about, fallback, since: [0, 100] })),
-  { name: 'now panel', variable: '--now-opacity', about: 'the now-playing panel as a whole', now: true },
+  { name: 'song panel', variable: '--now-opacity', about: 'the song panel as a whole', now: true },
   { name: 'panel cover', variable: '--now-cover-opacity', about: 'the panel\'s cover', now: true },
   { name: 'panel text', variable: '--now-text-opacity', about: 'the panel\'s text, seek bar and times', now: true },
   ...[
@@ -254,7 +234,7 @@ export const BACKING_VOCAL_OPACITIES = ['0.4', '0.55', '0.7', '0.85', '1'];
 export const LYRICS_SWELL_SIZES = { subtle: '0.1', normal: '0.2', big: '0.35', huge: '0.5' };
 export const LYRICS_PULSE_GLOWS = { soft: '8px', normal: '14px', strong: '24px', blazing: '36px' };
 
-// The now panel's own styling (sleeve 0.80.0, which first takes the names): its text and cover sizes on top of
+// The song panel's own styling (sleeve 0.80.0, which first takes the names): its text and cover sizes on top of
 // --now-scale, solid colors (the panel's lines end in an ellipsis, which a gradient does not draw), a glow, weights,
 // and a backing behind it (a color, with padding, corners, an edge fading in and a shape); its auto colors are worked
 // out for the backing
@@ -273,7 +253,7 @@ export const NOW_EDGES = { hard: '0px', soft: '16px', wide: '32px', 'very wide':
 // same alphas and sizes
 export const NOW_HALO_SINCE = [0, 82];
 
-// The fade on a song change (sleeve 0.81.0, which first takes --song-fade): the now panel dips out and back with its
+// The fade on a song change (sleeve 0.81.0, which first takes --song-fade): the song panel dips out and back with its
 // text and cover swapped at the bottom, its colors ease and the new lyrics fade in over half of it. The menu sets the
 // window's cover crossfade (--art-fade, a CSS time, so 0ms for off) to the same, so they match.
 export const SONG_FADE_SINCE = [0, 81];
@@ -286,7 +266,7 @@ export const HORIZONTAL_SINCE = [0, 97];
 export const LYRICS_ROW_GAPS = { tight: '1em', close: '1.75em', normal: '2.5em', wide: '4em', 'very wide': '6em' };
 export const LYRICS_FADES_SIDE = { none: '0%', short: '5%', normal: '10%', long: '20%', longest: '35%' };
 
-// The containers (sleeve 0.100.0): what the lyrics background and the now panel's backing can both be given, and how the
+// The containers (sleeve 0.100.0): what the lyrics background and the song panel's backing can both be given, and how the
 // lyrics sit and fade inside theirs. Gradients, masks, shadows and borders are named looks; values keep to 100 characters
 export const CONTAINERS_SINCE = [0, 100];
 export const FALLOFFS = { linear: 'linear', smooth: 'smooth' };
@@ -334,7 +314,7 @@ export const LYRICS_BLENDS = ['normal', 'multiply', 'screen', 'overlay', 'soft-l
 
 // The lettering (sleeve 0.100.0): the lyrics' font and spacing, the lines not being sung and the plate behind the one
 // that is; and the panel's font and cover. Fonts are unquoted names, generic ones last, as a value holds no quotes
-export const FONTS = { own: 'inherit', serif: 'Georgia, serif', sans: 'sans-serif', mono: 'ui-monospace, monospace', script: 'cursive', display: 'fantasy' };
+export const FONTS = { default: 'inherit', serif: 'Georgia, serif', sans: 'sans-serif', mono: 'ui-monospace, monospace', script: 'cursive', display: 'fantasy' };
 export const FONT_STYLES = { normal: 'normal', italic: 'italic' };
 export const LYRICS_CASES = { 'as written': 'none', uppercase: 'uppercase', lowercase: 'lowercase', capitalize: 'capitalize' };
 export const LETTER_SPACINGS = { tight: '-0.02em', normal: 'normal', airy: '0.04em', wide: '0.08em', 'very wide': '0.16em' };
@@ -391,8 +371,8 @@ export function partOpacity(value, fallback = 1) {
   return Number.isFinite(number) ? Math.min(1, Math.max(0, number)) : 1;
 }
 
-// The name of a choice from its value, or 'own' for one the config set otherwise
+// The name of a choice from its value, or 'custom' for one the config set otherwise
 export function choiceName(choices, value, fallback) {
   if (value === undefined || value === null) return fallback;
-  return Object.entries(choices).find(([, candidate]) => candidate === value)?.[0] ?? 'own';
+  return Object.entries(choices).find(([, candidate]) => candidate === value)?.[0] ?? 'custom';
 }

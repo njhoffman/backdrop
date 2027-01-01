@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import { lookInstances, visualizerSettings } from '../../src/visualizer/settings.js';
-import { colorStops, LYRIC_GRADIENTS, LYRICS_COLORS, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf, withGradients } from '../../src/visualizer/slots.js';
+import { colorStops, LYRIC_GRADIENTS, LYRICS_COLORS, REGIONS, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf, withGradients } from '../../src/visualizer/slots.js';
+import { regionAbout, regionMap } from '../../src/visualizer/regions.js';
 
 describe('visualizer slots', () => {
   it('maps a preset\'s instances to the slots by engine, GLava ones in order', () => {
@@ -47,6 +48,15 @@ describe('visualizer slots', () => {
     expect(regionOf({ x: '33%', y: 0, width: '67%', height: '75%' })).to.equal('beside lyrics');
     expect(regionOf({ x: '1%', y: 0, width: '67%', height: '75%' })).to.equal(null);
     expect(regionOf(null)).to.equal(null);
+    // Every region inside the screen, told apart by its name, and drawn on the map where it is
+    for (const [name, rect] of Object.entries(REGIONS)) {
+      const [x, y, width, height] = ['x', 'y', 'width', 'height'].map(key => Number.parseFloat(rect[key]) || 0);
+      expect(x + width, name).to.be.at.most(100);
+      expect(y + height, name).to.be.at.most(100);
+      expect(regionOf(rect)).to.equal(name);
+    }
+    expect(regionMap(REGIONS['bottom right'])).to.deep.equal(['░'.repeat(16), '░'.repeat(16), '░'.repeat(8) + '█'.repeat(8), '░'.repeat(8) + '█'.repeat(8)]);
+    expect(regionAbout(REGIONS['right strip'])).to.equal('25% wide, full height, 75% from the left');
     expect(veilOf(undefined)).to.equal('disabled');
     expect(veilOf({ background: 'transparent' })).to.equal('disabled');
     // A veil whatever its strength; a fixed shade by its alpha

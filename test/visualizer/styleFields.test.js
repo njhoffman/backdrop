@@ -21,6 +21,12 @@ describe('styleFields', () => {
     expect(fields.background_opacity.choices[1].changes).to.deep.equal({ sleeve: { lyrics_background: 'auto@0.2' } });
   });
 
+  it('says what every field does in a sentence of its own, never with "now" for the current value', () => {
+    for (const item of styleFields(look(), '0.110.0')) {
+      expect(item.about, item.id).to.match(/^[A-Z].{15,}[^.]$/).and.not.match(/\bnow\b|undefined/i);
+    }
+  });
+
   it('offers the artist\'s pictures from sleeve 0.110.0: as the lyrics background and in the panel\'s cover place', () => {
     const older = byId(styleFields(look({ lyrics_background: 'cover' }), '0.109.0'));
     expect(older.lyrics_background.choices.map(choice => choice.name)).to.not.include('artist');

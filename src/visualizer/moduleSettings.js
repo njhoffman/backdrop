@@ -201,7 +201,7 @@ export function settingShown(look, setting) {
 // The same as fields for the web page, in styleFields' form: each a select of its values, with the live changes each sends
 export function moduleFields(look, version) {
   return moduleSettings(look, version).map(setting => {
-    const [name, kind, , , fallback] = setting;
+    const [name, kind, , about, fallback] = setting;
     const value = settingValue(look, setting);
     const values = Array.isArray(kind) ? kind.map(item => [String(item), item])
       : kind === 'flag' ? [['on', true], ['off', false]]
@@ -212,6 +212,6 @@ export function moduleFields(look, version) {
     const choices = values.map(([choice, item]) => ({ name: choice, value: item, changes: settingChange(look, setting, item) }));
     if (named === undefined) choices.unshift({ name: current, value: null, changes: null });
     const label = name.replace(/_/g, ' ');
-    return { group: groupOf(setting), id: name, label: `${label[0].toUpperCase()}${label.slice(1)}`, current, choices, needs: null, disabled: null };
+    return { group: groupOf(setting), id: name, label: `${label[0].toUpperCase()}${label.slice(1)}`, about: `${about[0].toUpperCase()}${about.slice(1)}`, current, choices, needs: null, disabled: null };
   });
 }

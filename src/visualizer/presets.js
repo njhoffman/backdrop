@@ -81,7 +81,7 @@ const page = (sleeve, palette = null) => [{ name: 'lyrics', engine: 'sleeve', op
 const PRESETS = {
   // Short, thin bars along the bottom, mostly see-through
   subtle: {
-    description: 'Short, thin bars along the bottom, mostly see-through',
+    description: 'Short, thin, mostly see-through bars along the bottom',
     opacity: 0.5,
     placement: { anchor: 'bottom', width: '100%', height: '15%' },
     instances: [{ name: 'main', module: 'bars', bars: { width: 8, gap: 2, amplify: 150 } }]
@@ -89,21 +89,21 @@ const PRESETS = {
   // Behind other windows, the automatic preset's looks (2026-11-28: only the wallpaper with bars or a graph there):
   // bars across the bottom, and a graph in their place
   bars: {
-    description: 'The wallpaper with bars along the bottom; the automatic preset\'s look behind other windows',
+    description: 'Bars along the bottom',
     instances: [{ name: 'bars', module: 'bars', placement: { anchor: 'bottom', width: '100%', height: '20%' } }]
   },
   graph: {
-    description: 'The wallpaper with a graph of the sound along the bottom',
+    description: 'A graph of the sound along the bottom',
     instances: [{ name: 'graph', module: 'graph', placement: { anchor: 'bottom', width: '100%', height: '20%' } }]
   },
   // Full screen without lyrics, for the automatic preset: the wallpaper's look, and the cover's
   radials: {
-    description: 'The wallpaper under a light veil tinted from it, a ring for each speaker and bars across the width; for a song without lyrics',
+    description: 'A ring for each speaker over bars along the bottom, on a light veil; for songs without lyrics',
     instances: radials()
   },
   // A radial ring in the middle of the screen
   ring: {
-    description: 'A radial ring in the middle of the screen',
+    description: 'A ring of bars in the middle',
     instances: [{
       name: 'ring', module: 'radial', placement: { anchor: 'center', width: '50%', height: '80%' },
       radial: { radius: 150, bars: 180, width: 4, amplify: 250, colors: ['#33aacc', '#a0e0ff'] }
@@ -116,21 +116,25 @@ const PRESETS = {
   },
   // glava's wave-mix: one line of both channels averaged (glava 1.36; an older glava draws the left)
   'wave-mix': {
-    description: 'A wave of both channels mixed across the whole screen (glava 1.36)',
+    description: 'A thin wave of both channels mixed, across the whole screen',
+    details: ['Needs glava 1.36 or later.'],
     instances: [{ name: 'wave', module: 'wave', opacity: 0.6, placement: { anchor: 'fill' }, wave: { color: '#a0e0ff', max_thickness: 4, draws: 'mix' } }]
   },
   // glava 1.34's bloom (an older glava draws them without the glow): bars and a ring that glow with the music
   'glow-bars': {
-    description: 'Bars along the bottom glowing with the music (bloom, glava 1.34)',
+    description: 'Bars along the bottom that glow with the music',
+    details: ['Needs glava 1.34 or later.'],
     instances: [{ name: 'bars', module: 'bars', placement: { anchor: 'bottom', width: '100%', height: '20%' }, bars: { width: 12, gap: 4, bloom: 60, bloom_radius: 18, bloom_react: 70 } }]
   },
   // glava's bars-bloom-tinted: the glow tinted cyan whatever the bars' own color (BLOOM_COLOR, glava 1.36)
   'glow-tinted': {
-    description: 'Bars along the bottom with a cyan glow over their own colors (glava 1.36)',
+    description: 'Bars along the bottom with a cyan glow over their own colors',
+    details: ['Needs glava 1.36 or later.'],
     instances: [{ name: 'bars', module: 'bars', placement: { anchor: 'bottom', width: '100%', height: '20%' }, bars: { width: 12, gap: 4, colors: ['#3d0c02', '#ff7a33'], bloom: 80, bloom_radius: 18, bloom_react: 70, bloom_color: '#00ffff' } }]
   },
   'glow-ring': {
-    description: 'A radial ring in the middle of the screen with a glow that follows the music (bloom, glava 1.34)',
+    description: 'A ring in the middle that glows with the music',
+    details: ['Needs glava 1.34 or later.'],
     instances: [{
       name: 'ring', module: 'radial', placement: { anchor: 'center', width: '50%', height: '80%' },
       radial: { radius: 150, bars: 180, width: 4, amplify: 250, colors: ['#33aacc', '#a0e0ff'], bloom: 50, bloom_radius: 24, bloom_react: 80 }
@@ -138,19 +142,22 @@ const PRESETS = {
   },
   // glava 1.42's halo, as glava's gallery shows it: particles rising off a ring in the middle of the screen
   halo: {
-    description: 'Particles rising off a ring in the middle of the screen, over drifting smoke (glava 1.42)',
+    description: 'Particles rising off a ring in the middle, over drifting smoke',
+    details: ['Needs glava 1.42 or later.'],
     instances: [{ name: 'halo', module: 'halo', opacity: 0.9, placement: { anchor: 'center', width: '50%', height: '80%' }, halo: { radius: 160, spread: 220 } }]
   },
   // glava's halo-spectrum and halo-drift (the streaks, the inward rise and the slow smoke from glava 1.43)
   'halo-spectrum': {
-    description: 'The halo with streaks colored by their place on the spectrum (glava 1.43)',
+    description: 'The halo with streaks colored from low notes to high',
+    details: ['Needs glava 1.43 or later.'],
     instances: [{
       name: 'halo', module: 'halo', opacity: 0.9, placement: { anchor: 'center', width: '50%', height: '80%' }, palette: { mode: 'spectrum' },
       halo: { radius: 160, spread: 220, particle_shape: 'streak', colors: ['#3a86ff', '#8338ec', '#ff006e', '#fb5607', '#ffbe0b'] }
     }]
   },
   'halo-drift': {
-    description: 'The halo falling inward in one drifting color, over slow smoke (glava 1.43)',
+    description: 'The halo falling inward, its one color slowly drifting',
+    details: ['Needs glava 1.43 or later.'],
     instances: [{
       name: 'halo', module: 'halo', opacity: 0.9, placement: { anchor: 'center', width: '50%', height: '80%' }, palette: { mode: 'drift', period: 6 },
       halo: { radius: 260, spread: 220, rise: 'inward', smoke_speed: 0.4 }
@@ -159,7 +166,8 @@ const PRESETS = {
   // glava 1.46's gallery looks: a ring's center, beat rings, sparks and smoke, and bars that swell with the bass (an
   // older glava draws them without these)
   'halo-nova': {
-    description: 'A spectrum ring with a beating orb inside, streaks and beat rings (glava 1.46)',
+    description: 'A ring with a beating orb inside, streaks and a ring on each beat',
+    details: ['Needs glava 1.46 or later.'],
     instances: [{
       name: 'halo', module: 'halo', opacity: 0.9, placement: { anchor: 'center', width: '50%', height: '80%' }, palette: { mode: 'spectrum' },
       halo: { radius: 160, spread: 220, ring_amplify: 110, center: 'orb', particle_shape: 'streak', bass_swell: 0.6, beat_ring: 100, bass_pulse: 30, bloom: 80,
@@ -167,21 +175,24 @@ const PRESETS = {
     }]
   },
   'halo-circle-mist': {
-    description: 'A halo off a ring of the spectrum, full of turning mist (glava 1.46)',
+    description: 'A halo off a ring full of turning mist',
+    details: ['Needs glava 1.46 or later.'],
     instances: [{
       name: 'halo', module: 'halo', opacity: 0.9, placement: { anchor: 'center', width: '50%', height: '80%' },
       halo: { radius: 160, spread: 220, ring_amplify: 130, center: 'mist', beat_ring: 60, colors: ['#50ffc0', '#3060ff'] }
     }]
   },
   'halo-scope': {
-    description: 'A halo round a scope: the waveform bent round a smaller ring (glava 1.46)',
+    description: 'A halo round the waveform, bent into a ring',
+    details: ['Needs glava 1.46 or later.'],
     instances: [{
       name: 'halo', module: 'halo', opacity: 0.9, placement: { anchor: 'center', width: '50%', height: '80%' },
       halo: { radius: 160, spread: 220, ring_amplify: 90, center: 'scope', colors: ['#a0ff60', '#20c0a0'] }
     }]
   },
   'radial-inferno': {
-    description: 'A radial ring on fire: streaks off the bars, smoke, mist inside and beat rings (glava 1.46)',
+    description: 'A ring on fire: streaks, smoke, mist inside and a ring on each beat',
+    details: ['Needs glava 1.46 or later.'],
     instances: [{
       name: 'ring', module: 'radial', placement: { anchor: 'center', width: '50%', height: '80%' },
       radial: { radius: 150, bars: 180, width: 4, amplify: 180, particles: 4, particle_shape: 'streak', smoke: 70, center: 'mist', beat_ring: 90,
@@ -189,33 +200,37 @@ const PRESETS = {
     }]
   },
   'radial-embers': {
-    description: 'A radial ring with embers falling toward its middle (glava 1.46)',
+    description: 'A ring with embers falling toward its middle',
+    details: ['Needs glava 1.46 or later.'],
     instances: [{
       name: 'ring', module: 'radial', placement: { anchor: 'center', width: '50%', height: '80%' },
       radial: { radius: 150, bars: 180, width: 4, amplify: 250, center: 'sparks', bloom: 50, colors: ['#ff4020', '#ffc040'] }
     }]
   },
   'radial-sparks': {
-    description: 'A radial ring throwing sparks from its bars (glava 1.46)',
+    description: 'A ring throwing sparks off its bars',
+    details: ['Needs glava 1.46 or later.'],
     instances: [{
       name: 'ring', module: 'radial', placement: { anchor: 'center', width: '50%', height: '80%' },
       radial: { radius: 150, bars: 180, width: 4, amplify: 200, particles: 4, bloom: 50, colors: ['#ff6030', '#ffd080'] }
     }]
   },
   'circle-wave': {
-    description: 'A circle of the spectrum round a wave of the sound (glava 1.46)',
+    description: 'A circle of the spectrum round a wave',
+    details: ['Needs glava 1.46 or later.'],
     instances: [{
       name: 'circle', module: 'circle', placement: { anchor: 'center', width: '50%', height: '80%' },
       circle: { radius: 160, line: 3, center: 'wave', bloom: 70, color: '#60e0ff' }
     }]
   },
   'bars-bass': {
-    description: 'Bars along the bottom that grow with the bass (glava 1.46)',
+    description: 'Bars along the bottom that grow with the bass',
+    details: ['Needs glava 1.46 or later.'],
     instances: [{ name: 'bars', module: 'bars', placement: { anchor: 'bottom', width: '100%', height: '20%' }, bars: { bass_swell: 1, colors: ['#402080', '#ff50a0'] } }]
   },
   // Bars down the left and right edges, rising inward (MIRROR_YX; bars have had it in every glava)
   'edge-bars': {
-    description: 'Bars down the left and right edges of the screen, rising inward',
+    description: 'Bars down the left and right edges, pointing inward',
     instances: [
       { name: 'left', module: 'bars', placement: { anchor: 'left', width: '8%', height: '100%' }, bars: { vertical: true, width: 10, gap: 3 } },
       { name: 'right', module: 'bars', placement: { anchor: 'right', width: '8%', height: '100%' }, bars: { vertical: true, flip: true, width: 10, gap: 3 } }
@@ -224,16 +239,19 @@ const PRESETS = {
   // glava 1.34's vu module: LED meters in the bottom right corner, side by side (the layout pinned from glava 1.36:
   // glava 1.40 stacks LED ladders in a wide window by itself), or stacked, each ladder the corner's whole width
   meters: {
-    description: 'Left and right VU meters as LED ladders side by side in the bottom right corner (glava 1.34)',
+    description: 'Two LED level meters side by side, bottom right',
+    details: ['Needs glava 1.34 or later.'],
     instances: [{ name: 'meters', module: 'vu', rect: { x: '80%', y: '76%', width: '18%', height: '22%' }, vu: { style: 'leds', segments: 20, layout: 'side' } }]
   },
   'meters-stacked': {
-    description: 'Left and right VU meters as LED ladders stacked in the bottom right corner, left on top (glava 1.36)',
+    description: 'Two LED level meters stacked, bottom right',
+    details: ['Needs glava 1.36 or later.'],
     instances: [{ name: 'meters', module: 'vu', rect: { x: '80%', y: '76%', width: '18%', height: '22%' }, vu: { style: 'leds', segments: 30, layout: 'stack' } }]
   },
   // glava's vu-stacked: analog dials, left above right, with a thin needle at each held peak (glava 1.36)
   'dials-stacked': {
-    description: 'Two analog VU dials stacked at the right edge, each with a peak needle (glava 1.36)',
+    description: 'Two analog level dials stacked at the right edge',
+    details: ['Needs glava 1.36 or later.'],
     instances: [{ name: 'dials', module: 'vu', rect: { x: '86%', y: '50%', width: '12%', height: '45%' }, vu: { style: 'needle', layout: 'stack', peak_needle: true } }]
   },
   // Bars along the bottom with a ring above them
@@ -250,7 +268,7 @@ const PRESETS = {
   // The presets below use sleeve's synced lyrics (docs/specs/sleeve.md); list order is stacking order, first lowest.
   // Over the wallpaper, the text colored from what is behind it. Lyrics above bars along the bottom
   lyrics: {
-    description: 'Synced lyrics in the middle under a line naming the song, colored from the wallpaper, above bars along the bottom',
+    description: 'Lyrics in the middle under the song\'s name, over bars along the bottom',
     details: [
       'Panel tuned by screenshot on 1440p (2026-11-28): a line naming the song above the lyrics band at --now-scale 3; at 2 it was too small beside the lyrics.'
     ],
@@ -261,7 +279,7 @@ const PRESETS = {
   },
   // Only lyrics, with the wallpaper clear around them
   'lyrics-only': {
-    description: 'Synced lyrics over a now-playing card, with the wallpaper clear around them',
+    description: 'Lyrics over a song card, the wallpaper clear around them',
     details: [
       'Panel tuned by screenshot on 1440p (2026-11-28): the now-playing card at the foot of the lyrics box at scale 2, clear of the lyrics.'
     ],
@@ -269,7 +287,7 @@ const PRESETS = {
   },
   // Lyrics down the left third, bars along the bottom of the rest
   'lyrics-side': {
-    description: 'Lyrics down the left third over a now-playing card, bars along the bottom of the rest',
+    description: 'Lyrics over a song card in the left third, bars along the rest',
     details: [
       'Panel tuned by screenshot on 1440p (2026-11-28): the card at the bottom of the left third at scale 2, the lyrics above it.'
     ],
@@ -281,7 +299,7 @@ const PRESETS = {
   // The song in one row across the bottom (sleeve 0.97.0). The veil is the page's flat window background, so a row
   // gets a band of it by the page being a band: worked out from the wallpaper under the band alone, as its text colors are
   'lyrics-ticker': {
-    description: 'The lyrics in one row moving across a veiled band along the bottom, the word sung held in the middle',
+    description: 'The lyrics in one moving row along the bottom',
     details: ['Needs sleeve 0.97.0; an older one shows its lines under each other in the band.', 'Seen on a 1440p test display over sleeve\'s demo song, 2026-12-10: the word sung holds in the middle, the next line and a half to its right; 16% tall left the row with more band than it fills.'],
     instances: [
       { name: 'lyrics', engine: 'sleeve', opacity: 1, palette: WALLPAPER_COLORS, placement: { anchor: 'bottom', width: '100%', height: '12%' }, sleeve: { now: 'lyrics', lyrics_direction: 'horizontal', lyrics_align: 'center', background: 'auto' } }
@@ -289,7 +307,7 @@ const PRESETS = {
   },
   // The wallpaper darkened under a see-through layer tinted from it, solid lyrics on it, a ring beside them with bars below it
   'lyrics-veil': {
-    description: 'The wallpaper darkened under a tinted veil, a now-playing strip over lyrics on the left, a ring and bars beside them',
+    description: 'A tinted veil; the song over its lyrics on the left, a ring and bars on the right',
     details: [
       'Panel tuned by screenshot on 1440p (2026-11-28): the card in a strip 18% tall above the lyrics at scale 1.8; in the 11% strip it had been tiny. The screensaver\'s veil looks share it.'
     ],
@@ -297,7 +315,7 @@ const PRESETS = {
   },
   // The track's cover blended over the wallpaper, lyrics in the middle, bars along the bottom
   'lyrics-blend': {
-    description: 'The track\'s cover blended over the wallpaper, a strip with the song and its seek bar above lyrics in the middle, bars along the bottom',
+    description: 'The cover blended over the wallpaper, lyrics in the middle, bars along the bottom',
     details: [
       'Panel tuned by screenshot on 1440p (2026-11-28): a line naming the song at the top at scale 3; a strip since sleeve 0.53.0, along the top, as the bars hold the bottom.'
     ],
@@ -309,7 +327,7 @@ const PRESETS = {
   // The screensaver's own (screensaver.preset): the wallpaper under a veil, lyrics, a ring and bars, the ring and
   // bars blue to start with and turning through the hues together
   screensaver: {
-    description: 'The screensaver\'s look: the lyrics veil, its ring and bars turning through the hues together',
+    description: 'The lyrics veil with a ring and bars that turn through the colors',
     wallpaper: '3 star videos',
     instances: veil({ cycle: true })
   },
@@ -319,14 +337,14 @@ const PRESETS = {
   // turning colors with the bars as the screensaver's own preset does. With no text to read, the veil is half as
   // strong, darkening the wallpaper somewhat
   'screensaver-instrumental': {
-    description: 'The screensaver\'s look for a song without lyrics: a lighter veil, bars across the width and a ring for each speaker',
+    description: 'A lighter veil, a ring for each speaker and bars along the bottom; for songs without lyrics',
     wallpaper: '3 star videos',
     instances: radials()
   },
   // projectM as the whole background, with lyrics and bars over it. Very demanding, so at 30 frames a second, and it
   // gives way at the load section's image level
   'screensaver-projectm': {
-    description: 'projectM as the whole background, lyrics on the left and bars beside them; very demanding',
+    description: 'projectM full screen with lyrics on the left and bars beside them; very demanding',
     wallpaper: false,
     instances: [
       { name: 'projectm', engine: 'projectm', placement: { anchor: 'fill' } },
@@ -336,7 +354,7 @@ const PRESETS = {
   },
   // sleeve as the whole background, with its cover hiding the wallpaper: lyrics on the left, a ring and bars on the right
   'lyrics-stage': {
-    description: 'The track\'s cover, sharp, as the whole background, lyrics over a now-playing card on the left, a ring and bars on the right',
+    description: 'The sharp cover full screen; lyrics over a song card on the left, a ring and bars on the right',
     details: [
       'Panel tuned by screenshot on 1440p (2026-11-28): the card at the foot of the lyrics column at scale 2, over the sharp cover.'
     ],
@@ -350,7 +368,7 @@ const PRESETS = {
   // Lyrics on the left, the whole cover sharp beside them (sleeve 0.48.0's --art-fit), over whichever cover look is
   // picked (the user's own until one is), since style lays over the cover's variables
   'lyrics-cover': {
-    description: 'The whole track\'s cover, sharp, with the song and its seek bar on a strip under it, beside lyrics on the left, over its colors as the background',
+    description: 'The whole cover, sharp, with the song under it, beside lyrics on the left',
     details: [
       'Panel tuned by screenshot on 1440p (2026-11-28): a caption under the whole cover at scale 3, not a card, which would show the cover twice; long titles wrap to two lines. A strip since sleeve 0.53.0, which adds the seek bar.'
     ],
@@ -366,7 +384,7 @@ const PRESETS = {
   // The artist's pictures (sleeve 0.110.0, from musicman): a wide one where the cover goes, the portrait in the card.
   // Each is the cover while sleeved has none for the artist, or with an older sleeve
   'lyrics-artist': {
-    description: 'A wide picture of the artist, blurred, as the whole background, lyrics in the middle, the artist\'s portrait on a card with the song',
+    description: 'A blurred picture of the artist, lyrics in the middle, the song on a card with a portrait',
     wallpaper: false,
     instances: [
       { name: 'lyrics', engine: 'sleeve', opacity: 1, placement: { anchor: 'fill' }, sleeve: {
@@ -376,7 +394,7 @@ const PRESETS = {
     ]
   },
   'artist-stage': {
-    description: 'A wide picture of the artist, sharp, as the whole background, lyrics over a card with the portrait on the left, a ring and bars on the right',
+    description: 'A sharp picture of the artist; lyrics over a song card on the left, a ring and bars on the right',
     wallpaper: false,
     instances: [
       { name: 'lyrics', engine: 'sleeve', opacity: 1, placement: { anchor: 'fill' }, sleeve: {
@@ -388,7 +406,7 @@ const PRESETS = {
   },
   // Sunamu's moving background across the window, lyrics in the middle, a wave along the bottom
   'lyrics-blurred-swirl': {
-    description: 'Two copies of the track\'s cover turning and blending as the whole background, lyrics in the middle, a wave along the bottom over a strip with the song and its seek bar',
+    description: 'Two blurred covers turning and blending, lyrics in the middle, a wave along the bottom',
     details: [
       'Seen over 80 s on 1440p, 2026-11-28: lively patches of the cover\'s colors, best on colorful covers; 8 to 12% changed every 5 s. Lyrics: fair, as they can sit over pale parts of the cover.',
       'Second look, 100 s, no skipping, 2026-11-28: on a grey cover with an orange star, its shapes drift steadily and stay recognizable; 9 to 14% changed every 5 s, brightness 0.26.',
@@ -403,7 +421,7 @@ const PRESETS = {
   },
   // The same with Sunamu's tint, each copy multiplied by the cover's dark vibrant (sleeve 0.51.0 tints the shader swirl)
   'lyrics-blurred-swirl-tinted': {
-    description: 'lyrics-blurred-swirl tinted by the cover\'s dark accent, as Sunamu tints its copies',
+    description: 'Two blurred covers turning in the cover\'s dark accent color, lyrics in the middle',
     details: [
       'Second look, 100 s, no skipping, 2026-11-28: deep red fields from the cover\'s accent with the lyrics clear on them; 6 to 12% changed every 5 s; dark (brightness 0.08) but rich (color 0.84). One of the best.',
       'Tint since sleeve 0.52.0: the hue of the cover\'s dark vibrant at full strength. On a dark cover that went black before (Indigo Road), the simulated brightness rose from 0.01 to 0.15; a light cover\'s whites take the tint\'s color (Channo, Blue: deep blue). Partial strength was tried and washed the blurred looks out and muddied the sharp ones, whose exclusion turns a blue tint green and a lighter one olive. sleeve 0.52.1 sets the text\'s colors against the tinted cover.'
@@ -419,7 +437,7 @@ const PRESETS = {
   },
   // lyrics-blurred-swirl at Sunamu's pace, a turn a minute: calmer
   'lyrics-blurred-slow': {
-    description: 'lyrics-blurred-swirl turning once a minute, as Sunamu does, for a calmer background',
+    description: 'Two blurred covers turning once a minute, lyrics in the middle; calm',
     details: [
       'Seen over 80 s on 1440p, 2026-11-28: almost the same as lyrics-blurred-swirl, 7 to 12% changed every 5 s against its 8 to 12%, slowing a little at the end of each turn. Lyrics: fair.',
       'Second look, 100 s, no skipping, 2026-11-28: vivid purple and orange shapes on a colorful cover, grey on a grey one; 7 to 13% changed every 5 s, hard to tell from lyrics-blurred-swirl.'
@@ -440,7 +458,7 @@ const PRESETS = {
   // minute, the second 10 s behind; sleeve's CSS port of it (sleeve-art-swirl-css) rather than its shader. Laid out as
   // Sunamu is: the now-playing card on the left, lyrics on the right. Kept as the reference for the rest.
   'lyrics-blurred-sunamu': {
-    description: 'Sunamu\'s background as Sunamu drew it, two blurred copies of the cover turning, with its card on the left and lyrics on the right',
+    description: 'Two heavily blurred covers drifting slowly, a song card on the left, lyrics on the right',
     details: [
       'The reference: Sunamu\'s own background, untinted, which the other Sunamu looks vary.',
       'Seen over 80 s on 1440p, 2026-11-28: an even, slowly drifting wash, dull grey on most covers; 6 to 9% of it changed every 5 s. Lyrics: very good.',
@@ -452,7 +470,7 @@ const PRESETS = {
   },
   // Sunamu's background with Sunamu's tint: each copy multiplied with the cover's dark vibrant color
   'lyrics-blurred-tinted': {
-    description: 'Sunamu\'s background tinted as Sunamu tints it: two blurred copies of the cover turning in one rich tone of its dark accent',
+    description: 'A soft, slow wash in the cover\'s dark accent color, a song card on the left, lyrics on the right',
     details: [
       'Seen over 80 s on 1440p, 2026-11-28: one rich tone of the cover fills the screen (amber, deep blue), soft and slowly shifting; 3 to 8% changed every 5 s. Lyrics: very good. A top pick.',
       'Second look, 100 s, no skipping, 2026-11-28: nearly black on a dark, grey cover (brightness 0.02, 1% change): the cover\'s dark accent times half brightness leaves almost nothing. Fine on colorful covers, unusable on dark ones.',
@@ -463,7 +481,7 @@ const PRESETS = {
   },
   // Variations on it, each changing one thing, tried live on 2026-11-28 (sleeve ctl display) to compare
   'lyrics-blurred-soft': {
-    description: 'Between lyrics-blurred-tinted and lyrics-sharp-tinted, untinted: a lighter blur, so the turning copies show soft shapes with edges',
+    description: 'Soft shapes of the cover that keep forming and fading, a song card on the left, lyrics on the right',
     details: [
       'Seen over 80 s on 1440p, 2026-11-28: soft patches of color with edges that keep forming; 10 to 21% changed every 5 s, the most of the blurred looks. Lyrics: very good. The top pick.',
       'Second look, 100 s, no skipping, 2026-11-28: on a grey cover, soft grey shapes moving in 50 s pulses (4 to 19% changed every 5 s); brightness 0.21.'
@@ -474,7 +492,7 @@ const PRESETS = {
     }) }]
   },
   'lyrics-blurred-soft-tinted': {
-    description: 'lyrics-blurred-soft tinted by the cover\'s dark accent: soft shapes with edges in one rich tone',
+    description: 'Soft shapes of the cover in its dark accent color, a song card on the left, lyrics on the right',
     details: [
       'Second look, 100 s, no skipping, 2026-11-28: deep blue (and red) fields with soft shapes, the lyrics clear; 4 to 10% changed every 5 s; brightness 0.13, color 0.38. One of the best.',
       'Tint since sleeve 0.52.0: the hue of the cover\'s dark vibrant at full strength. On a dark cover that went black before (Indigo Road), the simulated brightness rose from 0.01 to 0.15; a light cover\'s whites take the tint\'s color (Channo, Blue: deep blue). Partial strength was tried and washed the blurred looks out and muddied the sharp ones, whose exclusion turns a blue tint green and a lighter one olive. sleeve 0.52.1 sets the text\'s colors against the tinted cover.'
@@ -485,7 +503,7 @@ const PRESETS = {
     }) }]
   },
   'lyrics-blurred-offset': {
-    description: 'lyrics-blurred-sunamu with the second copy half a turn behind, so the two blend at opposite angles for stronger colors',
+    description: 'Two blurred covers turning opposite ways for stronger colors, lyrics on the right',
     details: [
       'Seen over 80 s on 1440p, 2026-11-28: much like lyrics-blurred-sunamu, now and then a stronger patch of color where the copies meet; 5 to 11% changed every 5 s. Lyrics: very good.',
       'Second look, 100 s, no skipping, 2026-11-28: blue and orange gradients on a colorful cover, then grey on a dark one; 7 to 16% changed every 5 s.'
@@ -494,7 +512,7 @@ const PRESETS = {
     instances: [{ name: 'lyrics', engine: 'sleeve', opacity: 1, placement: { anchor: 'fill' }, sleeve: sunamu({ style: { '--swirl-delay': '30' } }) }]
   },
   'lyrics-blurred-vivid': {
-    description: 'lyrics-blurred-sunamu with the colors pushed much richer, for pale covers',
+    description: 'Two blurred covers with much richer colors, for pale covers, lyrics on the right',
     details: [
       'Seen over 80 s on 1440p, 2026-11-28: barely richer than lyrics-blurred-sunamu on the covers that played, none of them pale; 7 to 12% changed every 5 s. Lyrics: very good.',
       'Second look, 100 s, no skipping, 2026-11-28: nothing to boost on a colorless cover (color 0.03): it only helps pale covers that have some color.'
@@ -506,7 +524,7 @@ const PRESETS = {
   // Background.css, in its electron scene's widget mode, where Sunamu's own rule for the two copies does not apply):
   // the copies sharp and unfiltered, the whole at half opacity, with Sunamu's tint
   'lyrics-sharp-tinted': {
-    description: 'Sharp copies of the cover turning at half strength, tinted by its dark accent, as a custom Sunamu theme draws them',
+    description: 'Faint sharp covers turning in the cover\'s dark accent color, lyrics on the right',
     details: [
       'Seen over 80 s on 1440p, 2026-11-28: deep fields of the cover\'s accent with faint sharp shapes; 6 to 10% changed every 5 s (turning eased then, constant since). Lyrics: good. A top pick.',
       'Untinted, the same copies were striking on bright covers and nearly black on dark ones.',
@@ -517,7 +535,7 @@ const PRESETS = {
     instances: [{ name: 'lyrics', engine: 'sleeve', opacity: 1, placement: { anchor: 'fill' }, sleeve: sunamu({ sharp: true, tint: true }) }]
   },
   'lyrics-sharp-bright': {
-    description: 'Sharp, untinted copies of the cover brightened, so they invert each other hard; busy, more for watching than reading',
+    description: 'A bright, busy collage of sharp covers; more for watching than reading',
     details: [
       'Seen over 80 s on 1440p, 2026-11-28: a black and white collage, the busiest look by far: 18 to 27% changed every 5 s, twice the others. Lyrics: poor. Better as a screensaver.',
       'Second look, 100 s, no skipping, 2026-11-28: a vivid patterned collage on a colorful cover, black and white on a photo; 12 to 22% changed every 5 s. Striking, busy.'
@@ -527,7 +545,7 @@ const PRESETS = {
   },
   // The tint pulls the black and white collage toward one tone, which may leave the lyrics readable
   'lyrics-sharp-bright-tinted': {
-    description: 'lyrics-sharp-bright tinted by the cover\'s dark accent, calming its hard inversions toward one tone',
+    description: 'The collage of sharp covers, calmed toward the cover\'s dark accent color',
     details: [
       'Second look, 100 s, no skipping, 2026-11-28: the tint calms lyrics-sharp-bright to an even 6 to 11% every 5 s, dark grey on a black and white cover; the lyrics stay readable.',
       'Tint since sleeve 0.52.0: the hue of the cover\'s dark vibrant at full strength. On a dark cover that went black before (Indigo Road), the simulated brightness rose from 0.01 to 0.15; a light cover\'s whites take the tint\'s color (Channo, Blue: deep blue). Partial strength was tried and washed the blurred looks out and muddied the sharp ones, whose exclusion turns a blue tint green and a lighter one olive. sleeve 0.52.1 sets the text\'s colors against the tinted cover.'
@@ -536,7 +554,7 @@ const PRESETS = {
     instances: [{ name: 'lyrics', engine: 'sleeve', opacity: 1, placement: { anchor: 'fill' }, sleeve: sunamu({ sharp: true, tint: true, style: { '--swirl-brightness': '1.4' } }) }]
   },
   'lyrics-sharp-duotone': {
-    description: 'Sharp copies of the cover tinted one fixed blue, a duotone that stays the same from track to track',
+    description: 'Sharp covers turning in one steel blue, the same for every song, lyrics on the right',
     details: [
       'Seen over 80 s on 1440p, 2026-11-28: calm blue-grey sharp shapes; 5 to 13% changed every 5 s (turning eased then, constant since). Lyrics: good. lyrics-sharp-tinted does the same with each cover\'s own color.',
       'Second look, 100 s, no skipping, 2026-11-28: calm blue-grey with sharp shapes, 3 to 8% changed every 5 s; the lyrics stay readable.'
@@ -546,7 +564,7 @@ const PRESETS = {
   },
   // The soft tinted cover with no lyrics: the now-playing card on the left, a ring for each speaker and bars on the right
   'cover-radials': {
-    description: 'The track\'s cover as soft tinted swirls, the now-playing card on the left, a ring for each speaker and bars on the right; for a song without lyrics',
+    description: 'Soft swirls of the cover, a song card on the left, a ring for each speaker; for songs without lyrics',
     details: [
       'A card since sleeve 0.53.0 (seen live 2026-11-28). No lyrics since sleeve 0.54.0 (lyrics_area: none), which a song with lyrics drew across the left ring; an older sleeve still draws them.'
     ],
@@ -563,7 +581,7 @@ const PRESETS = {
   },
   // sleeve as the whole background: the full now-playing panel on the left, lyrics on the right, a wave along the bottom
   'lyrics-now': {
-    description: 'The track\'s cover as the whole background, a large now-playing card on the left, lyrics on the right, a wave along the bottom',
+    description: 'The cover full screen, a large song card on the left, lyrics on the right, a wave along the bottom',
     details: [
       'Panel tuned by screenshot on 1440p (2026-11-28): the card\'s area widened to 40% at scale 3, since sleeve caps a card to its area and past about 2.2 only the text grew; it was the size of the other cards, so lyrics-now looked like the rest.',
       'A card since sleeve 0.53.0 (seen live 2026-11-28): a large cover with title, artist, album and the seek bar beneath it, unlike any other preset.'
@@ -579,7 +597,8 @@ const PRESETS = {
   },
   // sleeve 0.100.0's containers and lettering, and 0.101.0's word effects; an older sleeve shows the same layouts plain
   'lyrics-oval': {
-    description: 'Lyrics on a soft oval of the track\'s cover, fading out with it, the cover darker around it (sleeve 0.100)',
+    description: 'Lyrics on a soft oval of the cover that fades out into the dark',
+    details: ['Needs sleeve 0.100.0 or later.'],
     wallpaper: false,
     instances: page({
       lyrics_area: '64%x80%+18%+2%', lyrics_align: 'center', background: 'cover', lyrics_background: 'cover@0.8', ...styled(STRIP, {
@@ -590,7 +609,8 @@ const PRESETS = {
   },
   // The blur needs the cover behind it, still: a moving one is blurred again every frame
   'lyrics-frosted': {
-    description: 'Lyrics on a pane of frosted glass over the track\'s sharp cover (sleeve 0.100)',
+    description: 'Lyrics on a pane of frosted glass over the sharp cover',
+    details: ['Needs sleeve 0.100.0 or later.'],
     wallpaper: false,
     instances: page({
       lyrics_area: '56%x70%+22%+8%', lyrics_align: 'center', background: 'cover', cover: 'sharp', lyrics_background: '#ffffff14', ...styled(STRIP, {
@@ -601,9 +621,9 @@ const PRESETS = {
     })
   },
   'lyrics-fade': {
-    description: 'The wallpaper, darkened from the left under the lyrics and thinning out toward the right, a now-playing card on a dark backing in the corner (sleeve 0.100)',
+    description: 'The wallpaper darkened from the left under the lyrics, a song card in the corner',
     details: [
-      'Seen over four wallpapers on 1440p (2026-12-11): the lyrics read over all of them; the card, with nothing behind it, washed out over a bright sky, so it has a backing of its own.'
+      'Needs sleeve 0.100.0 or later.', 'Seen over four wallpapers on 1440p (2026-12-11): the lyrics read over all of them; the card, with nothing behind it, washed out over a bright sky, so it has a backing of its own.'
     ],
     instances: page({
       lyrics_area: '62%x100%+0+0', background: 'transparent', lyrics_background: '#05070ce0', ...styled(nowPanel('full', 'bottom-right', 2, '38%x100%+62%+0'), {
@@ -613,7 +633,8 @@ const PRESETS = {
     }, WALLPAPER_COLORS)
   },
   'lyrics-record': {
-    description: 'The cover turning like a record on a glass panel beside the lyrics, its colors behind (sleeve 0.100)',
+    description: 'The cover turning like a record on a glass panel, lyrics beside it',
+    details: ['Needs sleeve 0.100.0 or later.'],
     wallpaper: false,
     instances: page({
       lyrics_area: '60%x100%+40%+0', background: 'cover', cover: 'blurred', ...styled(nowPanel('full', 'center-left', 3, '40%x100%+0+0'), {
@@ -624,13 +645,15 @@ const PRESETS = {
     })
   },
   'lyrics-depth': {
-    description: 'The wallpaper under a veil, every line but the one being sung small and out of focus (sleeve 0.100)',
+    description: 'Every line but the one being sung small and out of focus, on a veil',
+    details: ['Needs sleeve 0.100.0 or later.'],
     instances: page({
       ...MIDDLE, background: 'auto', ...styled(STRIP, { '--lyrics-scale': '1.2', '--lyrics-rest-scale': '0.82', '--lyrics-rest-blur': '3px', '--lyrics-past-opacity': '0.5', '--lyrics-coming-opacity': '0.8' })
     }, WALLPAPER_COLORS)
   },
   'lyrics-crawl': {
-    description: 'Gold capitals leaning back into the distance on black, like a film\'s opening crawl (sleeve 0.100)',
+    description: 'Gold capitals leaning back into the distance on black, like a film\'s opening crawl',
+    details: ['Needs sleeve 0.100.0 or later.'],
     wallpaper: false,
     instances: page({
       now: 'lyrics', lyrics_align: 'center', background: '#05060a', style: {
@@ -640,7 +663,8 @@ const PRESETS = {
     })
   },
   'lyrics-neon': {
-    description: 'Words catching like neon tubes, pink and cyan on near black (sleeve 0.101)',
+    description: 'Words catching like neon tubes, pink and cyan on near black',
+    details: ['Needs sleeve 0.101.0 or later.'],
     wallpaper: false,
     instances: page({
       ...MIDDLE, background: '#07060d', lyrics_word_effects: 'trail flicker',
@@ -648,13 +672,15 @@ const PRESETS = {
     })
   },
   'lyrics-typed': {
-    description: 'The wallpaper under a veil, the words typed letter by letter as they are sung (sleeve 0.101)',
+    description: 'The words typed letter by letter as they are sung, on a veil',
+    details: ['Needs sleeve 0.101.0 or later.'],
     instances: page({
       ...MIDDLE, lyrics_align: 'left', background: 'auto', lyrics_word_ease: 'steps', lyrics_word_effects: 'type', ...styled(STRIP, { '--lyrics-font': 'ui-monospace, monospace' })
     }, WALLPAPER_COLORS)
   },
   'lyrics-focus': {
-    description: 'The track\'s cover, blurred, the lines softer the further they are from the one being sung (sleeve 0.101)',
+    description: 'The blurred cover, lines softer the further they are from the one being sung',
+    details: ['Needs sleeve 0.101.0 or later.'],
     wallpaper: false,
     instances: page({ ...MIDDLE, background: 'cover', cover: 'blurred', lyrics_word_effects: 'focus', ...STRIP })
   }
@@ -665,8 +691,9 @@ const PRESETS = {
 // 1440p: with the panel's own 40% area the strip sat in its corner, so the areas change with it.
 const STRIP_LAYOUT = { lyrics_area: '60%x86%+20%+0', lyrics_align: 'center', now: 'strip', now_position: 'bottom-center', now_area: '100%x100%+0+0' };
 const STRIP_VARIANTS = ['lyrics-blurred-soft-tinted', 'lyrics-blurred-vivid', 'lyrics-sharp-tinted', 'lyrics-sharp-duotone'];
+// What each shows, up to where its panel was named
 const stripOf = (name, preset) => ({
-  description: `${name} with the song and its seek bar on a strip along the bottom, lyrics centered`,
+  description: `${preset.description.replace(/, (a song card on the left|for pale covers|lyrics on the right).*$/, '')}, lyrics centered over a song strip`,
   details: ['Seen live on 1440p, 2026-11-28 (duotone and soft-tinted): lyrics centered with one seek bar across the bottom, and the cover not shown twice.'],
   wallpaper: preset.wallpaper,
   instances: preset.instances.map(instance => (instance.engine === 'sleeve' ? { ...instance, sleeve: { ...instance.sleeve, ...STRIP_LAYOUT } } : instance))

@@ -249,6 +249,7 @@ function renderFields(card, fields, groups, running) {
     }
     details.querySelector('.settings').replaceChildren(...fields.filter(item => item.group === group).map(item => {
       const label = document.createElement('label');
+      if (item.about) label.title = item.about;
       const select = document.createElement('select');
       select.dataset.field = item.id;
       // A value no choice names shows as itself and sends nothing

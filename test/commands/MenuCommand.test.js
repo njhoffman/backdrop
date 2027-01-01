@@ -41,6 +41,7 @@ describe('MenuCommand', () => {
     // running out of picks quits
     const view = async menu => {
       shown.push(menu);
+      noteUndescribed(menu);
       // A kept rofi binds 15 keys at most (Escape takes the 16th): a menu with more fails there, with a real rofi only
       if (menuKeys(menu).length > 15) throw new Error(`${menu.prompt} binds ${menuKeys(menu).length} keys: ${menuKeys(menu).join(' ')}`);
       if (!picks.length) return { key: 'q' };
@@ -61,6 +62,15 @@ describe('MenuCommand', () => {
     command = new MenuCommand(config, db, silentLogger, { display, rating, view, thumbnail, workspace, glavaVersion: async () => null });
     notifications.length = 0;
   });
+  // Every button says what it does: its own words, or a submenu's value and that Enter opens it is not enough
+  const undescribed = new Set();
+  after(() => { expect([...undescribed], 'buttons without a description').to.deep.equal([]); });
+  function noteUndescribed(menu) {
+    // A plain rofi's preset list shows a preset's description with i
+    if (menu.prompt === 'load') return;
+    for (const entry of menu.entries) if (!String(entry.about ?? '').trim()) undescribed.add(`${menu.prompt}: ${entry.label}`);
+  }
+
   afterEach(async () => {
     db.close();
     await fs.remove(runtime);
@@ -357,7 +367,7 @@ describe('MenuCommand', () => {
     expect(labels(shown[1])).to.deep.equal(['0.4', '0.5', '0.65', '0.75', '0.85', '1', '1.25', '1.5', '2', '-0.1', '+0.1', 'bounce']);
     // The fake leaves the speed at 1, where +0.1 goes on above it
     expect(display.speed.args).to.deep.equal([['0.65', { monitor: 'DP-1', expect: playing.media.id }], ['+0.1', { monitor: 'DP-1', expect: playing.media.id }]]);
-    expect(shown.map(menu => menu.prompt)).to.deep.equal(['backdrop', 'speed (now 1)', 'speed (now 1)', 'speed (now 1)', 'backdrop', 'dim (now 0)']);
+    expect(shown.map(menu => menu.prompt)).to.deep.equal(['backdrop', 'speed 1', 'speed 1', 'speed 1', 'backdrop', 'dim 0']);
     // Two rows of six
     expect(shown[1]).to.include({ columns: 6 });
     expect(flagged(shown[1], 'active')).to.deep.equal(['1']);
@@ -559,9 +569,9 @@ describe('MenuCommand', () => {
       expect(details.split('\n')[1]).to.equal('<span alpha="60%">msg</span>');
       expect(details.split('\n')).to.have.length(4);
       // A button without its own words says its value and that Enter opens its choices
-      expect(rows[1]).to.include('<b>speed ▸</b>  now <b>speed 0.8</b>  ·  Enter opens its choices');
+      expect(rows[1]).to.include('<b>speed</b>  <span alpha="60%">current</span>  <b>speed 0.8</b>  ·  Enter opens its choices');
       // A | in a label is not a row separator; disabled is rofi's state, not faded markup
-      expect(rows[2]).to.include('<b>a¦b &lt;c&gt;</b>  nothing <b>here</b>').and.include('\x1fdisabled\x1ftrue').and.not.include('alpha="35%"');
+      expect(rows[2]).to.include('<b>a¦b &lt;c&gt;</b>  Nothing <b>here</b>').and.include('\x1fdisabled\x1ftrue').and.not.include('alpha="35%"');
       // No \0step: rofi would give Left, Right and the wheel to the row; Shift+H and Shift+L step instead
       expect(rows[3]).to.not.include('\x1fstep');
       expect(rows[3]).to.include('Shift+H and Shift+L step it');
@@ -1754,7 +1764,7 @@ describe('MenuCommand', () => {
     it('opens the lyrics text menu within the keys a kept rofi binds', async () => {
       vis.instances = ['page'];
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full' } }]);
-      picks = ['customize ▸', 'lyrics ▸', 'text ▸', null, null, null, null];
+      picks = ['customize ▸', 'lyrics ▸', 'weights and fades ▸', null, null, null, null];
       await open({ sleeveVersion: async () => '0.104.0', fork: true }).open({ page: 'visualizer' });
       const text = shown.find(menu => menu.prompt === 'lyrics text');
       expect(menuKeys(text).length).to.be.at.most(15);
@@ -1777,7 +1787,7 @@ describe('MenuCommand', () => {
       expect(grid.message).to.include('i describes the one under the cursor');
       // With i: the screenshot as a tall banner, the description and summary, the cursor kept on it
       expect(ring).to.include({ title: 'visualizer  ›  presets  ›  ring', preview: path.join(thumbs, 'visualizer-ring.jpg'), banner: 'tall', selected: grid.entries.indexOf(entryOf(grid, 'ring')) });
-      expect(ring.message).to.include('<b>ring</b>  A radial ring in the middle of the screen').and.include('radial center');
+      expect(ring.message).to.include('<b>ring</b>  A ring of bars in the middle').and.include('radial (center)');
       expect(wave).to.not.have.property('preview');
       expect(wave.message).to.include('No screenshot yet');
       // A pick while inspecting tries it and keeps describing what is tried, the cursor following past keep
@@ -1796,7 +1806,7 @@ describe('MenuCommand', () => {
       expect(grid.keys).to.not.include('i');
       expect(grid.message).to.not.include('i describes');
       expect(entryOf(grid, 'ring')).to.include({ preview: path.join(thumbs, 'visualizer-ring.jpg') });
-      expect(entryOf(grid, 'ring').about).to.include('A radial ring in the middle of the screen').and.include('radial center');
+      expect(entryOf(grid, 'ring').about).to.include('A ring of bars in the middle').and.include('radial (center)');
       // No screenshot yet: a placeholder the size of one, so the window keeps its size
       expect(entryOf(grid, 'wave')).to.include({ preview: NO_SHOT });
       expect(entryOf(grid, 'wave').about).to.include('No screenshot yet');
@@ -1845,10 +1855,10 @@ describe('MenuCommand', () => {
         { stepOn: 'word size ▸', step: 1 }, { stepOn: 'word lift ▸', step: 1 }, 'effects ▸', 'pulse', 'trail', 'none', null, null, null, null, null];
       await open({ sleeveVersion: async () => '0.77.0', fork: true }).open({ page: 'visualizer' });
       const words = shown.find(menu => menu.prompt === 'words');
-      expect(words.entries.map(entry => entry.key)).to.deep.equal(['w', 'e', 'c', 'g', 'o', 'u', 's', 'f', 'x']);
+      expect(words.entries.map(entry => entry.key)).to.deep.equal(['w', 'e', 'x', 's', 'f', 'c', 'g', 'o', 'u']);
       expect(words.entries.filter(entry => entry.disabled)).to.be.empty;
       // A size the config holds as a number shows as the choice it is, and the effects as they are on
-      expect(buttons(words).slice(-4)).to.deep.equal(['word glow none', 'word size 1.1', 'lift none', 'effects trail']);
+      expect(buttons(words)).to.include.members(['word glow none', 'word size 1.1', 'word lift none', 'effects trail']);
       expect(words.title).to.deep.equal(crumbs('customize', 'lyrics', 'words'));
       // Opened with trail alone on
       const effects = shown.find(menu => menu.prompt === 'effects');
@@ -2053,7 +2063,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'projectM ▸', 'next preset', 'previous preset', 'stay on preset', null, null, null];
       await menu.open({ page: 'visualizer' });
       const slot = shown.find(item => item.prompt === 'projectM');
-      expect(entryOf(slot, 'next preset').about).to.equal('now Swirl &amp; &lt;Co&gt;');
+      expect(entryOf(slot, 'next preset').about).to.equal('showing Swirl &amp; &lt;Co&gt;');
       expect(entryOf(slot, 'stay on preset').active).to.equal(false);
       expect(requests).to.deep.equal(['next', 'previous', 'lock'].map(command => ({ projectm: { instance: 'main', command } })));
       running({ preset: null, locked: true });
@@ -2210,6 +2220,7 @@ describe('MenuCommand', () => {
         };
         const view = menu => {
           shown.push(menu);
+          noteUndescribed(menu);
           if (shown.length > 5000) throw new Error(`walked too long: ${shown.slice(-6).map(item => item.id ?? item.prompt).join(' / ')}`);
           if (menu.prompt === 'visualizer') return seen.done ? { key: 'q' } : menu.entries.findIndex(entry => entry.label === 'customize ▸');
           if (menu.prompt === 'customize') {
@@ -2394,8 +2405,8 @@ describe('MenuCommand', () => {
         // Back as the preset has them
         { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { lyrics_area: '33%x100%+0+0', now: 'full' } } } }
       ]);
-      expect(buttons(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['lyrics enabled', 'now panel full', 'align left', 'opacity 0.8', 'behind none', 'opacity 1', 'edge hard', 'corners square', 'direction vertical', 'size 1', 'text auto', 'coming auto', 'glow none',
-        'line auto', 'song fade normal', 'backing plain', 'text 700', 'lettering plain', 'part opacity all 1', 'words fill']);
+      expect(buttons(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['lyrics enabled', 'song panel full', 'align left', 'opacity 0.8', 'text size 1', 'text color auto', 'coming color auto', 'line color auto', 'glow none', 'words fill', 'lettering plain',
+        'weights and fades 700', 'direction vertical', 'song fade normal', 'background none', 'background opacity 1', 'background edge hard', 'background corners square', 'backing plain', 'part opacity all 1']);
     });
 
     it('steps the veil\'s strength, and keeps it when another worked-out veil or cover is picked', async () => {
@@ -2421,7 +2432,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'background ▸', 'dark veil', 'text size ▸', '1.5', 'text color ▸', 'warm', 'glow ▸', 'soft', null, null, null];
       await open().open({ page: 'visualizer' });
       const lyrics = shown.find(menu => menu.prompt === 'lyrics');
-      expect(buttons(lyrics).slice(-16, -7)).to.deep.equal(['behind faded cover', 'opacity 0.6', 'edge hard', 'corners square', 'direction vertical', 'size 1', 'text own', 'coming auto', 'glow none']);
+      expect(buttons(lyrics)).to.include.members(['background faded cover', 'background opacity 0.6', 'text size 1', 'text color custom', 'coming color auto', 'glow none']);
       const background = shown.find(menu => menu.prompt === 'lyrics background');
       expect(background.entries.map(entry => entry.label)).to.deep.equal(['none', 'light shade', 'dark veil', 'deep veil', 'light veil', 'cover', 'faded cover', 'soft cover']);
       expect(background.entries.find(entry => entry.active).label).to.equal('faded cover');
@@ -2433,15 +2444,19 @@ describe('MenuCommand', () => {
       ]);
     });
 
-    it('sizes and places the now-playing panel in its own menu, apart from the lyrics\' text size', async () => {
+    it('sizes and places the song panel in its own menu, apart from the lyrics\' text size', async () => {
       vis.instances = ['page'];
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', style: { '--now-scale': 1.2, '--lyrics-scale': '1.5' } } }]);
-      picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', 'size ▸', '2', { stepOn: 'margin ▸', step: 1 }, { stepOn: 'position ▸', step: 1 }, null, null, null, null];
+      picks = ['customize ▸', 'lyrics ▸', 'song panel ▸', 'size ▸', '2', { stepOn: 'margin ▸', step: 1 }, { stepOn: 'position ▸', step: 1 }, null, null, null, null];
       await open({ fork: true }).open({ page: 'visualizer' });
-      const panel = shown.find(menu => menu.prompt === 'now panel');
-      expect(panel.entries.map(entry => entry.key)).to.deep.equal(['m', 'p', 's', 'g', 'o', 't', 'c', 'r', 'd', 'w', 'e', 'i', 'a', null, 'b', undefined, undefined, undefined]);
+      const panel = shown.find(menu => menu.prompt === 'song panel');
+      expect(panel.entries.map(entry => entry.key)).to.deep.equal(['m', 'p', 's', 'g', 't', 'c', 'b', 'o']);
       // A size the config holds as a number still shows as the choice it is
-      expect(buttons(panel).slice(0, 5)).to.deep.equal(['layout full', 'position top-left', 'size 1.2', 'margin normal', 'opacity all 1']);
+      expect(buttons(panel)).to.deep.equal(['layout full', 'position top-left', 'size 1.2', 'margin normal', 'text default', 'cover default', 'backing none', 'opacity all 1']);
+      // Two rows of four
+      expect(panel.columns).to.equal(4);
+      // The choices keep what the setting does in view
+      expect(shown.find(menu => menu.prompt === 'panel size').message).to.include('<b>1.2</b>').and.include('The size of the whole song panel');
       expect(shown.find(menu => menu.prompt === 'panel size').entries.find(entry => entry.active).label).to.equal('1.2');
       expect(requests).to.deep.equal([
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--now-scale': '2' } } } } },
@@ -2449,15 +2464,15 @@ describe('MenuCommand', () => {
         { visualizer_set: { instance: 'page', changes: { sleeve: { now_position: 'top-center' } } } }
       ]);
       // The lyrics' own size is another button, untouched
-      expect(buttons(shown.find(menu => menu.prompt === 'lyrics'))).to.include('size 1.5');
+      expect(buttons(shown.find(menu => menu.prompt === 'lyrics'))).to.include('text size 1.5');
       // The layout lyrics shows no panel: nothing to place or size
       shown.length = 0;
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'lyrics' } }]);
-      picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', null, null, null, null];
+      picks = ['customize ▸', 'lyrics ▸', 'song panel ▸', null, null, null, null];
       await open({ fork: true }).open({ page: 'visualizer' });
-      const bare = shown.find(menu => menu.prompt === 'now panel');
-      expect(bare.entries.map(entry => Boolean(entry.disabled))).to.deep.equal([false, ...Array(17).fill(true)]);
-      expect(entryOf(bare, 'size ▸').about).to.equal('the panel\'s size; the layout lyrics shows no panel');
+      const bare = shown.find(menu => menu.prompt === 'song panel');
+      expect(bare.entries.map(entry => Boolean(entry.disabled))).to.deep.equal([false, ...Array(7).fill(true)]);
+      expect(entryOf(bare, 'size ▸').about).to.equal('The size of the whole song panel: its text, cover and progress together. The layout lyrics shows no panel');
     });
 
     it('fades and rounds the lyrics background from the lyrics slot, and leaves both disabled with no background', async () => {
@@ -2466,7 +2481,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'edge ▸', 'fade out', 'corners ▸', 'pill', { stepOn: 'edge ▸', step: 1 }, { stepOn: 'corners ▸', step: -1 }, null, null, null];
       await open({ fork: true }).open({ page: 'visualizer' });
       const lyrics = shown.find(menu => menu.prompt === 'lyrics');
-      expect(buttons(lyrics).slice(4, 8)).to.deep.equal(['behind deep veil', 'opacity 0.82', 'edge wide', 'corners square']);
+      expect(buttons(lyrics)).to.include.members(['background deep veil', 'background opacity 0.82', 'background edge wide', 'background corners square']);
       expect(shown.find(menu => menu.prompt === 'edge').entries.map(entry => entry.label)).to.deep.equal(['hard', 'soft', 'wide', 'very wide', 'fade out']);
       // The look keeps wide and square (the fake daemon takes no change), so the steps go from them
       expect(requests).to.deep.equal([
@@ -2481,12 +2496,12 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', null, null, null];
       await open({ fork: true }).open({ page: 'visualizer' });
       const bare = shown.find(menu => menu.prompt === 'lyrics');
-      expect(entryOf(bare, 'edge ▸')).to.include({ disabled: true, about: 'the background\'s edge; pick a background first' });
+      expect(entryOf(bare, 'edge ▸')).to.include({ disabled: true, about: 'How the lyrics background fades in from each side: hard has a sharp border, fade out leaves only the middle. Pick a background first' });
       expect(entryOf(bare, 'corners ▸')).to.include({ disabled: true, step: undefined });
       expect(entryOf(bare, 'background opacity ▸')).to.include({ disabled: true, step: undefined });
     });
 
-    it('sets an opacity for each part of the lyrics page and the now panel from sleeve 0.78.0, each stepped apart', async () => {
+    it('sets an opacity for each part of the lyrics page and the song panel from sleeve 0.78.0, each stepped apart', async () => {
       vis.instances = ['page'];
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', style: { '--lyrics-past-opacity': '40%', '--now-cover-opacity': '0.5' } } }]);
       picks = ['customize ▸', 'lyrics ▸', 'part opacity ▸', 'glow ▸', '0.6', null, { stepOn: 'past lines ▸', step: 1 }, null, null, null, null];
@@ -2504,31 +2519,32 @@ describe('MenuCommand', () => {
 
       shown.length = 0;
       requests.length = 0;
-      picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', 'opacity ▸', { stepOn: 'panel cover ▸', step: -1 }, null, null, null, null, null];
+      picks = ['customize ▸', 'lyrics ▸', 'song panel ▸', 'opacity ▸', { stepOn: 'panel cover ▸', step: -1 }, null, null, null, null, null];
       await open({ sleeveVersion: async () => '0.78.0', fork: true }).open({ page: 'visualizer' });
       const panel = shown.find(menu => menu.prompt === 'opacity');
-      expect(buttons(panel).slice(0, 3)).to.deep.equal(['now panel 1', 'panel cover 0.5', 'panel text 1']);
+      expect(buttons(panel).slice(0, 3)).to.deep.equal(['song panel 1', 'panel cover 0.5', 'panel text 1']);
       expect(requests).to.deep.equal([{ visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--now-cover-opacity': '0.4' } } } } }]);
 
       // An older sleeve refuses the names: both stay in place, disabled
       shown.length = 0;
-      picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', null, null, null, null];
+      picks = ['customize ▸', 'lyrics ▸', 'song panel ▸', null, null, null, null];
       await open({ sleeveVersion: async () => '0.77.4', fork: true }).open({ page: 'visualizer' });
       expect(entryOf(shown.find(menu => menu.prompt === 'lyrics'), 'part opacity ▸')).to.include({ disabled: true, about: 'needs sleeve 0.78.0 or later (found 0.77.4)' });
-      expect(entryOf(shown.find(menu => menu.prompt === 'now panel'), 'opacity ▸')).to.include({ disabled: true, about: 'needs sleeve 0.78.0 or later (found 0.77.4)' });
+      expect(entryOf(shown.find(menu => menu.prompt === 'song panel'), 'opacity ▸')).to.include({ disabled: true, about: 'needs sleeve 0.78.0 or later (found 0.77.4)' });
     });
 
-    it('styles the now panel from sleeve 0.80.0: sizes, colors, glow, weights and a backing that the rest of it needs', async () => {
+    it('styles the song panel from sleeve 0.80.0: sizes, colors, glow, weights and a backing that the rest of it needs', async () => {
       vis.instances = ['page'];
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', style: { '--now-color': '#ffd166', '--now-title-weight': '700' } } }]);
-      picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', 'cover size ▸', '1.5', { stepOn: 'glow ▸', step: 1 }, 'backing ▸', 'color ▸', 'deep',
+      picks = ['customize ▸', 'lyrics ▸', 'song panel ▸', 'cover ▸', 'size ▸', '1.5', null, 'text ▸', { stepOn: 'glow ▸', step: 1 }, null, 'backing ▸', 'color ▸', 'deep',
         null, null, null, null, null];
       await open({ sleeveVersion: async () => '0.80.0', fork: true }).open({ page: 'visualizer' });
-      const panel = shown.find(menu => menu.prompt === 'now panel');
-      expect(buttons(panel).slice(5)).to.deep.equal(['text 1', 'cover 1', 'color gold', 'dim auto', 'glow none', 'weight 400', 'title 700', 'halo off', 'halo size normal', 'backing none', 'cover rounded', 'font own', 'spacing normal']);
+      const panel = shown.find(menu => menu.prompt === 'song panel');
+      expect(buttons(panel).slice(4, 7)).to.deep.equal(['text 2 set', 'cover default', 'backing none']);
+      expect(buttons(shown.find(menu => menu.prompt === 'panel text'))).to.deep.equal(['size 1', 'color gold', 'dim color auto', 'font default', 'spacing normal', 'weight 400', 'title weight 700', 'glow none', 'halo off', 'halo size normal']);
       const backing = shown.find(menu => menu.prompt === 'panel backing');
       // No backing color yet: the rest of it waits for one
-      expect(backing.entries.slice(0, 5).map(entry => Boolean(entry.disabled))).to.deep.equal([false, true, true, true, true]);
+      expect(backing.entries.filter(entry => !/gradient/.test(entry.label)).map(entry => Boolean(entry.disabled))).to.deep.equal([false, ...Array(12).fill(true)]);
       expect(requests).to.deep.equal([
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--now-cover-scale': '1.5' } } } } },
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--now-glow': '6px' } } } } },
@@ -2539,25 +2555,25 @@ describe('MenuCommand', () => {
       shown.length = 0;
       requests.length = 0;
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', style: { '--now-background': '#000000a0' } } }]);
-      picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', 'backing ▸', { stepOn: 'corners ▸', step: 1 }, null, null, null, null, null];
+      picks = ['customize ▸', 'lyrics ▸', 'song panel ▸', 'backing ▸', { stepOn: 'corners ▸', step: 1 }, null, null, null, null, null];
       await open({ sleeveVersion: async () => '0.80.0', fork: true }).open({ page: 'visualizer' });
       expect(requests).to.deep.equal([{ visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--now-background-radius': '16px' } } } } }]);
       shown.length = 0;
-      picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', null, null, null, null];
+      picks = ['customize ▸', 'lyrics ▸', 'song panel ▸', null, null, null, null];
       await open({ sleeveVersion: async () => '0.79.0', fork: true }).open({ page: 'visualizer' });
-      expect(entryOf(shown.find(menu => menu.prompt === 'now panel'), 'backing ▸')).to.include({ disabled: true, about: 'needs sleeve 0.80.0 or later (found 0.79.0)' });
+      expect(entryOf(shown.find(menu => menu.prompt === 'song panel'), 'backing ▸')).to.include({ disabled: true, about: 'needs sleeve 0.80.0 or later (found 0.79.0)' });
 
       // The panel's halo from sleeve 0.82.0, its size once it is on
       shown.length = 0;
       requests.length = 0;
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', style: { '--now-halo': '0.45' } } }]);
-      picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', { stepOn: 'halo size ▸', step: 1 }, null, null, null, null];
+      picks = ['customize ▸', 'lyrics ▸', 'song panel ▸', 'text ▸', { stepOn: 'halo size ▸', step: 1 }, null, null, null, null, null];
       await open({ sleeveVersion: async () => '0.82.0', fork: true }).open({ page: 'visualizer' });
       expect(requests).to.deep.equal([{ visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--now-halo-size': '0.6em' } } } } }]);
       shown.length = 0;
-      picks = ['customize ▸', 'lyrics ▸', 'now panel ▸', null, null, null, null];
+      picks = ['customize ▸', 'lyrics ▸', 'song panel ▸', 'text ▸', null, null, null, null, null];
       await open({ sleeveVersion: async () => '0.81.0', fork: true }).open({ page: 'visualizer' });
-      expect(entryOf(shown.find(menu => menu.prompt === 'now panel'), 'halo ▸')).to.include({ disabled: true, about: 'needs sleeve 0.82.0 or later (found 0.81.0)' });
+      expect(entryOf(shown.find(menu => menu.prompt === 'panel text'), 'halo ▸')).to.include({ disabled: true, about: 'needs sleeve 0.82.0 or later (found 0.81.0)' });
     });
 
     it('sets the fade on a song change from sleeve 0.81.0, with the cover\'s crossfade to match', async () => {
@@ -2584,8 +2600,8 @@ describe('MenuCommand', () => {
       await open({ sleeveVersion: async () => '0.79.0', fork: true }).open({ page: 'visualizer' });
       expect(button(entryOf(shown.find(menu => menu.prompt === 'lyrics'), 'backing ▸'))).to.equal('backing halo soft');
       const backing = shown.find(menu => menu.prompt === 'backing');
-      expect(buttons(backing).slice(0, 4)).to.deep.equal(['shape rectangle', 'blur none', 'halo soft', 'size normal']);
-      expect(backing.entries.slice(0, 4).map(entry => entry.key)).to.deep.equal(['s', 'b', 'a', 'z']);
+      expect(buttons(backing)).to.include.members(['shape rectangle', 'blur none', 'halo soft', 'halo size normal']);
+      expect(['shape ▸', 'blur ▸', 'halo ▸', 'halo size ▸'].map(label => entryOf(backing, label).key)).to.deep.equal(['s', 'b', 'a', 'z']);
       expect(entryOf(backing, 'gradient ▸')).to.include({ disabled: true, about: 'needs sleeve 0.100.0 or later (found 0.79.0)' });
       expect(requests).to.deep.equal([
         { visualizer_set: { instance: 'page', changes: { sleeve: { style: { '--lyrics-background-shape': 'ellipse' } } } } },
@@ -2598,7 +2614,8 @@ describe('MenuCommand', () => {
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full' } }]);
       picks = ['customize ▸', 'lyrics ▸', 'backing ▸', null, null, null, null];
       await open({ sleeveVersion: async () => '0.79.0', fork: true }).open({ page: 'visualizer' });
-      expect(shown.find(menu => menu.prompt === 'backing').entries.slice(0, 4).map(entry => Boolean(entry.disabled))).to.deep.equal([false, true, false, true]);
+      const bare = shown.find(menu => menu.prompt === 'backing');
+      expect(['shape ▸', 'blur ▸', 'halo ▸', 'halo size ▸'].map(label => Boolean(entryOf(bare, label).disabled))).to.deep.equal([false, true, false, true]);
       shown.length = 0;
       picks = ['customize ▸', 'lyrics ▸', null, null, null];
       await open({ sleeveVersion: async () => '0.78.0', fork: true }).open({ page: 'visualizer' });
@@ -2611,7 +2628,7 @@ describe('MenuCommand', () => {
       picks = ['customize ▸', 'lyrics ▸', 'backing ▸', 'shadow ▸', 'deep', { stepOn: 'blend ▸', step: 1 }, null,
         'lettering ▸', 'tilt ▸', 'crawl', { stepOn: "other lines' size ▸", step: -1 }, null,
         'part opacity ▸', { stepOn: 'translation ▸', step: 1 }, null,
-        'now panel ▸', 'cover ▸', { stepOn: 'spin ▸', step: 1 }, null, 'backing ▸', 'gradient ▸', 'ember', null, null, null, null, null];
+        'song panel ▸', 'cover ▸', { stepOn: 'spin ▸', step: 1 }, null, 'text ▸', null, 'backing ▸', 'gradient ▸', 'ember', null, null, null, null, null];
       await open({ sleeveVersion: async () => '0.101.0', fork: true }).open({ page: 'visualizer' });
       const style = (name, value) => ({ visualizer_set: { instance: 'page', changes: { sleeve: { style: { [name]: value } } } } });
       expect(requests).to.deep.equal([
@@ -2619,14 +2636,14 @@ describe('MenuCommand', () => {
         style('--lyrics-rest-scale', '0.9'), style('--lyrics-translation-opacity', '0.85'), style('--now-cover-spin', '16s'),
         style('--now-background-gradient', 'linear-gradient(120deg, #ff6a8850, #2a3a8a30 70%)')
       ]);
-      for (const prompt of ['backing', 'lettering', 'panel cover', 'panel backing', 'now panel']) {
+      for (const prompt of ['backing', 'lettering', 'panel text', 'panel cover', 'panel backing', 'song panel']) {
         const keys = ['q', ...shown.find(menu => menu.prompt === prompt).entries.map(entry => entry.key).filter(Boolean)];
         expect(new Set(keys).size, prompt).to.equal(keys.length);
         // rofi has 16, one of them Escape's in a kept rofi
-        if (prompt !== 'now panel') expect(keys.length, prompt).to.be.at.most(15);
+        expect(keys.length, prompt).to.be.at.most(15);
         expect(keys.filter(key => 'hjkl'.includes(key)), prompt).to.deep.equal([]);
       }
-      expect(entryOf(shown.find(menu => menu.prompt === 'backing'), 'blur saturation ▸').about).to.include('turn the blur on first');
+      expect(entryOf(shown.find(menu => menu.prompt === 'backing'), 'blur saturation ▸').about).to.include('Turn the blur on first');
 
       shown.length = 0;
       picks = ['customize ▸', 'lyrics ▸', null, null, null];

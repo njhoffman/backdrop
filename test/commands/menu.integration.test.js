@@ -370,7 +370,7 @@ async function startXvfb(attempts = 3) {
         expect(await settled(view(base), 'u')).to.deep.equal({ key: 'u', index: 3 });
         expect(rofiWindow()).to.equal(window);
         // Another shape opens a new rofi
-        expect(await settled(view({ ...base, columns: 10 }), 'Escape')).to.equal(null);
+        expect(await settled(view({ ...base, columns: 3 }), 'Escape')).to.equal(null);
         expect(runs).to.have.length(2);
       } finally {
         view.close();

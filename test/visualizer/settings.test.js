@@ -906,19 +906,19 @@ describe('visualizer settings', () => {
       const section = { presets: { dusk: { description: 'Dim bars', opacity: 0.3 } } };
       expect(presetsOf(section).dusk).to.deep.equal({ opacity: 0.3 });
       expect(visualizerSettings(section, { preset: 'dusk' }).instances[0].opacity).to.equal(0.3);
-      expect(presetInfo(section).dusk).to.deep.equal({ description: 'Dim bars', details: [], summary: 'bars bottom', animation: null });
+      expect(presetInfo(section).dusk).to.deep.equal({ description: 'Dim bars', details: [], summary: 'bars (bottom)', animation: null });
       expect(() => visualizerSettings({ presets: { dusk: { description: 3 } } })).to.throw('visualizer.presets.dusk.description must be a line of text');
       // A blank one counts as none
       expect(presetInfo({ presets: { dusk: { description: ' ' } } }).dusk.description).to.equal(null);
     });
 
     it('sums a preset up from its instances, counting repeats, for one without a description', () => {
-      expect(presetSummary({}, 'party')).to.equal('bars bottom · radial center');
-      expect(presetSummary({}, 'screensaver-instrumental')).to.equal('lyrics fill · bars area · radial area ×2');
-      expect(presetSummary({}, 'lyrics-stage')).to.equal('lyrics fill · bars area · radial area · no wallpaper');
+      expect(presetSummary({}, 'party')).to.equal('bars (bottom) · radial (center)');
+      expect(presetSummary({}, 'screensaver-instrumental')).to.equal('lyrics (full screen) · bars (bottom bar) · radial (own area) ×2');
+      expect(presetSummary({}, 'lyrics-stage')).to.equal('lyrics (full screen) · bars (below beside lyrics) · radial (beside lyrics) · no wallpaper');
       // A preset without instances takes the section's placement and module
-      expect(presetSummary({ module: 'wave', placement: { anchor: 'top' }, presets: { calm: { opacity: 0.2 } } }, 'calm')).to.equal('wave top');
-      expect(presetSummary({ module: 'radial' }, null)).to.equal('radial bottom');
+      expect(presetSummary({ module: 'wave', placement: { anchor: 'top' }, presets: { calm: { opacity: 0.2 } } }, 'calm')).to.equal('wave (top)');
+      expect(presetSummary({ module: 'radial' }, null)).to.equal('radial (bottom)');
       expect(presetSummary({}, 'missing')).to.equal(null);
     });
 

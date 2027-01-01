@@ -1,3 +1,4 @@
+import { regionOf } from './regions.js';
 import { seconds } from '../config/schema.js';
 import { CHANNELS } from './channels.js';
 import { BUILTIN_PRESETS } from './presets.js';
@@ -1192,10 +1193,11 @@ export function presetSummary(section = {}, name) {
     const raw = deepMerge(base, preset);
     const items = Array.isArray(raw.instances) ? raw.instances : [raw];
     const parts = items.filter(isObject).map(item => {
-      const where = item.rect ? 'area' : item.placement?.anchor ?? (raw.instances ? raw.placement?.anchor : null) ?? 'bottom';
-      return `${partName(item, raw)} ${where}`;
+      const anchor = item.placement?.anchor ?? (raw.instances ? raw.placement?.anchor : null) ?? 'bottom';
+      const where = item.rect ? regionOf(item.rect) ?? 'own area' : anchor === 'fill' ? 'full screen' : anchor;
+      return `${partName(item, raw)} (${where})`;
     });
-    // The same part twice reads as one with a count: "radial area ×2"
+    // The same part twice reads as one with a count: "radial (own area) ×2"
     const counted = [...new Set(parts)].map(part => {
       const count = parts.filter(other => other === part).length;
       return count > 1 ? `${part} ×${count}` : part;

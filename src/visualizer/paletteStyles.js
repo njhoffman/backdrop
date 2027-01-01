@@ -89,17 +89,17 @@ export function fixedPalette(look) {
 export function paletteFields(look, version, styles) {
   const modes = paletteModes(version);
   if (!modes.length || !MODULES.includes(look.module)) return [];
-  const field = (id, label, current, choices) => {
+  const field = (id, label, about, current, choices) => {
     if (!choices.some(choice => choice.name === current)) choices.unshift({ name: current, value: null, changes: null });
-    return { group: 'palette', id, label, current, choices, needs: null, disabled: null };
+    return { group: 'palette', id, label, about, current, choices, needs: null, disabled: null };
   };
   const fixed = look.palette.source === 'config';
   const mode = fixed ? look.palette.mode ?? 'off' : 'off';
   return [
-    ...(styles.length ? [field('style', 'Style', styleOf(look, styles)?.name ?? 'none',
+    ...(styles.length ? [field('style', 'Style', 'One of GLava\'s color styles: several colors and how they move', styleOf(look, styles)?.name ?? 'none',
       styles.map(style => ({ name: style.name, value: style.name, changes: styleChanges(style, look, styles) })))] : []),
-    field('palette_mode', 'Mode', mode, ['off', ...modes].map(name => ({ name, value: name, changes: { palette: { source: 'config', mode: name === 'off' ? null : name } } }))),
-    ...(PERIOD_MODES.includes(mode) ? [field('palette_period', 'Period in seconds', String(look.palette.period ?? 30),
+    field('palette_mode', 'Mode', 'How GLava spreads the fixed colors over what it draws', mode, ['off', ...modes].map(name => ({ name, value: name, changes: { palette: { source: 'config', mode: name === 'off' ? null : name } } }))),
+    ...(PERIOD_MODES.includes(mode) ? [field('palette_period', 'Period in seconds', 'How long the colors take to come round', String(look.palette.period ?? 30),
       PERIODS.map(name => ({ name, value: Number(name), changes: { palette: { period: Number(name) } } })))] : [])
   ];
 }

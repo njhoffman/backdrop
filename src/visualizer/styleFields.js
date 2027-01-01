@@ -1,4 +1,4 @@
-// The sleeve settings the rofi menu's lyrics, words, backing, opacity and now panel menus set, as data for the web
+// The sleeve settings the rofi menu's lyrics, words, backing, opacity and song panel menus set, as data for the web
 // Visualizer page (docs/specs/web.md): per field its group, label, the name in force, and each choice with the exact
 // live changes it sends, so the page draws a select per field and posts a choice's changes as they are. A field the
 // installed sleeve does not take yet carries `needs` (the version) and is shown disabled. The rofi menus build their
@@ -18,11 +18,17 @@ import {
   INNER_SHADOWS, LETTER_SPACINGS, LYRICS_ANCHORS, LYRICS_BLENDS, LYRICS_CASES, LYRICS_LINE_GAPS, LYRICS_MARGINS, LYRICS_MASKS, MASK_EDGE_AUTO_SINCE, BARE_GRADIENT_SINCE, lyricsMaskEdges, maskEdgeName, partFallback, LYRICS_OUTLINES,
   LYRICS_PLATES, LYRICS_REST_BLURS, LYRICS_REST_SCALES, LYRICS_TILTS, MASKS, NOW_COVER_CORNERS, NOW_COVER_SHADOWS, NOW_COVER_SPINS, SHADOWS, VIGNETTES
 } from './slots.js';
+import { FIELD_HELP } from './fieldHelp.js';
 
-export const STYLE_GROUPS = ['lyrics', 'text', 'lettering', 'words', 'backing', 'opacity', 'now panel'];
+export const STYLE_GROUPS = ['lyrics', 'text', 'lettering', 'words', 'backing', 'opacity', 'song panel'];
 const OPACITY_STEPS = ['0', '0.1', '0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '1'];
 // With sleeve's own value among them, so that it can be picked again
 const opacitySteps = fallback => [...new Set([...OPACITY_STEPS, String(fallback)])].sort((one, other) => one - other);
+// A part's opacity, whose words come with the part (PART_OPACITIES)
+function aboutOpacity(id) {
+  const part = PART_OPACITIES.find(item => `opacity_${item.variable.slice(2).replace(/-/g, '_')}` === id);
+  return part ? `How strongly this shows, from 0 to 1: ${part.about}` : null;
+}
 const BACKGROUND_STRENGTHS = ['0.2', '0.4', '0.6', '0.8', '1'];
 const style = (name, value) => ({ sleeve: { style: { [name]: value } } });
 // Number-like names as pairs: an object would put integer keys such as '1' first
@@ -47,7 +53,7 @@ function valueField(group, id, label, name, values, look, fallback, options) {
   return field(group, id, label, asChoices(values), String(look.sleeve.style?.[name] ?? fallback), value => style(name, value), options);
 }
 
-// What the lyrics background (part lyrics) and the now panel's backing (now) both take from sleeve 0.100.0. off: why
+// What the lyrics background (part lyrics) and the song panel's backing (now) both take from sleeve 0.100.0. off: why
 // none of it would show; blurOff: why nothing shows through
 function containerFields(group, prefix, part, look, { off, blurOff }) {
   const at = name => `--${part}-background-${name}`;
@@ -131,7 +137,7 @@ export function styleFields(look, sleeveVersion, defaults = null) {
     styleField('text', 'swell_size', 'Swell size', '--lyrics-swell-size', LYRICS_SWELL_SIZES, look, 'normal', { since: WORD_LOOKS_SINCE, disabled: effectOff('swell') }),
     styleField('text', 'pulse_glow', 'Pulse glow', '--lyrics-pulse-glow', LYRICS_PULSE_GLOWS, look, 'normal', { since: WORD_LOOKS_SINCE, disabled: effectOff('pulse') }),
 
-    styleField('lettering', 'font', 'Font', '--lyrics-font', FONTS, look, 'own', { since: CONTAINERS_SINCE }),
+    styleField('lettering', 'font', 'Font', '--lyrics-font', FONTS, look, 'default', { since: CONTAINERS_SINCE }),
     styleField('lettering', 'font_style', 'Font style', '--lyrics-font-style', FONT_STYLES, look, 'normal', { since: CONTAINERS_SINCE }),
     styleField('lettering', 'case', 'Case', '--lyrics-case', LYRICS_CASES, look, 'as written', { since: CONTAINERS_SINCE }),
     styleField('lettering', 'letter_spacing', 'Letter spacing', '--lyrics-letter-spacing', LETTER_SPACINGS, look, 'normal', { since: CONTAINERS_SINCE }),
@@ -171,43 +177,43 @@ export function styleFields(look, sleeveVersion, defaults = null) {
     valueField('backing', 'vignette', 'Cover vignette', '--art-vignette', VIGNETTES, look, '0',
       { since: CONTAINERS_SINCE, disabled: coverShown(look) ? null : 'the page\'s background shows no cover' }),
 
-    ...PART_OPACITIES.map(part => field(part.now ? 'now panel' : 'opacity', `opacity_${part.variable.slice(2).replace(/-/g, '_')}`,
+    ...PART_OPACITIES.map(part => field(part.now ? 'song panel' : 'opacity', `opacity_${part.variable.slice(2).replace(/-/g, '_')}`,
       `${part.name[0].toUpperCase()}${part.name.slice(1)} opacity`, asChoices(opacitySteps(partFallback(part, defaults))), String(partOpacity(css[part.variable], partFallback(part, defaults))),
       value => style(part.variable, value), { since: part.since ?? PART_OPACITIES_SINCE, disabled: part.now ? panelShown : null })),
 
-    field('now panel', 'now_size', 'Size', asChoices(NOW_SIZES), String(css['--now-scale'] ?? '1'), value => style('--now-scale', value), { disabled: panelShown }),
-    styleField('now panel', 'now_margin', 'Margin', '--now-margin', NOW_MARGINS, look, 'normal', { disabled: panelShown }),
-    field('now panel', 'now_text_size', 'Text size', asChoices(NOW_TEXT_SCALES), String(css['--now-text-scale'] ?? '1'), value => style('--now-text-scale', value), { since: NOW_STYLE_SINCE, disabled: panelShown }),
-    field('now panel', 'now_cover_size', 'Cover size', asChoices(NOW_COVER_SCALES), String(css['--now-cover-scale'] ?? '1'), value => style('--now-cover-scale', value), { since: NOW_STYLE_SINCE, disabled: panelShown }),
-    styleField('now panel', 'now_color', 'Color', '--now-color', NOW_COLORS, look, 'auto', { since: NOW_STYLE_SINCE, disabled: panelShown }),
-    styleField('now panel', 'now_dim_color', 'Dim color', '--now-color-dim', NOW_DIM_COLORS, look, 'auto', { since: NOW_STYLE_SINCE, disabled: panelShown }),
-    styleField('now panel', 'now_glow', 'Glow', '--now-glow', NOW_GLOWS, look, 'none', { since: NOW_STYLE_SINCE, disabled: panelShown }),
-    field('now panel', 'now_weight', 'Weight', asChoices(NOW_WEIGHTS), String(css['--now-weight'] ?? '400'), value => style('--now-weight', value), { since: NOW_STYLE_SINCE, disabled: panelShown }),
-    field('now panel', 'now_title_weight', 'Title weight', asChoices(NOW_WEIGHTS), String(css['--now-title-weight'] ?? '600'), value => style('--now-title-weight', value), { since: NOW_STYLE_SINCE, disabled: panelShown }),
-    styleField('now panel', 'now_halo', 'Halo', '--now-halo', LYRICS_HALOS, look, 'off', { since: NOW_HALO_SINCE, disabled: panelShown }),
-    styleField('now panel', 'now_halo_size', 'Halo size', '--now-halo-size', LYRICS_HALO_SIZES, look, 'normal',
+    field('song panel', 'now_size', 'Size', asChoices(NOW_SIZES), String(css['--now-scale'] ?? '1'), value => style('--now-scale', value), { disabled: panelShown }),
+    styleField('song panel', 'now_margin', 'Margin', '--now-margin', NOW_MARGINS, look, 'normal', { disabled: panelShown }),
+    field('song panel', 'now_text_size', 'Text size', asChoices(NOW_TEXT_SCALES), String(css['--now-text-scale'] ?? '1'), value => style('--now-text-scale', value), { since: NOW_STYLE_SINCE, disabled: panelShown }),
+    field('song panel', 'now_cover_size', 'Cover size', asChoices(NOW_COVER_SCALES), String(css['--now-cover-scale'] ?? '1'), value => style('--now-cover-scale', value), { since: NOW_STYLE_SINCE, disabled: panelShown }),
+    styleField('song panel', 'now_color', 'Color', '--now-color', NOW_COLORS, look, 'auto', { since: NOW_STYLE_SINCE, disabled: panelShown }),
+    styleField('song panel', 'now_dim_color', 'Dim color', '--now-color-dim', NOW_DIM_COLORS, look, 'auto', { since: NOW_STYLE_SINCE, disabled: panelShown }),
+    styleField('song panel', 'now_glow', 'Glow', '--now-glow', NOW_GLOWS, look, 'none', { since: NOW_STYLE_SINCE, disabled: panelShown }),
+    field('song panel', 'now_weight', 'Weight', asChoices(NOW_WEIGHTS), String(css['--now-weight'] ?? '400'), value => style('--now-weight', value), { since: NOW_STYLE_SINCE, disabled: panelShown }),
+    field('song panel', 'now_title_weight', 'Title weight', asChoices(NOW_WEIGHTS), String(css['--now-title-weight'] ?? '600'), value => style('--now-title-weight', value), { since: NOW_STYLE_SINCE, disabled: panelShown }),
+    styleField('song panel', 'now_halo', 'Halo', '--now-halo', LYRICS_HALOS, look, 'off', { since: NOW_HALO_SINCE, disabled: panelShown }),
+    styleField('song panel', 'now_halo_size', 'Halo size', '--now-halo-size', LYRICS_HALO_SIZES, look, 'normal',
       { since: NOW_HALO_SINCE, disabled: panelShown ?? (choiceName(LYRICS_HALOS, css['--now-halo'], 'off') === 'off' ? 'turn the halo on first' : null) }),
-    styleField('now panel', 'now_art', 'Picture', '--now-art', NOW_ARTS, look, 'cover', { since: ARTIST_SINCE, disabled: panelShown }),
-    field('now panel', 'now_backing', 'Backing', NOW_BACKGROUNDS, nowBacking, value => style('--now-background', value), { since: NOW_STYLE_SINCE, disabled: panelShown }),
+    styleField('song panel', 'now_art', 'Picture', '--now-art', NOW_ARTS, look, 'cover', { since: ARTIST_SINCE, disabled: panelShown }),
+    field('song panel', 'now_backing', 'Backing', NOW_BACKGROUNDS, nowBacking, value => style('--now-background', value), { since: NOW_STYLE_SINCE, disabled: panelShown }),
     ...[
       ['now_backing_padding', 'Backing padding', '--now-background-padding', NOW_PADDINGS, 'normal'],
       ['now_backing_corners', 'Backing corners', '--now-background-radius', NOW_CORNERS, 'rounded'],
       ['now_backing_edge', 'Backing edge', '--now-background-edge', NOW_EDGES, 'hard'],
       ['now_backing_shape', 'Backing shape', '--now-background-shape', LYRICS_SHAPES, 'rectangle']
-    ].map(([id, label, name, choices, fallback]) => styleField('now panel', id, label, name, choices, look, fallback,
+    ].map(([id, label, name, choices, fallback]) => styleField('song panel', id, label, name, choices, look, fallback,
       { since: NOW_STYLE_SINCE, disabled: panelShown ?? noBacking })),
-    styleField('now panel', 'now_backing_blur', 'Backing blur', '--now-background-blur', LYRICS_BLURS, look, 'none', { since: CONTAINERS_SINCE, disabled: panelShown ?? noBacking }),
-    ...containerFields('now panel', 'now_backing_', 'now', look, { off: panelShown ?? noBacking, blurOff: blurred('--now-background-blur') ? null : 'turn the backing blur on first' })
+    styleField('song panel', 'now_backing_blur', 'Backing blur', '--now-background-blur', LYRICS_BLURS, look, 'none', { since: CONTAINERS_SINCE, disabled: panelShown ?? noBacking }),
+    ...containerFields('song panel', 'now_backing_', 'now', look, { off: panelShown ?? noBacking, blurOff: blurred('--now-background-blur') ? null : 'turn the backing blur on first' })
       // The gradient is a backing by itself
       .map(item => (item.id === 'now_backing_gradient' ? { ...item, disabled: panelShown } : item)),
-    styleField('now panel', 'now_font', 'Font', '--now-font', FONTS, look, 'own', { since: CONTAINERS_SINCE, disabled: panelShown }),
-    styleField('now panel', 'now_letter_spacing', 'Letter spacing', '--now-letter-spacing', LETTER_SPACINGS, look, 'normal', { since: CONTAINERS_SINCE, disabled: panelShown }),
-    styleField('now panel', 'now_cover_corners', 'Cover corners', '--now-cover-radius', NOW_COVER_CORNERS, look, 'rounded', { since: CONTAINERS_SINCE, disabled: panelShown }),
-    styleField('now panel', 'now_cover_shadow', 'Cover shadow', '--now-cover-shadow', NOW_COVER_SHADOWS, look, 'soft', { since: CONTAINERS_SINCE, disabled: panelShown }),
-    styleField('now panel', 'now_cover_spin', 'Cover spin', '--now-cover-spin', NOW_COVER_SPINS, look, 'still', { since: CONTAINERS_SINCE, disabled: panelShown })
+    styleField('song panel', 'now_font', 'Font', '--now-font', FONTS, look, 'default', { since: CONTAINERS_SINCE, disabled: panelShown }),
+    styleField('song panel', 'now_letter_spacing', 'Letter spacing', '--now-letter-spacing', LETTER_SPACINGS, look, 'normal', { since: CONTAINERS_SINCE, disabled: panelShown }),
+    styleField('song panel', 'now_cover_corners', 'Cover corners', '--now-cover-radius', NOW_COVER_CORNERS, look, 'rounded', { since: CONTAINERS_SINCE, disabled: panelShown }),
+    styleField('song panel', 'now_cover_shadow', 'Cover shadow', '--now-cover-shadow', NOW_COVER_SHADOWS, look, 'soft', { since: CONTAINERS_SINCE, disabled: panelShown }),
+    styleField('song panel', 'now_cover_spin', 'Cover spin', '--now-cover-spin', NOW_COVER_SPINS, look, 'still', { since: CONTAINERS_SINCE, disabled: panelShown })
   ];
   return fields.map(({ since, disabled, ...rest }) => {
     const needs = since && !versionAtLeast(sleeveVersion, since) ? `sleeve ${since.join('.')}.0` : null;
-    return { ...rest, needs, disabled: needs ? `needs ${needs} or later${sleeveVersion ? ` (found ${sleeveVersion})` : ''}` : disabled };
+    return { ...rest, about: FIELD_HELP[rest.id] ?? aboutOpacity(rest.id), needs, disabled: needs ? `needs ${needs} or later${sleeveVersion ? ` (found ${sleeveVersion})` : ''}` : disabled };
   });
 }

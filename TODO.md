@@ -465,15 +465,15 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 
 ## Visualizer menu and galleries
 
-- [ ] **Command that takes the preset screenshots.** (p2) [feature] (added 2026-12-31) `backdrop visualizer shots [--missing | --all | NAME...] -m MONITOR`: steps the presets on a monitor with nothing over it, takes each one's picture, and puts back what was there. 8 presets have none.
-- [ ] **Info label with the selected presets.** (p2) [feature] (added 2026-12-31) Bottom right, one line each for the backdrop preset, the visualizer gallery look and the lyrics look; off, on change, or always. Off by default.
-- [ ] **Lyrics gallery.** (p2) [feature] (added 2026-12-31) Looks for the lyric text alone (font, colors, glow, word effects, backing), over any preset: from the built-in lyrics presets, and saved ones.
-- [ ] **Randomize for presets, the visualizer gallery and the lyrics gallery.** (p2) [feature] (added 2026-12-31) A random button in each, and a setting that picks a new one by itself: off, every song, or every N minutes.
-- [ ] **Song panel menu: grouped, evenly sized buttons, and no more "now".** (p2) [ux] (added 2026-12-31) The now panel becomes the song panel, "now X" the current value, "own" default.
-- [ ] **A setting's choices keep its description in view.** (p2) [ux] (added 2026-12-31) The pick and step menus say only "sets X to Y".
-- [ ] **Every setting and preset has a clear, short description.** (p2) [ux] (added 2026-12-31) The preset list shows dated tuning notes; those belong in the details window. A test finds a button without one.
-- [ ] **More visualizer regions, in a sensible order.** (p2) [ux] (added 2026-12-31) Edges, halves, thirds, corners and center, grouped as they lie on the screen.
-- [ ] **Shift+I opens a details window in the menu.** (p2) [feature] (added 2026-12-31) Aligned and colored: the preset or gallery look highlighted, else what plays on the monitor; `v` shows or hides settings at their defaults.
+- [~] **Command that takes the preset screenshots.** (p2) [feature] (added 2026-12-31) `backdrop visualizer shots [--missing | --all | NAME...] -m MONITOR`: steps the presets on a monitor with nothing over it, takes each one's picture, and puts back what was there. 8 presets have none.
+- [~] **Info label with the selected presets.** (p2) [feature] (added 2026-12-31) Bottom right, one line each for the backdrop preset, the visualizer gallery look and the lyrics look; off, on change, or always. Off by default.
+- [~] **Lyrics gallery.** (p2) [feature] (added 2026-12-31) Looks for the lyric text alone (font, colors, glow, word effects, backing), over any preset: from the built-in lyrics presets, and saved ones.
+- [~] **Randomize for presets, the visualizer gallery and the lyrics gallery.** (p2) [feature] (added 2026-12-31) A random button in each, and a setting that picks a new one by itself: off, every song, or every N minutes.
+- [x] **Song panel menu: grouped, evenly sized buttons, and no more "now".** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:10) The now panel becomes the song panel, "now X" the current value, "own" default.
+- [x] **A setting's choices keep its description in view.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:10) The pick and step menus say only "sets X to Y".
+- [x] **Every setting and preset has a clear, short description.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:10) The preset list shows dated tuning notes; those belong in the details window. A test finds a button without one.
+- [x] **More visualizer regions, in a sensible order.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:10) Edges, halves, thirds, corners and center, grouped as they lie on the screen.
+- [~] **Shift+I opens a details window in the menu.** (p2) [feature] (added 2026-12-31) Aligned and colored: the preset or gallery look highlighted, else what plays on the monitor; `v` shows or hides settings at their defaults.
 
 ## 13. Deep scan (2026-12-12, second pass)
 

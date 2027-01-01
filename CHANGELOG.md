@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The region of a visualizer has many more choices (halves, thirds, quarters, bars, strips, center), in the order they
+  lie on the screen, each with a small map of where it is.
+
+### Changed
+
+- The visualizer menus are easier to read: every button says in a sentence what it is for, a setting's choices keep that
+  sentence in view, and presets have one short description each instead of dated notes.
+- The "now panel" of the lyrics is the song panel, its menu two even rows with the text, cover and backing in menus of
+  their own. A setting shows its `current` value, and an unset one `default`, rather than "now" and "own".
+
 ### Fixed
 
 - Stopping the audio relay while its pipe was starting again no longer leaves its silent output device behind.
