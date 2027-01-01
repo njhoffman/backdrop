@@ -630,6 +630,7 @@ typed into a window is never seen. Under a window manager that does not do this 
 
 `display.info_label` names the looks selected at the bottom right of each monitor, a line each: the preset, GLava's gallery
 look, the saved lyrics look, the styles picked and the veil, as the customize menu names it, with its strength below full (`selectedLooks.js`), the preset's rating, and what changes by itself there (`random`, a line each: `lyrics presets every song`, `GLava presets ...`, `styles with each preset`;
+with a shuffle icon there and after each name above that changes so, drawn by `shuffleIcon` since not every font has one;
 every song, or every so many minutes with the time to the next one when `info_label_stats` is on). `daemon/InfoLabel.js` compares them after every write of the state;
 `labelWindow.js` has ffmpeg draw the text and shows it in a window of backdrop's own, which takes no clicks and carries
 the `_BACKDROP_OVERLAY` mark (Overlays above), so it is stacked over the visualizers and under every other window.

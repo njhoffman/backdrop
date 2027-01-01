@@ -46,12 +46,41 @@ export function textArguments(pieces, sizes) {
   };
 }
 
+// The shuffle icon, two crossing paths with arrowheads in a square of 1, drawn here since the fonts that have one differ
+const SHUFFLE_COLOR = [0xff, 0xb0, 0x5c];
+const SHUFFLE_STROKES = [
+  [[0.04, 0.24], [0.26, 0.24], [0.66, 0.76], [0.94, 0.76]], [[0.04, 0.76], [0.26, 0.76], [0.38, 0.6]], [[0.54, 0.4], [0.66, 0.24], [0.94, 0.24]],
+  [[0.76, 0.06], [0.95, 0.24], [0.76, 0.42]], [[0.76, 0.58], [0.95, 0.76], [0.76, 0.94]]
+];
+const SHUFFLE_WIDTH = 0.11;
+
+const distanceTo = (px, py, [ax, ay], [bx, by]) => {
+  const along = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)));
+  return Math.hypot(px - ax - along * (bx - ax), py - ay - along * (by - ay));
+};
+
+// As a piece cut to its text: as high as a line, the icon in the middle
+export function shuffleIcon({ font, line }) {
+  const size = Math.round(font * 0.95);
+  const top = Math.round((line - size) / 2);
+  const data = Buffer.alloc(size * line * BYTES);
+  const segments = SHUFFLE_STROKES.flatMap(points => points.slice(1).map((point, index) => [points[index], point]));
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const distance = Math.min(...segments.map(([from, to]) => distanceTo((x + 0.5) / size, (y + 0.5) / size, from, to)));
+      const alpha = Math.max(0, Math.min(1, (SHUFFLE_WIDTH / 2 - distance) * size + 0.5));
+      if (alpha) data.set([...SHUFFLE_COLOR, Math.round(alpha * 255)], ((top + y) * size + x) * BYTES);
+    }
+  }
+  return { width: size, data };
+}
+
 // The pieces each line is made of, each with the x it starts at:
-// [kind, name] a look's; ['fps', number, name] a frame rate, its digits under the others' and the name dimmed (kind
+// [kind, name] a look's, and with 'shuffle' as its fourth the icon after the name (after the kind for random); ['fps', number, name] a frame rate, its digits under the others' and the name dimmed (kind
 // null under the first); ['usage', { cpu, gpu, memory }] the machine's figures after their words, each in a room of its own
 // ['keys', [{ text, lit }], words] keys and what they do, a lit one in a box
 function piecesOf(line, sizes) {
-  const [kind, value, note] = line;
+  const [kind, value, note, mark] = line;
   if (kind === 'keys') {
     const room = Math.round(sizes.font * KEY_ROOM);
     const keys = value.map(({ text, lit }, index) => ({ text, color: lit ? LIT_TEXT : KEY_COLOR, x: index * room + Math.round(sizes.font * 0.4), box: LIT_BOXES[lit] }));
@@ -68,7 +97,12 @@ function piecesOf(line, sizes) {
     });
   }
   const label = kind ? [{ text: kind, color: DIM_COLOR, x: 0 }] : [];
-  if (note === undefined) return [...label, { text: value, color: NAME_COLORS[kind] ?? NUMBER_COLOR, x: sizes.column }];
+  if (note === undefined) {
+    const name = { text: value, color: NAME_COLORS[kind] ?? NUMBER_COLOR, x: sizes.column };
+    // Closer after the word random, where the name's column is near
+    const icon = mark === 'shuffle' ? [{ icon: true, after: Math.round(sizes.gap * (kind === 'random' ? 0.5 : 1)) }] : [];
+    return kind === 'random' ? [...label, ...icon, name] : [...label, name, ...icon];
+  }
   return [...label, { text: value, color: NUMBER_COLOR, x: sizes.number - value.length * sizes.digit }, { text: note, color: NOTE_COLOR, x: sizes.number + sizes.gap }];
 }
 
@@ -152,16 +186,21 @@ function fillBox(rgba, canvas, { picture, x, y, line, around, radius }, color) {
 export async function renderLabel(lines, monitor, { draw = drawWithFfmpeg, minWidth = 0, drawn = drawnPieces } = {}) {
   const sizes = labelSizes(monitor);
   const pieces = lines.flatMap((line, row) => piecesOf(line, sizes).map(piece => ({ ...piece, row, key: JSON.stringify([sizes.font, piece.color, piece.text]) })));
-  const missing = [...new Map(pieces.filter(piece => !drawn.has(piece.key)).map(piece => [piece.key, piece])).values()];
+  const missing = [...new Map(pieces.filter(piece => !piece.icon && !drawn.has(piece.key)).map(piece => [piece.key, piece])).values()];
   if (missing.length) {
     const { args, width } = textArguments(missing, sizes);
     const rgba = await draw(args);
     missing.forEach((piece, row) => drawn.set(piece.key, cutPiece(rgba.subarray(row * sizes.line * width * BYTES), width, sizes.line)));
   }
+  const icon = pieces.some(piece => piece.icon) ? shuffleIcon(sizes) : null;
+  // Where the piece before ends, which the icon follows
+  let end = 0;
   const placed = pieces.map(piece => {
+    if (piece.icon) return { picture: icon, row: piece.row, x: end + piece.after };
     const picture = drawn.get(piece.key);
     drawn.delete(piece.key);
     drawn.set(piece.key, picture);
+    end = piece.x + picture.width;
     return { picture, row: piece.row, x: piece.x, box: piece.box };
   });
   while (drawn.size > DRAWN_PIECES) drawn.delete(drawn.keys().next().value);

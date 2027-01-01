@@ -510,6 +510,8 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 
 ## Visualizer menu and galleries
 
+- [x] **A shuffle icon on the info label for what is randomized.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 06:56) After each
+  name that changes by itself, and beside the random lines.
 - [x] **Random presets for one monitor never come.** (p1) [bug] (added 2027-01-01) (done 2027-01-01 06:49) `Randomizer.pickPreset` calls `some` on
   the daemon's Map of monitors, so each pick fails; and random presets for every monitor go on, changing the styles, where
   every monitor has a preset of its own.

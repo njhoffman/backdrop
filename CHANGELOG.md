@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.146.0] - 2027-01-01
+
+### Added
+
+- The info label marks what is being randomized with a shuffle icon: after the preset, the GLava preset and the styles that
+  change by themselves, and beside `random`.
+
 ## [3.145.1] - 2027-01-01
 
 ### Fixed

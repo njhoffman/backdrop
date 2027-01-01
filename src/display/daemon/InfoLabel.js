@@ -12,8 +12,11 @@ import { countFrames, Usage } from '../usage.js';
 // How often the numbers on a label are taken anew
 export const STATS_EVERY_MS = 3000;
 
+// The line that names what each of them changes, marked with the shuffle icon
+const RANDOM_LINES = { presets: 'preset', glava: 'visualizer', styles: 'styles' };
 const RANDOM_WHAT = { glava: 'GLava presets', styles: 'styles' };
 const randomLine = ({ what, from, mode }) => `${RANDOM_WHAT[what] ?? RANDOM_FROM_WORDS[from] ?? what} ${randomWords(mode)}`;
+const shuffled = ([kind, text]) => [kind, text, undefined, 'shuffle'];
 // How long to the next, in seconds under a minute
 const leftWords = ms => (ms < 60_000 ? `in ${Math.ceil(ms / 1000)} s` : `in ${Math.round(ms / 60_000)} min`);
 
@@ -178,19 +181,21 @@ export class InfoLabel {
     if (rating !== undefined) looks.splice(1, 0, ['rating', `${rating} of 3`]);
     const styled = styleWords(this.daemon.styles?.picked);
     const engines = lookInstances(section, options).filter(item => item.visible).map(item => item.engine);
-    return [...looks, ...(styled && engines.includes('sleeve') ? [['styles', styled]] : []), ...(veil ? [['veil', veil]] : []), ...this.randomLines(name, engines)];
+    const random = this.randomOn(name, engines);
+    const marked = random.map(({ what }) => RANDOM_LINES[what]);
+    return [...looks, ...(styled && engines.includes('sleeve') ? [['styles', styled]] : [])].map(line => (marked.includes(line[0]) ? shuffled(line) : line))
+      .concat(veil ? [['veil', veil]] : [], random.map((item, index) => (index ? [null, randomLine(item)] : shuffled(['random', randomLine(item)]))));
   }
 
-  // What changes by itself there and when, a line each
-  randomLines(name, engines) {
-    const random = (this.daemon.randomizer?.on(name) ?? []).filter(({ what }) => what === 'presets' || engines.includes(what === 'glava' ? 'glava' : 'sleeve'));
-    return random.map((item, index) => [index ? null : 'random', randomLine(item)]);
+  // What changes by itself there
+  randomOn(name, engines) {
+    return (this.daemon.randomizer?.on(name) ?? []).filter(({ what }) => what === 'presets' || engines.includes(what === 'glava' ? 'glava' : 'sleeve'));
   }
 
   // The random lines with how long to the next one, for a label that is drawn anew every few seconds
   countedDown(name, lines) {
     const left = new Map((this.daemon.randomizer?.on(name) ?? []).filter(item => item.left !== null).map(item => [randomLine(item), leftWords(item.left)]));
-    return lines.map(([kind, text, ...rest]) => ((kind === 'random' || kind === null) && left.has(text) ? [kind, `${text}, ${left.get(text)}`] : [kind, text, ...rest]));
+    return lines.map(([kind, text, ...rest]) => ((kind === 'random' || kind === null) && left.has(text) ? [kind, `${text}, ${left.get(text)}`, ...rest] : [kind, text, ...rest]));
   }
 
   hideAfter(name, ms) {

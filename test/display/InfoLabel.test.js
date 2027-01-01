@@ -3,7 +3,7 @@ import sinon from 'sinon';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { InfoLabel } from '../../src/display/daemon/InfoLabel.js';
-import { LabelWindows, labelImage, labelSizes, renderLabel, textArguments } from '../../src/display/labelWindow.js';
+import { LabelWindows, labelImage, labelSizes, renderLabel, shuffleIcon, textArguments } from '../../src/display/labelWindow.js';
 import { veilName } from '../../src/visualizer/selectedLooks.js';
 import { lyricLookChanges, lyricLooks } from '../../src/visualizer/lyricLooks.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
@@ -77,21 +77,47 @@ describe('InfoLabel', () => {
     daemon.randomizer = { on: () => random };
     await label.update();
     const lines = said().find(([kind]) => kind === 'lines');
-    expect(lines.slice(1)).to.deep.equal(['preset lyrics', 'rating 2 of 3', 'random lyrics presets every minute', ' GLava presets every song', ' styles every 10 minutes']);
+    expect(lines.slice(1)).to.deep.equal(['preset lyrics  shuffle', 'rating 2 of 3', 'random lyrics presets every minute  shuffle', ' GLava presets every song', ' styles every 10 minutes']);
     expect(label.withNumbers('DP-1', label.linesOn('DP-1')).slice(2, 5)).to.deep.equal([
-      ['random', 'lyrics presets every minute, in 42 s'], [null, 'GLava presets every song'], [null, 'styles every 10 minutes, in 7 min']
+      ['random', 'lyrics presets every minute, in 42 s', undefined, 'shuffle'], [null, 'GLava presets every song'], [null, 'styles every 10 minutes, in 7 min']
     ]);
     random = [{ what: 'presets', from: 'all', mode: 'song', left: null }, { what: 'styles', mode: 'preset', left: null }];
     await label.update();
-    expect(said().find(([kind]) => kind === 'lines').slice(3)).to.deep.equal(['random all presets every song', ' styles with each preset']);
+    expect(said().find(([kind]) => kind === 'lines').slice(3)).to.deep.equal(['random all presets every song  shuffle', ' styles with each preset']);
     random = [{ what: 'presets', from: 'lyrics', mode: 1, left: 41_200 }, { what: 'glava', mode: 'song', left: null }, { what: 'styles', mode: 10, left: 400_000 }];
     // Only for what the look has
     daemon.visualizers.settings.preset = 'ring';
     await label.update();
-    expect(said().find(([kind]) => kind === 'lines').slice(1)).to.deep.equal(['preset ring', 'random lyrics presets every minute', ' GLava presets every song']);
+    expect(said().find(([kind]) => kind === 'lines').slice(1)).to.deep.equal(['preset ring  shuffle', 'random lyrics presets every minute  shuffle', ' GLava presets every song']);
+    // Each name that changes by itself is marked, and no other
+    daemon.visualizers.settings.preset = 'lyrics';
+    daemon.styles = { picked: { colors: 'gold' } };
+    random = [{ what: 'styles', mode: 'song', left: null }];
+    await label.update();
+    expect(said().find(([kind]) => kind === 'lines').slice(1)).to.deep.equal(['preset lyrics', 'rating 2 of 3', 'styles gold  shuffle', 'random styles every song  shuffle']);
+    daemon.visualizers.settings.preset = 'ring';
     random = [];
     await label.update();
     expect(said().find(([kind]) => kind === 'lines').slice(1)).to.deep.equal(['preset ring']);
+  });
+
+  it('draws the shuffle icon after a name, and after the word random', async () => {
+    const draw = async args => {
+      const [, width, height] = /s=(\d+)x(\d+)/.exec(args.join(' ')).map(Number);
+      const data = Buffer.alloc(width * height * 4);
+      // Every piece 50 wide
+      for (let y = 0; y < height; y++) data.fill(255, y * width * 4, (y * width + 50) * 4);
+      return data;
+    };
+    const sizes = labelSizes(MONITORS[0]);
+    const { width: size, data } = shuffleIcon(sizes);
+    expect(data.length).to.equal(size * sizes.line * 4);
+    expect(data.some(value => value === 255) && data.includes(0)).to.equal(true);
+    const width = async line => (await renderLabel([line], MONITORS[0], { draw, drawn: new Map() })).width;
+    const plain = await width(['preset', 'ring']);
+    expect(await width(['preset', 'ring', undefined, 'shuffle'])).to.be.within(plain + sizes.gap + size - 3, plain + sizes.gap + size);
+    // Before the name there is room for it after the word
+    expect(await width(['random', 'styles every song', undefined, 'shuffle'])).to.equal(plain);
   });
 
   it('names the veil by its name in the menu, with its strength below full, and none for a look without one', async () => {
