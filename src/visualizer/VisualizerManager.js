@@ -718,6 +718,19 @@ export class VisualizerManager {
     else await this.reload();
   }
 
+  // Before the start: the changes the daemon before had, for the look this one starts on. Changes that no longer go with the
+  // config are dropped, since they would keep the whole visualizer off. Whether they were taken.
+  keepLive(live) {
+    try {
+      visualizerSettings(this.config.get().visualizer, this.settingsOptions(live));
+    } catch (error) {
+      this.logger.warn('The changes not saved before no longer go with the config', { error: error.message });
+      return false;
+    }
+    this.live = live;
+    return true;
+  }
+
   // Drops the changes made to a monitor's own preset (NAME@MONITOR), keeping every other change
   async dropMonitorLive(monitor, { reload = true } = {}) {
     const live = Object.fromEntries(Object.entries(this.live).filter(([key]) => liveTarget(key).monitor !== monitor));

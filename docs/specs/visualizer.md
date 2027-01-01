@@ -1025,7 +1025,7 @@ screenshot as a 728x410 banner, until Escape or `i` on it again; a pick meanwhil
 the background under it and the picture's main colors. The manager keeps these changes by instance (`live`, in `state.json`'s visualizer
 summary) and lays them over the section after the active preset (`applyLive` in `settings.js`) until the daemon
 restarts; the menu checks each change against the section first, and the manager refuses one that does not
-check out, leaving the visualizer as it was. GLava reads its settings when it starts, so a change restarts the
+check out, leaving the visualizer as it was. `backdrop restart` carries them over (`--visualizer-live`, or requests to the unit's daemon), less any the config no longer takes (`keepLive`). GLava reads its settings when it starts, so a change restarts the
 instance (about a second blank), except opacity, which is set on the running window, and the wallpaper color pick
 (`palette.pick`, `min_contrast`), which picks again and sends the colors over the pipe (`startSettings` in
 `VisualizerManager.js` holds what needs a restart). `reset preset` sends `visualizer_reset`. `save preset` offers the

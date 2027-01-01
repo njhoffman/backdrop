@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.135.2] - 2027-01-01
+
+### Fixed
+
+- `backdrop restart`, and the restart after an update, keeps changes made in the visualizer menu that were not saved as a preset.
+  They were dropped while the presets stayed.
+
 ## [3.135.1] - 2027-01-01
 
 ### Fixed

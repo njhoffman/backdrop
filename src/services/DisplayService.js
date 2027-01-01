@@ -102,6 +102,7 @@ export class DisplayService {
     if (options.preset !== undefined) flags.push(...(options.preset === null ? ['--no-preset'] : ['--preset', options.preset]));
     if (options.monitorPresets !== undefined) flags.push('--monitor-presets', JSON.stringify(options.monitorPresets));
     if (options.monitorsOff?.length) flags.push('--monitors-off', options.monitorsOff.join(','));
+    if (options.live) flags.push('--visualizer-live', JSON.stringify(options.live));
     // Started from a systemd service (`backdrop web` in backdrop-web.service), a detached daemon would still be in that
     // service's cgroup, and stopping or restarting the web server would end it too: a scope of its own instead
     const command = [process.execPath, ENTRY_POINT, 'daemon', ...flags];
@@ -211,7 +212,9 @@ export class DisplayService {
     const assigned = state.visualizer?.monitorPresets ?? {};
     const monitorPresets = sameMapping(assigned, section.monitor_presets ?? {}) ? undefined : assigned;
     const monitorsOff = state.monitors_off ?? [];
-    if (await this.unitActive(DAEMON_UNIT)) return this.restartUnit(state, { wallpaper, visualizer, preset, section, monitorPresets, monitorsOff });
+    // The menu's changes not saved, by instance
+    const live = Object.keys(state.visualizer?.live ?? {}).length ? state.visualizer.live : undefined;
+    if (await this.unitActive(DAEMON_UNIT)) return this.restartUnit(state, { wallpaper, visualizer, preset, section, monitorPresets, monitorsOff, live });
     // Without parts the start gives the wallpaper and visualizer.enabled; others are named, and a start naming the
     // visualizer refuses a mistake in its section: found before the stop, which would leave no daemon at all. The preset in force goes to
     // the new daemon's command line, which starts on it: no request after the start that a slow switch could outlast.
@@ -220,7 +223,7 @@ export class DisplayService {
     await this.stop({});
     await this.start({
       ...(same ? {} : { wallpaper, visualizer }), ...(visualizer && preset !== (section.preset ?? null) ? { preset } : {}),
-      ...(monitorPresets ? { monitorPresets } : {}), ...(monitorsOff.length ? { monitorsOff } : {})
+      ...(monitorPresets ? { monitorPresets } : {}), ...(monitorsOff.length ? { monitorsOff } : {}), ...(live ? { live } : {})
     });
     return { from: state.version ?? null };
   }
@@ -229,7 +232,7 @@ export class DisplayService {
   // exit, which Restart=on-failure leaves) and run on in this command's cgroup, out of `systemctl --user stop`'s reach,
   // with the unit's next start refused on daemon.lock. The unit starts it on the config, so the parts and preset in
   // force come back as requests once it runs.
-  async restartUnit(state, { wallpaper, visualizer, preset, section, monitorPresets, monitorsOff = [] }) {
+  async restartUnit(state, { wallpaper, visualizer, preset, section, monitorPresets, monitorsOff = [], live }) {
     await this.exec('systemctl', ['--user', 'restart', DAEMON_UNIT]);
     let current = null;
     const deadline = Date.now() + this.timeout;
@@ -240,7 +243,7 @@ export class DisplayService {
       await sleep(100);
     }
     if (!current) throw new Error(`${DAEMON_UNIT} restarted, but no daemon came up; see ${displayPath(this.config.get().paths.logfile)}`);
-    await this.follow(current, { wallpaper, visualizer, preset, section, monitorPresets, monitorsOff });
+    await this.follow(current, { wallpaper, visualizer, preset, section, monitorPresets, monitorsOff, live });
     return { from: state.version ?? null, unit: DAEMON_UNIT };
   }
 
@@ -259,12 +262,12 @@ export class DisplayService {
     const wallpaper = parts ? parts.includes('wallpaper') : current.wallpaper !== false;
     const visualizer = parts ? parts.includes('visualizer') : Boolean(current.visualizer?.enabled);
     const preset = options.preset !== undefined ? options.preset : (chosenPreset(current) ?? section.preset ?? null);
-    current = await this.follow(current, { wallpaper, visualizer, preset, section, monitorPresets: options.monitorPresets, monitorsOff: options.monitorsOff ?? [] });
+    current = await this.follow(current, { wallpaper, visualizer, preset, section, monitorPresets: options.monitorPresets, monitorsOff: options.monitorsOff ?? [], live: options.live });
     return { action: 'started', state: current, unit: DAEMON_UNIT };
   }
 
-  // Asks a daemon its unit started for the parts, preset, monitors off and monitor presets wanted; returns its state
-  async follow(current, { wallpaper, visualizer, preset, section, monitorPresets, monitorsOff = [] }) {
+  // Asks a daemon its unit started for the parts, preset, monitors off, monitor presets and unsaved changes wanted; returns its state
+  async follow(current, { wallpaper, visualizer, preset, section, monitorPresets, monitorsOff = [], live = {} }) {
     const parts = {};
     if ((current.wallpaper !== false) !== wallpaper) parts.wallpaper = wallpaper;
     if (Boolean(current.visualizer?.enabled) !== visualizer) parts.visualizer = visualizer;
@@ -280,6 +283,10 @@ export class DisplayService {
         const wanted = monitorPresets[monitor] ?? null;
         if ((now[monitor] ?? null) !== wanted) current = await this.send(current, { monitor_preset: { monitor, preset: wanted } });
       }
+    }
+    // Last, since they are changes to those presets
+    for (const [instance, changes] of Object.entries(live)) {
+      if (current) current = await this.send(current, { visualizer_set: { instance, changes } });
     }
     return current;
   }

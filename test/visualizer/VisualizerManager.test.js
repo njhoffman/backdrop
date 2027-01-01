@@ -3877,6 +3877,17 @@ describe('VisualizerManager', () => {
     expect(order(bars, page(null))).to.deep.equal(['bars', 'page']);
   });
 
+  it('starts with the unsaved changes of the daemon before, and without ones that no longer go with the config', async () => {
+    expect(manager.keepLive({ main: { opacity: 0.3 } })).to.equal(true);
+    await manager.configure();
+    await manager.sync();
+    expect(manager.settings.instances[0].opacity).to.equal(0.3);
+    expect(manager.summary().live).to.deep.equal({ main: { opacity: 0.3 } });
+    expect(manager.keepLive({ main: { opacity: 7 } })).to.equal(false);
+    expect(manager.live).to.deep.equal({ main: { opacity: 0.3 } });
+    await manager.stop();
+  });
+
   it('moves a page under the visualizers when its veil is turned on live, and back over them without it', async () => {
     config.set('visualizer.instances', [{ name: 'bars' }, { name: 'lyrics', engine: 'sleeve' }]);
     windows = new Map([['^backdrop-visualizer-DP-3-bars$', 0x3400002], ['^backdrop-visualizer-DP-3-lyrics$', 0x3800002]]);

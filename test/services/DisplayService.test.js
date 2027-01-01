@@ -444,6 +444,29 @@ describe('DisplayService', () => {
       expect(sent).to.deep.equal([{ monitor_preset: { monitor: 'DP-0', preset: null } }, { monitor_preset: { monitor: 'HDMI-0', preset: 'lyrics-stage' } }]);
     });
 
+    it('carries the menu\'s unsaved changes across a restart, as a flag or as requests to the unit\'s daemon', async () => {
+      config.set('visualizer.enabled', true);
+      const live = { 'lyrics@DP-0': { sleeve: { lyrics_background: '#000000a0' } }, bars: { opacity: 0.4 } };
+      const visualizer = { enabled: true, preset: null, live };
+      const spawned = [];
+      const service = make({ exec: sinon.stub().rejects(new Error('inactive')), kill: sinon.stub(), timeout: 0 });
+      service.spawnProcess = (file, args) => { spawned.push(args.slice(1)); return { unref() {}, on() {}, exitCode: null, signalCode: null, pid: 5 }; };
+      service.stop = async () => { await fs.remove(path.join(dir, 'state.json')); return { action: 'stopped' }; };
+      await writeDaemonState(dir, { pid: process.pid, version: '2.94.0', wallpaper: true, visualizer });
+      await service.restartDaemon(await readState(dir));
+      expect(spawned).to.deep.equal([['daemon', '--visualizer-live', JSON.stringify(live)]]);
+
+      const sent = [];
+      const exec = async (file, args) => {
+        if (args.includes('restart')) await writeDaemonState(dir, { pid: process.ppid, version: '2.94.3', wallpaper: true, visualizer: { enabled: true, preset: null, live: {} } });
+        return '';
+      };
+      const unit = make({ exec, kill: sinon.stub(), timeout: 2000, sendRequest: async (runtime, current, change) => { sent.push(change); return current; } });
+      await writeDaemonState(dir, { pid: process.pid, version: '2.94.0', wallpaper: true, visualizer });
+      await unit.restartDaemon(await readState(dir));
+      expect(sent).to.deep.equal(Object.entries(live).map(([instance, changes]) => ({ visualizer_set: { instance, changes } })));
+    });
+
     it('leaves a daemon and web server on this version alone with --if-stale, and says when none runs', async () => {
       const service = make({ kill: sinon.stub() });
       service.stop = sinon.stub();

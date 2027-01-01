@@ -40,6 +40,19 @@ function parseMonitorPresets(text) {
   return value;
 }
 
+// --visualizer-live: a JSON mapping of instance names to the changes made to each
+function parseLive(text) {
+  const isMapping = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+  let value = null;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    // Refused below
+  }
+  if (!isMapping(value) || !Object.values(value).every(isMapping)) throw new Error(`--visualizer-live takes a JSON mapping of visualizers to their changes, not ${text}`);
+  return value;
+}
+
 const hidesWallpaperOn = ({ visualizer }, name) => Boolean(visualizer?.hiddenWallpapers?.includes(name) ?? visualizer?.hidesWallpaper);
 
 // Why the wallpaper is off on some or every monitor for the looks shown there, or '' (state.json visualizer)
@@ -89,6 +102,8 @@ export class DisplayCommand {
         ...(options.preset === undefined ? {} : { preset: options.preset === false ? null : options.preset }),
         // --monitor-presets JSON: the monitors' own presets in force before (backdrop restart)
         ...(options.monitorPresets === undefined ? {} : { monitorPresets: parseMonitorPresets(options.monitorPresets) }),
+        // --visualizer-live JSON: the menu's changes not saved (backdrop restart)
+        ...(options.visualizerLive === undefined ? {} : { live: parseLive(options.visualizerLive) }),
         // --monitors-off A,B: the monitors backdrop was off on (backdrop restart)
         ...(options.monitorsOff === undefined ? {} : { monitorsOff: options.monitorsOff.split(',').filter(Boolean) })
       });

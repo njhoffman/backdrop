@@ -450,7 +450,7 @@ export class Daemon {
 
   // preset: the visualizer preset to start on (null for none), as `backdrop restart` passes the one in force; a preset
   // kept for the screensaver is not taken, since the screensaver is off at start
-  async startUp({ wallpaper = true, visualizer = null, preset, monitorPresets, monitorsOff } = {}) {
+  async startUp({ wallpaper = true, visualizer = null, preset, monitorPresets, monitorsOff, live } = {}) {
     this.rotateLog();
     // A daemon that died without stopping leaves its wallpapers and visualizers running; end them first
     await this.reap(this.runtimeDir);
@@ -499,6 +499,7 @@ export class Daemon {
       this.visualizers.monitorPresets = Object.fromEntries(Object.entries(monitorPresets).filter(([, name]) => names.includes(name)));
       this.logger.info('Starting on the monitors\' own presets in force before', { monitorPresets });
     }
+    if (live && this.visualizers.keepLive(live)) this.logger.info('Starting with the changes not saved before', { live });
     await this.screensaver.begin();
     this.power.begin();
     await this.load.begin();

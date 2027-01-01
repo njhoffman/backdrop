@@ -191,6 +191,7 @@ class BackdropApp {
       .addOption(new Option('--no-preset').hideHelp())
       .addOption(new Option('--monitor-presets <json>').hideHelp())
       .addOption(new Option('--monitors-off <names>').hideHelp())
+      .addOption(new Option('--visualizer-live <json>').hideHelp())
       .action(this.action(options => display.daemon(options)));
 
     const partOptions = command => command
