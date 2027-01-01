@@ -64,6 +64,8 @@ export const PANEL_THEME = fileURLToPath(new URL('../../share/rofi/backdrop-pane
 export const FORK_THEME = fileURLToPath(new URL('../../share/rofi/backdrop-fork.rasi', import.meta.url));
 // The banner for a preset without a screenshot yet, the shape of one, so the window keeps its size as the highlight moves
 export const NO_SHOT = fileURLToPath(new URL('../../share/rofi/no-shot.png', import.meta.url));
+// The banner for a button with no picture to come (random, only this folder) in a menu whose others have one
+export const NO_PICTURE = fileURLToPath(new URL('../../share/rofi/no-picture.png', import.meta.url));
 
 // The rofi fork's (njhoffman/rofi) build that has everything forkView uses: per-row details (nh.16), breadcrumbs (nh.17),
 // per-row previews (nh.18), row steps (nh.22), disabled rows (nh.23), and details kept while the pointer is over a
@@ -748,7 +750,8 @@ const DETAILS_MAX = 8;
 // (detailsMarkup) with the menu's message under them, the path to the menu is a breadcrumb a click goes back along
 // ({ crumb }), the status is a line under it, disabled buttons are rofi's, and buttons with a step change with Left
 // and Right ({ step, index }). A menu whose buttons have pictures of their own (entry.preview, a preset's screenshot)
-// shows the highlighted one's as its banner, the item's for those without; else the banner is the item's picture.
+// shows the highlighted one's as its banner, for those without the menu's (menu.preview) or NO_PICTURE, so the window
+// keeps its size; else the banner is the item's picture.
 export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEME, { persist = false, relayout = false, prefixSort = false, inputEvents = false, multiSelect = false, multiKept = false, flash = false, edgeScroll = false, closedHook = () => [], connect, socketPath, resignal } = {}) {
   const keptRofi = persist ? new KeptRofi({ spawnProcess, connect, socketPath, resignal }) : null;
   const view = menu => {
@@ -775,7 +778,7 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
       multi,
       info: flashes ? rowInfo(menu, entry) : null,
       details: detailsMarkup(entry, message, detailLines),
-      preview: pictures ? entry.preview ?? menu.preview ?? null : null
+      preview: pictures ? entry.preview ?? menu.preview ?? NO_PICTURE : null
     }));
     const rows = rowsOf();
     const path = (menu.path ?? [menuTitle(menu)]).map(part => String(part).replace(/\//g, '∕')).join('/');
@@ -3289,6 +3292,8 @@ export class MenuCommand {
       const menu = { prompt: 'load', ...(listing ? { id: 'load layouts' } : {}), crumb: 'presets', title: crumbs('presets'), message: escapeMarkup(keys ? `${hint}  (${keys})` : hint),
         columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY, ...(this.fork ? [] : [INSPECT_KEY]), ...(deletable.length ? [DELETE_KEY] : []), ...RATINGS.map(String)], filter: true,
         details: index => (index >= offset && !listing ? this.presetDetailsOf(values[index - offset], about(values[index - offset])) : null) };
+      // The buttons above the presets show the one in force
+      if (this.fork) menu.preview = about(current ?? all).shot?.path ?? NO_SHOT;
       if (highlighted !== undefined) menu.selected = Math.max(0, values.indexOf(highlighted)) + offset;
       if (listing) menu.selected = Math.max(0, layouts.findIndex(([id]) => id === (listed ?? layoutOf[current]))) + offset;
       highlighted = undefined;

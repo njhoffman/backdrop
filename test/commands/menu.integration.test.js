@@ -7,7 +7,7 @@ import os from 'os';
 import path from 'path';
 import sinon from 'sinon';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
-import { FLASH_SINCE, FORK_SINCE, FORK_THEME, forkView, LAYOUT_SINCE, MenuCommand, minimalView, panelView, rofiFork } from '../../src/commands/MenuCommand.js';
+import { FLASH_SINCE, FORK_SINCE, FORK_THEME, forkView, LAYOUT_SINCE, MenuCommand, minimalView, NO_SHOT, panelView, rofiFork } from '../../src/commands/MenuCommand.js';
 import { makeConfig, silentLogger, writeDaemonState } from '../helpers/fakes.js';
 import { canRun } from '../helpers/require.js';
 
@@ -722,6 +722,26 @@ async function startXvfb(attempts = 3) {
       }
       expect(shots[1]).to.equal(shots[0]);
       expect(runs.map(run => run.stderr).join('')).to.equal('');
+    });
+
+    it('keeps the window where it is as the highlight moves between buttons with and without pictures', async () => {
+      const picture = path.join(dir, 'wide.jpg');
+      execFileSync('convert', ['-size', '960x520', 'gradient:#204060-#60a0c0', picture]);
+      const view = forkView([], spawnRofi);
+      const { result } = await startShown(() => view(menu({ preview: null, columns: 1,
+        entries: [{ icon: null, label: 'random' }, { icon: null, label: 'ring', preview: picture }, { icon: null, label: 'wave', preview: NO_SHOT }] })));
+      const place = () => xdotool(['getwindowgeometry', '--shell', rofiWindow()]).split('\n').filter(line => /^(Y|HEIGHT)=/.test(line)).join(' ');
+      await sleep(500);
+      const places = [place()];
+      for (const key of ['Down', 'Down', 'Up', 'Up']) {
+        xdotool(['key', key]);
+        await sleep(400);
+        places.push(place());
+      }
+      await pressUntilClosed(runs.at(-1), 'Escape');
+      await result;
+      cleanStderr();
+      expect(new Set(places).size, places.join(', ')).to.equal(1);
     });
 
     it('draws every customize menu, the lyrics slot and the presets with their screenshots', async () => {

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.144.2] - 2027-01-01
+
+### Fixed
+
+- Menus with pictures, as load preset, no longer jump up and down as the highlight moves between buttons with and without one. In load preset the buttons above the
+  presets show the screenshot of the preset in force; elsewhere, as `only this folder` in a projectM folder, a plain placeholder.
+
 ## [3.144.1] - 2027-01-01
 
 ### Fixed

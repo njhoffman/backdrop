@@ -10,7 +10,7 @@ import path from 'path';
 import sinon from 'sinon';
 import { execFileSync, spawnSync } from 'child_process';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
-import { askText, closedHookArgs, colorSwatch, crumbs, FORK_THEME, forkKeys, forkLayout, forkView, keptEvent, LAYOUT_SINCE, EDGE_SCROLL_SINCE, MenuCommand, menuKeys, minimalView, NO_SHOT, openRofis, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
+import { askText, closedHookArgs, colorSwatch, crumbs, FORK_THEME, forkKeys, forkLayout, forkView, keptEvent, LAYOUT_SINCE, EDGE_SCROLL_SINCE, MenuCommand, menuKeys, minimalView, NO_PICTURE, NO_SHOT, openRofis, panelView, PANEL_THEME, rofiFork } from '../../src/commands/MenuCommand.js';
 import { setMode, setModeHold } from '../../src/display/Playlist.js';
 import { readNextFilters } from '../../src/display/nextFilters.js';
 import { stillFor, thumbnailFor, THUMBNAIL_TIMEOUT_MS } from '../../src/library/thumbnail.js';
@@ -593,6 +593,16 @@ describe('MenuCommand', () => {
       expect(rows[1]).to.include(`\x1fpreview\x1f${NO_SHOT}`);
       expect(rows[2]).to.include('\x1fpreview\x1f/t/1 "x".jpg');
       expect(calls[0].args).to.include('mainbox { children: [ "preview", "inputbar", "info", "listview" ]; }');
+    });
+
+    it('fork: a button without a picture shows a plain one where the menu has none either, and none where no button has', async () => {
+      const first = fakeSpawn(0, '0 \n');
+      await forkView([], first.spawn)({ ...menu, preview: null, entries: [{ label: 'random' }, { label: 'ring', preview: '/shots/ring.jpg' }] });
+      expect(first.calls[0].input().split('|')[0]).to.include(`\x1fpreview\x1f${NO_PICTURE}`);
+      expect(await fs.pathExists(NO_PICTURE)).to.equal(true);
+      const second = fakeSpawn(0, '0 \n');
+      await forkView([], second.spawn)({ ...menu, preview: null, entries: [{ label: 'random' }] });
+      expect(second.calls[0].input()).to.not.include('\x1fpreview');
     });
 
     describe('the workspace hook (closedHookArgs, nh.50)', () => {
@@ -2060,9 +2070,9 @@ describe('MenuCommand', () => {
       const thumbs = path.join(runtime, 'thumbs');
       config.set('paths.thumbnails', thumbs);
       await fs.outputFile(path.join(thumbs, 'visualizer-ring.jpg'), 'jpeg');
-      picks = ['load preset ▸', 'wave', null, null, null];
+      picks = ['load preset ▸', 'wave', 'ring', null, null, null];
       await open({ fork: true }).open({ page: 'visualizer' });
-      const [grid, tried] = shown.filter(menu => menu.prompt === 'load');
+      const [grid, tried, ring] = shown.filter(menu => menu.prompt === 'load');
       expect(grid.keys).to.not.include('i');
       expect(grid.message).to.not.include('i describes');
       expect(entryOf(grid, 'ring')).to.include({ preview: path.join(thumbs, 'visualizer-ring.jpg') });
@@ -2072,6 +2082,8 @@ describe('MenuCommand', () => {
       expect(entryOf(grid, 'wave').about).to.include('No screenshot yet');
       expect(entryOf(tried, 'keep').about).to.include('keeps wave');
       expect(grid).to.include({ crumb: 'presets' });
+      // The buttons above the presets show the one in force: none, wave (no screenshot yet), then ring
+      expect([grid, tried, ring].map(item => item.preview)).to.deep.equal([NO_SHOT, NO_SHOT, path.join(thumbs, 'visualizer-ring.jpg')]);
     });
 
     // A swirl look's i also says how its cover moves and what the long look at it showed

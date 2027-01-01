@@ -510,6 +510,11 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 
 ## Visualizer menu and galleries
 
+- [ ] **Menu tests time out on a busy machine.** (p3) [test] (added 2027-01-01) At a load of 12 to 23 on 8 CPUs, 2 s is too short for the preset menus and completion, and 30 s for `draws every customize menu` (43 s)
+  They pass with `--timeout 30000` and 150 s. `test/commands/MenuCommand.test.js`, `CompletionCommand.test.js`, `test/visualizer/settings.test.js`, `menu.integration.test.js`:
+  raise the limits, and have a timed-out menu test stop pressing keys once its Xvfb is gone (`xdotool: Can't open display`).
+- [x] **Menus with pictures jump as the highlight moves.** (p2) [bug] (added 2027-01-01) (done 2027-01-01 05:19) A button without a picture hid the banner, and the window grew by 249px on the next
+  one with. `forkView` gives those the menu's picture or `share/rofi/no-picture.png`, and the theme keeps the banner's room.
 - [x] **glava 1.58's settings and module, and presets that use them.** (p2) [contract] (added 2026-12-31) (done 2026-12-31 19:10) The waterfall module, `low_hz`/`high_hz`,
   `palette.mode: channels`, and fifteen built-in presets (`docs/specs/visualizer.md`).
 - [x] **GLava's wave has a BRIGHTEN setting backdrop does not offer.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 19:10) New in the glava

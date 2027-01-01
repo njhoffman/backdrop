@@ -1109,7 +1109,9 @@ word style, ease and sung color and glow (`stepChoice` through the choices), and
 `step(delta)` and draws the menu again on the same button: the highlight in each menu (by id) starts on the button last
 picked or stepped. Disabled buttons are rofi's own state (`\0disabled`), highlighted but inert. A menu with a picture
 shows it in a box (`box-banner`, its background); one whose buttons have their own (the presets) uses rofi's preview
-widget, the highlighted button's picture (`\0preview`), 225px high; one with neither has no banner.
+widget, the highlighted button's picture (`\0preview`), 225px high; one with neither has no banner. There a button without
+a picture shows the menu's (in load preset the screenshot of the preset in force), else `share/rofi/no-picture.png`, and
+`hide-empty: false` keeps the banner's room, so the window never changes size as the highlight moves.
 
 `save auto` (`saveAutoMenu`) makes a rule giving the preset in force to a moment: one button per condition (view,
 monitor, lyrics, music, the image followed, an image tag), each starting from what the automatic preset saw last (`state.json`
