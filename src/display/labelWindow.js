@@ -17,6 +17,11 @@ const WORDS_COLOR = '0xd5dbe5';
 const LIT_BOXES = { done: [0x9e, 0xe6, 0xa0], failed: [0xff, 0x7b, 0x72] };
 const KEY_ROOM = 1.7;
 const KEY_COLUMNS = 4;
+// The preset panel's: its name, the room before a fact, and its bars and swatches, in font sizes
+const TITLE_COLOR = '0xffd166';
+const FACT_ROOM = 6;
+const BAR = { width: 11, height: 0.4, full: [0x00, 0xd7, 0xaf, 255], empty: [0xd5, 0xdb, 0xe5, 56] };
+const SWATCH = { width: 2.4, height: 0.95, apart: 0.4 };
 const FIGURES = { cpu: ['cpu', 2.2], gpu: ['gpu', 2.3], memory: ['mem', 2.9] };
 const BACKING = { red: 10, green: 13, blue: 18, alpha: 0.62 };
 const RENDER_TIMEOUT_MS = 15_000;
@@ -75,16 +80,46 @@ export function shuffleIcon({ font, line }) {
   return { width: size, data };
 }
 
+// A piece as high as a line, with boxes in its middle: [{ width, color: [r, g, b, a] }], one over the other from the left
+export function boxPiece(boxes, height, line) {
+  const width = Math.max(...boxes.map(box => box.width));
+  const data = Buffer.alloc(width * line * BYTES);
+  const top = Math.round((line - height) / 2);
+  for (const box of boxes) {
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < box.width; x++) if (inRounded(x, y, box.width, height, Math.min(height, box.width) / 4)) data.set(box.color, ((top + y) * width + x) * BYTES);
+    }
+  }
+  return { width, data };
+}
+
 // The pieces each line is made of, each with the x it starts at:
 // [kind, name] a look's, and with 'shuffle' as its fourth the icon after the name (after the kind for random); ['fps', number, name] a frame rate, its digits under the others' and the name dimmed (kind
 // null under the first); ['usage', { cpu, gpu, memory }] the machine's figures after their words, each in a room of its own
 // ['keys', [{ text, lit }], words] keys and what they do, a lit one in a box
+// ['title', text]; ['fact', name, text, color]; ['bar', name, share, text] with a bar filled by its share (0 to 1);
+// ['swatches', name, [#rrggbb]]
 function piecesOf(line, sizes) {
   const [kind, value, note, mark] = line;
   if (kind === 'keys') {
     const room = Math.round(sizes.font * KEY_ROOM);
     const keys = value.map(({ text, lit }, index) => ({ text, color: lit ? LIT_TEXT : KEY_COLOR, x: index * room + Math.round(sizes.font * 0.4), box: LIT_BOXES[lit] }));
     return [...keys, { text: note, color: WORDS_COLOR, x: value.length ? room * KEY_COLUMNS + sizes.gap : 0 }];
+  }
+  if (kind === 'title') return [{ text: value, color: TITLE_COLOR, x: 0 }];
+  if (kind === 'fact' || kind === 'bar' || kind === 'swatches') {
+    const name = { text: value, color: DIM_COLOR, x: 0 };
+    const x = Math.round(sizes.font * FACT_ROOM);
+    if (kind === 'fact') return [name, { text: note, color: mark ?? WORDS_COLOR, x }];
+    if (kind === 'swatches') {
+      const width = Math.round(sizes.font * SWATCH.width);
+      const box = color => boxPiece([{ width, color: [...Buffer.from(color.slice(1), 'hex'), 255] }], Math.round(sizes.font * SWATCH.height), sizes.line);
+      return [name, ...note.map((color, index) => ({ picture: box(color), x: x + index * (width + Math.round(sizes.font * SWATCH.apart)) }))];
+    }
+    const width = Math.round(sizes.font * BAR.width);
+    const full = Math.round(width * note);
+    const picture = boxPiece([{ width, color: BAR.empty }, ...(full ? [{ width: full, color: BAR.full }] : [])], Math.round(sizes.font * BAR.height), sizes.line);
+    return [name, { picture, x }, { text: mark, color: NUMBER_COLOR, x: x + width + sizes.gap }];
   }
   if (kind === 'usage') {
     let x = 0;
@@ -186,7 +221,7 @@ function fillBox(rgba, canvas, { picture, x, y, line, around, radius }, color) {
 export async function renderLabel(lines, monitor, { draw = drawWithFfmpeg, minWidth = 0, drawn = drawnPieces } = {}) {
   const sizes = labelSizes(monitor);
   const pieces = lines.flatMap((line, row) => piecesOf(line, sizes).map(piece => ({ ...piece, row, key: JSON.stringify([sizes.font, piece.color, piece.text]) })));
-  const missing = [...new Map(pieces.filter(piece => !piece.icon && !drawn.has(piece.key)).map(piece => [piece.key, piece])).values()];
+  const missing = [...new Map(pieces.filter(piece => !piece.icon && !piece.picture && !drawn.has(piece.key)).map(piece => [piece.key, piece])).values()];
   if (missing.length) {
     const { args, width } = textArguments(missing, sizes);
     const rgba = await draw(args);
@@ -197,6 +232,7 @@ export async function renderLabel(lines, monitor, { draw = drawWithFfmpeg, minWi
   let end = 0;
   const placed = pieces.map(piece => {
     if (piece.icon) return { picture: icon, row: piece.row, x: end + piece.after };
+    if (piece.picture) return piece;
     const picture = drawn.get(piece.key);
     drawn.delete(piece.key);
     drawn.set(piece.key, picture);
@@ -223,9 +259,9 @@ const FADE_MS = 500;
 
 // The label windows, one per monitor, over one X connection that lasts while any shows: the windows end with it
 export class LabelWindows {
-  // title: the windows' name; middle: in the middle of the monitor rather than at its bottom right
-  constructor({ sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), title = 'backdrop info label', middle = false } = {}) {
-    Object.assign(this, { sleep, title, middle });
+  // title: the windows' name; middle or left: in the middle of the monitor or at its bottom left, rather than at its bottom right
+  constructor({ sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), title = 'backdrop info label', middle = false, left = false } = {}) {
+    Object.assign(this, { sleep, title, middle, left });
     // Called when the connection goes, and every window with it, without close
     this.onLost = () => {};
     this.x = null;
@@ -281,7 +317,7 @@ export class LabelWindows {
 
   placeOn(monitor, { width, height, margin }) {
     if (this.middle) return { x: monitor.x + Math.round((monitor.width - width) / 2), y: monitor.y + Math.round((monitor.height - height) / 2) };
-    return { x: monitor.x + monitor.width - width - margin, y: monitor.y + monitor.height - height - margin };
+    return { x: this.left ? monitor.x + margin : monitor.x + monitor.width - width - margin, y: monitor.y + monitor.height - height - margin };
   }
 
   // Another picture in the window a monitor has, which keeps its place among the others; nothing without one

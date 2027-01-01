@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.147.0] - 2027-01-01
+
+### Added
+
+- `I` on an empty workspace shows what milkglass has found about the projectM preset, at the bottom left of the monitor: your
+  rating and the one in its file, its traits, colors and measures. It follows the preset, and stays until `I` is pressed again.
+
 ## [3.146.0] - 2027-01-01
 
 ### Added

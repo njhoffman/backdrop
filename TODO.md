@@ -510,6 +510,8 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 
 ## Visualizer menu and galleries
 
+- [x] **A panel of what is known of the projectM preset.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 07:14) Its ratings, traits, colors and measures, which
+  only milkglass-gallery shows. `I` on an empty workspace, until `I` again (`daemon/PresetPanel.js`).
 - [x] **A shuffle icon on the info label for what is randomized.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 06:56) After each
   name that changes by itself, and beside the random lines.
 - [x] **Random presets for one monitor never come.** (p1) [bug] (added 2027-01-01) (done 2027-01-01 06:49) `Randomizer.pickPreset` calls `some` on

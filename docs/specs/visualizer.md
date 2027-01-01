@@ -622,6 +622,10 @@ The panel (`daemon/KeysPanel.js`) is drawn and shown as the info label is, in th
 open while keys are pressed: the key's letter or number is lit in a box while its action runs and 0.3 s more, red when nothing came of it. Escape, `q` or
 `?` closes it, and so does a window that takes the focus, since the keys then go there.
 
+`I` shows what milkglass has found about the projectM preset showing, at the bottom left of the monitor (`daemon/PresetPanel.js`): your rating and the one in
+its file, its traits, its main colors, a bar for each measure (full where milkglass-gallery's is) and how long it takes. It follows the preset and its
+rating, and stays until `I` is pressed again, whatever takes the focus; on another monitor, `I` brings it there. A preset that `milkglass --analyze` has not seen says so.
+
 Nothing is grabbed for them (`src/display/FocusKeys.js`): with no window to focus, i3 gives the focus to a window of its own, which `_NET_SUPPORTING_WM_CHECK`
 names, and backdrop selects that window's key presses. So i3's bindings and modes, rofi and a lock screen take their keys first, and what is
 typed into a window is never seen. Under a window manager that does not do this the keys do nothing.

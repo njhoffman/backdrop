@@ -418,8 +418,8 @@ export class Daemon {
         return wanted ? this.nowPlaying.use('pulse') : this.nowPlaying.release('pulse');
       },
       // No label or panel in a preset's screenshot
-      beforeShot: () => Promise.all([this.infoLabel.hold(true), this.keys.panel.hold(true)]),
-      afterShot: () => Promise.all([this.infoLabel.hold(false), this.keys.panel.hold(false)]),
+      beforeShot: () => Promise.all([this.infoLabel.hold(true), this.keys.hold(true)]),
+      afterShot: () => Promise.all([this.infoLabel.hold(false), this.keys.hold(false)]),
       onState: () => { this.writeState().catch(error => this.logger.warn('Failed to write the state', { error: error.message })); },
       onPreset: preset => this.notifyPreset(preset).catch(error => this.logger.warn('Notification failed', { error: error.message })),
       onSoftware: () => { this.writeState().catch(error => this.logger.warn('Failed to write the state', { error: error.message })); },
@@ -1958,6 +1958,7 @@ export class Daemon {
     await fs.rename(temporary, file);
     // Not awaited: drawing it takes a moment, and placing it writes the state again
     this.infoLabel.update();
+    this.keys.preset.update();
   }
 
   async stop() {

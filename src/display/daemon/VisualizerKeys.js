@@ -5,6 +5,7 @@ import { presetsOf, sameKind } from '../../visualizer/settings.js';
 import { FocusKeys } from '../FocusKeys.js';
 import { run as defaultRun } from '../Monitors.js';
 import { KeysPanel } from './KeysPanel.js';
+import { PresetPanel } from './PresetPanel.js';
 import { reservedPresets } from './Screensaver.js';
 
 // What changes by itself, a switch each: two of them the presets, by which group those are of
@@ -14,17 +15,18 @@ const RATINGS = [0, 1, 2, 3];
 const CLOSING = ['Escape', 'q'];
 
 // The keys of the visualizer, for a Daemon (passed in), on an empty workspace (FocusKeys): ? a panel of the keys there are (KeysPanel), which
-// Escape, q or ? closes, N and P the next and previous preset of its group, 0 to 3 a rating for the preset, with Shift for the projectM
+// Escape, q or ? closes, I what is known of the projectM preset (PresetPanel) until I is pressed again, N and P the next and previous preset of its group, 0 to 3 a rating for the preset, with Shift for the projectM
 // preset. B, L, G and S switch on and off what changes by itself: backdrop presets, those with lyrics, GLava's and the styles of the
 // lyric text; R and M have it change with every song or every minute, and O stops all of it. Letters take Shift, so that none is hit by chance. They are for
 // the focused monitor: its own preset when it has one, else the one for every monitor. display.keys: false turns them off.
 export class VisualizerKeys {
-  constructor(daemon, { keys = options => new FocusKeys(options), panel = options => new KeysPanel(daemon, options), run = defaultRun } = {}) {
+  constructor(daemon, { keys = options => new FocusKeys(options), panel = options => new KeysPanel(daemon, options), preset = () => new PresetPanel(daemon), run = defaultRun } = {}) {
     Object.assign(this, { daemon, run });
     this.busy = false;
     // How often what is switched on changes: as what was on last
     this.every = 'song';
     this.panel = panel({ rows: monitor => this.rowsOn(monitor) });
+    this.preset = preset();
     this.keys = keys({ logger: daemon.logger, onKey: press => this.pressed(press), onLeave: () => this.panel.close() });
   }
 
@@ -35,7 +37,12 @@ export class VisualizerKeys {
 
   async end() {
     this.keys.stop();
-    await this.panel.close();
+    await Promise.all([this.panel.close(), this.preset.close()]);
+  }
+
+  // Both panels off the screen while a screenshot of a preset is taken, and back after
+  hold(held) {
+    return Promise.all([this.panel.hold(held), this.preset.hold(held)]);
   }
 
   // What the panel lists on a monitor: [[{ id, text }], words]. Only what would do something there
@@ -44,6 +51,7 @@ export class VisualizerKeys {
     if (!this.daemon.visualizers.active) return [[[], 'The visualizer is off'], close];
     const key = text => ({ id: text, text });
     return [
+      ...(this.projectmOn(monitor) || this.preset.monitor === monitor ? [[[key('I')], `${this.preset.monitor === monitor ? 'hide' : 'show'} what is known of the projectM preset`]] : []),
       [[key('N')], 'next preset'],
       [[key('P')], 'previous preset'],
       [RATINGS.map(rating => key(String(rating))), 'rate the preset'],
@@ -65,7 +73,8 @@ export class VisualizerKeys {
     this.busy = true;
     try {
       const monitor = await this.focused(press);
-      if (!monitor || !this.daemon.visualizers.active) return;
+      // The preset panel closes also once there is no preset
+      if (!monitor || (!this.daemon.visualizers.active && !(found.id === 'I' && this.preset.isOpen))) return;
       // It goes where the keys do
       if (this.panel.isOpen && this.panel.monitor !== monitor) this.panel.open(monitor);
       await this.panel.light(found.id, () => this.daemon.enqueue(async () => {
@@ -93,8 +102,14 @@ export class VisualizerKeys {
     if (key === 'N' || key === 'P') return { id: key, action: monitor => this.step(monitor, key === 'N' ? 1 : -1) };
     if (Object.hasOwn(RANDOM_KEYS, key ?? '')) return { id: key, action: monitor => this.switchRandom(monitor, key) };
     if (Object.hasOwn(EVERY_KEYS, key ?? '')) return { id: key, action: monitor => this.randomEvery(monitor, EVERY_KEYS[key]) };
+    if (key === 'I') return { id: key, action: monitor => this.togglePreset(monitor) };
     if (key === 'O') return { id: key, action: monitor => this.randomOff(monitor) };
     return null;
+  }
+
+  // Closed where it shows, else shown on this monitor in place of another
+  togglePreset(monitor) {
+    return this.preset.monitor === monitor ? this.preset.close() : this.preset.open(monitor);
   }
 
   // The monitor of i3's focused workspace, else the one under the pointer; null when backdrop does not show it

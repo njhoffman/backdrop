@@ -1710,6 +1710,7 @@ export class VisualizerManager {
           // milkglass shows another projectM preset
           entry.projectm = { ...entry.projectm, file: event.file, rating: event.rating ?? null, problem: null };
           entry.numbers = event.numbers ?? null;
+          entry.analysis = presetAnalysis(event);
           this.applyLevel(entry);
           this.keepProjectm(entry);
           this.logger.debug('projectM preset', { monitor: entry.monitor.name, instance: entry.instance.name, file: event.file, loadMs: event.load_ms });
@@ -2461,6 +2462,16 @@ export class VisualizerManager {
         ...(entry.adapter.takesCommands ? { projectm: this.describeProjectm(entry) } : {})
       }];
     });
+  }
+
+  // The projectM preset milkglass shows on a monitor, with what it found about it: { preset, rating, traits, colors, numbers
+  // (null when not analyzed) }; null for none
+  projectmOn(name) {
+    const entry = (this.settings?.instances ?? []).map(instance => this.entries.get(entryKey(name, instance.name)))
+      .find(item => item && !item.failed && item.adapter.takesCommands && item.projectm?.file);
+    if (!entry) return null;
+    const { traits, colors } = entry.analysis ?? {};
+    return { preset: path.basename(entry.projectm.file).replace(/\.(milk|prjm)$/, ''), rating: entry.projectm.rating ?? null, traits, colors, numbers: entry.numbers ?? null };
   }
 
   // For state.json: the projectM preset showing and what can be done about it

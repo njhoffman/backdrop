@@ -302,6 +302,26 @@ describe('InfoLabel', () => {
     expect(windows.placeOn({ x: 100, y: 0, width: 1000, height: 500 }, { width: 200, height: 100, margin: 9 })).to.deep.equal({ x: 500, y: 200 });
   });
 
+  it('draws the preset panel: a bar filled by its share, and a swatch in each color', async () => {
+    const sizes = labelSizes(MONITORS[0]);
+    const draw = async args => {
+      const [, width, height] = /s=(\d+)x(\d+)/.exec(args[args.indexOf('-i') + 1]).map(Number);
+      const rgba = Buffer.alloc(width * height * 4);
+      for (let y = 0; y < height; y++) rgba.fill(255, y * width * 4, (y * width + 10) * 4);
+      return rgba;
+    };
+    const image = await renderLabel([['bar', 'motion', 0.5, '0.1'], ['swatches', 'colors', ['#102030', '#a0b0c0']]], MONITORS[0], { draw, drawn: new Map() });
+    const at = (x, row) => {
+      const from = ((sizes.pad + Math.round(sizes.line * (row + 0.5))) * image.width + sizes.pad + Math.round(x * sizes.font)) * 4;
+      return [...image.data.subarray(from, from + 3)].reverse();
+    };
+    expect(at(8, 0), 'the full part').to.deep.equal([0x00, 0xd7, 0xaf]);
+    expect(at(14, 0), 'the empty part').to.not.deep.equal([0x00, 0xd7, 0xaf]);
+    expect([at(7, 1), at(10, 1)], 'the swatches').to.deep.equal([[0x10, 0x20, 0x30], [0xa0, 0xb0, 0xc0]]);
+    const windows = new LabelWindows({ left: true });
+    expect(windows.placeOn({ x: 100, y: 0, width: 1000, height: 500 }, { width: 200, height: 100, margin: 9 })).to.deep.equal({ x: 109, y: 391 });
+  });
+
   it('keeps a name from ending its filter, and cuts the picture to the text on a rounded backing', () => {
     const { args } = textArguments([{ text: "a:b',c\\%{n}", color: '0xffffff' }], labelSizes(MONITORS[0]));
     const graph = args[args.indexOf('-i') + 1];

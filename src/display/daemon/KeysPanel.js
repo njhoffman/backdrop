@@ -27,7 +27,7 @@ export class KeysPanel {
   queue(work) {
     this.drawing = this.drawing.then(work).catch(error => {
       this.monitor = null;
-      this.daemon.logger.warn('The panel of keys failed', { error: error.message });
+      this.daemon.logger.warn(`The ${this.windows.title ?? 'panel'} failed`, { error: error.message });
     });
     return this.drawing;
   }

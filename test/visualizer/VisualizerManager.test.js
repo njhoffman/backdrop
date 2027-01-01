@@ -1936,6 +1936,19 @@ describe('VisualizerManager', () => {
           expect(spawned).to.have.length(2);
         });
 
+        it('says what milkglass found about the preset showing, for the panel', async () => {
+          await start();
+          const [name] = manager.monitors.keys();
+          expect(manager.projectmOn(name)).to.equal(null);
+          await say({ event: 'preset', file: '/p/Geiss - Swirl.milk', load_ms: 12, rating: 2, traits: ['calm'], colors: ['#102030', 'red'], numbers: { motion: 0.1 } });
+          expect(manager.projectmOn(name)).to.deep.equal({ preset: 'Geiss - Swirl', rating: 2, traits: ['calm'], colors: ['#102030'], numbers: { motion: 0.1 } });
+          await say({ event: 'rating', file: '/p/Geiss - Swirl.milk', rating: null });
+          // Nothing of the one before is left for one not analyzed
+          await say({ event: 'preset', file: '/p/b.milk', load_ms: 12 });
+          expect(manager.projectmOn(name)).to.deep.equal({ preset: 'b', rating: null, traits: [], colors: [], numbers: null });
+          expect(manager.projectmOn('elsewhere')).to.equal(null);
+        });
+
         it('steps through its presets on request and with each song, and says which it shows', async () => {
           await start();
           expect(songs).to.deep.equal([true]);
