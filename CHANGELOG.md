@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - axios 1.23, x11 4.5 and @inquirer/prompts 8.8.2.
 - `backdrop import FILE` no longer brings back an item you skipped whose file was purged from the trash: skipped stays
   skipped. The import says so (`skipped before as #12`).
+
+### Fixed
+
 - The load-preset menu highlights the preset shown, and after a try the one tried; it was on the one above.
 - `backdrop stop` while the daemon is still starting stops it, once its start is done. It said "Not running", and the
   daemon came up anyway.

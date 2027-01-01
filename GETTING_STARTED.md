@@ -254,13 +254,19 @@ visualizer:
 Several visualizers can run at once: list them under `instances`, each with a `name` and any instance
 setting (module, placement, opacity, module options); the rest of the section is their default, and the
 list order is the stacking order. Presets are named looks under `presets` that can change any of this,
-including the instances. Four ship with backdrop (`subtle`, `ring`, `wave`, `party`); `backdrop visualizer
+including the instances. Many ship with backdrop, from plain bars (`subtle`, `ring`, `wave`) to synced lyrics; `backdrop visualizer
 preset` lists them, `backdrop visualizer preset party` switches until the daemon restarts, `--next` cycles
 and `--clear` goes back to `visualizer.preset`. With `only_while_playing: true` the visualizer stops after
 `silence_grace` seconds without sound from the output it listens to, and starts again when sound returns
 (it follows the output with `pactl subscribe`, so it needs `pactl`). `wallpaper_dim: 30` dims the wallpaper
 while music plays (to at least 30, like `backdrop dim 30`) so the bars stand out, and restores each item's own dim
 once the music stops; it works with or without `only_while_playing`.
+
+`backdrop visualizer random presets song` shows another preset with every song (`gallery` and `lyrics` in place of
+`presets` change only the bars' or the lyric text's look; `now`, `off` or minutes in place of `song`).
+`backdrop visualizer label change` names what is shown at the bottom right whenever it changes. `backdrop visualizer
+shots` takes the presets' screenshots for the menu and the web page; it needs music playing and a monitor with no
+windows on it. Shell completion offers the preset names and these words, and `backdrop visualizer --help` lists them.
 
 `opacity` (0 to 1, default 0.8) sets how much of the wallpaper shows through the whole visualizer; an alpha
 in the bar colors, e.g. `'#33aacc80'`, blends the bars on top of that.

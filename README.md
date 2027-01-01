@@ -27,6 +27,8 @@ them through mpv with one IPC socket per monitor.
 - Music visualizers above the wallpaper on each monitor: GLava's bars and rings, synced lyrics and the song's cover
   through sleeve, and projectM (milkglass), placed and styled from the config, several at once, with built-in presets
 - An automatic preset that follows the music, its lyrics and the cover or wallpaper (`backdrop visualizer auto`)
+- Galleries of looks for the bars and the lyric text, random ones at once, per song or every few minutes (`backdrop
+  visualizer random`), and a label naming what is shown (`backdrop visualizer label change`)
 - Music relayed from the other machine over SSH, so its visualizers and lyrics follow what plays there (`audio_relay`)
 - A rofi menu (`backdrop menu`) and a web interface (`backdrop web`) for rating, playing, the visualizer and the config
 - Overlays from other programs (such as sleeve's lyrics) stacked above or below the visualizer, with the
