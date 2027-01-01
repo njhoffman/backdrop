@@ -1282,7 +1282,7 @@ describe('MenuCommand', () => {
       await open().open();
       const [main, customize] = [shown[1], shown[2]];
       expect(main).to.include({ prompt: 'visualizer', title: 'visualizer' });
-      expect(captions(main)).to.deep.equal(['on', 'load preset', 'randomize preset', 'auto preset', 'reset preset', 'save preset', 'save auto', 'customize', 'info label', 'monitors']);
+      expect(captions(main)).to.deep.equal(['on', 'load preset', 'randomize', 'auto preset', 'reset preset', 'save preset', 'save auto', 'customize', 'info label', 'monitors']);
       // The preset in force and the automatic one under their labels
       expect(main.entries.map(entry => entry.detail)).to.deep.equal(['visualizer', 'none', 'off', 'off', undefined, undefined, undefined, undefined, 'off', 'DP-1 as all, HDMI-1 as all']);
       // Nothing changed: nothing to reset or save; no preset: no rule to save
@@ -1529,6 +1529,16 @@ describe('MenuCommand', () => {
       expect(colors[0].entries.map(entry => entry.label)).to.deep.equal(['as preset', 'auto', 'gold', 'ink']);
       expect(entryOf(colors[0], 'ink').about).to.include('Hard to read');
       expect(entryOf(colors[1], 'gold').active).to.equal(true);
+    });
+
+    it('leaves the styles with a random preset where they are not to come with it', async () => {
+      vis.preset = 'lyrics-only';
+      vis.styles = { picked: { colors: 'gold' }, changes: null };
+      display.control.state = sinon.stub().callsFake(async () => ({ monitors, visualizer: vis, random: { styles: 'off' } }));
+      picks = ['load preset ▸', 'random', null, null];
+      await open().open({ page: 'visualizer' });
+      expect(requests[0].preset).to.be.a('string');
+      expect(requests[0]).to.not.have.property('styles');
     });
 
     it('takes random styles with a random preset that has lyrics, and puts the ones before back with Escape', async () => {
@@ -1790,15 +1800,29 @@ describe('MenuCommand', () => {
       expect(requests).to.deep.equal([]);
     });
 
-    it('steps randomize from the visualizer menu and from a monitor\'s page', async () => {
-      display.control.state = sinon.stub().callsFake(async () => ({ monitors, visualizer: vis, random: { presets: 'song', monitors: { 'HDMI-1': 5 } } }));
-      picks = [{ stepOn: 'randomize preset', step: 1 }, 'randomize preset', 'monitors ▸', 'HDMI-1 ▸', 'randomize preset', null, null, null];
+    it('has a page with everything that can change by itself, and the presets on a monitor\'s page', async () => {
+      let random = { presets: 'song', monitors: { 'HDMI-1': 5 } };
+      display.control.state = sinon.stub().callsFake(async () => ({ monitors, visualizer: vis, random }));
+      picks = ['randomize ▸', { stepOn: 'presets', step: 1 }, 'presets from', { stepOn: 'GLava presets', step: -1 }, { stepOn: 'styles', step: -1 }, 'styles', null, 'monitors ▸', 'HDMI-1 ▸', 'randomize preset', null, null, null];
       await open().open({ page: 'visualizer' });
-      expect(entryOf(shown[0], 'randomize preset')).to.include({ detail: 'every song', active: true });
+      expect(entryOf(shown[0], 'randomize ▸')).to.include({ detail: 'presets, styles', active: true });
+      const pages = shown.filter(menu => menu.prompt === 'randomize');
+      expect(pages[0].entries.map(entry => [entry.label, entry.detail, entry.active])).to.deep.equal([
+        ['presets', 'every song', true], ['presets from', 'the group shown', false], ['GLava presets', 'off', false], ['styles', 'with each preset', true]
+      ]);
+      expect(pages[0].message).to.include('HDMI-1: presets every 5 minutes');
       expect(entryOf(shown.find(menu => menu.prompt === 'HDMI-1'), 'randomize preset')).to.include({ detail: 'every 5 minutes', active: true });
       expect(requests).to.deep.equal([
-        { random: { what: 'presets', value: 1 } }, { random: { what: 'presets', value: 1 } }, { random: { what: 'presets', value: 10, monitor: 'HDMI-1' } }
+        { random: { what: 'presets', value: 1 } }, { random: { what: 'from', value: 'lyrics' } }, { random: { what: 'glava', value: 60 } },
+        { random: { what: 'styles', value: 'off' } }, { random: { what: 'styles', value: 'song' } }, { random: { what: 'presets', value: 10, monitor: 'HDMI-1' } }
       ]);
+      // Styles that wait for random presets are not on
+      random = { presets: 'off', styles: 'preset' };
+      picks = ['randomize ▸', null, null];
+      shown.length = 0;
+      await open().open({ page: 'visualizer' });
+      expect(entryOf(shown[0], 'randomize ▸')).to.include({ detail: 'off', active: false });
+      expect(entryOf(shown[1], 'styles').active).to.equal(false);
     });
 
     it('marks what is no preset in the grid, and randomizes one monitor by itself', async () => {

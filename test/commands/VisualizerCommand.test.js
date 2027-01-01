@@ -381,19 +381,31 @@ describe('VisualizerCommand', () => {
     beforeEach(() => { kept = null; });
 
     it('random: shows and keeps the modes with no daemon, and refuses what it does not take', async () => {
-      await build().run('random', 'lyrics', { value: '15' });
-      expect(kept).to.deep.equal({ presets: 'off', gallery: 'off', lyrics: 15, monitors: {} });
+      await build().run('random', 'styles', { value: '15' });
+      expect(kept).to.deep.equal({ presets: 'off', glava: 'off', styles: 15, from: 'shown', monitors: {} });
       await build().run('random', undefined);
-      expect(lines.slice(-3)).to.deep.equal(['presets  off', 'gallery  off', 'lyrics   every 15 minutes']);
+      expect(lines.slice(-4)).to.deep.equal(['presets  off', 'from     the group shown', 'glava    off', 'styles   every 15 minutes']);
       await build().run('random', 'presets', { value: 'song', monitor: 'DP-3' });
-      expect(kept).to.deep.equal({ presets: 'off', gallery: 'off', lyrics: 15, monitors: { 'DP-3': 'song' } });
+      expect(kept).to.deep.equal({ presets: 'off', glava: 'off', styles: 15, from: 'shown', monitors: { 'DP-3': 'song' } });
       await build().run('random', 'presets');
       expect(lines.slice(-2)).to.deep.equal(['presets  off', '         every song on DP-3']);
       await build().run('random', 'presets', { monitor: 'DP-3' });
       expect(lines.at(-1)).to.equal('presets  every song on DP-3');
-      expect(await refused('random', 'lyrics', { value: 'song', monitor: 'DP-3' })).to.match(/^--monitor goes with random presets/);
-      expect(await refused('random', 'bars')).to.equal('random takes presets, gallery, lyrics, not bars');
-      expect(await refused('random', 'lyrics', { value: '0' })).to.equal('random takes now, off, song or 1 to 1440 minutes, not 0');
+      expect(await refused('random', 'styles', { value: 'song', monitor: 'DP-3' })).to.match(/^--monitor goes with random presets/);
+      expect(await refused('random', 'bars')).to.equal('random takes presets, glava, styles or from, not bars');
+      expect(await refused('random', 'styles', { value: '0' })).to.equal('random takes now, off, song, preset or 1 to 1440 minutes, not 0');
+      // The names before 3.145.0
+      await build().run('random', 'lyrics', { value: 'preset' });
+      await build().run('random', 'gallery', { value: '5' });
+      await build().run('random', 'from', { value: 'lyrics' });
+      expect(kept).to.deep.equal({ presets: 'off', glava: 5, styles: 'preset', from: 'lyrics', monitors: { 'DP-3': 'song' } });
+      await build().run('random', 'from');
+      expect(lines.at(-1)).to.equal('from     lyrics presets');
+      kept = null;
+      await build().run('random', undefined);
+      expect(lines.at(-1)).to.equal('styles   with each preset (random presets are off)');
+      expect(await refused('random', 'from', { value: 'now' })).to.equal('random from takes shown, lyrics, visualizer, all, not now');
+      expect(await refused('random', 'presets', { value: 'preset' })).to.match(/^random takes now, off, song or 1/);
       expect(await refused('preset', 'ring', { value: 'x' })).to.equal('visualizer preset takes one name, not x too');
     });
 

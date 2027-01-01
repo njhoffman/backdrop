@@ -4,7 +4,7 @@ import { readGlavaVersion } from '../../visualizer/GlavaVisualizer.js';
 import { readPresets } from '../../visualizer/galleryPresets.js';
 import { lookLines, selectedLooks, veilName } from '../../visualizer/selectedLooks.js';
 import { readRatings } from '../../visualizer/presetRatings.js';
-import { randomWords } from '../../visualizer/random.js';
+import { RANDOM_FROM_WORDS, randomWords } from '../../visualizer/random.js';
 import { lookInstances, mainLive, monitorLive } from '../../visualizer/settings.js';
 import { LabelWindows, renderLabel } from '../labelWindow.js';
 import { countFrames, Usage } from '../usage.js';
@@ -12,7 +12,8 @@ import { countFrames, Usage } from '../usage.js';
 // How often the numbers on a label are taken anew
 export const STATS_EVERY_MS = 3000;
 
-const RANDOM_WHAT = { presets: 'preset', gallery: 'visualizer', lyrics: 'lyrics' };
+const RANDOM_WHAT = { glava: 'GLava presets', styles: 'styles' };
+const randomLine = ({ what, from, mode }) => `${RANDOM_WHAT[what] ?? RANDOM_FROM_WORDS[from] ?? what} ${randomWords(mode)}`;
 // How long to the next, in seconds under a minute
 const leftWords = ms => (ms < 60_000 ? `in ${Math.ceil(ms / 1000)} s` : `in ${Math.round(ms / 60_000)} min`);
 
@@ -182,13 +183,13 @@ export class InfoLabel {
 
   // What changes by itself there and when, a line each
   randomLines(name, engines) {
-    const random = (this.daemon.randomizer?.on(name) ?? []).filter(({ what }) => what === 'presets' || engines.includes(what === 'gallery' ? 'glava' : 'sleeve'));
-    return random.map(({ what, mode }, index) => [index ? null : 'random', `${RANDOM_WHAT[what]} ${randomWords(mode)}`]);
+    const random = (this.daemon.randomizer?.on(name) ?? []).filter(({ what }) => what === 'presets' || engines.includes(what === 'glava' ? 'glava' : 'sleeve'));
+    return random.map((item, index) => [index ? null : 'random', randomLine(item)]);
   }
 
   // The random lines with how long to the next one, for a label that is drawn anew every few seconds
   countedDown(name, lines) {
-    const left = new Map((this.daemon.randomizer?.on(name) ?? []).filter(item => item.left !== null).map(item => [`${RANDOM_WHAT[item.what]} ${randomWords(item.mode)}`, leftWords(item.left)]));
+    const left = new Map((this.daemon.randomizer?.on(name) ?? []).filter(item => item.left !== null).map(item => [randomLine(item), leftWords(item.left)]));
     return lines.map(([kind, text, ...rest]) => ((kind === 'random' || kind === null) && left.has(text) ? [kind, `${text}, ${left.get(text)}`] : [kind, text, ...rest]));
   }
 

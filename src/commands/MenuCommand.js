@@ -26,7 +26,7 @@ import { byLayout, LAYOUTS, presetLayout } from '../visualizer/layouts.js';
 import { LOOK_PREFIX } from '../library/measure.js';
 import { fontAbout, fontFace, installedFonts } from '../visualizer/fonts.js';
 import { RATINGS, pickRated, ratePreset, readRatings } from '../visualizer/presetRatings.js';
-import { RANDOM_CHOICES, pickOther, randomModeOf, randomModes, randomWords } from '../visualizer/random.js';
+import { RANDOM_FROM, RANDOM_FROM_WORDS, WITH_PRESET, pickOther, randomChoices, randomModeOf, randomModes, randomName, randomWords } from '../visualizer/random.js';
 import { lyricLookChanges, lyricLookOf, lyricLooks } from '../visualizer/lyricLooks.js';
 import { evenWords } from '../display/evening.js';
 import { LABEL_MODES } from '../config/schema.js';
@@ -1490,22 +1490,75 @@ export class MenuCommand {
   // The two buttons of a gallery's random looks: one picks another at once, the other says when it does so by itself
   // (src/display/daemon/Randomizer.js), stepped through off, every song and every few minutes.
   // monitor: one monitor's own preset
-  randomEntries(state, what, { words, run, monitor = null }) {
-    const mode = randomModeOf(randomModes(state.random), what, monitor);
+  randomEntries(state, gallery, { words, run, monitor = null }) {
+    const what = randomName(gallery);
+    const modes = randomModes(state.random);
+    const mode = randomModeOf(modes, what, monitor);
+    const group = modes.from === 'shown' ? 'of the group of the one shown (visualizer only or with lyrics)' : modes.from === 'all' ? 'of all of them' : `of the ${RANDOM_FROM_WORDS[modes.from]}`;
     const step = async delta => {
-      const choices = RANDOM_CHOICES.includes(mode) ? RANDOM_CHOICES : [...RANDOM_CHOICES, mode];
+      const known = randomChoices(what);
+      const choices = known.includes(mode) ? known : [...known, mode];
       return this.sendVisualizer(state, { random: { what, value: choices[(choices.indexOf(mode) + delta + choices.length) % choices.length], ...(monitor ? { monitor } : {}) } });
     };
     return [
       { icon: VISUALIZER_ICONS.random, inlineIcon: this.fork, tool: true, label: 'random', caption: 'random now', key: RANDOM_KEY, about: escapeMarkup(`Another ${words}${what === 'presets' ? ' of the same group' : ''} at once`), run },
       { icon: VISUALIZER_ICONS.duration, inlineIcon: this.fork, tool: true, label: 'randomize', caption: `randomize: ${randomWords(mode)}`, key: 'z', active: mode !== 'off',
-        ...setting(randomWords(mode), `changes to another ${words}${what === 'presets' ? ' of the group of the one shown (visualizer only or with lyrics)' : ''}${monitor ? ` on ${monitor} alone` : ''} by itself, with every song or every few minutes${what === 'presets' ? ', in place of the automatic preset' : ''}. Enter goes on to the next choice, Shift+H and Shift+L step it: off, every song, every 1 to 60 minutes`),
+        ...setting(randomWords(mode), `changes to another ${words}${what === 'presets' ? ` ${group}` : ''}${monitor ? ` on ${monitor} alone` : ''} by itself, ${what === 'styles' ? 'with each random preset, ' : ''}with every song or every few minutes${what === 'presets' ? ', in place of the automatic preset' : ''}. Enter goes on to the next choice, Shift+H and Shift+L step it: off, every song, every 1 to 60 minutes`),
         step, run: () => step(1) }
     ];
   }
 
-  // randomize for the presets as a button of the visualizer menu or a monitor's page (monitor), its value under it
-  randomizeEntry(state, monitor = null) {
+  // What changes by itself, in a few words for the visualizer menu's button: 'lyrics presets, styles'
+  randomSummary(state) {
+    const modes = randomModes(state.random);
+    const presets = modes.presets !== 'off' || Object.keys(modes.monitors).length > 0;
+    return [presets && (modes.from === 'shown' ? 'presets' : RANDOM_FROM_WORDS[modes.from]), modes.glava !== 'off' && 'GLava',
+      modes.styles !== 'off' && (presets || modes.styles !== WITH_PRESET) && 'styles'].filter(Boolean).join(', ') || 'off';
+  }
+
+  // Everything that can change by itself, each with a button of its own: the backdrop presets and which of them, GLava's
+  // presets and the styles of the lyric text. Enter and Shift+L go on to the next choice, Shift+H back.
+  randomizeEntry(state) {
+    const summary = this.randomSummary(state);
+    return { icon: VISUALIZER_ICONS.random, label: 'randomize ▸', caption: 'randomize', detail: summary, key: 'z', active: summary !== 'off',
+      ...setting(summary, 'changes the look by itself, with every song or every few minutes: the presets, GLava\'s presets and the styles of the lyrics, each apart'),
+      run: () => this.randomizeMenu() };
+  }
+
+  async randomizeMenu() {
+    for (;;) {
+      const state = await this.control.state();
+      const modes = randomModes(state.random);
+      const stepped = (what, words, label, icon, key) => {
+        const { caption: _caption, inlineIcon: _inline, tool: _tool, ...entry } = this.randomEntries(state, what, { words })[1];
+        return { ...entry, icon, label, key, detail: randomWords(modes[what]) };
+      };
+      const from = async delta => this.sendVisualizer(state, { random: { what: 'from', value: RANDOM_FROM[(RANDOM_FROM.indexOf(modes.from) + delta + RANDOM_FROM.length) % RANDOM_FROM.length] } });
+      const styles = stepped('styles', 'style of each kind (colors, lettering and words)', 'styles', VISUALIZER_ICONS.lyrics, 's');
+      const still = modes.presets === 'off' && !Object.keys(modes.monitors).length;
+      const entries = [
+        stepped('presets', 'backdrop preset', 'presets', VISUALIZER_ICONS.preset, 'p'),
+        { icon: VISUALIZER_ICONS.look, label: 'presets from', detail: RANDOM_FROM_WORDS[modes.from], key: 'f', active: modes.from !== 'shown',
+          ...setting(RANDOM_FROM_WORDS[modes.from], 'which presets the random ones are: of the group of the one shown, those with lyrics, those with a visualizer only, or all'),
+          step: from, run: () => from(1) },
+        stepped('glava', 'GLava preset', 'GLava presets', VISUALIZER_ICONS.glava, 'g'),
+        modes.styles === WITH_PRESET && still ? { ...styles, active: false } : styles
+      ];
+      const own = Object.entries(modes.monitors).map(([name, mode]) => `${name}: presets ${randomWords(mode)}`);
+      const choice = await this.show({ prompt: 'randomize', title: crumbs('randomize'), columns: 4, entries, keys: [QUIT_KEY],
+        message: [`<b>randomize</b>  ${currently(this.randomSummary(state))}`, ...own.map(escapeMarkup)].join('\n') });
+      if (choice === null) return {};
+      if (choice.key === QUIT_KEY) return { quit: true };
+      if (choice.again) continue;
+      const entry = choice.key ? entries.find(candidate => candidate.key === choice.key) : entries[choice];
+      if (!entry || entry.disabled) continue;
+      const result = await this.attempt(() => done(entry.run()));
+      if (result.quit) return result;
+    }
+  }
+
+  // randomize for the presets of one monitor as a button of its page, its value under it
+  randomizeMonitorEntry(state, monitor) {
     const { caption: _caption, inlineIcon: _inline, tool: _tool, ...entry } = this.randomEntries(state, 'presets', { words: 'preset', monitor })[1];
     return { ...entry, label: 'randomize preset', detail: randomWords(randomModeOf(randomModes(state.random), 'presets', monitor)) };
   }
@@ -1866,7 +1919,7 @@ export class MenuCommand {
         { icon: VISUALIZER_ICONS.preset, label: 'own preset ▸', caption: 'own preset', detail: byHand ?? (byAuto ? `${byAuto} (auto)` : 'none'), key: 'p', active: Boolean(byHand),
           about: escapeMarkup(`a preset for ${name} alone, kept until the daemon restarts (visualizer.monitor_presets keeps one for good)`),
           run: () => this.presetMenu(state, section, visualizer.preset ?? null, { target: name }) },
-        this.randomizeEntry(state, name),
+        this.randomizeMonitorEntry(state, name),
         { icon: VISUALIZER_ICONS.reset, label: 'as all', caption: 'as all', detail: visualizer.preset ?? 'none', key: 'a', disabled: !byHand,
           about: escapeMarkup(byHand ? `${name} shows the preset for every monitor again` : `${name} has no preset of its own given by hand`),
           run: () => this.visualizer.setMonitorPreset(name, null) },
@@ -2648,7 +2701,7 @@ export class MenuCommand {
       });
       const entries = [
         ...pickers,
-        ...this.randomEntries(state, 'lyrics', { words: 'style of each kind', run: () => pick('random') }),
+        ...this.randomEntries(state, 'styles', { words: 'style of each kind', run: () => pick('random') }),
         { icon: VISUALIZER_ICONS.reset, inlineIcon: this.fork, tool: true, label: 'as preset', active: !styleWords(picked), about: escapeMarkup('Each preset\'s own text again, without the styles picked'),
           run: () => pick(Object.fromEntries(STYLE_KINDS.map(kind => [kind, null]))) },
         { ...this.lyricGalleryEntry(instance), key: 's' },
@@ -3370,7 +3423,7 @@ export class MenuCommand {
         return {};
       }
       // Random presets come with random styles
-      const styles = button && kinds[name] === 'lyrics' && state.visualizer?.styles ? 'random' : null;
+      const styles = button && kinds[name] === 'lyrics' && state.visualizer?.styles && randomModes(state.random).styles === WITH_PRESET ? 'random' : null;
       await this.applyPreset(target, name, styles);
       restyled ||= styles !== null;
       current = name;

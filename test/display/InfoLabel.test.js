@@ -73,18 +73,22 @@ describe('InfoLabel', () => {
     daemon.config.set('display.info_label', 'always');
     daemon.monitors.delete('DP-2');
     daemon.database = { getSetting: () => ({ lyrics: 2 }) };
-    let random = [{ what: 'presets', mode: 1, left: 41_200 }, { what: 'gallery', mode: 'song', left: null }, { what: 'lyrics', mode: 10, left: 400_000 }];
+    let random = [{ what: 'presets', from: 'lyrics', mode: 1, left: 41_200 }, { what: 'glava', mode: 'song', left: null }, { what: 'styles', mode: 10, left: 400_000 }];
     daemon.randomizer = { on: () => random };
     await label.update();
     const lines = said().find(([kind]) => kind === 'lines');
-    expect(lines.slice(1)).to.deep.equal(['preset lyrics', 'rating 2 of 3', 'random preset every minute', ' visualizer every song', ' lyrics every 10 minutes']);
+    expect(lines.slice(1)).to.deep.equal(['preset lyrics', 'rating 2 of 3', 'random lyrics presets every minute', ' GLava presets every song', ' styles every 10 minutes']);
     expect(label.withNumbers('DP-1', label.linesOn('DP-1')).slice(2, 5)).to.deep.equal([
-      ['random', 'preset every minute, in 42 s'], [null, 'visualizer every song'], [null, 'lyrics every 10 minutes, in 7 min']
+      ['random', 'lyrics presets every minute, in 42 s'], [null, 'GLava presets every song'], [null, 'styles every 10 minutes, in 7 min']
     ]);
+    random = [{ what: 'presets', from: 'all', mode: 'song', left: null }, { what: 'styles', mode: 'preset', left: null }];
+    await label.update();
+    expect(said().find(([kind]) => kind === 'lines').slice(3)).to.deep.equal(['random all presets every song', ' styles with each preset']);
+    random = [{ what: 'presets', from: 'lyrics', mode: 1, left: 41_200 }, { what: 'glava', mode: 'song', left: null }, { what: 'styles', mode: 10, left: 400_000 }];
     // Only for what the look has
     daemon.visualizers.settings.preset = 'ring';
     await label.update();
-    expect(said().find(([kind]) => kind === 'lines').slice(1)).to.deep.equal(['preset ring', 'random preset every minute', ' visualizer every song']);
+    expect(said().find(([kind]) => kind === 'lines').slice(1)).to.deep.equal(['preset ring', 'random lyrics presets every minute', ' GLava presets every song']);
     random = [];
     await label.update();
     expect(said().find(([kind]) => kind === 'lines').slice(1)).to.deep.equal(['preset ring']);

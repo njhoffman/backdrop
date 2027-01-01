@@ -54,7 +54,7 @@ Requires Node.js 22.22.2+, 24.15+ or 26+ (`@inquirer/prompts` 10; the built-in `
   Commands or Arguments table naming it, shown in zsh's list, and a page, `backdrop help VALUE`, made from every switch
   or operand taking it (`TOPIC_HELP` gives the summary of a word with several meanings, and examples where the made
   ones are not whole commands); `test/utils/helpTopics.test.js` fails on a value without either. An operand whose
-  words depend on the action before it has a `{ by: { ACTION: spec } }` spec (`visualizer:name`).
+  words depend on the action before it has a `{ by: { ACTION: spec } }` spec (`visualizer:name`), or `'ACTION WORD'` for both words before it.
 - The man pages (`share/man`) are generated from the command tree and the config schema by `src/utils/manpage.js`
   (`backdrop man 1|5`, hidden); `test/utils/manpage.test.js` fails until `npm run man` writes them again after a
   change to a command, option, config key or the version; it also writes README's usage block from the examples.
@@ -183,7 +183,7 @@ Requires Node.js 22.22.2+, 24.15+ or 26+ (`@inquirer/prompts` 10; the built-in `
   turn it off in `test/helpers/setup.js`), `daemon/VisualizerKeys.js` acts on them, `daemon/KeysPanel.js` is the panel `?` opens (`rowsOn` lists the keys: a new key needs its row there), `src/visualizer/presetRatings.js` keeps 0-3 ratings (setting `preset_ratings`) that weigh random picks.
 - **Styles, galleries, random looks and the label** - `styles.js` and `daemon/Styles.js` (sleeve's styles of the lyric text, a layer between preset and live changes: options for `settings.js` built from
   state need `...stylesIn(state.visualizer)`), `lyricLooks.js` (the user's saved looks for the lyric text; `lyricText.js`, which imports nothing, says which settings are
-  the text's), `random.js` and `daemon/Randomizer.js` (`random` control request, setting `visualizer_random`), `selectedLooks.js` with
+  the text's), `random.js` and `daemon/Randomizer.js` (`random` control request, setting `visualizer_random`: presets, glava and styles apart, `from` the preset groups), `selectedLooks.js` with
   `daemon/InfoLabel.js` and `labelWindow.js` (`display.info_label`; an overlay window drawn by ffmpeg), `ShotsService` (`visualizer shots`), and
   `src/commands/details.js` (Shift+I in the menus: a new setting shows there through `styleFields`/`moduleFields`/`paletteFields`).
 - **Visualizer** (`src/visualizer/`) - an optional GLava music visualizer per monitor, above the wallpaper; see

@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.145.0] - 2027-01-01
+
+### Added
+
+- Presets, GLava presets and the styles of the lyrics can each be randomized on their own: `randomize` in the visualizer
+  menu is now a page with a button for each, and `backdrop visualizer random` takes `presets`, `glava` and `styles`.
+- Random presets can be of the lyrics presets, the visualizer presets or all of them, whatever is shown:
+  `backdrop visualizer random from lyrics`, or `presets from` on that page.
+- On an empty workspace `B`, `L`, `G` and `S` (with Shift) switch random backdrop presets, lyrics presets, GLava presets and
+  styles on and off. The panel `?` opens lists them with how often each changes.
+
+### Changed
+
+- Random presets no longer always change the styles of the lyrics. `backdrop visualizer random styles` says when they
+  change: `preset` (with each random preset, as before and still the default), every song or few minutes, or `off`.
+- The info label names each thing that is random: `lyrics presets every minute`, `styles with each preset`.
+- `R` and `M` set how often for everything random that is on, and `O` stops all of it, not the presets alone.
+- `random gallery` and `random lyrics` are now `random glava` and `random styles`; the old names still work.
+
 ## [3.144.2] - 2027-01-01
 
 ### Fixed

@@ -1,24 +1,29 @@
 import { notifyKeys } from '../../utils/notify.js';
 import { ratePreset, ratingWords, readRatings, stepRated } from '../../visualizer/presetRatings.js';
-import { randomWords } from '../../visualizer/random.js';
+import { RANDOM_FROM_WORDS, WITH_PRESET, randomModeOf, randomWords } from '../../visualizer/random.js';
 import { presetsOf, sameKind } from '../../visualizer/settings.js';
 import { FocusKeys } from '../FocusKeys.js';
 import { run as defaultRun } from '../Monitors.js';
 import { KeysPanel } from './KeysPanel.js';
 import { reservedPresets } from './Screensaver.js';
 
-const RANDOM_KEYS = { R: 'song', M: 1, O: 'off' };
+// What changes by itself, a switch each: two of them the presets, by which group those are of
+const RANDOM_KEYS = { B: 'all', L: 'lyrics', G: 'glava', S: 'styles' };
+const EVERY_KEYS = { R: 'song', M: 1 };
 const RATINGS = [0, 1, 2, 3];
 const CLOSING = ['Escape', 'q'];
 
 // The keys of the visualizer, for a Daemon (passed in), on an empty workspace (FocusKeys): ? a panel of the keys there are (KeysPanel), which
 // Escape, q or ? closes, N and P the next and previous preset of its group, 0 to 3 a rating for the preset, with Shift for the projectM
-// preset, and R, M and O random presets with every song, every minute or off. Letters take Shift, so that none is hit by chance. They are for
+// preset. B, L, G and S switch on and off what changes by itself: backdrop presets, those with lyrics, GLava's and the styles of the
+// lyric text; R and M have it change with every song or every minute, and O stops all of it. Letters take Shift, so that none is hit by chance. They are for
 // the focused monitor: its own preset when it has one, else the one for every monitor. display.keys: false turns them off.
 export class VisualizerKeys {
   constructor(daemon, { keys = options => new FocusKeys(options), panel = options => new KeysPanel(daemon, options), run = defaultRun } = {}) {
     Object.assign(this, { daemon, run });
     this.busy = false;
+    // How often what is switched on changes: as what was on last
+    this.every = 'song';
     this.panel = panel({ rows: monitor => this.rowsOn(monitor) });
     this.keys = keys({ logger: daemon.logger, onKey: press => this.pressed(press), onLeave: () => this.panel.close() });
   }
@@ -43,9 +48,9 @@ export class VisualizerKeys {
       [[key('P')], 'previous preset'],
       [RATINGS.map(rating => key(String(rating))), 'rate the preset'],
       ...(this.projectmOn(monitor) ? [[RATINGS.map(rating => ({ id: `shift+${rating}`, text: String(rating) })), 'with Shift: rate the projectM preset, 0 skips it']] : []),
-      [[key('R')], 'random preset every song'],
-      [[key('M')], 'random preset every minute'],
-      [[key('O')], 'random presets off'],
+      ...Object.keys(RANDOM_KEYS).map(letter => [[key(letter)], `random ${this.randomOn(monitor, letter).words}`]),
+      [[key('R'), key('M')], 'random every song, every minute'],
+      [[key('O')], 'nothing random'],
       close
     ];
   }
@@ -86,7 +91,9 @@ export class VisualizerKeys {
     if (shifted && /^[0-3]$/.test(plain)) return { id: `shift+${plain}`, action: monitor => this.rateProjectm(monitor, Number(plain)) };
     if (/^[0-3]$/.test(key)) return { id: key, action: monitor => this.rate(monitor, Number(key)) };
     if (key === 'N' || key === 'P') return { id: key, action: monitor => this.step(monitor, key === 'N' ? 1 : -1) };
-    if (Object.hasOwn(RANDOM_KEYS, key ?? '')) return { id: key, action: monitor => this.randomize(monitor, RANDOM_KEYS[key]) };
+    if (Object.hasOwn(RANDOM_KEYS, key ?? '')) return { id: key, action: monitor => this.switchRandom(monitor, key) };
+    if (Object.hasOwn(EVERY_KEYS, key ?? '')) return { id: key, action: monitor => this.randomEvery(monitor, EVERY_KEYS[key]) };
+    if (key === 'O') return { id: key, action: monitor => this.randomOff(monitor) };
     return null;
   }
 
@@ -150,11 +157,67 @@ export class VisualizerKeys {
     return true;
   }
 
-  async randomize(monitor, mode) {
+  // The monitor whose own presets the keys change there, or null for the ones for every monitor
+  randomTarget(monitor) {
+    return this.shownOn(monitor).own || Object.hasOwn(this.daemon.randomizer.modes.monitors, monitor) ? monitor : null;
+  }
+
+  // One of the switches there: { what, on, mode, words }. Random presets are lyrics presets (L) or others (B), by the group they are of
+  randomOn(monitor, letter) {
     const { randomizer } = this.daemon;
-    const own = this.shownOn(monitor).own || Object.hasOwn(randomizer.modes.monitors, monitor);
-    await randomizer.set('presets', mode, own ? monitor : null);
-    this.say(`Random presets ${randomWords(mode)}${own ? ` on ${monitor}` : ''}`);
+    const { modes } = randomizer;
+    const what = RANDOM_KEYS[letter];
+    const presets = randomModeOf(modes, 'presets', this.randomTarget(monitor));
+    if (what === 'glava' || what === 'styles') {
+      const mode = modes[what] === WITH_PRESET && presets === 'off' ? 'off' : modes[what];
+      return { what, mode, on: mode !== 'off', words: `${what === 'glava' ? 'GLava presets' : 'styles'}: ${randomWords(mode)}` };
+    }
+    const group = randomizer.groupOn(monitor);
+    const on = presets !== 'off' && (group === 'lyrics') === (what === 'lyrics');
+    return { what: 'presets', mode: on ? presets : 'off', on,
+      words: `${what === 'lyrics' ? 'lyrics presets' : 'backdrop presets'}: ${randomWords(on ? presets : 'off')}${on && group === 'visualizer' ? ', visualizer only' : ''}` };
+  }
+
+  // Switches one on or off. Styles go with each preset where those are random, else they change by themselves
+  async switchRandom(monitor, letter) {
+    const { randomizer } = this.daemon;
+    const target = this.randomTarget(monitor);
+    const { what, on, mode } = this.randomOn(monitor, letter);
+    if (on && mode !== WITH_PRESET) this.every = mode;
+    if (what === 'presets') {
+      if (!on) await randomizer.set('from', RANDOM_KEYS[letter]);
+      // From the other group: as often as that one changed
+      const now = randomModeOf(randomizer.modes, 'presets', target);
+      await randomizer.set('presets', on ? 'off' : now === 'off' ? this.every : now, target);
+    } else {
+      const along = what === 'styles' && randomModeOf(randomizer.modes, 'presets', target) !== 'off';
+      await randomizer.set(what, on ? 'off' : along ? WITH_PRESET : this.every);
+    }
+    this.say(`Random ${this.randomOn(monitor, letter).words}${what === 'presets' && target ? ` on ${target}` : ''}`);
+  }
+
+  // How often: for all that is on there, or the presets with nothing on
+  async randomEvery(monitor, mode) {
+    const { randomizer } = this.daemon;
+    const target = this.randomTarget(monitor);
+    this.every = mode;
+    const timed = ['glava', 'styles'].filter(what => ![WITH_PRESET, 'off'].includes(randomizer.modes[what]));
+    const presets = !timed.length || randomModeOf(randomizer.modes, 'presets', target) !== 'off';
+    if (presets) await randomizer.set('presets', mode, target);
+    for (const what of timed) await randomizer.set(what, mode);
+    const names = [presets && RANDOM_FROM_WORDS[randomizer.groupOn(monitor)], timed.includes('glava') && 'GLava presets', timed.includes('styles') && 'styles'].filter(Boolean);
+    this.say(`Random ${names.join(', ')} ${randomWords(mode)}${presets && target ? ` on ${target}` : ''}`);
+  }
+
+  async randomOff(monitor) {
+    const { randomizer } = this.daemon;
+    const target = this.randomTarget(monitor);
+    await randomizer.set('presets', 'off', target);
+    for (const what of ['glava', 'styles']) {
+      // Styles that go with the presets stop with them, and come back with them
+      if (![WITH_PRESET, 'off'].includes(randomizer.modes[what])) await randomizer.set(what, 'off');
+    }
+    this.say(`Nothing random${target ? ` on ${target}` : ''}`);
   }
 
   // A notification of what a key did, where the info label does not show it

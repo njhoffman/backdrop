@@ -46,6 +46,9 @@ function withNames(specs) {
   return Object.fromEntries(Object.entries(specs).map(([key, spec]) => [key, spec.by ? { ...spec, name: key.replace(/\W+/g, '_') } : spec]));
 }
 
+// The case pattern of a { by } key against the first two operands: its one word with anything after, or both its words
+const byPattern = after => (after.includes(' ') ? quote(after) : `'${after} '*`);
+
 // The zsh functions of a command's { by } operands. The action is looked for by name among the words typed, since a
 // switch with its value can stand before it. _arguments offers a later optional operand in an earlier one's place too, so
 // each waits until its own place.
@@ -54,16 +57,16 @@ function zshByFunctions(command, specs) {
     const spec = argumentSpec(specs, command, argument);
     if (!spec?.by) return [];
     const cases = Object.entries(spec.by).map(([after, each]) => {
-      if (!each.words) return `      ${after}) ${zshAction(each)}; return ;;`;
+      if (!each.words) return `      ${byPattern(after)}) ${zshAction(each)}; return ;;`;
       const values = each.words.map(word => quote(`${String(word).replace(/:/g, '\\:')}:${valueSummary(command, argument.name(), String(word), after) ?? ''}`));
-      return `      ${after}) values=(${values.join(' ')}); _describe -t values ${quote(`${after} value`)} values; return ;;`;
+      return `      ${byPattern(after)}) values=(${values.join(' ')}); _describe -t values ${quote(`${after} value`)} values; return ;;`;
     });
     return [`# ${command.name()}'s ${argument.name()}, by the word before it
 ${byFunction(spec)}() {
   local i
   local -a values
   for (( i = 2; i <= CURRENT - ${index}; i++ )); do
-    case $words[i] in
+    case "$words[i] $words[i+1]" in
 ${cases.join('\n')}
     esac
   done
@@ -73,10 +76,10 @@ ${cases.join('\n')}
   });
 }
 
-// Sets COMPREPLY for the word being completed ($cur); $first is the command's first operand
+// Sets COMPREPLY for the word being completed ($cur); $first and $second are the command's first operands
 function bashAction(spec) {
   if (spec.by) {
-    return `case $first in ${Object.entries(spec.by).map(([after, each]) => `${after}) ${bashAction(each)} ;;`).join(' ')} esac`;
+    return `case "$first $second" in ${Object.entries(spec.by).map(([after, each]) => `${byPattern(after)}) ${bashAction(each)} ;;`).join(' ')} esac`;
   }
   if (spec.words) return `COMPREPLY=($(compgen -W ${quote(spec.words.join(' '))} -- "$cur"))`;
   if (spec.hosts) return 'COMPREPLY=($(compgen -A hostname -- "$cur"))';
@@ -348,7 +351,7 @@ fi
       // Options that take every word up to the next switch (--query A B)
       variadic: valued.filter(option => option.variadic).flatMap(option => [option.short, option.long].filter(Boolean)),
       body: `${name}() {
-  local cur=$1 prev=$2 position=$3 first=$4
+  local cur=$1 prev=$2 position=$3 first=$4 second=$5
   case $prev in
 ${optionCases.join('\n') || '    *) ;;'}
   esac
@@ -467,7 +470,7 @@ ${dispatch.join('\n')}
   # Position of the word being completed among the command's arguments, skipping options and their values: a value
   # after = (split off by bash), the word after a valued switch, and every word up to the next switch after a variadic
   # one, whose values the word being completed continues (prev then names that switch)
-  local position=1 word taking= first=
+  local position=1 word taking= first= second=
   for ((i = start + 1; i < COMP_CWORD; i++)); do
     word=\${COMP_WORDS[i]}
     if [[ $word == = ]]; then
@@ -483,11 +486,12 @@ ${dispatch.join('\n')}
       fi
     elif [[ -z $taking ]]; then
       ((position == 1)) && first=$word
+      ((position == 2)) && second=$word
       ((position++))
     fi
   done
   [[ -n $taking && $cur != -* ]] && prev=$taking
-  "$handler" "$cur" "$prev" "$position" "$first"
+  "$handler" "$cur" "$prev" "$position" "$first" "$second"
 }
 
 complete -F _backdrop backdrop

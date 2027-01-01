@@ -8,6 +8,7 @@ import { VisualizerKeys } from '../../src/display/daemon/VisualizerKeys.js';
 import { connect } from '../../src/display/x11.js';
 import { KeysPanel } from '../../src/display/daemon/KeysPanel.js';
 import { PRESET_RATINGS } from '../../src/visualizer/presetRatings.js';
+import { randomModes, withRandomMode } from '../../src/visualizer/random.js';
 import { notifications } from '../helpers/setup.js';
 import { silentLogger } from '../helpers/fakes.js';
 import { canRun } from '../helpers/require.js';
@@ -31,7 +32,13 @@ describe('VisualizerKeys', () => {
       monitors: new Map([['DP-1', { name: 'DP-1', x: 0, y: 0, width: 2560, height: 1440 }], ['DP-2', { name: 'DP-2', x: 2560, y: 0, width: 2560, height: 1440 }]]),
       database: { getSetting: (key, fallback) => stored[key] ?? fallback, setSetting: (key, value) => { stored[key] = value; } },
       autoPreset: { pickedByHand: name => calls.push(['hold', name]) },
-      randomizer: { modes: { monitors: {} }, set: async (...args) => calls.push(['random', ...args]) },
+      randomizer: {
+        modes: randomModes(null), groupOn() { return this.modes.from === 'shown' ? 'visualizer' : this.modes.from; },
+        async set(what, value, monitor = null) {
+          calls.push(['random', what, value, ...(monitor ? [monitor] : [])]);
+          this.modes = what === 'from' ? { ...this.modes, from: value } : withRandomMode(this.modes, what, value, monitor);
+        }
+      },
       visualizers: {
         active: true, assignedPresets: {}, autoMonitorPresets: {}, settings: { preset: 'subtle' },
         setPreset: async name => calls.push(['preset', name]), setMonitorPreset: async (monitor, name) => calls.push(['own', monitor, name]),
@@ -76,16 +83,42 @@ describe('VisualizerKeys', () => {
     expect(notifications.at(-1).at(-1)).to.equal('projectM a rated 3 of 3');
   });
 
-  it('sets random presets for every monitor or the one with its own', async () => {
-    expect(await did('R', { shifted: true, plain: 'r' })).to.deep.equal([['random', 'presets', 'song', null]]);
-    daemon.randomizer.modes.monitors = { 'DP-2': 5 };
+  it('switches what is random on and off, each apart, and sets how often', async () => {
+    const shift = letter => did(letter, { shifted: true, plain: letter.toLowerCase() });
+    const words = () => keys.rowsOn('DP-2').map(([, text]) => text).filter(text => text.startsWith('random ') && text.includes(':'));
+    expect(words()).to.deep.equal(['random backdrop presets: off', 'random lyrics presets: off', 'random GLava presets: off', 'random styles: off']);
+    expect(await shift('L')).to.deep.equal([['random', 'from', 'lyrics'], ['random', 'presets', 'song']]);
+    expect(words()).to.deep.equal(['random backdrop presets: off', 'random lyrics presets: every song', 'random GLava presets: off', 'random styles: with each preset']);
+    expect(await shift('M')).to.deep.equal([['random', 'presets', 1]]);
+    // To the other group, as often
+    expect(await shift('B')).to.deep.equal([['random', 'from', 'all'], ['random', 'presets', 1]]);
+    expect(words().slice(0, 2)).to.deep.equal(['random backdrop presets: every minute', 'random lyrics presets: off']);
+    expect(await shift('S')).to.deep.equal([['random', 'styles', 'off']]);
+    expect(await shift('S')).to.deep.equal([['random', 'styles', 'preset']]);
+    expect(await shift('G')).to.deep.equal([['random', 'glava', 1]]);
+    expect(await shift('R')).to.deep.equal([['random', 'presets', 'song'], ['random', 'glava', 'song']]);
+    expect(await shift('B')).to.deep.equal([['random', 'presets', 'off']]);
+    // Styles by themselves with no random presets; how often is then for those on alone
+    expect(await shift('S')).to.deep.equal([['random', 'styles', 'song']]);
+    expect(await shift('M')).to.deep.equal([['random', 'glava', 1], ['random', 'styles', 1]]);
+    expect(await shift('O')).to.deep.equal([['random', 'presets', 'off'], ['random', 'glava', 'off'], ['random', 'styles', 'off']]);
+    // As often as it was last
+    expect(await shift('G')).to.deep.equal([['random', 'glava', 1]]);
+    daemon.randomizer.modes = randomModes({ presets: 5 });
+    expect(words()[0]).to.equal('random backdrop presets: every 5 minutes, visualizer only');
+  });
+
+  it('switches the random presets of a monitor with its own alone', async () => {
+    daemon.visualizers.assignedPresets = { 'DP-2': 'subtle' };
+    expect(await did('L', { shifted: true, plain: 'l' })).to.deep.equal([['random', 'from', 'lyrics'], ['random', 'presets', 'song', 'DP-2']]);
+    daemon.visualizers.assignedPresets = {};
     expect(await did('M', { shifted: true, plain: 'm' })).to.deep.equal([['random', 'presets', 1, 'DP-2']]);
     expect(await did('O', { shifted: true, plain: 'o' })).to.deep.equal([['random', 'presets', 'off', 'DP-2']]);
   });
 
   it('does nothing for other keys, a monitor that is off, the visualizer off, or with display.keys off', async () => {
     expect(await did('x')).to.deep.equal([]);
-    for (const small of ['n', 'p', 'r', 'm', 'o', 'q', 'Escape']) expect(await did(small)).to.deep.equal([]);
+    for (const small of ['n', 'p', 'r', 'm', 'o', 'b', 'l', 'g', 's', 'q', 'Escape']) expect(await did(small)).to.deep.equal([]);
     daemon.monitorsOff.add('DP-2');
     expect(await did('N', { shifted: true, plain: 'n' })).to.deep.equal([]);
     daemon.monitorsOff.clear();
@@ -145,7 +178,7 @@ describe('VisualizerKeys', () => {
 
     it('lists only what would do something there', () => {
       const ids = () => keys.rowsOn('DP-2').flatMap(([list]) => list.map(key => key.id));
-      expect(ids()).to.deep.equal(['N', 'P', '0', '1', '2', '3', 'shift+0', 'shift+1', 'shift+2', 'shift+3', 'R', 'M', 'O', '?', 'q']);
+      expect(ids()).to.deep.equal(['N', 'P', '0', '1', '2', '3', 'shift+0', 'shift+1', 'shift+2', 'shift+3', 'B', 'L', 'G', 'S', 'R', 'M', 'O', '?', 'q']);
       daemon.visualizers.describe = () => [];
       expect(ids()).to.not.include('shift+0');
       daemon.visualizers.active = false;

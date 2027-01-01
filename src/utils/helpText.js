@@ -430,7 +430,8 @@ light, colorful, detailed and moving they are, which gives them tags such as loo
     description: `Live changes to the running daemon's visualizer. A preset switched to stays until the daemon restarts or
 --clear; with -m it shows on that monitor alone, the others keeping theirs, and the screensaver shows its own
 everywhere until it ends. auto picks the preset from the music and the wallpaper (docs/specs/visualizer.md); random
-picks another of the presets (with -m, for that monitor alone), of GLava's gallery looks or of the lyric text's styles. shots shows each preset without a
+picks another of the presets (with -m, for that monitor alone), of GLava's presets or of the lyric text's styles, each
+set apart; random from says which presets. shots shows each preset without a
 screenshot in turn and takes it, so it needs music playing and a monitor with no windows on it, about 35 seconds each.`,
     usage: [
       'backdrop visualizer reload [--check]',
@@ -440,6 +441,8 @@ screenshot in turn and takes it, so it needs music playing and a monitor with no
       'backdrop visualizer prefer [cover | wallpaper | toggle]',
       'backdrop visualizer random [WHAT] [now | off | song | MINUTES]',
       'backdrop visualizer random presets [now | off | song | MINUTES] [-m MONITOR]',
+      'backdrop visualizer random styles [now | off | preset | song | MINUTES]',
+      'backdrop visualizer random from [shown | lyrics | visualizer | all]',
       'backdrop visualizer rate VALUE [PRESET] [-m MONITOR]',
       'backdrop visualizer label [off | change | always]',
       'backdrop visualizer shots [NAME | --all] [--settle=SECONDS] [-m MONITOR]',
@@ -462,10 +465,11 @@ screenshot in turn and takes it, so it needs music playing and a monitor with no
     ],
     arguments: [
       ['NAME', 'A preset (backdrop visualizer preset lists them)'],
-      ['WHAT', 'With random: presets, gallery or lyrics (default: what each is set to)'],
+      ['WHAT', 'With random: presets, glava, styles or from (default: what each is set to)'],
       ['presets', 'With random: the whole backdrop presets'],
-      ['gallery', 'With random: GLava\'s gallery looks, for each GLava visualizer shown'],
-      ['lyrics', 'With random: the styles of the lyric text'],
+      ['glava', 'With random: GLava\'s own presets, for each GLava visualizer shown'],
+      ['styles', 'With random: the styles of the lyric text; preset changes them with each random preset'],
+      ['from', 'With random: which presets: the group shown, lyrics, visualizer (only) or all'],
       ['VALUE', 'With rate: 0 (never picked) to 3, or none'],
       ['PRESET', 'With rate: the preset (default: the one shown)'],
       ['MINUTES', 'With random: every so many minutes, 1 to 1440'],
@@ -478,7 +482,7 @@ screenshot in turn and takes it, so it needs music playing and a monitor with no
       ['backdrop visualizer preset lyrics-veil', 'Switch to lyrics-veil'],
       ['backdrop visualizer preset lyrics-stage -m HDMI-0', 'Show lyrics-stage on HDMI-0 alone'],
       ['backdrop visualizer auto on', 'Let the daemon pick the preset'],
-      ['backdrop visualizer random lyrics song', 'Other lyric styles with every song']
+      ['backdrop visualizer random styles song', 'Other lyric styles with every song']
     ],
     seeAlso: ['backdrop menu visualizer', 'backdrop screensaver']
   },
@@ -650,8 +654,8 @@ export const VALUE_HELP = {
     cover: 'The automatic preset follows the song\'s cover', wallpaper: 'The automatic preset follows the wallpaper', toggle: 'The other of cover and wallpaper'
   },
   'visualizer:name:random': {
-    presets: 'Another of the whole backdrop presets', gallery: 'Another of GLava\'s gallery looks, for each GLava visualizer shown',
-    lyrics: 'Other styles of the lyric text: colors, lettering and words'
+    presets: 'Another of the whole backdrop presets', glava: 'Another of GLava\'s own presets, for each GLava visualizer shown',
+    styles: 'Other styles of the lyric text: colors, lettering and words', from: 'Which presets the random ones are of'
   },
   'visualizer:name:label': { off: 'No info label', change: 'The info label for some seconds when a look changes', always: 'The info label stays' },
   'visualizer:name:projectm': {
@@ -660,6 +664,13 @@ export const VALUE_HELP = {
     unrate: 'Take the projectM preset\'s rating away', undo: 'Undo the last projectM rating or skip', 'retry-slow': 'Show the projectM presets that were too slow again'
   },
   'visualizer:name:rate': { 0: 'Never pick this preset at random', 1: 'Rate the preset 1', 2: 'Rate the preset 2', 3: 'Rate the preset 3, the highest', none: 'Take the preset\'s rating away' },
+  'visualizer:value:random from': {
+    shown: 'Random presets of the group of the one shown', lyrics: 'Random presets with lyrics', visualizer: 'Random presets with a visualizer only', all: 'Random presets of any kind'
+  },
+  'visualizer:value:random styles': {
+    now: 'Other lyric styles at once', preset: 'Other lyric styles with each random preset', song: 'Other lyric styles with every song', off: 'The lyric styles stay',
+    10: 'Other lyric styles every 10 minutes', 30: 'Other lyric styles every 30 minutes', 60: 'Other lyric styles every hour'
+  },
   'visualizer:value:random': {
     now: 'Another look at once', song: 'Another look with every song', off: 'No other look by itself',
     10: 'Another look every 10 minutes', 30: 'Another look every 30 minutes', 60: 'Another look every hour'
@@ -685,13 +696,19 @@ export const TOPIC_HELP = {
   portrait: { summary: 'Items taller than wide' },
   status: { summary: 'Show the state: of the screensaver, audio relay, offloading or encodes' },
   auto: { summary: 'Let backdrop decide: the visualizer preset, or the audio role' },
-  lyrics: { examples: [['backdrop visualizer random lyrics now', 'Other styles of the lyric text, at once']] },
+  lyrics: { summary: 'Random presets with lyrics', examples: [['backdrop visualizer random from lyrics', 'Random presets are ones with lyrics']] },
+  visualizer: { summary: 'Random presets with a visualizer only', examples: [['backdrop visualizer random from visualizer', 'Random presets are ones with a visualizer only']] },
+  shown: { examples: [['backdrop visualizer random from shown', 'Random presets stay in the group of the one shown']] },
+  song: { summary: 'Another look by itself with every song', examples: [['backdrop visualizer random presets song', 'Another preset with every song']] },
+  preset: { summary: 'List or switch presets, or random styles with each of them', examples: [['backdrop visualizer preset', 'List the presets, the active one starred'], ['backdrop visualizer random styles preset', 'Other lyric styles with each random preset']] },
   now: { summary: 'At once: another look, or a sync with the other machine', examples: [
-    ['backdrop visualizer random lyrics now', 'Other styles of the lyric text, at once'], ['backdrop sync now', 'Sync the ratings at once']
+    ['backdrop visualizer random styles now', 'Other styles of the lyric text, at once'], ['backdrop sync now', 'Sync the ratings at once']
   ] },
-  10: { examples: [['backdrop visualizer random presets 10', 'Another preset every 10 minutes']] },
-  30: { examples: [['backdrop visualizer random presets 30', 'Another preset every 30 minutes']] },
-  60: { examples: [['backdrop visualizer random presets 60', 'Another preset every hour']] },
+  10: { summary: 'Another look by itself every 10 minutes', examples: [['backdrop visualizer random presets 10', 'Another preset every 10 minutes']] },
+  30: { summary: 'Another look by itself every 30 minutes', examples: [['backdrop visualizer random presets 30', 'Another preset every 30 minutes']] },
+  60: { summary: 'Another look by itself every hour', examples: [['backdrop visualizer random presets 60', 'Another preset every hour']] },
   default: { examples: [['backdrop offload send default', 'Send jobs as offload.send says again']] },
-  all: { examples: [['backdrop encodes force all', 'Start every reversed and smoothed copy waiting, now']] }
+  all: { summary: 'Everything: every copy waiting, or random presets of any kind', examples: [
+    ['backdrop encodes force all', 'Start every reversed and smoothed copy waiting, now'], ['backdrop visualizer random from all', 'Random presets are of all there are']
+  ] }
 };

@@ -566,7 +566,7 @@ never touches where things are, the background or a shader. The picks lie over t
 monitor, under the live changes (`applyLive`'s `styles`), and stay when the preset changes and over a restart (`daemon/Styles.js`, setting `visualizer_styles`,
 with the changes as worked out when picked). Picking one sets every setting of its kind, null for those it leaves out, and drops the live changes of that
 kind. The menu has them under lyrics, `styles`, with a few styles under one name (`STYLE_SETS`), and the web page as Styles. Both mark colors that are
-hard to read on the preset's background. Random presets take a random style of each kind with a preset that has lyrics, passing those colors over;
+hard to read on the preset's background. With `random styles preset` random presets take a random style of each kind with a preset that has lyrics, passing those colors over;
 Escape in load preset puts back the styles from before. The automatic screenshots wait while styles are picked, and `visualizer shots` takes them off meanwhile.
 
 `saved looks` under them has your own looks (`src/visualizer/lyricLooks.js`): `save look` writes the text as it is now, with what is behind
@@ -575,9 +575,12 @@ daemon restarts without handing it over; `as preset` takes it off.
 
 ## Random looks
 
-`backdrop visualizer random WHAT VALUE` and the `randomize` button of each gallery: another of the presets, of GLava's
-gallery looks or of the lyric text's styles by itself, with every song or every so many minutes (`daemon/Randomizer.js`), kept in the
-database (`visualizer_random`); `now`, and the `random` button, pick one at once. It is never the one in force, nor a preset
+Three things change by themselves, each apart (`backdrop visualizer random WHAT VALUE`, `randomize` in the visualizer menu, the keys below): the
+backdrop presets (`presets`), GLava's own presets (`glava`) and the styles of the lyric text (`styles`), with every song or every so many
+minutes (`daemon/Randomizer.js`), kept in the database (`visualizer_random`); `now`, and the `random` buttons, pick one at once. `random from` says
+which presets: `shown` (the group of the one shown, the default), `lyrics`, `visualizer` (only) or `all`. `styles` also takes `preset`, the
+default: a random style of each kind with each random preset that has lyrics. `off` leaves the styles picked as they are. Before 3.145.0 the last
+two were `gallery` and `lyrics`, which still work, and random presets always took random styles, which a setting kept from then goes on doing. It is never the one in force, nor a preset
 that shows no visualizer. Random presets wait while the screensaver, which has looks of its own, is on, and turn the
 automatic preset off, as turning that on turns them off. A monitor with a preset of its own keeps it, unless it has random presets of its own:
 `random presets VALUE -m MONITOR`, or `randomize` in the menu's load preset with that monitor as the target, changes that
@@ -589,7 +592,7 @@ takes in a page with the song card alone (`lyrics_area: none`). The menu's grid 
 `t` or the button naming it goes to the other. The ones with lyrics are further in layouts (`src/visualizer/layouts.js`), by where the page's areas put
 the lyrics and the song: panel left or right, left column, song below (with or without a visualizer), song above, card above, lyrics
 alone. The grid shows the layout of the preset in force; its button (`g`) lists them all, or steps through them with Shift+H and Shift+L. `random now`
-picks from the whole group. The web page and `backdrop visualizer preset` have a heading for each. Random presets, `--next`, `--previous` and the keys stay in the group of the preset shown (`sameKind`); picking one of the
+picks from the whole group. The web page and `backdrop visualizer preset` have a heading for each. `--next`, `--previous`, the keys and, with `random from shown`, random presets stay in the group of the preset shown (`sameKind`); picking one of the
 other by name or in the menu is the way across.
 
 In the menu's grids the buttons that are no look to pick (the monitor, the group, random, randomize, the info label, keep, none) are
@@ -609,7 +612,9 @@ never one rated 0; `--next`, `--previous` and the keys pass that by. Picked by n
 
 With `display.keys` (the default), keys work on an empty workspace (`daemon/VisualizerKeys.js`), for the monitor whose workspace has the focus: `?` opens
 a panel of the keys there are, `N` and `P` show the next and previous preset, `0` to `3` rate the preset and with Shift the projectM preset (0 skips it for
-good), and `R`, `M` and `O` turn random presets to every song, every minute and off. Letters take Shift, so that none is hit by chance. A monitor with a
+good), and `B`, `L`, `G` and `S` switch on and off what is random: backdrop presets (of all groups), lyrics presets, GLava presets and styles (with each preset while
+those are random, else by themselves). `R` and `M` have what is on change with every song or every minute (the presets when nothing is), and `O`
+stops all of it. The panel says beside each how often it changes. Letters take Shift, so that none is hit by chance. A monitor with a
 preset of its own changes alone. What a key did is on the info label, or in a notification without one.
 
 The panel (`daemon/KeysPanel.js`) is drawn and shown as the info label is, in the middle of the monitor, and lists only what would do something there. It stays
@@ -623,8 +628,8 @@ typed into a window is never seen. Under a window manager that does not do this 
 ## Info label
 
 `display.info_label` names the looks selected at the bottom right of each monitor, a line each: the preset, GLava's gallery
-look, the saved lyrics look, the styles picked and the veil, as the customize menu names it, with its strength below full (`selectedLooks.js`), the preset's rating, and what changes by itself there (`random`: every
-song, or every so many minutes with the time to the next one when `info_label_stats` is on). `daemon/InfoLabel.js` compares them after every write of the state;
+look, the saved lyrics look, the styles picked and the veil, as the customize menu names it, with its strength below full (`selectedLooks.js`), the preset's rating, and what changes by itself there (`random`, a line each: `lyrics presets every song`, `GLava presets ...`, `styles with each preset`;
+every song, or every so many minutes with the time to the next one when `info_label_stats` is on). `daemon/InfoLabel.js` compares them after every write of the state;
 `labelWindow.js` has ffmpeg draw the text and shows it in a window of backdrop's own, which takes no clicks and carries
 the `_BACKDROP_OVERLAY` mark (Overlays above), so it is stacked over the visualizers and under every other window.
 With `display.info_label_stats` the label also says, every 3 s while it shows (`src/display/usage.js`): on its last line the

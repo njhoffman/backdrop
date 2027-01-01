@@ -510,6 +510,10 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 
 ## Visualizer menu and galleries
 
+- [x] **Randomize GLava presets, lyrics presets, backdrop presets and styles apart.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 06:43)
+  Random presets always change the styles of the text too, whatever the setting for styles says. Give styles a choice of
+  their own (off, with each preset, every song or few minutes), presets a choice of which to pick from, one menu page for
+  all of it, and name each on the info label.
 - [ ] **Menu tests time out on a busy machine.** (p3) [test] (added 2027-01-01) At a load of 12 to 23 on 8 CPUs, 2 s is too short for the preset menus and completion, and 30 s for `draws every customize menu` (43 s)
   They pass with `--timeout 30000` and 150 s. `test/commands/MenuCommand.test.js`, `CompletionCommand.test.js`, `test/visualizer/settings.test.js`, `menu.integration.test.js`:
   raise the limits, and have a timed-out menu test stop pressing keys once its Xvfb is gone (`xdotool: Can't open display`).

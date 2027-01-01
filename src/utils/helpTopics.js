@@ -56,7 +56,8 @@ export function valueSpecs(sources = SOURCE_NAMES) {
         projectm: { words: PROJECTM_COMMANDS }
       }
     },
-    'visualizer:value': { by: { random: { ...words('visualizer:value:random'), before: ['random', 'WHAT'] }, rate: { helper: 'presets' } } },
+    // Two words: after both
+    'visualizer:value': { by: { 'random from': words('visualizer:value:random from'), 'random styles': words('visualizer:value:random styles'), random: { ...words('visualizer:value:random'), before: ['random', 'WHAT'] }, rate: { helper: 'presets' } } },
     'offload:value': { words: ['on', 'off', 'default'] },
     'audio:value': { words: ['server', 'client', 'auto'] },
     '--host': { hosts: true },
