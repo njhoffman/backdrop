@@ -410,7 +410,7 @@ variants, and under the cover in `lyrics-cover`; a panel (`full`) at the foot of
 and `lyrics-stage`, and beside them in the swirl looks; and a large `card` (cover, then the text and seek bar) in
 `lyrics-now` and `cover-radials`. Nine take up sleeve 0.100.0's containers and lettering and 0.101.0's word effects:
 `lyrics-oval`, `lyrics-frosted`, `lyrics-fade`, `lyrics-record`, `lyrics-depth`, `lyrics-crawl`, `lyrics-neon`,
-`lyrics-typed` and `lyrics-focus`; an older sleeve shows their layouts plain. Seven take up sleeve 0.115.0's soft focus, one page each told apart by its cover: `lyrics-focus-pull` (the turning cover comes into
+`lyrics-typed` and `lyrics-focus`; an older sleeve shows their layouts plain. Seven take up sleeve 0.116.0's soft focus, one page each told apart by its cover: `lyrics-focus-pull` (the turning cover comes into
 focus and melts again), `lyrics-focus-trade` (the two copies do so in turn), `lyrics-sharp-over-soft` and `lyrics-bokeh` (one
 copy held sharp, one soft), `lyrics-focus-rim` (sharp at the edges, soft under the lyrics), `lyrics-focus-sweep` (a band of
 focus crossing) and `lyrics-develop` (each song's cover sharpens once from its colors). The covers `sharp-in-haze`,

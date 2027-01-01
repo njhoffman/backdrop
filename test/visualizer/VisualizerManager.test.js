@@ -1282,14 +1282,15 @@ describe('VisualizerManager', () => {
       await manager.stop();
     });
 
-    it('sends a cover\'s soft focus to a sleeve that draws it', async () => {
+    for (const [version, drawn] of [['0.115.3', false], ['0.116.0', true]]) it(`${drawn ? 'sends' : 'keeps'} a cover's soft focus ${drawn ? 'to' : 'from'} sleeve ${version}`, async () => {
       config.set('visualizer.sleeve', { background: 'cover', cover: 'focus-trade' });
       const manager = sleeveManager();
       const exec = manager.exec;
-      manager.exec = async (file, args) => (args[0] === '--version' ? '0.115.0\n' : exec(file, args));
+      manager.exec = async (file, args) => (args[0] === '--version' ? `${version}\n` : exec(file, args));
       await manager.configure();
       await manager.sync();
-      expect(spawned[0].args).to.include.members(['--style=--art-soft=0.75', '--style=--art-soft-to=0', '--style=--art-soft-phase=0.5', '--style=--swirl-blend=average']);
+      if (!drawn) expect(spawned[0].args.filter(arg => /soft|blend/.test(arg))).to.deep.equal([]);
+      else expect(spawned[0].args).to.include.members(['--style=--art-soft=0.75', '--style=--art-soft-to=0', '--style=--art-soft-phase=0.5', '--style=--swirl-blend=average']);
       await manager.stop();
     });
 

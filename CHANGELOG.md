@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.134.1] - 2027-01-01
+
+### Fixed
+
+- The veils that play with focus are for sleeve 0.116.0, the version they were released in: sleeve 0.115, which does not draw
+  them, was sent their settings.
+
 ## [3.134.0] - 2027-01-01
 
 ### Added
@@ -85,7 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Ten veils that play with focus (they need sleeve 0.115.0; 0.115.1 also keeps the dark layer behind the lyrics off where
+- Ten veils that play with focus (they need sleeve 0.116.0, which also keeps the dark layer behind the lyrics off where
   the picture is soft): `focus-pull` (the turning cover comes into focus and melts into color again), `focus-trade` (one copy
   sharpens as the other melts), `sharp-over-soft`, `sharp-in-haze`, `sharp-in-shadow` and `bokeh` (one copy sharp and one
   blurred, mixed four ways), `focus-rim` (sharp at the edges, soft under the lyrics), `focus-lens` (the reverse),

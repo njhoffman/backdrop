@@ -70,7 +70,7 @@ const BLURRED_COVER = {
   // sleeve's own defaults for the swirls' other names, set so that every cover sets the same names and a switch from a
   // Sunamu cover leaves none of its own behind
   '--swirl-delay': '10', '--swirl-brightness': '0.5', '--swirl-timing': 'ease-in-out', '--swirl-blur': '180px', '--swirl-tint': 'none',
-  // The soft focus and the blends of sleeve 0.115.0 (slots.js SOFT_FOCUS_SINCE; not sent to an older one), off
+  // The soft focus and the blends of sleeve 0.116.0 (slots.js SOFT_FOCUS_SINCE; not sent to an older one), off
   '--swirl-blend': 'exclusion', '--flow-zoom': '1.4', '--flow-resolution': '0.25', '--art-soft': '0', '--art-soft-second': 'auto', '--art-soft-to': 'none',
   '--art-soft-period': '40', '--art-soft-phase': '0', '--art-soft-repeat': 'infinite', '--art-soft-shape': 'even', '--art-soft-edge': '0.8'
 };
@@ -89,7 +89,7 @@ const SUNAMU_COVER = {
 const SOFT_COVER = { ...SUNAMU_COVER, '--swirl-blur': '50px', '--swirl-brightness': '0.75', '--art-saturation': '1.25', '--art-opacity': '0.75' };
 // Unblurred copies turning evenly: the cover's own shapes in an exclusion collage
 const SHARP_SUNAMU_COVER = { ...SUNAMU_COVER, '--swirl-blur': '0px', '--swirl-brightness': '1', '--art-saturation': '1', '--art-opacity': '0.5', '--swirl-timing': 'linear' };
-// Soft focus (sleeve 0.115.0): the cover is given sharp to the shader, which blurs it as it draws, so the blur can move
+// Soft focus (sleeve 0.116.0): the cover is given sharp to the shader, which blurs it as it draws, so the blur can move
 // and differ between the copies and over the picture. At most 0.36 ms of a GTX 960 a frame at 1440p (2026-12-31). An
 // older sleeve leaves the focus out and shows the sharp copies turning or warping
 const SHARP_DRAWN = { '--art-size': '1024', '--art-blur': '0', '--flow-resolution': '0.5', '--art-opacity': '1', '--art-dim': '0.1', '--art-saturation': '1.2' };
