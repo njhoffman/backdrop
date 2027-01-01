@@ -6,6 +6,7 @@ import { InfoLabel } from '../../src/display/daemon/InfoLabel.js';
 import { LabelWindows, labelImage, labelSizes, renderLabel, shuffleIcon, textArguments } from '../../src/display/labelWindow.js';
 import { veilName } from '../../src/visualizer/selectedLooks.js';
 import { lyricLookChanges, lyricLooks } from '../../src/visualizer/lyricLooks.js';
+import { lookInstances } from '../../src/visualizer/settings.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
 import { canRun } from '../helpers/require.js';
 
@@ -60,7 +61,7 @@ describe('InfoLabel', () => {
     daemon.visualizers.live = { lyrics: lyricLookChanges(lyricLooks(section)[0]) };
     daemon.styles = { picked: { colors: 'gold', words: 'typing' } };
     await label.update();
-    expect(said().filter(([kind]) => kind === 'lines')).to.deep.equal([['lines', 'preset lyrics', 'lyrics neon', 'styles gold, typing'], ['lines', 'preset ring']]);
+    expect(said().filter(([kind]) => kind === 'lines')).to.deep.equal([['lines', 'preset lyrics *', 'lyrics neon', 'styles gold, typing'], ['lines', 'preset ring']]);
     daemon.monitorsOff.add('DP-2');
     await label.update();
     expect(said()).to.deep.equal([['hide', 'DP-2', false]]);
@@ -99,6 +100,77 @@ describe('InfoLabel', () => {
     random = [];
     await label.update();
     expect(said().find(([kind]) => kind === 'lines').slice(1)).to.deep.equal(['preset ring']);
+  });
+
+  it('marks a preset with changes that are not saved, a look picked at random aside', () => {
+    const preset = () => label.linesOn('DP-1')[0];
+    expect(preset()).to.deep.equal(['preset', 'lyrics']);
+    daemon.visualizers.live = { lyrics: {} };
+    expect(preset()[1], 'nothing changed').to.equal('lyrics');
+    daemon.visualizers.live = { lyrics: { sleeve: { align: 'left' } } };
+    expect(preset()[1]).to.equal('lyrics *');
+    expect(label.linesOn('DP-2')[0][1]).to.equal('lyrics *');
+    daemon.visualizers.settings.monitorPresets = { 'DP-2': 'ring' };
+    expect(label.linesOn('DP-2')[0][1], 'changes of the other look').to.equal('ring');
+    const { name } = lookInstances(daemon.config.get().visualizer, { preset: 'ring', live: {} })[0];
+    daemon.visualizers.live = { [`${name}@DP-2`]: { opacity: 0.5 } };
+    expect(label.linesOn('DP-2')[0][1]).to.equal('ring *');
+    daemon.randomizer = { on: () => [{ what: 'glava', mode: 'song', left: null }] };
+    expect(label.linesOn('DP-2')[0][1]).to.equal('ring');
+  });
+
+  it('says the projectM preset and the wallpaper with their ratings, which never bring it up', async () => {
+    let projectm = { preset: 'a'.repeat(60), rating: 2 };
+    let rating = null;
+    const screen = { media: { id: 12 } };
+    daemon.visualizers.projectmOn = name => (name === 'DP-1' ? projectm : null);
+    daemon.screenOn = name => (name === 'DP-1' ? screen : undefined);
+    daemon.database = { getSetting: (key, fallback) => fallback, getLatestRating: () => rating };
+    label.windows.update = async monitor => calls.push(['update', monitor.name]);
+    label.mode = 'change';
+    await label.update();
+    projectm = { preset: 'Flexi - alien', rating: 0 };
+    await label.update();
+    expect(said(), 'not shown').to.deep.equal([]);
+    daemon.visualizers.settings.preset = 'ring';
+    daemon.monitors.delete('DP-2');
+    await label.update();
+    expect(said().filter(([kind]) => kind === 'lines')).to.deep.equal([['lines', 'preset ring', 'projectm Flexi - alien, skipped', 'wallpaper #12, not rated']]);
+    // In the window that shows, for what is left of its time
+    rating = { rating: 3 };
+    projectm = { preset: 'b'.repeat(60), rating: null };
+    await label.update();
+    expect(said()).to.deep.equal([['lines', 'preset ring', `projectm ${'b'.repeat(35)}…, not rated`, 'wallpaper #12, 3 of 3'], ['update', 'DP-1']]);
+    Object.assign(screen, { media: null, stream: {} });
+    projectm = null;
+    expect(label.linesOn('DP-1').slice(1)).to.deep.equal([['wallpaper', 'stream']]);
+    daemon.config.set('display.info_label_wallpaper', false);
+    expect(label.linesOn('DP-1')).to.have.length(1);
+    await label.stop();
+  });
+
+  it('says why something does not happen', () => {
+    const reasons = name => label.linesOn(name).filter(([kind]) => ['waiting', 'limited'].includes(kind));
+    let mode = 'video';
+    daemon.database = { getSetting: (key, fallback) => (key === 'mode' ? mode : fallback), getLatestRating: () => null };
+    daemon.randomizer = { on: () => [], waiting: () => ['presets', 'styles'] };
+    expect(reasons('DP-1')).to.deep.equal([['waiting', 'random presets and styles: each monitor has its own preset']]);
+    daemon.visualizers.settings.monitorPresets = { 'DP-2': 'ring' };
+    expect(reasons('DP-2'), 'no lyrics there').to.deep.equal([['waiting', 'random presets: each monitor has its own preset']]);
+    daemon.randomizer.waiting = () => [];
+    daemon.load = { level: 'image' };
+    daemon.visualizers.lightened = true;
+    expect(reasons('DP-1'), 'neither a wallpaper nor a cover').to.deep.equal([]);
+    daemon.screenOn = () => ({});
+    daemon.visualizers.entries = new Map([['a', { monitor: MONITORS[0], instance: { name: 'lyrics', sleeve: { background: 'cover@0.5' } } }]]);
+    expect(reasons('DP-1')).to.deep.equal([['limited', 'images only, covers still: the machine is busy']]);
+    mode = 'image';
+    expect(reasons('DP-1'), 'images were chosen').to.deep.equal([['limited', 'covers still: the machine is busy']]);
+    mode = 'video';
+    daemon.load.level = 'normal';
+    daemon.power = { holdsImages: true };
+    expect(reasons('DP-1')).to.deep.equal([['limited', 'images only: on battery'], ['limited', 'covers still: drawn without the GPU']]);
+    expect(reasons('DP-2')).to.deep.equal([['limited', 'images only: on battery']]);
   });
 
   it('draws the shuffle icon after a name, and after the word random', async () => {

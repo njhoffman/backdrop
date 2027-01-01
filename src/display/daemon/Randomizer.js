@@ -70,6 +70,14 @@ export class Randomizer {
     return screensaver?.active ? [] : this.picks(modes).filter(pick => pick.what === 'presets' && (pick.monitor === null ? this.shared() : monitors.has(pick.monitor)));
   }
 
+  // What is set to change by itself but waits, as no monitor shows the preset for every monitor: 'presets', and 'styles' where
+  // those come with each preset; none for a monitor with random presets of its own
+  waiting(monitor) {
+    const { modes } = this;
+    if (modes.presets === 'off' || modes.monitors[monitor] || this.daemon.screensaver?.active || this.shared()) return [];
+    return ['presets', ...(modes.styles === WITH_PRESET && !this.presetPicks(modes).length ? ['styles'] : [])];
+  }
+
   // Whether a monitor shows the preset for every monitor, none of its own
   shared() {
     const { monitors, visualizers } = this.daemon;

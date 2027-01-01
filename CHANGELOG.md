@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.149.0] - 2027-01-01
+
+### Added
+
+- The info label says why something you asked for does not happen: random presets that wait because each monitor has a preset of its
+  own, and images only or covers held still because the machine is busy, on battery or drawing without the GPU.
+- It names the projectM preset showing with its rating, which Shift and 0 to 3 change, and the wallpaper's number and rating
+  (`display.info_label_wallpaper`, on by default).
+- A `*` after the preset's name on it: the preset has changes that are not saved.
+
 ## [3.148.0] - 2027-01-01
 
 ### Added

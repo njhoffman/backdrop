@@ -10,7 +10,7 @@ export const CONFIG_REWATCH_MS = 60_000;
 // reconciled) or imports (the folders imported). Any other display, library or paths setting needs a
 // restart: mpv's and xwinwrap's arguments are given when they start.
 export const LIVE_SETTINGS = {
-  'display.order': 'taken', 'display.rating_weights': 'taken', 'display.notify': 'taken', 'display.notify_actions': 'taken', 'display.info_label': 'label', 'display.info_label_seconds': 'taken', 'display.info_label_stats': 'label', 'display.keys': 'taken', 'display.fade_ms': 'taken',
+  'display.order': 'taken', 'display.rating_weights': 'taken', 'display.notify': 'taken', 'display.notify_actions': 'taken', 'display.info_label': 'label', 'display.info_label_seconds': 'taken', 'display.info_label_stats': 'label', 'display.info_label_wallpaper': 'label', 'display.keys': 'taken', 'display.fade_ms': 'taken',
   'display.image_motion': 'motion', 'display.image_motion_zoom': 'motion', 'display.night_dim': 'night', 'display.even_out': 'even',
   'library.trash_days': 'taken', 'library.backup_days': 'taken', 'library.backup_keep': 'taken', 'library.default_import_rating': 'taken',
   // Read by search and download, not the daemon

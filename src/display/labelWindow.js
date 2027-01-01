@@ -8,7 +8,7 @@ import { bounded, connect, closeClient, OVERLAY_PROPERTY, X11 } from './x11.js';
 const DIM_COLOR = '0x9aa4b2';
 const NOTE_COLOR = '0x727d8c';
 const NUMBER_COLOR = '0x9ee6a0';
-const NAME_COLORS = { preset: '0xffd166', visualizer: '0x5ff4ff', lyrics: '0xff8fd8', veil: '0xc3b4ff' };
+const NAME_COLORS = { preset: '0xffd166', visualizer: '0x5ff4ff', lyrics: '0xff8fd8', veil: '0xc3b4ff', projectm: '0x5ff4ff', waiting: '0xffb05c', limited: '0xffb05c' };
 // The machine's figures: the word before each, and the room it takes in font sizes
 // A key of the panel of keys, its box when lit, and the room for each
 const KEY_COLOR = '0xffd166';

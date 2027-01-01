@@ -6,7 +6,8 @@ import { KeysPanel } from './KeysPanel.js';
 const BARS = { brightness: 1, contrast: 1, dark: 1, color: 1.2, detail: 0.15, symmetry: 1, motion: 0.2, jerk: 1, reaction: 1 };
 const TITLE_LENGTH = 48;
 
-const short = name => (name.length > TITLE_LENGTH ? `${name.slice(0, TITLE_LENGTH - 1).trimEnd()}…` : name);
+export const short = (name, most = TITLE_LENGTH) => (name.length > most ? `${name.slice(0, most - 1).trimEnd()}…` : name);
+export const ratedWords = rating => (rating === null || rating === undefined ? 'not rated' : rating === 0 ? 'skipped' : `${rating} of 3`);
 const figure = number => String(Number(number.toPrecision(3)));
 // 1 to 5 from red to green, by halves, as milkglass-gallery colors them
 const WORTH = ['ff5f5f', 'ff875f', 'ffaf5f', 'ffd75f', 'ffff5f', 'd7ff5f', 'afff5f', '87ff5f', '5fff5f'];
@@ -21,7 +22,7 @@ export function presetLines(shown) {
   const facts = [['flashes', value => `${figure(value)} a second`], ['frame_ms', value => `${figure(value)} ms`, 'frame'], ['load_ms', value => `${figure(value)} ms`, 'load']];
   return [
     ['title', short(preset)],
-    ['fact', 'rating', rating === null || rating === undefined ? 'not rated' : rating === 0 ? 'skipped' : `${rating} of 3`],
+    ['fact', 'rating', ratedWords(rating)],
     ...(has('rated') && numbers.rated >= 0 ? [['fact', 'in its file', `${figure(numbers.rated)} of 5`, worthColor(numbers.rated)]] : []),
     ...(traits.length ? [['fact', 'traits', traits.join(', ')]] : []),
     ...(colors.length ? [['swatches', 'colors', colors]] : []),

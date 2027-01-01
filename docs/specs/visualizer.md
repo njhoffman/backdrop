@@ -638,6 +638,11 @@ with a shuffle icon there and after each name above that changes so, drawn by `s
 every song, or every so many minutes with the time to the next one when `info_label_stats` is on). `daemon/InfoLabel.js` compares them after every write of the state;
 `labelWindow.js` has ffmpeg draw the text and shows it in a window of backdrop's own, which takes no clicks and carries
 the `_BACKDROP_OVERLAY` mark (Overlays above), so it is stacked over the visualizers and under every other window.
+A `*` after the preset says it has changes saved in no preset (a gallery look picked at random aside). `projectm` is the projectM preset
+showing with its rating, and `wallpaper` the wallpaper's number and rating (`display.info_label_wallpaper`); these two change
+by themselves, so they never bring the label up with `change`. `waiting` and `limited` say why something does not happen: random
+presets wait while every monitor has a preset of its own (`Randomizer.waiting`), and a high load, the battery or sleeve drawing
+without the GPU allow images only or hold covers still.
 With `display.info_label_stats` the label also says, every 3 s while it shows (`src/display/usage.js`): on its last line the
 whole machine's CPU and GPU use and how full the card's own memory is (amdgpu's own figures, `nvidia-smi`; on i915, which has no
 memory of its own, only the share of the time the card was awake) (`cpu`, `gpu`, `mem`);

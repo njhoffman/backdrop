@@ -392,6 +392,7 @@ export class ConfigManager {
         info_label: 'off',
         info_label_seconds: 8,
         info_label_stats: true,
+        info_label_wallpaper: true,
         keys: true,
         xwinwrap_args: ['-b', '-s', '-st', '-sp', '-nf', '-ov', '-fdt', '-ni'],
         mpv_args: []
