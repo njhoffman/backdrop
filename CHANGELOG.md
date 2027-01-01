@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.153.1] - 2027-01-01
+
+### Changed
+
+- Nothing in use: the workspace keys for the wallpaper are now tested with a real daemon and mpv.
+
 ## [3.153.0] - 2027-01-01
 
 ### Added
