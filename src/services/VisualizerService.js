@@ -273,13 +273,12 @@ export class VisualizerService {
 
   // Switches to a preset (null for none), checked before the daemon sees it; live changes stay. The screensaver's
   // own preset only while the screensaver is on.
-  // styles: picks to take with it (setStyles), as random presets do
-  async setPreset(name, { styles = null } = {}) {
+  async setPreset(name) {
     await this.refresh();
     const state = await this.state();
     if (name && this.reserved(state).includes(name)) throw new Error(reservedMessage(name));
     visualizerSettings(this.section, { preset: name, live: state.visualizer?.live ?? {} });
-    return this.send(state, { ...(styles ? { styles } : {}), preset: name, ...this.turnsOn(state, name) });
+    return this.send(state, { preset: name, ...this.turnsOn(state, name) });
   }
 
   // A preset picked while the visualizer is off would only be noted: one that shows something turns the visualizer on
@@ -291,13 +290,13 @@ export class VisualizerService {
   }
 
   // Gives a monitor its own preset (null: the one for every monitor there again), checked before the daemon sees it
-  async setMonitorPreset(monitor, name, { styles = null } = {}) {
+  async setMonitorPreset(monitor, name) {
     await this.refresh();
     const state = await this.state();
     if (name && this.reserved(state).includes(name)) throw new Error(reservedMessage(name));
     const assigned = state.visualizer?.monitorPresets ?? {};
     if (name) visualizerSettings(this.section, { monitorPresets: { ...assigned, [monitor]: name } });
-    return this.send(state, { ...(styles ? { styles } : {}), monitor_preset: { monitor, preset: name }, ...this.turnsOn(state, name) });
+    return this.send(state, { monitor_preset: { monitor, preset: name }, ...this.turnsOn(state, name) });
   }
 
   // A request for an instance's projectM presets (VisualizerManager.projectm). A rating is for the preset showing on

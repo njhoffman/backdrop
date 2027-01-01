@@ -33,13 +33,12 @@ export class Styles {
 
   // picks: { KIND: name, or null for the preset's own }, the kinds left out staying as they are; 'random' for one of each
   // kind. Changes made live to a setting of a kind picked go, which would hide it. Returns the picks in force.
-  // preset: the one about to show, which then applies them with itself (the caller switches to it next)
-  async pick(picks, { preset } = {}) {
+  async pick(picks) {
     const { visualizers, database, logger } = this.daemon;
     const catalog = await this.catalog();
     const before = this.picked;
     if (!catalog && (picks === 'random' || STYLE_KINDS.some(kind => picks?.[kind]))) throw new Error('styles need sleeve 0.118.0 or later');
-    const asked = picks === 'random' ? randomStyles(catalog, before, { background: this.background(catalog, preset), random: this.random, ratings: ratingsOf(database, 'style') }) : picks;
+    const asked = picks === 'random' ? randomStyles(catalog, before, { background: this.background(catalog), random: this.random, ratings: ratingsOf(database, 'style') }) : picks;
     const kinds = Object.keys(asked ?? {});
     for (const kind of kinds) {
       if (!STYLE_KINDS.includes(kind)) throw new Error(`styles are of ${STYLE_KINDS.join(', ')}, not ${kind}`);
@@ -48,17 +47,17 @@ export class Styles {
     const wanted = { ...before, ...asked };
     const picked = catalog ? knownPicks(catalog, wanted) : Object.fromEntries(Object.entries(wanted).filter(([, name]) => name));
     const changes = catalog ? styleChanges(catalog, picked) : null;
-    await visualizers.setStyles(changes, withoutKinds(visualizers.live, catalog, kinds), { reload: preset === undefined });
+    await visualizers.setStyles(changes, withoutKinds(visualizers.live, catalog, kinds));
     database.setSetting(STYLES_SETTING, { picked, changes });
     logger.info('Lyric styles', { picked });
     return picked;
   }
 
-  // The background style of the first page with lyrics in a preset (the one for every monitor), or null where it is none of sleeve's
-  background(catalog, preset) {
+  // The background style of the first page with lyrics in the preset for every monitor, or null where it is none of sleeve's
+  background(catalog) {
     const { config, visualizers } = this.daemon;
     const section = config.get().visualizer;
-    const options = { preset: preset ?? visualizers.settings?.preset ?? null };
+    const options = { preset: visualizers.settings?.preset ?? null };
     const page = lookInstances(section, options).map(item => (item.engine === 'sleeve' ? instanceRaw(section, options, item.name).sleeve ?? {} : null)).find(sleeve => sleeve && sleeve.lyrics_area !== 'none');
     return page ? backgroundStyle(catalog, page) : null;
   }

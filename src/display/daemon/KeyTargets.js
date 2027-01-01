@@ -5,10 +5,9 @@ import { instanceLook, lookInstances, presetKind, presetsOf } from '../../visual
 import { STYLE_KINDS, setOf, styleName, styleNames, styleWords, stylesNamed } from '../../visualizer/styles.js';
 import { DisplayService } from '../../services/DisplayService.js';
 import { RatingService } from '../../services/RatingService.js';
+import { TARGET_SETTING, randomThing } from '../../visualizer/random.js';
 import { reservedPresets } from './Screensaver.js';
 
-// Which of them the keys change, kept over a restart
-export const TARGET_SETTING = 'keys_target';
 const AS_PRESET = 'as preset';
 
 const kindOf = id => id.split(':')[0];
@@ -54,9 +53,18 @@ export class KeyTargets {
     ];
   }
 
-  // The one the keys change there: as chosen, else one of its kind, else the presets of the group shown
+  get random() {
+    return this.daemon.randomizer ? randomThing(this.daemon.randomizer.modes) : null;
+  }
+
+  // Kept over a restart, until something else is made random (Randomizer.set)
+  keep(id) {
+    this.daemon.database.setSetting(TARGET_SETTING, id);
+  }
+
+  // The one the keys change there: as chosen, else what changes by itself, or one of its kind; else the preset shown
   chosen(monitor, targets = this.on(monitor)) {
-    const id = this.daemon.database.getSetting(TARGET_SETTING, null);
+    const id = this.daemon.database.getSetting(TARGET_SETTING, null) ?? this.random;
     return targets.find(target => target.id === id) ?? (id && targets.find(target => kindOf(target.id) === kindOf(id))) ?? targets.find(target => target.now !== null) ?? targets[0] ?? null;
   }
 
@@ -64,7 +72,7 @@ export class KeyTargets {
     const targets = this.on(monitor);
     if (!targets.length) return null;
     const next = targets[(targets.indexOf(this.chosen(monitor, targets)) + delta + targets.length) % targets.length];
-    this.daemon.database.setSetting(TARGET_SETTING, next.id);
+    this.keep(next.id);
     return next;
   }
 

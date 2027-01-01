@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
 import { Randomizer } from '../../src/display/daemon/Randomizer.js';
-import { RANDOM_SETTING, pickOther, randomModes, randomValue, randomWords } from '../../src/visualizer/random.js';
+import { RANDOM_SETTING, TARGET_SETTING, pickOther, randomModes, randomValue, randomWords } from '../../src/visualizer/random.js';
 import { PRESET_RATINGS } from '../../src/visualizer/presetRatings.js';
 import { deepMerge, presetKind, presetsOf } from '../../src/visualizer/settings.js';
 import { silentLogger } from '../helpers/fakes.js';
@@ -36,16 +36,17 @@ describe('Randomizer', () => {
   afterEach(() => sinon.restore());
 
   it('takes off, song and whole minutes, off for anything kept it does not know', () => {
-    expect(['off', 'song', '5', 30].map(randomValue)).to.deep.equal(['off', 'song', 5, 30]);
+    expect(['off', 'song', '5', 30].map(value => randomValue(value))).to.deep.equal(['off', 'song', 5, 30]);
     expect(['0', '1441', '2.5', 'often', '', null, undefined, ' 5'].map(randomValue)).to.deep.equal(Array(8).fill(null));
-    expect(randomModes({ presets: 'song', gallery: 'often' })).to.deep.equal({ presets: 'song', glava: 'off', styles: 'preset', from: 'shown', monitors: {} });
+    expect(randomModes({ presets: 'song', gallery: 'often' })).to.deep.equal({ presets: 'song', glava: 'off', styles: 'off', from: 'shown', monitors: {} });
     expect(randomModes({ monitors: { 'DP-1': 5, 'DP-2': 'off', 'DP-3': 'often' } }).monitors).to.deep.equal({ 'DP-1': 5 });
-    // As kept before 3.145.0: styles came with every random preset, whatever theirs said
-    expect(randomModes({ presets: 1, gallery: 5, lyrics: 'off' })).to.include({ presets: 1, glava: 5, styles: 'preset' });
+    // Several as kept before 3.154.0: the first goes on
+    expect(randomModes({ presets: 1, gallery: 5, lyrics: 'song' })).to.include({ presets: 1, glava: 'off', styles: 'off' });
+    expect(randomModes({ glava: 5, styles: 'song', monitors: { 'DP-1': 5 } })).to.include({ presets: 'off', glava: 'off', styles: 'off' });
+    expect(randomModes({ glava: 5, styles: 'preset' })).to.include({ glava: 5, styles: 'off' });
     expect(randomModes({ lyrics: 'song' })).to.include({ styles: 'song' });
     expect(randomModes({ styles: 'off', lyrics: 'song', from: 'all' })).to.include({ styles: 'off', from: 'all' });
-    expect([randomValue('preset'), randomValue('preset', 'styles')]).to.deep.equal([null, 'preset']);
-    expect(randomWords('preset')).to.equal('with each preset');
+    expect(randomValue('preset')).to.equal(null);
     expect(['off', 'song', 1, 15].map(randomWords)).to.deep.equal(['off', 'every song', 'every minute', 'every 15 minutes']);
     expect(pickOther(['a', 'b'], 'a', () => 0.99)).to.equal('b');
     expect(pickOther(['a'], 'a')).to.equal(null);
@@ -93,7 +94,7 @@ describe('Randomizer', () => {
     clock.tick(60 * 60_000);
     await daemon.last;
     expect(daemon.presets).to.have.length(1);
-    expect(randomizer.summary()).to.deep.equal({ presets: 'off', glava: 'off', styles: 'preset', from: 'shown', monitors: {} });
+    expect(randomizer.summary()).to.deep.equal({ presets: 'off', glava: 'off', styles: 'off', from: 'shown', monitors: {} });
   });
 
   it('changes one monitor\'s own preset with each song or every few minutes, leaving the others and the automatic preset', async () => {
@@ -138,17 +139,16 @@ describe('Randomizer', () => {
     await randomizer.set('presets', 'now');
     expect(daemon.presets).to.deep.equal(['mine']);
     await randomizer.set('presets', '5');
-    await randomizer.set('styles', 'song');
     now = 60_000;
-    expect(randomizer.on('DP-1')).to.deep.equal([{ what: 'presets', mode: 5, from: 'visualizer', left: 240_000 }, { what: 'styles', mode: 'song', left: null }]);
+    expect(randomizer.on('DP-1')).to.deep.equal([{ what: 'presets', mode: 5, from: 'visualizer', left: 240_000 }]);
     // Its own preset takes no part, unless it has random ones of its own
     daemon.visualizers.assignedPresets = { 'DP-1': 'ring' };
-    expect(randomizer.on('DP-1').map(item => item.what)).to.deep.equal(['styles']);
+    expect(randomizer.on('DP-1')).to.deep.equal([]);
     await randomizer.set('presets', 'song', 'DP-1');
-    expect(randomizer.on('DP-1')[1]).to.deep.equal({ what: 'presets', mode: 'song', from: 'visualizer', left: null });
+    expect(randomizer.on('DP-1')[0]).to.deep.equal({ what: 'presets', mode: 'song', from: 'visualizer', left: null });
     expect(randomizer.on('DP-2')[0]).to.include({ what: 'presets', mode: 5 });
     daemon.screensaver.active = { trigger: 'manual' };
-    expect(randomizer.on('DP-2').map(item => item.what)).to.deep.equal(['styles']);
+    expect(randomizer.on('DP-2')).to.deep.equal([]);
     clock.restore();
   });
 
@@ -198,38 +198,36 @@ describe('Randomizer', () => {
     expect(Object.keys(visualizers.live)).to.deep.equal(['bars@DP-1']);
   });
 
-  it('takes random styles with a random preset that has lyrics, and the preset alone when there are none', async () => {
-    const daemon = fakeDaemon();
-    await build(daemon).set('presets', 'now');
-    expect(daemon.styles.pick.args).to.deep.equal([['random', { preset: daemon.presets[0] }]]);
-    daemon.styles.pick.rejects(new Error('styles need sleeve 0.118.0 or later'));
-    await build(daemon).set('presets', 'now');
-    expect(daemon.presets).to.have.length(2);
-    const plain = fakeDaemon({ section: { preset: 'ring' } });
-    await build(plain).set('presets', 'now');
-    expect(plain.styles.pick.called).to.equal(false);
-  });
-
-  it('leaves the styles alone with a random preset once they are off or change by themselves', async () => {
+  it('changes one thing at a time, the others as they were', async () => {
     const daemon = fakeDaemon();
     const randomizer = build(daemon);
-    for (const mode of ['off', 'song']) {
-      await randomizer.set('styles', mode);
-      await randomizer.set('presets', 'now');
-    }
-    expect(daemon.presets).to.have.length(2);
-    expect(daemon.styles.pick.called).to.equal(false);
     randomizer.begin();
+    const on = () => randomizer.on('DP-1').map(({ what, mode }) => `${what} ${mode}`);
+    const chosen = () => daemon.database.getSetting(TARGET_SETTING, null);
+    await randomizer.set('styles', 'song');
+    expect(on()).to.deep.equal(['styles song']);
+    // What J and K chose holds until something else is random
+    daemon.database.setSetting(TARGET_SETTING, 'projectm');
+    await randomizer.set('styles', 5);
+    await randomizer.set('styles', 'off');
+    expect(chosen()).to.equal('projectm');
+    await randomizer.set('presets', 5, 'DP-1');
+    expect(chosen()).to.equal(null);
+    expect(on()).to.deep.equal(['presets 5']);
     await randomizer.set('presets', 'song');
-    expect(randomizer.on('DP-1').map(({ what, mode }) => [what, mode])).to.deep.equal([['presets', 'song'], ['styles', 'song']]);
-    await randomizer.set('styles', 'preset');
-    expect(randomizer.on('DP-1')).to.deep.equal([{ what: 'presets', mode: 'song', from: 'lyrics', left: null }, { what: 'styles', mode: 'preset', left: null }]);
-    await randomizer.set('presets', 'off');
-    expect(randomizer.on('DP-1')).to.deep.equal([]);
+    expect(randomizer.summary()).to.deep.include({ presets: 'song', monitors: { 'DP-1': 5 } });
+    await randomizer.set('glava', 'song');
+    expect(randomizer.summary()).to.deep.equal({ presets: 'off', glava: 'song', styles: 'off', from: 'shown', monitors: {} });
+    // Off is for that one alone, and one pick changes nothing that is set
+    await randomizer.set('styles', 'off');
+    await randomizer.set('presets', 'now');
+    expect(on()).to.deep.equal(['glava song']);
+    expect(daemon.presets).to.have.length(1);
+    expect(daemon.styles.pick.called).to.equal(false);
     randomizer.end();
   });
 
-  it('leaves presets for every monitor, and the styles with them, where each monitor has its own', async () => {
+  it('leaves presets for every monitor where each monitor has its own', async () => {
     const daemon = fakeDaemon();
     const randomizer = build(daemon);
     randomizer.begin();
@@ -238,19 +236,16 @@ describe('Randomizer', () => {
     await daemon.song('a');
     await daemon.song('b');
     expect(daemon.presets).to.have.length(1);
-    // The styles change on the monitor with its own too
-    expect(randomizer.on('DP-1').map(item => item.what)).to.deep.equal(['styles']);
     daemon.visualizers.assignedPresets = { 'DP-1': 'lyrics', 'DP-2': 'ring' };
     await daemon.song('c');
     expect(daemon.presets).to.have.length(1);
-    expect(daemon.styles.pick.callCount).to.equal(1);
     expect(randomizer.on('DP-1')).to.deep.equal([]);
     // Asked for, it comes
     await randomizer.set('presets', 'now');
     expect(daemon.presets).to.have.length(2);
     await randomizer.set('presets', 'song', 'DP-2');
-    expect(randomizer.on('DP-1').map(item => item.what)).to.deep.equal(['styles']);
-    expect(randomizer.on('DP-2').map(item => item.what)).to.deep.equal(['presets', 'styles']);
+    expect(randomizer.on('DP-1')).to.deep.equal([]);
+    expect(randomizer.on('DP-2').map(item => item.what)).to.deep.equal(['presets']);
     await daemon.song('d');
     expect(daemon.own.map(([monitor]) => monitor)).to.deep.equal(['DP-2']);
     randomizer.end();

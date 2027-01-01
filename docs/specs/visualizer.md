@@ -566,8 +566,7 @@ never touches where things are, the background or a shader. The picks lie over t
 monitor, under the live changes (`applyLive`'s `styles`), and stay when the preset changes and over a restart (`daemon/Styles.js`, setting `visualizer_styles`,
 with the changes as worked out when picked). Picking one sets every setting of its kind, null for those it leaves out, and drops the live changes of that
 kind. The menu has them under lyrics, `styles`, with a few styles under one name (`STYLE_SETS`), and the web page as Styles. Both mark colors that are
-hard to read on the preset's background. With `random styles preset` random presets take a random style of each kind with a preset that has lyrics, passing those colors over;
-Escape in load preset puts back the styles from before. The automatic screenshots wait while styles are picked, and `visualizer shots` takes them off meanwhile.
+hard to read on the preset's background, and random styles pass those over. The automatic screenshots wait while styles are picked, and `visualizer shots` takes them off meanwhile.
 
 `saved looks` under them has your own looks (`src/visualizer/lyricLooks.js`): `save look` writes the text as it is now, with what is behind
 the words, to `visualizer.lyric_looks.<name>` (the text's settings as an instance's `sleeve` has them, and a `description`). One lies over the preset and the styles as a live change, until the
@@ -575,13 +574,13 @@ daemon restarts without handing it over; `as preset` takes it off.
 
 ## Random looks
 
-Three things change by themselves, each apart (`backdrop visualizer random WHAT VALUE`, `randomize` in the visualizer menu, the keys below): the
-backdrop presets (`presets`), GLava's own presets (`glava`) and the styles of the lyric text (`styles`), with every song or every so many
-minutes (`daemon/Randomizer.js`), kept in the database (`visualizer_random`); `now`, and the `random` buttons, pick one at once. `random from` says
-which presets: `shown` (the group of the one shown, the default), `lyrics`, `visualizer` (only) or `all`. `styles` also takes `preset`, the
-default: a random style of each kind with each random preset that has lyrics. `off` leaves the styles picked as they are. Random presets for every
-monitor wait while each monitor has a preset of its own (`shared`), since nobody would see them but for the styles. Before 3.145.0 the last
-two were `gallery` and `lyrics`, which still work, and random presets always took random styles, which a setting kept from then goes on doing. It is never the one in force, nor a preset
+One of three things changes by itself (`backdrop visualizer random WHAT VALUE`, `randomize` in the visualizer menu, the keys below): the
+backdrop presets (`presets`), GLava's own presets (`glava`) or the styles of the lyric text (`styles`), with every song or every so many
+minutes (`daemon/Randomizer.js`), kept in the database (`visualizer_random`). Turning one on turns off what changed before; the others stay as picked, to be
+changed by hand. Random presets for every monitor and a monitor's own are one thing. Of several kept on from before 3.154.0 the first of that list goes on. `now`, and the `random` buttons, pick one at once, whatever
+changes by itself. `random from` says which presets: `shown` (the group of the one shown, the default), `lyrics`, `visualizer` (only) or `all`. Random presets for every
+monitor wait while each monitor has a preset of its own (`shared`), since nobody would see them. Before 3.145.0 the last
+two were `gallery` and `lyrics`, which still work. It is never the one in force, nor a preset
 that shows no visualizer. Random presets wait while the screensaver, which has looks of its own, is on, and turn the
 automatic preset off, as turning that on turns them off. A monitor with a preset of its own keeps it, unless it has random presets of its own:
 `random presets VALUE -m MONITOR`, or `randomize` in the menu's load preset with that monitor as the target, changes that
@@ -628,15 +627,15 @@ gives is the community's: the `I` panel shows it under that name beside yours, a
 
 With `display.keys` (the default), keys work on an empty workspace (`daemon/VisualizerKeys.js`), for the monitor whose workspace has the focus: `?` opens
 a panel of the keys there are, `J` and `K` choose what the keys change (`daemon/KeyTargets.js`), `H` and `L` show the one before and the next of it, `0` to `3` rate it and with Shift the
-projectM preset (0 skips it for good), and `B`, `Y`, `G` and `S` switch on and off what is random: backdrop presets (of all groups), lyrics presets, GLava presets and styles (with each preset while
-those are random, else by themselves). `R` and `M` have what is on change with every song or every minute (the presets when nothing is), and `O`
-stops all of it. `F1` turns the info label off and on again (always, or as it was last), kept in the config file. The panel says beside each how often it changes. Letters take Shift, so that none is hit by chance. A monitor with a
+projectM preset (0 skips it for good). `R` and `M` have
+what the keys change, and nothing else, change by itself with every song or every minute, and `O` stops that. ProjectM and the wallpaper change at their own pace, so those two do nothing there. `F1` turns the info label off and on again (always, or as it was last), kept in the config file. The panel says what is random and how often. Letters take Shift, so that none is hit by chance. A monitor with a
 preset of its own changes alone. What a key did is on the info label, or in a notification without one.
 
 What the keys change is one of these there: the preset (without lyrics), the lyrics preset, the GLava preset (one for each GLava visualizer shown), the projectM
 preset, the styles (through the sets, the combinations rated and the preset's own) and the wallpaper, whose 0 moves it to the trash as `backdrop skip` does
-(`backdrop undo` brings it back). The panel lists them with what shows, your rating and the one chosen marked. The choice is kept (the setting
-`keys_target`); until one is made, or where it does not show, it is the preset of the group shown. The wallpaper's keys work with the visualizer off too.
+(`backdrop undo` brings it back). The panel lists them with what shows, your rating and the one chosen marked. By default they change what is random, so that
+a rating is for what just came up. A choice made with `J` and `K` holds (the setting `keys_target`) until something else is made random. With nothing random, or where
+the one meant does not show, it is the preset shown. The wallpaper's keys work with the visualizer off too.
 
 The panel (`daemon/KeysPanel.js`) is drawn and shown as the info label is, in the middle of the monitor, and lists only what would do something there. It stays
 open while keys are pressed: the key's letter or number is lit in a box while its action runs and 0.3 s more, red when nothing came of it. Escape, Ctrl-[, `q` or
@@ -654,7 +653,7 @@ typed into a window is never seen. Under a window manager that does not do this 
 ## Info label
 
 `display.info_label` names the looks selected at the bottom right of each monitor, a line each: the preset, GLava's gallery
-look, the saved lyrics look, the styles picked and the veil, as the customize menu names it, with its strength below full (`selectedLooks.js`), the preset's rating, and what changes by itself there (`random`, a line each: `lyrics presets every song`, `GLava presets ...`, `styles with each preset`;
+look, the saved lyrics look, the styles picked and the veil, as the customize menu names it, with its strength below full (`selectedLooks.js`), the preset's rating, and what changes by itself there (`random`: `lyrics presets every song`, `GLava presets ...`;
 with a shuffle icon there and after each name above that changes so, drawn by `shuffleIcon` since not every font has one;
 every song, or every so many minutes with the time to the next one when `info_label_stats` is on). `daemon/InfoLabel.js` compares them after every write of the state;
 `labelWindow.js` has ffmpeg draw the text and shows it in a window of backdrop's own, which takes no clicks and carries

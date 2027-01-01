@@ -768,14 +768,12 @@ export class VisualizerManager {
 
   // Lays picked styles over every page (styles: changes, null for the presets' own), with the live changes left beside them (live).
   // Refused as setLive refuses, leaving everything as it was.
-  // reload: false only records them, for a caller that switches the preset next
-  async setStyles(styles, live = this.live, { reload = true } = {}) {
+  async setStyles(styles, live = this.live) {
     const before = { styles: this.styles, live: this.live };
     this.styles = styles;
     try {
       const next = this.relayed(visualizerSettings(this.config.get().visualizer, this.settingsOptions(live)));
       this.live = live;
-      if (!reload) return;
       if (this.runsWith(next)) await this.takeLive(next);
       else await this.reload();
     } catch (error) {

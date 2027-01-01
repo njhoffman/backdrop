@@ -55,10 +55,8 @@ describe('Styles', () => {
     expect(await build('0.110.0').pick({ colors: null })).to.deep.equal({});
   });
 
-  it('deal one of each kind, for the background of the preset about to show, which applies them itself', async () => {
-    expect(await styles.pick('random', { preset: 'lyrics-ticker' })).to.have.all.keys('colors', 'lettering', 'words').and.not.include({ colors: 'ink' });
-    expect(daemon.visualizers.setStyles.lastCall.args[2]).to.deep.equal({ reload: false });
+  it('deal one of each kind, readable on the background of the preset shown', async () => {
+    expect(await styles.pick('random')).to.have.all.keys('colors', 'lettering', 'words').and.not.include({ colors: 'ink' });
     await styles.pick('random');
-    expect(daemon.visualizers.setStyles.lastCall.args[2]).to.deep.equal({ reload: true });
   });
 });

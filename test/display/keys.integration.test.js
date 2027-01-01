@@ -5,7 +5,7 @@ import os from 'os';
 import path from 'path';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { Daemon } from '../../src/display/Daemon.js';
-import { TARGET_SETTING } from '../../src/display/daemon/KeyTargets.js';
+import { TARGET_SETTING } from '../../src/visualizer/random.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
 import { canRun } from '../helpers/require.js';
 

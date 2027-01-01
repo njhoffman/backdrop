@@ -100,9 +100,9 @@ describe('InfoLabel', () => {
     expect(label.withNumbers('DP-1', label.linesOn('DP-1')).slice(2, 5)).to.deep.equal([
       ['random', 'lyrics presets every minute, in 42 s', undefined, 'shuffle'], [null, 'GLava presets every song'], [null, 'styles every 10 minutes, in 7 min']
     ]);
-    random = [{ what: 'presets', from: 'all', mode: 'song', left: null }, { what: 'styles', mode: 'preset', left: null }];
+    random = [{ what: 'presets', from: 'all', mode: 'song', left: null }, { what: 'styles', mode: 'song', left: null }];
     await label.update();
-    expect(said().find(([kind]) => kind === 'lines').slice(3)).to.deep.equal(['random all presets every song  shuffle', ' styles with each preset']);
+    expect(said().find(([kind]) => kind === 'lines').slice(3)).to.deep.equal(['random all presets every song  shuffle', ' styles every song']);
     random = [{ what: 'presets', from: 'lyrics', mode: 1, left: 41_200 }, { what: 'glava', mode: 'song', left: null }, { what: 'styles', mode: 10, left: 400_000 }];
     // Only for what the look has
     daemon.visualizers.settings.preset = 'ring';

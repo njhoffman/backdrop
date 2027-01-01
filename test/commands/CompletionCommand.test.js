@@ -169,7 +169,7 @@ describe('CompletionCommand', () => {
       expect(complete('backdrop visualizer label ')).to.deep.equal(['always', 'change', 'off']);
       expect(complete('backdrop visualizer random ')).to.deep.equal(['from', 'glava', 'presets', 'styles']);
       expect(complete('backdrop visualizer random presets ')).to.include.members(['now', 'off', 'song']).and.not.include('preset').and.not.include('all');
-      expect(complete('backdrop visualizer random styles ')).to.include.members(['now', 'preset', 'song']).and.not.include('all');
+      expect(complete('backdrop visualizer random styles ')).to.include.members(['now', 'off', 'song']).and.not.include.members(['all', 'preset']);
       expect(complete('backdrop visualizer random from ')).to.deep.equal(['all', 'lyrics', 'shown', 'visualizer']);
       expect(complete('backdrop retry ')).to.deep.equal(['DP-1', 'HDMI-0']);
     });
@@ -243,7 +243,7 @@ describe('CompletionCommand', () => {
       expect(complete('backdrop visualizer label ')).to.deep.equal(['always', 'change', 'off']);
       expect(complete('backdrop visualizer random ')).to.deep.equal(['from', 'glava', 'presets', 'styles']);
       expect(complete('backdrop visualizer random presets s')).to.deep.equal(['song']);
-      expect(complete('backdrop visualizer random styles p')).to.deep.equal(['preset']);
+      expect(complete('backdrop visualizer random styles s')).to.deep.equal(['song']);
       expect(complete('backdrop visualizer random from s')).to.deep.equal(['shown']);
       expect(complete('backdrop visualizer projectm ')).to.include.members(['next', 'retry-slow', '3']);
       expect(complete('backdrop visualizer reload ')).to.deep.equal([]);

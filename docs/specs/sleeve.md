@@ -356,8 +356,8 @@ never has to do with position, placement or which shader runs. sleeve's `layout`
   config's `preset`, `monitor_presets`, `preset_elsewhere`, the rules, `screensaver.preset` and `preset_without_lyrics`, the restart
   handover, the check before a delete, the screenshots' names, and ratings once there are any. A preset the user saved
   under a built-in's name wins over the old name. The user's own presets are left as they are.
-- Random presets pick a preset and a random style of each of the three kinds, passing over colors that are hard to read on the preset's
-  background (`hardToReadWith`, where its background is one of sleeve's). Decided by the user 2027-01-01.
+- Random styles are one of each of the three kinds, passing over colors that are hard to read on the preset's background
+  (`hardToReadWith`, where its background is one of sleeve's). One thing is random at a time: presets leave the styles (since 3.154.0).
 - New presets are only the layouts missing here: a few lines low on the screen as subtitles, a strip along the top, and a
   card above the lyrics for a monitor on its side.
 - The colors picker marks what is hard to read on the preset's background (`hardToReadWith`): dark ink on anything but paper, light colors on paper.

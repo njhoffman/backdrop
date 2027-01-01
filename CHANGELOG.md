@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.154.0] - 2027-01-01
+
+### Changed
+
+- One thing is randomized at a time: presets, GLava presets or styles. Turning one on turns off the one before, and the others stay as you
+  picked them. Of several that were on, the presets go on, else GLava's.
+- On an empty workspace, `R` and `M` randomize what `J` and `K` chose, every song or every minute, and `O` stops it.
+- `H`, `L` and the ratings `0` to `3` are for what is randomized, unless you choose something else with `J` and `K`. That choice holds until you
+  randomize something else.
+
+### Removed
+
+- The keys `B`, `Y`, `G` and `S`, and random styles with each random preset (`visualizer random styles preset`).
+
 ## [3.153.2] - 2027-01-01
 
 ### Fixed

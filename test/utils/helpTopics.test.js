@@ -41,7 +41,6 @@ describe('help topics', function () {
     expect(by.label.words).to.have.members(LABEL_MODES);
     const values = valueSpecs()['visualizer:value'].by;
     for (const word of values.random.words) expect(word === 'now' || randomValue(word) !== null, word).to.equal(true);
-    for (const word of values['random styles'].words) expect(word === 'now' || randomValue(word, 'styles') !== null, word).to.equal(true);
     expect(values['random from'].words).to.have.members(RANDOM_FROM);
     expect(VISUALIZER_ACTIONS).to.include.members(Object.keys(by));
   });

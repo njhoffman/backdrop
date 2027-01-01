@@ -27,7 +27,7 @@ import { LOOK_PREFIX } from '../library/measure.js';
 import { fontAbout, fontFace, installedFonts } from '../visualizer/fonts.js';
 import { rateLook, ratingsOf } from '../visualizer/lookRatings.js';
 import { RATINGS, pickRated, ratePreset, readRatings } from '../visualizer/presetRatings.js';
-import { RANDOM_FROM, RANDOM_FROM_WORDS, WITH_PRESET, randomChoices, randomModeOf, randomModes, randomName, randomWords } from '../visualizer/random.js';
+import { RANDOM_FROM, RANDOM_FROM_WORDS, RANDOM_CHOICES, randomModeOf, randomModes, randomName, randomThing, randomWords } from '../visualizer/random.js';
 import { lyricLookChanges, lyricLookOf, lyricLooks } from '../visualizer/lyricLooks.js';
 import { evenWords } from '../display/evening.js';
 import { detailEntries, lookSections, mediaSections } from './details.js';
@@ -1492,32 +1492,30 @@ export class MenuCommand {
     const mode = randomModeOf(modes, what, monitor);
     const group = modes.from === 'shown' ? 'of the group of the one shown (visualizer only or with lyrics)' : modes.from === 'all' ? 'of all of them' : `of the ${RANDOM_FROM_WORDS[modes.from]}`;
     const step = async delta => {
-      const known = randomChoices(what);
-      const choices = known.includes(mode) ? known : [...known, mode];
+      const choices = RANDOM_CHOICES.includes(mode) ? RANDOM_CHOICES : [...RANDOM_CHOICES, mode];
       return this.sendVisualizer(state, { random: { what, value: choices[(choices.indexOf(mode) + delta + choices.length) % choices.length], ...(monitor ? { monitor } : {}) } });
     };
     return [
       { icon: VISUALIZER_ICONS.random, inlineIcon: this.fork, tool: true, label: 'random', caption: 'random now', key: RANDOM_KEY, about: escapeMarkup(`Another ${words}${what === 'presets' ? ' of the same group' : ''} at once`), run },
       { icon: VISUALIZER_ICONS.duration, inlineIcon: this.fork, tool: true, label: 'randomize', caption: `randomize: ${randomWords(mode)}`, key: 'z', active: mode !== 'off',
-        ...setting(randomWords(mode), `changes to another ${words}${what === 'presets' ? ` ${group}` : ''}${monitor ? ` on ${monitor} alone` : ''} by itself, ${what === 'styles' ? 'with each random preset, ' : ''}with every song or every few minutes${what === 'presets' ? ', in place of the automatic preset' : ''}. Enter goes on to the next choice, Shift+H and Shift+L step it: off, every song, every 1 to 60 minutes`),
+        ...setting(randomWords(mode), `changes to another ${words}${what === 'presets' ? ` ${group}` : ''}${monitor ? ` on ${monitor} alone` : ''} by itself, with every song or every few minutes, in place of what else did${what === 'presets' ? ' and of the automatic preset' : ''}. Enter goes on to the next choice, Shift+H and Shift+L step it: off, every song, every 1 to 60 minutes`),
         step, run: () => step(1) }
     ];
   }
 
-  // What changes by itself, in a few words for the visualizer menu's button: 'lyrics presets, styles'
+  // What changes by itself, in a few words for the visualizer menu's button: 'lyrics presets'
   randomSummary(state) {
     const modes = randomModes(state.random);
-    const presets = modes.presets !== 'off' || Object.keys(modes.monitors).length > 0;
-    return [presets && (modes.from === 'shown' ? 'presets' : RANDOM_FROM_WORDS[modes.from]), modes.glava !== 'off' && 'GLava',
-      modes.styles !== 'off' && (presets || modes.styles !== WITH_PRESET) && 'styles'].filter(Boolean).join(', ') || 'off';
+    const what = randomThing(modes);
+    return what === 'presets' ? (modes.from === 'shown' ? 'presets' : RANDOM_FROM_WORDS[modes.from]) : what === 'glava' ? 'GLava' : what ?? 'off';
   }
 
-  // Everything that can change by itself, each with a button of its own: the backdrop presets and which of them, GLava's
+  // Everything that can change by itself, one at a time, each with a button of its own: the backdrop presets and which of them, GLava's
   // presets and the styles of the lyric text. Enter and Shift+L go on to the next choice, Shift+H back.
   randomizeEntry(state, monitor) {
     const summary = this.randomSummary(state);
     return { icon: VISUALIZER_ICONS.random, label: 'randomize ▸', caption: 'randomize', detail: summary, key: 'z', active: summary !== 'off',
-      ...setting(summary, 'changes the look by itself, with every song or every few minutes: the presets, GLava\'s presets and the styles of the lyrics, each apart'),
+      ...setting(summary, 'changes the look by itself, with every song or every few minutes: the presets, GLava\'s presets or the styles of the lyrics, one at a time'),
       run: () => this.randomizeMenu(monitor) };
   }
 
@@ -1533,14 +1531,13 @@ export class MenuCommand {
       };
       const from = async delta => this.sendVisualizer(state, { random: { what: 'from', value: RANDOM_FROM[(RANDOM_FROM.indexOf(modes.from) + delta + RANDOM_FROM.length) % RANDOM_FROM.length] } });
       const styles = stepped('styles', 'style of each kind (colors, lettering and words)', 'styles', VISUALIZER_ICONS.lyrics, 's');
-      const still = modes.presets === 'off' && !Object.keys(modes.monitors).length;
       const entries = [
         stepped('presets', 'backdrop preset', target ? `presets on ${target}` : 'presets', VISUALIZER_ICONS.preset, 'p', target),
         { icon: VISUALIZER_ICONS.look, label: 'presets from', detail: RANDOM_FROM_WORDS[modes.from], key: 'f', active: modes.from !== 'shown',
           ...setting(RANDOM_FROM_WORDS[modes.from], 'which presets the random ones are: of the group of the one shown, those with lyrics, those with a visualizer only, or all'),
           step: from, run: () => from(1) },
         stepped('glava', 'GLava preset', 'GLava presets', VISUALIZER_ICONS.glava, 'g'),
-        modes.styles === WITH_PRESET && still ? { ...styles, active: false } : styles
+        styles
       ];
       const own = Object.entries(modes.monitors).map(([name, mode]) => `${name}: presets ${randomWords(mode)}`);
       const choice = await this.show({ prompt: 'randomize', title: crumbs('randomize'), columns: 4, entries, keys: [QUIT_KEY],
@@ -3300,8 +3297,6 @@ export class MenuCommand {
     // What the target had when it was taken, which Escape goes back to, and what it has now
     let opened = target ? assigned[target] ?? null : active;
     // The styles before random dealt others with a preset, which Escape goes back to as well
-    const styled = Object.fromEntries(STYLE_KINDS.map(name => [name, state.visualizer?.styles?.picked?.[name] ?? null]));
-    let restyled = false;
     let current = opened;
     // The preset to highlight: the one shown, then the one tried. By name, since a try puts keep above the list and the
     // index show() remembers would then be one preset up; undefined leaves the highlight on the button picked last
@@ -3399,7 +3394,7 @@ export class MenuCommand {
           layout = null;
           continue;
         }
-        if (tried) await this.applyPreset(target, opened, restyled ? styled : null);
+        if (tried) await this.applyPreset(target, opened);
         return {};
       }
       if (picked.key === QUIT_KEY) return { quit: true };
@@ -3458,10 +3453,7 @@ export class MenuCommand {
         if (tried && name !== null && !target) await this.visualizer.holdPreset(name);
         return {};
       }
-      // Random presets come with random styles
-      const styles = button && kinds[name] === 'lyrics' && state.visualizer?.styles && randomModes(state.random).styles === WITH_PRESET ? 'random' : null;
-      await this.applyPreset(target, name, styles);
-      restyled ||= styles !== null;
+      await this.applyPreset(target, name);
       current = name;
       if (!button) highlighted = name;
       if (target) {
@@ -3478,9 +3470,8 @@ export class MenuCommand {
   }
 
   // The preset for every monitor (target null), or a monitor's own (name null: the one for every monitor there again)
-  // styles: styles to take with it
-  applyPreset(target, name, styles = null) {
-    return target ? this.visualizer.setMonitorPreset(target, name, { styles }) : this.visualizer.setPreset(name, { styles });
+  applyPreset(target, name) {
+    return target ? this.visualizer.setMonitorPreset(target, name) : this.visualizer.setPreset(name);
   }
 
   // The preset menu's inspection of one preset: its name, description and summary as the message, then how its moving

@@ -440,8 +440,8 @@ neon; without a number, at least 20%.`,
     description: `Live changes to the running daemon's visualizer. A preset switched to stays until the daemon restarts or
 --clear; with -m it shows on that monitor alone, the others keeping theirs, and the screensaver shows its own
 everywhere until it ends. auto picks the preset from the music and the wallpaper (docs/specs/visualizer.md); random
-picks another of the presets (with -m, for that monitor alone), of GLava's presets or of the lyric text's styles, each
-set apart; random from says which presets. shots shows each preset without a
+picks another of the presets (with -m, for that monitor alone), of GLava's presets or of the lyric text's styles, one
+of them at a time; random from says which presets. shots shows each preset without a
 screenshot in turn and takes it, so it needs music playing and a monitor with no windows on it, about 35 seconds each.`,
     usage: [
       'backdrop visualizer reload [--check]',
@@ -451,7 +451,6 @@ screenshot in turn and takes it, so it needs music playing and a monitor with no
       'backdrop visualizer prefer [cover | wallpaper | toggle]',
       'backdrop visualizer random [WHAT] [now | off | song | MINUTES]',
       'backdrop visualizer random presets [now | off | song | MINUTES] [-m MONITOR]',
-      'backdrop visualizer random styles [now | off | preset | song | MINUTES]',
       'backdrop visualizer random from [shown | lyrics | visualizer | all]',
       'backdrop visualizer rate VALUE [PRESET | glava:NAME | style:NAME] [-m MONITOR]',
       'backdrop visualizer label [off | change | always]',
@@ -478,7 +477,7 @@ screenshot in turn and takes it, so it needs music playing and a monitor with no
       ['WHAT', 'With random: presets, glava, styles or from (default: what each is set to)'],
       ['presets', 'With random: the whole backdrop presets'],
       ['glava', 'With random: GLava\'s own presets, for each GLava visualizer shown'],
-      ['styles', 'With random: the styles of the lyric text; preset changes them with each random preset'],
+      ['styles', 'With random: the styles of the lyric text'],
       ['from', 'With random: which presets: the group shown, lyrics, visualizer (only) or all'],
       ['VALUE', 'With rate: 0 (never picked) to 3, or none'],
       ['PRESET', 'With rate: the preset (default: the one shown)'],
@@ -680,10 +679,6 @@ export const VALUE_HELP = {
   'visualizer:value:random from': {
     shown: 'Random presets of the group of the one shown', lyrics: 'Random presets with lyrics', visualizer: 'Random presets with a visualizer only', all: 'Random presets of any kind'
   },
-  'visualizer:value:random styles': {
-    now: 'Other lyric styles at once', preset: 'Other lyric styles with each random preset', song: 'Other lyric styles with every song', off: 'The lyric styles stay',
-    10: 'Other lyric styles every 10 minutes', 30: 'Other lyric styles every 30 minutes', 60: 'Other lyric styles every hour'
-  },
   'visualizer:value:random': {
     now: 'Another look at once', song: 'Another look with every song', off: 'No other look by itself',
     10: 'Another look every 10 minutes', 30: 'Another look every 30 minutes', 60: 'Another look every hour'
@@ -713,7 +708,6 @@ export const TOPIC_HELP = {
   visualizer: { summary: 'Random presets with a visualizer only', examples: [['backdrop visualizer random from visualizer', 'Random presets are ones with a visualizer only']] },
   shown: { examples: [['backdrop visualizer random from shown', 'Random presets stay in the group of the one shown']] },
   song: { summary: 'Another look by itself with every song', examples: [['backdrop visualizer random presets song', 'Another preset with every song']] },
-  preset: { summary: 'List or switch presets, or random styles with each of them', examples: [['backdrop visualizer preset', 'List the presets, the active one starred'], ['backdrop visualizer random styles preset', 'Other lyric styles with each random preset']] },
   now: { summary: 'At once: another look, or a sync with the other machine', examples: [
     ['backdrop visualizer random styles now', 'Other styles of the lyric text, at once'], ['backdrop sync now', 'Sync the ratings at once']
   ] },

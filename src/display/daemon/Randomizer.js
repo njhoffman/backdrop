@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { readGlavaVersion } from '../../visualizer/GlavaVisualizer.js';
 import { presetChanges, presetOf, readPresets } from '../../visualizer/galleryPresets.js';
-import { RANDOM_FROM, RANDOM_GALLERIES, RANDOM_SETTING, WITH_PRESET, randomModes, randomName, randomValue, withRandomMode } from '../../visualizer/random.js';
+import { RANDOM_FROM, RANDOM_GALLERIES, RANDOM_SETTING, TARGET_SETTING, randomModes, randomName, randomThing, randomValue, withRandomMode } from '../../visualizer/random.js';
 import { pickRated, readRatings } from '../../visualizer/presetRatings.js';
 import { ratingsOf } from '../../visualizer/lookRatings.js';
 import { instanceLook, lookInstances, mainLive, monitorLive, presetKind, presetsOf, sameKind } from '../../visualizer/settings.js';
@@ -15,8 +15,8 @@ export const installedGlava = () => readGlavaVersion((file, args) => new Promise
 }));
 
 // Picks another backdrop preset, GLava preset or other styles of the lyric text by itself, for a Daemon (passed in): with each new
-// song or every few minutes, as set for each of the three (`backdrop visualizer random`, the menus), kept in the
-// database; the styles also with each random preset (mode preset). Presets are of the group shown, one group or all (from); a preset rated higher comes up more often, one rated 0 never (presetRatings.js). It changes the look for every monitor, and a monitor can have random presets of its own (modes.monitors),
+// song or every few minutes, one of the three at a time (`backdrop visualizer random`, the menus), kept in the
+// database. Presets are of the group shown, one group or all (from); a preset rated higher comes up more often, one rated 0 never (presetRatings.js). It changes the look for every monitor, and a monitor can have random presets of its own (modes.monitors),
 // which change its own preset; one with a preset of its own and no random ones keeps it. Random presets wait
 // while the screensaver, which has looks of its own, is on; the other two go on there. The automatic preset and random
 // presets would pick against each other, so turning one on turns the other off; a monitor's own go before both there.
@@ -48,27 +48,18 @@ export class Randomizer {
   picks(modes = this.modes) {
     return [...RANDOM_GALLERIES.map(what => ({ key: what, what, monitor: null, mode: modes[what] })),
       ...Object.entries(modes.monitors).map(([monitor, mode]) => ({ key: `presets@${monitor}`, what: 'presets', monitor, mode }))]
-      .filter(pick => pick.mode !== 'off' && pick.mode !== WITH_PRESET);
+      .filter(pick => pick.mode !== 'off');
   }
 
-  // What changes by itself on a monitor: { what, mode, left (ms to the next, null with the song or a preset) }, presets with
+  // What changes by itself on a monitor: { what, mode, left (ms to the next, null with the song) }, presets with
   // from, the group they are of (lyrics, visualizer or all). A monitor with a preset of
   // its own takes no part in the random presets for every monitor, and in the screensaver none change.
   on(monitor) {
     const { modes } = this;
-    const active = this.presetPicks(modes);
     const own = this.daemon.visualizers.assignedPresets?.[monitor] !== undefined;
-    const items = this.picks(modes).filter(pick => (pick.what === 'presets'
+    return this.picks(modes).filter(pick => (pick.what === 'presets'
       ? !this.daemon.screensaver?.active && (pick.monitor === null ? !own && !modes.monitors[monitor] : pick.monitor === monitor) : true))
       .map(({ key, what, mode }) => ({ what, mode, ...(what === 'presets' ? { from: this.groupOn(monitor, modes) } : {}), left: this.timers.has(key) ? Math.max(0, this.timers.get(key).at - this.now()) : null }));
-    // They change on every monitor, with the presets of any
-    return modes.styles === WITH_PRESET && active.length ? [...items, { what: 'styles', mode: WITH_PRESET, left: null }] : items;
-  }
-
-  // The random presets that come: for every monitor only while one shows that preset, for one while it is connected
-  presetPicks(modes = this.modes) {
-    const { monitors, screensaver } = this.daemon;
-    return screensaver?.active ? [] : this.picks(modes).filter(pick => pick.what === 'presets' && (pick.monitor === null ? this.shared() : monitors.has(pick.monitor)));
   }
 
   // Whether a monitor shows the preset for every monitor, none of its own
@@ -143,9 +134,12 @@ export class Randomizer {
     if (!RANDOM_GALLERIES.includes(what)) throw new Error(`random takes ${RANDOM_GALLERIES.join(', ')}, not ${what}`);
     if (monitor !== null && (what !== 'presets' || typeof monitor !== 'string')) throw new Error('only random presets are for one monitor');
     if (value === 'now') return this.pick(what, { asked: true, monitor });
-    const mode = randomValue(value, what);
-    if (mode === null) throw new Error(`random takes now, off, song${what === 'styles' ? ', preset' : ''} or 1 to 1440 minutes, not ${value}`);
+    const mode = randomValue(value);
+    if (mode === null) throw new Error(`random takes now, off, song or 1 to 1440 minutes, not ${value}`);
+    const before = randomThing(this.modes);
     this.daemon.database.setSetting(RANDOM_SETTING, withRandomMode(this.modes, what, mode, monitor));
+    // The keys change what is random now
+    if (mode !== 'off' && randomThing(this.modes) !== before) this.daemon.database.setSetting(TARGET_SETTING, null);
     this.daemon.logger.info('Random looks', { what, mode, ...(monitor ? { monitor } : {}) });
     if (what === 'presets' && monitor === null && mode !== 'off' && this.daemon.autoPreset?.enabled) await this.daemon.autoPreset.setEnabled(false);
     this.follow();
@@ -159,7 +153,7 @@ export class Randomizer {
         if (asked) throw new Error('the visualizer is off');
         return null;
       }
-      // By itself it would change what nobody sees, and the styles with it
+      // By itself it would change what nobody sees, to no use
       if (what === 'presets' && monitor === null && !asked && !this.shared()) return null;
       const name = what === 'presets' ? await this.pickPreset(monitor) : await this.pickLook(what);
       if (name) {
@@ -178,15 +172,13 @@ export class Randomizer {
     const { daemon } = this;
     if (daemon.screensaver?.active || (monitor && !daemon.monitors.has(monitor))) return null;
     const section = daemon.config.get().visualizer;
-    const { from, styles } = this.modes;
+    const { from } = this.modes;
     const current = this.presetOn(monitor);
     const reserved = reservedPresets(daemon.config.get(), false);
     // One that shows no visualizer (visible: false, a wallpaper alone) is no look to land on
     const shown = Object.entries(presetsOf(section)).filter(([name, preset]) => !reserved.includes(name) && preset.visible !== false).map(([name]) => name);
     const names = from === 'shown' ? sameKind(section, shown, current) : from === 'all' ? shown : shown.filter(name => presetKind(section, name) === from);
     const name = pickRated(names, current, readRatings(daemon.database), this.random);
-    // With random styles where that is set and it has lyrics; a sleeve too old for them keeps the preset's own
-    if (name && styles === WITH_PRESET && presetKind(section, name) === 'lyrics') await daemon.styles?.pick('random', { preset: name }).catch(error => daemon.logger.info('No random styles', { reason: error.message }));
     if (name) await (monitor ? daemon.visualizers.setMonitorPreset(monitor, name) : daemon.visualizers.setPreset(name));
     return name;
   }

@@ -18,7 +18,7 @@ import { evenWords } from '../display/evening.js';
 import { LABEL_MODES } from '../config/schema.js';
 import { PRESET_NAME } from '../services/VisualizerService.js';
 import { SETTLE_S, ShotsService } from '../services/ShotsService.js';
-import { RANDOM_FROM, RANDOM_FROM_WORDS, RANDOM_GALLERIES, RANDOM_SETTING, WITH_PRESET, randomModeOf, randomModes, randomName, randomValue, randomWords, withRandomMode } from '../visualizer/random.js';
+import { RANDOM_FROM, RANDOM_FROM_WORDS, RANDOM_GALLERIES, RANDOM_SETTING, randomModeOf, randomModes, randomName, randomValue, randomWords, withRandomMode } from '../visualizer/random.js';
 import { checkVisualizer, compositorRuns } from '../visualizer/check.js';
 import { presetShotPath } from '../visualizer/PresetShots.js';
 import { importPreset, readPresets } from '../visualizer/galleryPresets.js';
@@ -242,13 +242,13 @@ export class VisualizerCommand {
   }
 
   // `backdrop visualizer random [WHAT] [VALUE]`: another look at once (now), by itself (song, minutes) or not (off); the
-  // setting alone without a value. monitor: that monitor's own preset. WHAT from: which presets the random ones are of.
+  // setting alone without a value. One thing changes at a time: on takes the place of what did. monitor: that monitor's own preset. WHAT from: which presets the random ones are of.
   async random(asked, value, { monitor = null } = {}) {
     const what = randomName(asked);
     if (what !== undefined && what !== 'from' && !RANDOM_GALLERIES.includes(what)) throw new Error(`random takes ${RANDOM_GALLERIES.join(', ')} or from, not ${what}`);
-    const mode = value === undefined || value === 'now' && what !== 'from' ? value : what === 'from' ? (RANDOM_FROM.includes(value) ? value : null) : randomValue(value, what);
+    const mode = value === undefined || value === 'now' && what !== 'from' ? value : what === 'from' ? (RANDOM_FROM.includes(value) ? value : null) : randomValue(value);
     if (mode === null && what === 'from') throw new Error(`random from takes ${RANDOM_FROM.join(', ')}, not ${value}`);
-    if (mode === null) throw new Error(`random takes now, off, song${what === 'styles' ? ', preset' : ''} or 1 to 1440 minutes, not ${value}`);
+    if (mode === null) throw new Error(`random takes now, off, song or 1 to 1440 minutes, not ${value}`);
     if (monitor !== null && what !== 'presets') throw new Error('--monitor goes with random presets (the GLava presets and styles change on every monitor)');
     const state = await readState(this.runtimeDir);
     const known = (state?.monitors ?? []).map(item => item.name);
@@ -318,10 +318,9 @@ export class VisualizerCommand {
   randomStatus(modes, what, monitor = null, waits = false) {
     const from = () => out.print(`${'from'.padEnd(8)} ${fmt.bold(RANDOM_FROM_WORDS[modes.from])}`);
     if (what === 'from') return from();
-    const still = modes.presets === 'off' && !Object.keys(modes.monitors).length;
     for (const name of what ? [what] : RANDOM_GALLERIES) {
       const mode = randomModeOf(modes, name, monitor);
-      out.print(`${name.padEnd(8)} ${fmt.bold(randomWords(mode))}${monitor ? fmt.dim(` on ${monitor}`) : ''}${name === 'presets' && !monitor && waits && mode !== 'off' ? fmt.dim(' (waiting: each monitor has a preset of its own; -m MONITOR is for that one)') : ''}${mode === WITH_PRESET && still ? fmt.dim(' (random presets are off)') : ''}`);
+      out.print(`${name.padEnd(8)} ${fmt.bold(randomWords(mode))}${monitor ? fmt.dim(` on ${monitor}`) : ''}${name === 'presets' && !monitor && waits && mode !== 'off' ? fmt.dim(' (waiting: each monitor has a preset of its own; -m MONITOR is for that one)') : ''}`);
       if (name !== 'presets') continue;
       if (!what) from();
       if (monitor) continue;

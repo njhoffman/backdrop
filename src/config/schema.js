@@ -182,7 +182,7 @@ const SECTIONS = {
     info_label_seconds: field(integer(1, 600), { kind: 'integer', min: 1, max: 600, help: 'How long the info label stays after a change, in seconds' }),
     info_label_stats: field(boolean, { kind: 'boolean', help: 'Frame rates and how busy the processor, graphics card and its memory are, on the info label' }),
     info_label_wallpaper: field(boolean, { kind: 'boolean', help: 'The number and rating of the wallpaper showing, on the info label' }),
-    keys: field(boolean, { kind: 'boolean', help: 'Keys on an empty workspace: ? a panel of them, F1 the info label, I what is known of the projectM preset or wallpaper, J and K choose what to change (presets, GLava, projectM, styles, wallpaper), H and L previous and next, 0-3 rate it, R, M, O random presets every song, every minute, off' }),
+    keys: field(boolean, { kind: 'boolean', help: 'Keys on an empty workspace: ? a panel of them, F1 the info label, I what is known of the projectM preset or wallpaper, J and K choose what to change (presets, GLava, projectM, styles, wallpaper), H and L previous and next, 0-3 rate it, R, M, O it alone random every song, every minute, off' }),
     notify_actions: field(boolean, { kind: 'boolean', help: 'Keep and Skip buttons on the notification for what plays, rating it on that monitor' }),
     notify: field(oneOf(NOTIFY_MODES), { kind: 'choice', choices: NOTIFY_MODES, help: 'Desktop notifications: on commands, on every load, or off' }),
     xwinwrap_args: field(strings, { readOnly: true, kind: 'strings', help: 'xwinwrap arguments, one per line; -g geometry is added per monitor' }),
