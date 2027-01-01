@@ -538,6 +538,9 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [x] **Deleting a preset a rule or monitor uses breaks the visualizer.** (p1) [bug] (added 2026-12-31) (done 2026-12-31 22:51) `deletePreset` checks only the preset in force. One named by `auto.rules`, `monitor_presets` or `preset_elsewhere` makes the section invalid: saves are refused, and the next start has no visualizer. Refuse, naming what uses it.
 - [x] **wallpaper on does nothing on a monitor that is off.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) The menu's `n` sends `start --wallpaper`, which returns at once as the wallpaper counts as on. Turn that monitor on, or say why it is held.
 - [x] **Picking a saved lyrics look to replace fails.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:45) Chosen with the arrows it counts as typed, and the save throws "exists". Confirm as `savePreset` does.
+- [ ] **Lyric styles picked apart from the presets.** (p2) [feature] (added 2027-01-01) 26 of the 49 presets with lyrics are three layouts in other
+      styles. Presets keep the layout, GLava and the wallpaper; sleeve's background, colors, lettering and words are picked over them and stay
+      when the preset changes; the layouts missing here are added. Agreed by the user; the contract is Styles in `docs/specs/sleeve.md`.
 
 ## 13. Deep scan (2026-12-12, second pass)
 

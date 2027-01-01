@@ -318,6 +318,42 @@ and the rest of the style is sent, since a refused name would keep the page from
 `--lyrics-*` names other than `--lyrics-scrim*` (0.56.0), and for `--lyrics-background-*`, `--lyrics-art-*`, `--lyrics-flow-*` and
 `--lyrics-swirl-*` (0.57.0).
 
+### Styles
+
+Agreed by the user 2027-01-01; not built yet on either side, and open to this project's review. Today 49 built-in presets
+hold a sleeve page, and 26 of them are three layouts (the panel on the left, a strip along the bottom, the strip with a
+wave under it) in other backgrounds, two of those in other colors or words as well. So a preset here says the layout, GLava's instances and the
+wallpaper, and the rest of the page's look is picked apart from it, a style of each kind: `background`, `colors`,
+`lettering` and `words`. sleeve has the styles (since 0.113.0) and keeps them.
+
+**What sleeve promises**
+
+- `sleeve presets styles --json`: `{ KIND: [{ name, summary, display }] }` on stdout, status 0, without sleeved. `display` is a
+  display change as the socket takes it (`background`, `words`, `wordEffects`, `style` and so on). The first of a kind is sleeve's default.
+- A style sets only what is of its kind, and each setting and stylesheet variable is of exactly one kind. Styles of
+  different kinds so never undo each other, in any order.
+- A style's name keeps its look. One may be added in any version; one is renamed or dropped only with a version note here.
+- From the version that builds this (named here then): `sleeve presets properties --json`, `[{ name, kind, label, help, control }]`, every
+  setting and variable with the kind it is of, a line of help, and its range or values. With it backdrop knows
+  what to clear when a style takes the place of a preset's own settings of that kind.
+
+**What backdrop does with them**
+
+- It reads both from the installed sleeve, again when `sleeve --version` changes, and keeps the last answer, so a menu
+  never waits for it. New styles show up by themselves. With a sleeve too old, the pickers are left out and the presets look as they do now.
+- A preset names a style of each kind to start from, and may have settings of its own over them. A style picked is a
+  live change like the lyrics gallery's: it clears the preset's settings of its kind and **stays when the preset changes**, until
+  "preset's own" is picked.
+- The backgrounds that follow the wallpaper (`auto`, `auto@0.5`, `muted`) are styles of backdrop's own, listed with sleeve's.
+- The four pickers take the lyrics gallery's place. Its 20 looks become styles, or a few styles under one
+  name; the user's own `lyric_looks` go on working.
+- The 26 presets become three, and every old name goes on working as that layout with its styles: in the config, the rules, the random
+  pick and the ratings. The user's own presets are left as they are.
+- New presets are only the layouts missing here: a few lines low on the screen as subtitles, a strip along the top, and a
+  card above the lyrics for a monitor on its side.
+- Some pairs are hard to read (dark ink on a dark background, pale blue on paper). sleeve tries every pair and will say
+  which, for a mark in the pickers; until then none is marked.
+
 ### The lyrics background
 
 Since 0.57.0, `--lyrics-background FILL` on `sleeve shell`, `--lyrics-background` on `sleeve ctl display` and `lyricsBackground` over
