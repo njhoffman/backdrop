@@ -387,6 +387,38 @@ describe('VisualizerManager', () => {
       expect(opacities()).to.deep.equal([0.3]);
     });
 
+    it('fades only the monitor whose own preset changes, and brings back one an earlier switch left partway', async () => {
+      monitors.set('HDMI-1', monitor('HDMI-1', 2560));
+      screens.set('HDMI-1', { client: new FakeMpvClient({ 'window-id': 0x3600003 }) });
+      config.set('visualizer.opacity', 0.8);
+      config.set('visualizer.fade_ms', 40);
+      config.set('visualizer.presets', { bare: { module: 'wave' }, calm: { opacity: 0.3, module: 'wave' } });
+      config.set('visualizer.monitor_presets', { 'DP-3': 'bare', 'HDMI-1': 'bare' });
+      windows = new Map([['^backdrop-visualizer-DP-3-main@DP-3$', 0x3400002], ['^backdrop-visualizer-HDMI-1-main@HDMI-1$', 0x3500002]]);
+      manager = makeManager({ fadeStep: 10 });
+      await manager.configure();
+      await manager.sync();
+      await manager.placeMonitor('DP-3');
+      const other = entry('DP-3', 'main@DP-3');
+      const levels = window => xcalls.filter(call => call[0] === 'opacity' && call[1] === window).map(call => call[2]);
+      expect(other.window).to.equal(0x3400002);
+      xcalls = [];
+      await manager.setMonitorPreset('HDMI-1', 'calm');
+      await settle();
+      expect(entry('DP-3', 'main@DP-3')).to.equal(other);
+      expect(levels(0x3400002).filter(value => value !== 0.8), 'the other monitor').to.be.empty;
+      expect(levels(0x3500002)).to.include(0);
+      expect(levels(0x3500002).at(-1)).to.equal(0.3);
+
+      other.fadeLevel = 0.5;
+      xcalls = [];
+      await manager.setMonitorPreset('HDMI-1', 'bare');
+      await settle();
+      expect(levels(0x3400002)).to.not.include(0);
+      expect(levels(0x3400002).at(-1)).to.equal(0.8);
+      expect(other.fadeLevel).to.equal(undefined);
+    });
+
     it('fades in a window that appears after the switch, and cuts without a compositor or with fade_ms 0', async () => {
       config.set('visualizer.fade_ms', 40);
       config.set('visualizer.presets', { two: { instances: [{ name: 'main' }, { name: 'ring', module: 'radial' }] } });

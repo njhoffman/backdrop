@@ -181,6 +181,23 @@ describe('Randomizer', () => {
     expect(daemon.styles.pick.callCount).to.equal(2);
   });
 
+  it('gives each monitor with a preset of its own another GLava look, and leaves the preset no monitor shows', async () => {
+    const daemon = fakeDaemon();
+    const { visualizers } = daemon;
+    visualizers.settings = { preset: 'lyrics', monitorPresets: { 'DP-2': 'bars' } };
+    const randomizer = build(daemon);
+    await randomizer.set('glava', 'now');
+    expect(Object.keys(visualizers.live)).to.have.members(['bars', 'bars@DP-2']);
+    expect(visualizers.live['bars@DP-2'].bars.width).to.equal(10);
+    await randomizer.set('glava', 'now');
+    expect(visualizers.live['bars@DP-2'].bars.width, 'another than the one it shows').to.equal(11);
+
+    visualizers.live = {};
+    visualizers.settings = { preset: 'lyrics', monitorPresets: { 'DP-1': 'bars', 'DP-2': 'lyrics-only' } };
+    await randomizer.set('glava', 'now');
+    expect(Object.keys(visualizers.live)).to.deep.equal(['bars@DP-1']);
+  });
+
   it('takes random styles with a random preset that has lyrics, and the preset alone when there are none', async () => {
     const daemon = fakeDaemon();
     await build(daemon).set('presets', 'now');

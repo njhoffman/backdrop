@@ -4,7 +4,7 @@ import { presetChanges, presetOf, readPresets } from '../../visualizer/galleryPr
 import { RANDOM_FROM, RANDOM_GALLERIES, RANDOM_SETTING, WITH_PRESET, randomModes, randomName, randomValue, withRandomMode } from '../../visualizer/random.js';
 import { pickRated, readRatings } from '../../visualizer/presetRatings.js';
 import { ratingsOf } from '../../visualizer/lookRatings.js';
-import { instanceLook, lookInstances, mainLive, presetKind, presetsOf, sameKind } from '../../visualizer/settings.js';
+import { instanceLook, lookInstances, mainLive, monitorLive, presetKind, presetsOf, sameKind } from '../../visualizer/settings.js';
 import { styleWords } from '../../visualizer/styles.js';
 import { reservedPresets } from './Screensaver.js';
 
@@ -203,12 +203,12 @@ export class Randomizer {
       const lyrics = own || shown.some(item => item.engine === 'sleeve' && instanceLook(section, options(), item.name).sleeve?.lyrics_area !== 'none');
       return lyrics ? styleWords(await daemon.styles.pick('random')) : null;
     }
-    const names = shown.filter(item => item.engine === 'glava').map(item => item.name);
-    if (!names.length) return null;
+    const targets = this.glavaTargets(section);
+    if (!targets.length) return null;
     const looks = await this.gallery(await this.glavaVersion());
     const picked = [];
-    for (const instance of names) {
-      const look = instanceLook(section, options(), instance);
+    for (const { instance, name: shownAs, options: lookOptions } of targets) {
+      const look = instanceLook(section, lookOptions(), shownAs);
       const name = pickRated(looks.map(item => item.name), presetOf(look, looks)?.name, ratingsOf(daemon.database, 'glava'), this.random);
       const chosen = looks.find(item => item.name === name);
       if (!chosen) continue;
@@ -216,6 +216,22 @@ export class Randomizer {
       picked.push(name);
     }
     return picked.join(', ') || null;
+  }
+
+  // The GLava instances monitors show: { instance (setLive's), name, options (of the look it is in) }. Those of the
+  // preset for every monitor while one shows it, and each monitor's with a preset of its own
+  glavaTargets(section) {
+    const { monitors, visualizers } = this.daemon;
+    const own = visualizers.settings?.monitorPresets ?? {};
+    const among = (options, target) => lookInstances(section, options())
+      .filter(item => item.visible && item.engine === 'glava').map(({ name }) => ({ instance: target(name), name, options }));
+    const names = [...monitors.keys()];
+    return [
+      ...(names.some(monitor => own[monitor] === undefined)
+        ? among(() => ({ preset: visualizers.settings?.preset ?? null, live: mainLive(visualizers.live) ?? {} }), name => name) : []),
+      ...names.filter(monitor => own[monitor] !== undefined)
+        .flatMap(monitor => among(() => ({ preset: own[monitor], live: monitorLive(visualizers.live, monitor) ?? {} }), name => `${name}@${monitor}`))
+    ];
   }
 
   summary() {

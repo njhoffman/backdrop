@@ -66,6 +66,11 @@ function sameMapping(a = {}, b = {}) {
   return keys.length === Object.keys(b).length && keys.every(key => a[key] === b[key]);
 }
 
+// The keys whose values differ between two mappings, one of them missing it included
+function differingKeys(a = {}, b = {}) {
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(key => a[key] !== b[key]);
+}
+
 // What glava's --print-window prints
 const WINDOW_ID = /^0x[0-9a-f]+$/i;
 // The engines that record the visualizer's audio source
@@ -832,7 +837,7 @@ export class VisualizerManager {
       this.monitorPresets = next;
       return;
     }
-    await this.changePreset(() => { this.monitorPresets = next; });
+    await this.changePreset(() => { this.monitorPresets = next; }, { monitors: [monitor] });
   }
 
   // The automatic preset's pick: name for every monitor, and monitors' own picks ({ monitor: preset }) where they
@@ -851,7 +856,8 @@ export class VisualizerManager {
       this.autoMonitorPresets = { ...monitors };
       return;
     }
-    await this.changePreset(() => { this.autoMonitorPresets = { ...monitors }; });
+    await this.changePreset(() => { this.autoMonitorPresets = { ...monitors }; },
+      { monitors: differingKeys(monitors, this.autoMonitorPresets) });
   }
 
   // The screensaver shows its look on every monitor (held), and the monitors' own presets come back after; switches only
@@ -860,7 +866,7 @@ export class VisualizerManager {
     this.monitorPresetsHeld = held;
     const shows = this.settings?.monitorPresets ?? {};
     const wanted = { ...this.autoMonitorPresets, ...(held ? {} : this.assignedPresets) };
-    if (this.active && !sameMapping(shows, wanted)) await this.changePreset(() => {});
+    if (this.active && !sameMapping(shows, wanted)) await this.changePreset(() => {}, { monitors: differingKeys(shows, wanted) });
   }
 
   // Whether the chosen look gives way to visualizer.preset_elsewhere: it has a sleeve page to follow songs with, so
@@ -1155,13 +1161,17 @@ export class VisualizerManager {
     await this.changePreset(() => { this.presetOverride = name; });
   }
 
-  // Makes a change of preset, fading the windows out before it and in after (visualizer.fade_ms)
-  async changePreset(change) {
+  // Makes a change of preset, fading the windows out before it and in after (visualizer.fade_ms). monitors: the only
+  // ones whose look changes (null: any may); a window elsewhere that goes on running stays as it is
+  async changePreset(change, { monitors = null } = {}) {
     const fadeMs = this.settings?.fadeMs ?? 0;
     const fading = fadeMs > 0 && this.compositor !== false;
     const run = ++this.fadeRun;
+    const elsewhere = entry => monitors !== null && !monitors.includes(entry.monitor.name);
+    // One partway through an earlier switch's fade, which this one ends, comes back in with the rest
+    const still = new Set([...this.entries.values()].filter(entry => elsewhere(entry) && entry.fadeLevel === undefined));
     if (fading) {
-      await this.fade([...this.entries.values()], 0, fadeMs / 2, run);
+      await this.fade([...this.entries.values()].filter(entry => !elsewhere(entry)), 0, fadeMs / 2, run);
       // Windows placed from here on start unseen; those placed during the reload fade in with the rest below
       this.fadeInUntil = this.now() + FADE_IN_WINDOW_MS;
       this.fadeReloading = true;
@@ -1172,7 +1182,7 @@ export class VisualizerManager {
     } finally {
       this.fadeReloading = false;
       if (fading) {
-        const shown = [...this.entries.values()].filter(entry => entry.window);
+        const shown = [...this.entries.values()].filter(entry => entry.window && !still.has(entry));
         // A window of the new look found but not placed yet has no level: it starts from unseen like the rest
         for (const entry of shown) {
           entry.fadedIn = true;

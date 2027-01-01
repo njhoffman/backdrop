@@ -278,6 +278,21 @@ Categories: risk cleanup contract security
 
 Backdrop places GLava above its wallpaper and below every window, on each monitor, and drives its options. GLava stays
 the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
+- [x] **One monitor's preset change fades every monitor's visualizers.** (p2) [bug] (added 2027-01-01) (done 2027-01-01 09:28) `VisualizerManager.changePreset` fades all entries
+      With random presets on one monitor the other's blink each time, though nothing there changes. Fade only the monitors whose look changes.
+- [x] **Random GLava presets pass by monitors with a preset of their own.** (p2) [bug] (added 2027-01-01) (done 2027-01-01 09:28) `Randomizer.pickLook` reads the main preset only
+      With one on every monitor nothing is ever picked, while the info label says it changes every minute.
+- [ ] **A daemon start with the audio relay starts every visualizer twice.** (p2) [bug] (added 2027-01-01) `Daemon.js` syncs the visualizers, then `audioRelay.begin()`
+      sets their source and sleeved's route, which restarts them (log: halo at 13.83 and 14.56 s, lyrics at 13.84 and 15.65). Decide the role first, with a limit of about 1 s.
+- [ ] **A projectM look resumes a preset its settings exclude.** (p3) [bug] (added 2027-01-01) `projectmKept` goes by monitor and instance name; compare traits, folders, playlist and min_rating too.
+- [ ] **A window never found holds up its monitor's placement.** (p3) [bug] (added 2027-01-01) Each `place()` searches again for 5 to 15 s, and callers in the daemon's queue wait for it.
+- [ ] **A window closed while stacking ends the placement.** (p3) [bug] (added 2027-01-01) `stack` and `inOrder` take no `windowGone`; 12 "X restack failed: Bad window" in the log, around the info label's redraws.
+- [ ] **Covers can stay still after a sleeve that drew without the GPU restarts.** (p3) [bug] (added 2027-01-01) `handleExit` does not call `applyLightened()`, so `shownLightened` stays true.
+- [x] **Random GLava presets follow the gallery's ratings.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 09:28) `~/.config/glava/gallery/ratings.tsv` (preset, style, 0 to 3): pick by it as `pickRated` does, never one rated 0; rate there from the keys too.
+- [ ] **Draw GLava slower behind windows.** (p2) [perf] (added 2027-01-01) A monitor whose workspace has windows (`WorkspaceWatcher`) gets a lower `setframerate`, as under load: the terminals are see-through, so not a stop.
+- [ ] **Pictures in the GLava gallery menu.** (p3) [feature] (added 2027-01-01) From glava-gallery's clips, once glava writes an index of them (its TODO has it).
+- [ ] **Cheaper GLava presets under load.** (p3) [perf] (added 2027-01-01) `~/.local/state/glava/gallery-bench.json` has each one's cost; random picks could leave out the dear ones while the load is high.
+- [ ] **Take a GLava preset file live, and write a look as one.** (p3) [feature] (added 2027-01-01) For glava-gallery's page: try a look on the desktop before `visualizer import`, and edit one of backdrop's there.
 
 ### sleeve as an engine
 

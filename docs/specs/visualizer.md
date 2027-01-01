@@ -588,6 +588,9 @@ automatic preset off, as turning that on turns them off. A monitor with a preset
 monitor's own preset (`monitors` in the setting and in state.json's `random`) and leaves the others and the automatic
 preset as they are. Turned off, the monitor keeps the preset it has.
 
+Random GLava presets change each GLava instance shown (`Randomizer.glavaTargets`): those of the preset for every monitor while one shows it, and
+those of each monitor with a preset of its own, as changes for that monitor alone (`NAME@MONITOR`).
+
 The presets are listed in two groups (`presetKind`): with lyrics, when a visible sleeve page draws them, and visualizer only, the rest, which
 takes in a page with the song card alone (`lyrics_area: none`). The menu's grid shows one group, opening on the one of the preset in force, and
 `t` or the button naming it goes to the other. The ones with lyrics are further in layouts (`src/visualizer/layouts.js`), by where the page's areas put
@@ -1168,7 +1171,7 @@ sends `reload_config`.
 apply. The alpha of the bar colors (`'#33aacc80'`) blends the bars themselves on top of that.
 
 A preset switch (`setPreset`: the menu's load, `backdrop visualizer preset`, the automatic preset, the screensaver)
-fades through that opacity over `visualizer.fade_ms` (400; 0 cuts): the windows showing step down to unseen over half of
+fades through that opacity (on the monitors whose look changes) over `visualizer.fade_ms` (400; 0 cuts): the windows showing step down to unseen over half of
 it (`fade`, `fadeStep` apart through one X connection), the preset changes, and the new look's windows step up over the
 other half. A window that appears within five seconds of the switch (a starting GLava or sleeve page) is placed unseen
 and fades in by itself; `opacityOf` gives an instance's opacity times its fade level, which every placing uses, so a

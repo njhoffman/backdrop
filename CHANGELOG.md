@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.153.2] - 2027-01-01
+
+### Fixed
+
+- A new preset on one monitor no longer fades the visualizers on the others out and in.
+- Random GLava presets come on a monitor with a preset of its own too, each monitor getting another one. With such a preset on every monitor,
+  nothing changed.
+
 ## [3.153.1] - 2027-01-01
 
 ### Changed
