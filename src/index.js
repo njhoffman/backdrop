@@ -472,7 +472,7 @@ class BackdropApp {
       .option('--all', 'With shots: every preset, not only those without a screenshot')
       .option('--settle <SECONDS>', 'With shots: how long each preset plays before its screenshot (5 to 300; default: 30)')
       .option('--replace', 'With import: write over a preset of that name')
-      .option('-m, --monitor <MONITOR>', 'With preset: that monitor\'s own preset, until the daemon restarts; with shots: the monitor to take them on')
+      .option('-m, --monitor <MONITOR>', 'With preset: that monitor\'s own preset, until the daemon restarts; with random presets: its own random presets; with shots: the monitor to take them on')
       .action(this.action((action, name, value, options) => visualizer.run(action, name, { ...options, value })));
     program.command('screensaver').description('Show nothing but the wallpaper and visualizers on an empty workspace, until asked to stop: on, off, toggle (the default) or status')
       .addArgument(new Argument('[action]', 'What to do').choices(SCREENSAVER_ACTIONS).default('toggle'))

@@ -1270,9 +1270,9 @@ describe('MenuCommand', () => {
       await open().open();
       const [main, customize] = [shown[1], shown[2]];
       expect(main).to.include({ prompt: 'visualizer', title: 'visualizer' });
-      expect(captions(main)).to.deep.equal(['on', 'load preset', 'auto preset', 'reset preset', 'save preset', 'save auto', 'customize', 'info label', 'monitors']);
+      expect(captions(main)).to.deep.equal(['on', 'load preset', 'randomize preset', 'auto preset', 'reset preset', 'save preset', 'save auto', 'customize', 'info label', 'monitors']);
       // The preset in force and the automatic one under their labels
-      expect(main.entries.map(entry => entry.detail)).to.deep.equal(['visualizer', 'none', 'off', undefined, undefined, undefined, undefined, 'off', 'DP-1 as all, HDMI-1 as all']);
+      expect(main.entries.map(entry => entry.detail)).to.deep.equal(['visualizer', 'none', 'off', 'off', undefined, undefined, undefined, undefined, 'off', 'DP-1 as all, HDMI-1 as all']);
       // Nothing changed: nothing to reset or save; no preset: no rule to save
       expect(main.entries.filter(entry => entry.disabled).map(entry => entry.caption ?? entry.label)).to.deep.equal(['reset preset', 'save preset', 'save auto']);
       expect(main.status).to.deep.equal(['preset  <b>none</b>']);
@@ -1733,6 +1733,31 @@ describe('MenuCommand', () => {
       expect(vis.preset).to.equal(null);
     });
 
+    it('steps randomize from the visualizer menu and from a monitor\'s page', async () => {
+      display.control.state = sinon.stub().callsFake(async () => ({ monitors, visualizer: vis, random: { presets: 'song', monitors: { 'HDMI-1': 5 } } }));
+      picks = [{ stepOn: 'randomize preset', step: 1 }, 'randomize preset', 'monitors ▸', 'HDMI-1 ▸', 'randomize preset', null, null, null];
+      await open().open({ page: 'visualizer' });
+      expect(entryOf(shown[0], 'randomize preset')).to.include({ detail: 'every song', active: true });
+      expect(entryOf(shown.find(menu => menu.prompt === 'HDMI-1'), 'randomize preset')).to.include({ detail: 'every 5 minutes', active: true });
+      expect(requests).to.deep.equal([
+        { random: { what: 'presets', value: 1 } }, { random: { what: 'presets', value: 1 } }, { random: { what: 'presets', value: 10, monitor: 'HDMI-1' } }
+      ]);
+    });
+
+    it('marks what is no preset in the grid, and randomizes one monitor by itself', async () => {
+      picks = ['load preset ▸', 'ring', { stepOn: 'monitor: all', step: 1 }, 'randomize', { stepOn: 'randomize', step: -1 }, null, null];
+      await open().open({ page: 'visualizer' });
+      const loads = shown.filter(menu => menu.prompt === 'load');
+      const tools = menu => menu.entries.filter(entry => entry.tool).map(entry => entry.label);
+      expect(tools(loads[0])).to.deep.equal(['monitor: all', 'random', 'randomize', 'info label']);
+      expect(tools(loads[1])).to.deep.equal(['monitor: all', 'random', 'randomize', 'info label', 'keep', 'none']);
+      const monitor = loads[2].entries[0].caption;
+      expect(loads[2].entries.find(entry => entry.label === 'randomize').about).to.include(`on ${monitor} alone`);
+      expect(requests.filter(request => request.random)).to.deep.equal([
+        { random: { what: 'presets', value: 'song', monitor } }, { random: { what: 'presets', value: 60, monitor } }
+      ]);
+    });
+
     it('tries a random preset as any other, and steps the random ones through the daemon', async () => {
       picks = ['load preset ▸', 'random', { stepOn: 'randomize', step: 1 }, 'randomize', null, null];
       await open().open({ page: 'visualizer' });
@@ -1796,7 +1821,7 @@ describe('MenuCommand', () => {
       const loads = shown.filter(menu => menu.prompt === 'load');
       expect(entryOf(loads[0], 'wave')).to.include({ detail: 'DP-1' });
       // Stepped to DP-1: its own preset is current, and none means the one for every monitor
-      expect(loads[1].entries.slice(0, 4).map(entry => entry.label)).to.deep.equal(['monitor: DP-1', 'random', 'info label', 'as all']);
+      expect(loads[1].entries.slice(0, 5).map(entry => entry.label)).to.deep.equal(['monitor: DP-1', 'random', 'randomize', 'info label', 'as all']);
       expect(entryOf(loads[1], 'wave').active).to.equal(true);
       expect(loads[1].message).to.include('preset on DP-1: wave');
       expect(loads[3].message).to.include('trying party on DP-1');
@@ -1814,7 +1839,7 @@ describe('MenuCommand', () => {
       await open().open({ page: 'visualizer' });
       const loads = shown.filter(menu => menu.prompt === 'load');
       expect(loads.map(menu => menu.entries[0].label)).to.deep.equal(['monitor: all', 'monitor: DP-1', 'monitor: HDMI-1', 'monitor: HDMI-1']);
-      expect(loads[3].entries[3].caption).to.equal('keep as all');
+      expect(loads[3].entries[4].caption).to.equal('keep as all');
       expect(requests).to.deep.equal([{ monitor_preset: { monitor: 'HDMI-1', preset: null } }]);
       expect(vis.monitorPresets).to.deep.equal({});
     });
@@ -1829,7 +1854,7 @@ describe('MenuCommand', () => {
       expect(load.entries[0].label).to.equal('monitor: HDMI-1');
       expect(requests).to.deep.include({ monitor_preset: { monitor: 'HDMI-1', preset: 'wave' } });
       const own = shown.filter(menu => menu.prompt === 'HDMI-1');
-      expect(buttons(own.at(-1)).slice(0, 3)).to.deep.equal(['backdrop on', 'own preset wave', 'as all none']);
+      expect(buttons(own.at(-1)).slice(0, 4)).to.deep.equal(['backdrop on', 'own preset wave', 'randomize preset off', 'as all none']);
       expect(display.setMonitorOff.calledOnceWith(sinon.match.object, 'HDMI-1', true)).to.be.true;
     });
 

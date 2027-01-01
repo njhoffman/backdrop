@@ -22,7 +22,7 @@ import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { SETTING_COLORS, SETTING_STEPS, STEP_LIMITS, SWATCHES, moduleSettings, settingChange, settingShown, settingValue } from '../visualizer/moduleSettings.js';
 import { styleFields } from '../visualizer/styleFields.js';
 import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_LATER_EFFECTS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary, mainLive, monitorLive, deepMerge } from '../visualizer/settings.js';
-import { RANDOM_CHOICES, pickOther, randomModes, randomWords } from '../visualizer/random.js';
+import { RANDOM_CHOICES, pickOther, randomModeOf, randomModes, randomWords } from '../visualizer/random.js';
 import { lyricLookChanges, lyricLookOf, lyricLooks } from '../visualizer/lyricLooks.js';
 import { LABEL_MODES } from '../config/schema.js';
 import { detailEntries, lookSections, mediaSections } from './details.js';
@@ -593,6 +593,13 @@ export function menuKeys(menu) {
   return [...new Set([...menu.entries.map(entry => entry.key).filter(Boolean), ...(menu.keys ?? [])])];
 }
 
+// A button that does something in a grid of looks to pick (tool: random, randomize, the monitor) has a color of its own in
+// the panel themes: rofi's urgent state, which backdrop uses for nothing else
+function toolArgs(menu) {
+  const tools = menu.entries.flatMap((entry, index) => (entry.tool ? [index] : []));
+  return tools.length ? ['-u', tools.join(',')] : [];
+}
+
 function activeArgs(menu) {
   const active = menu.entries.flatMap((entry, index) => (entry.active ? [index] : []));
   return [...(active.length ? ['-a', active.join(',')] : []), ...(Number.isInteger(menu.selected) ? ['-selected-row', String(menu.selected)] : [])];
@@ -712,7 +719,7 @@ function defaultAbout(entry) {
 // (with multi, entry.checked starts it checked)
 function forkRow(entry, { details, preview, multi = false, info = null }) {
   const options = [['details', details], ...(info ? [['info', info]] : []), ...(preview ? [['preview', preview]] : []), ...(entry.image ? [['icon', entry.image]] : []),
-    ...(entry.disabled ? [['disabled', 'true']] : []), ...(entry.active ? [['active', 'true']] : []), ...(multi && entry.checked ? [['selected', 'true']] : [])];
+    ...(entry.disabled ? [['disabled', 'true']] : []), ...(entry.active ? [['active', 'true']] : []), ...(entry.tool ? [['urgent', 'true']] : []), ...(multi && entry.checked ? [['selected', 'true']] : [])];
   return `${buttonMarkup(entry, { faded: false })}\0${options.map(([name, value]) => `${name}\x1f${rowText(value)}`).join('\x1f')}`;
 }
 
@@ -1034,7 +1041,7 @@ export function panelView(extraArgs = [], spawnProcess = spawn, theme = PANEL_TH
       '-theme-str', `textbox-status { content: ${rasiMarkup(menu.status?.join('\n') || ' ')}; }`,
       ...(menu.preview ? ['-theme-str', `preview { background-image: url(${rasiString(menu.preview)}, width); }`] : []),
       ...(menu.banner === 'tall' ? ['-theme-str', `preview { padding: ${TALL_BANNER} 0px; }`] : []),
-      '-p', menuTitle(menu), '-mesg', menu.message || ' ', ...activeArgs(menu), ...extraArgs
+      '-p', menuTitle(menu), '-mesg', menu.message || ' ', ...activeArgs(menu), ...toolArgs(menu), ...extraArgs
     ], menu.entries.map(buttonRow).join('|'), spawnProcess, menuKeys(menu));
   };
 }
@@ -1459,19 +1466,26 @@ export class MenuCommand {
   }
 
   // The two buttons of a gallery's random looks: one picks another at once, the other says when it does so by itself
-  // (src/display/daemon/Randomizer.js), stepped through off, every song and every few minutes
-  randomEntries(state, what, { words, run }) {
-    const mode = randomModes(state.random)[what];
+  // (src/display/daemon/Randomizer.js), stepped through off, every song and every few minutes.
+  // monitor: one monitor's own preset
+  randomEntries(state, what, { words, run, monitor = null }) {
+    const mode = randomModeOf(randomModes(state.random), what, monitor);
     const step = async delta => {
       const choices = RANDOM_CHOICES.includes(mode) ? RANDOM_CHOICES : [...RANDOM_CHOICES, mode];
-      return this.sendVisualizer(state, { random: { what, value: choices[(choices.indexOf(mode) + delta + choices.length) % choices.length] } });
+      return this.sendVisualizer(state, { random: { what, value: choices[(choices.indexOf(mode) + delta + choices.length) % choices.length], ...(monitor ? { monitor } : {}) } });
     };
     return [
-      { icon: VISUALIZER_ICONS.random, inlineIcon: this.fork, label: 'random', key: RANDOM_KEY, about: escapeMarkup(`Another ${words} at once`), run },
-      { icon: VISUALIZER_ICONS.duration, inlineIcon: this.fork, label: 'randomize', caption: `randomize: ${randomWords(mode)}`, key: 'z', active: mode !== 'off',
-        ...setting(randomWords(mode), `changes to another ${words} by itself, with every song or every few minutes${what === 'presets' ? ', in place of the automatic preset' : ''}. Shift+H and Shift+L step it`),
+      { icon: VISUALIZER_ICONS.random, inlineIcon: this.fork, tool: true, label: 'random', caption: 'random now', key: RANDOM_KEY, about: escapeMarkup(`Another ${words} at once`), run },
+      { icon: VISUALIZER_ICONS.duration, inlineIcon: this.fork, tool: true, label: 'randomize', caption: `randomize: ${randomWords(mode)}`, key: 'z', active: mode !== 'off',
+        ...setting(randomWords(mode), `changes to another ${words}${monitor ? ` on ${monitor} alone` : ''} by itself, with every song or every few minutes${what === 'presets' ? ', in place of the automatic preset' : ''}. Enter goes on to the next choice, Shift+H and Shift+L step it: off, every song, every 1 to 60 minutes`),
         step, run: () => step(1) }
     ];
+  }
+
+  // randomize for the presets as a button of the visualizer menu or a monitor's page (monitor), its value under it
+  randomizeEntry(state, monitor = null) {
+    const { caption: _caption, inlineIcon: _inline, tool: _tool, ...entry } = this.randomEntries(state, 'presets', { words: 'preset', monitor })[1];
+    return { ...entry, label: 'randomize preset', detail: randomWords(randomModeOf(randomModes(state.random), 'presets', monitor)) };
   }
 
   // The web interface's Now playing page in the browser: the running server's address (with its token, which the page
@@ -1712,6 +1726,7 @@ export class MenuCommand {
         { icon: VISUALIZER_ICONS.preset, label: 'load preset ▸', caption: 'load preset', detail: options.preset ?? 'none', key: 'p', active: Boolean(options.preset),
           ...setting(options.preset ?? 'none', 'tries each preset as you pick it, with its screenshot and what it shows'),
           run: () => this.presetMenu(state, section, options.preset) },
+        this.randomizeEntry(state),
         { icon: VISUALIZER_ICONS.auto, label: auto.enabled ? 'auto preset off' : 'auto preset on', caption: 'auto preset',
           detail: auto.enabled ? auto.preset ?? 'choosing' : 'off', key: 'u', active: Boolean(auto.enabled),
           about: escapeMarkup(auto.enabled
@@ -1814,6 +1829,7 @@ export class MenuCommand {
         { icon: VISUALIZER_ICONS.preset, label: 'own preset ▸', caption: 'own preset', detail: byHand ?? (byAuto ? `${byAuto} (auto)` : 'none'), key: 'p', active: Boolean(byHand),
           about: escapeMarkup(`a preset for ${name} alone, kept until the daemon restarts (visualizer.monitor_presets keeps one for good)`),
           run: () => this.presetMenu(state, section, visualizer.preset ?? null, { target: name }) },
+        this.randomizeEntry(state, name),
         { icon: VISUALIZER_ICONS.reset, label: 'as all', caption: 'as all', detail: visualizer.preset ?? 'none', key: 'a', disabled: !byHand,
           about: escapeMarkup(byHand ? `${name} shows the preset for every monitor again` : `${name} has no preset of its own given by hand`),
           run: () => this.visualizer.setMonitorPreset(name, null) },
@@ -2573,9 +2589,9 @@ export class MenuCommand {
         read: (now, options) => ({ current: lyricLookOf(now, options, instance), changes: name => lyricLookChanges(looks().find(look => look.name === name)) }),
         looks: () => looks().map(look => ({ name: look.name, about: escapeMarkup(look.description), description: look.description })),
         extra: ({ current, options }) => [
-          { icon: VISUALIZER_ICONS.reset, inlineIcon: this.fork, label: 'as preset', active: current === null, about: escapeMarkup('The preset\'s own text again, without the changes made to it'),
+          { icon: VISUALIZER_ICONS.reset, inlineIcon: this.fork, tool: current !== null, label: 'as preset', active: current === null, about: escapeMarkup('The preset\'s own text again, without the changes made to it'),
             run: async () => { await this.visualizer.setLyricLook(this.targetName(instance), null); return {}; } },
-          { icon: VISUALIZER_ICONS.save, inlineIcon: this.fork, label: 'save look ▸', caption: 'save look', key: 's', about: escapeMarkup('Writes the lyric text as it is now into the config as a look of this gallery'),
+          { icon: VISUALIZER_ICONS.save, inlineIcon: this.fork, tool: true, label: 'save look ▸', caption: 'save look', key: 's', about: escapeMarkup('Writes the lyric text as it is now into the config as a look of this gallery'),
             run: () => this.saveLyricLook(instance, options, current) }
         ] }) };
   }
@@ -2593,7 +2609,7 @@ export class MenuCommand {
       const first = [
         ...this.randomEntries(state, what, { words, run: () => { const name = pickOther(shown.map(look => look.name), current); return name ? apply(name) : {}; } }),
         ...extra({ current, options }),
-        this.labelEntry()
+        { ...this.labelEntry(), tool: true }
       ];
       const entries = [...first, ...shown.map(look => ({ icon: this.fork ? null : VISUALIZER_ICONS.look, label: look.name, active: look.name === current, look,
         about: `${look.about}\n${faint(escapeMarkup(look.name === current ? 'The current look: Enter goes back' : 'Enter shows it at once'))}`, run: () => apply(look.name) }))];
@@ -3082,12 +3098,11 @@ export class MenuCommand {
       const about = name => (name === null ? (target ? asAll : none) : details[name] ?? { description: null, summary: null, shot: null });
       const tried = current !== opened;
       const targeting = targets.length > 2;
-      // Random ones by themselves are for every monitor
       const pool = names.filter(name => presetsOf(section)[name].visible !== false);
-      const random = this.randomEntries(state, 'presets', { words: 'preset' }).slice(0, target ? 1 : 2);
+      const random = this.randomEntries(state, 'presets', { words: 'preset', monitor: target });
       // On one line like the others; i describes a preset where rofi shows no details
       const { detail: labelled, key: labelKey, ...infoLabel } = this.labelEntry();
-      random.push({ ...infoLabel, inlineIcon: this.fork, caption: `info label: ${labelled}`, ...(this.fork ? { key: labelKey } : {}) });
+      random.push({ ...infoLabel, inlineIcon: this.fork, tool: true, caption: `info label: ${labelled}`, ...(this.fork ? { key: labelKey } : {}) });
       const offset = (targeting ? 1 : 0) + random.length + (tried ? 1 : 0);
       const deletable = Object.keys(section.presets ?? {}).filter(name => name !== current && name !== section.preset && !Object.values(assigned).includes(name));
       // On the rofi fork each button carries its preset's description as its details and its screenshot as the banner
@@ -3105,16 +3120,16 @@ export class MenuCommand {
       const entries = [
         // Icon and value on one line: with a glyph line, a caption and a detail, every button of the grid would be four
         // lines tall and the grid would run off the screen
-        ...(targeting ? [{ icon: VISUALIZER_ICONS.monitor, inlineIcon: this.fork, label: `monitor: ${target ?? 'all'}`, caption: target ?? 'all', active: target !== null,
+        ...(targeting ? [{ icon: VISUALIZER_ICONS.monitor, inlineIcon: this.fork, tool: true, label: `monitor: ${target ?? 'all'}`, caption: target ?? 'all', active: target !== null,
           about: escapeMarkup(`the preset for ${target ?? 'every monitor'}; Shift+H and Shift+L (or Enter) step through all, ${targets.slice(1).join(', ')}`),
           step: delta => stepTarget(delta), target: true }] : []),
         ...random,
-        ...(tried ? [{ icon: VISUALIZER_ICONS.save, inlineIcon: this.fork, label: 'keep', caption: `keep ${label(current)}`, ...described(current),
+        ...(tried ? [{ icon: VISUALIZER_ICONS.save, inlineIcon: this.fork, tool: true, label: 'keep', caption: `keep ${label(current)}`, ...described(current),
           ...(this.fork && !target ? { about: `${escapeMarkup(`keeps ${current ?? 'none'}, which the automatic preset then holds`)}\n${presetAbout(current, about(current))}` } : {}) }] : []),
         // One line each on the fork, the picture being the banner's; else under the same icon
         ...values.map(name => {
           const on = name === null ? [] : holders(name);
-          return { icon: this.fork ? null : VISUALIZER_ICONS.look, label: label(name), active: name === current, ...(on.length ? { detail: on.join(', ') } : {}), ...described(name) };
+          return { icon: this.fork ? null : VISUALIZER_ICONS.look, label: label(name), active: name === current, tool: name === null && current !== null, ...(on.length ? { detail: on.join(', ') } : {}), ...described(name) };
         })
       ];
       const where = target ? ` on ${target}` : '';

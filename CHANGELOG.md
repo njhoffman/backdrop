@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.135.0] - 2027-01-01
+
+### Added
+
+- `randomize preset` in the visualizer menu, beside `load preset`, and on each monitor's page: another preset with every song or
+  every few minutes.
+- One monitor can change its preset by itself, with every song or every few minutes: `randomize` in the menu's load preset stays
+  there with a monitor as the target, and `backdrop visualizer random presets song -m HDMI-0` does the same. The other
+  monitors keep theirs.
+
+### Changed
+
+- In the menu's preset and look grids, the buttons that are no preset (the monitor, random, randomize, info label, keep, none)
+  are amber, so they stand out. `random` reads `random now`, since it picks once.
+
 ## [3.134.1] - 2027-01-01
 
 ### Fixed

@@ -12,12 +12,13 @@ function fakeDaemon({ section = { preset: 'lyrics' }, modes = null } = {}) {
   let listener;
   const users = new Set();
   const daemon = {
-    logger: silentLogger, users, presets: [], runtimeDir: '/nowhere', screensaver: { active: null }, autoPreset: { enabled: false, setEnabled: sinon.stub().resolves() },
+    logger: silentLogger, users, presets: [], own: [], monitors: [{ name: 'DP-1' }, { name: 'DP-2' }], runtimeDir: '/nowhere', screensaver: { active: null }, autoPreset: { enabled: false, setEnabled: sinon.stub().resolves() },
     database: { getSetting: (key, fallback) => stored.get(key) ?? fallback, setSetting: (key, value) => stored.set(key, value) },
     config: { get: () => ({ visualizer: section, screensaver: { preset: 'screensaver' } }) },
     nowPlaying: { track: null, subscribe: fn => { listener = fn; }, use: name => users.add(name), release: name => users.delete(name) },
     visualizers: {
-      active: true, live: {}, settings: { preset: section.preset },
+      active: true, live: {}, settings: { preset: section.preset }, assignedPresets: {}, autoMonitorPresets: {},
+      async setMonitorPreset(monitor, name) { daemon.own.push([monitor, name]); this.assignedPresets = { ...this.assignedPresets, [monitor]: name }; },
       async setPreset(name) { daemon.presets.push(name); this.settings = { preset: name }; },
       async setLive({ instance, changes }) { this.live = { ...this.live, [instance]: deepMerge(this.live[instance] ?? {}, changes) }; }
     },
@@ -36,7 +37,8 @@ describe('Randomizer', () => {
   it('takes off, song and whole minutes, off for anything kept it does not know', () => {
     expect(['off', 'song', '5', 30].map(randomValue)).to.deep.equal(['off', 'song', 5, 30]);
     expect(['0', '1441', '2.5', 'often', '', null, undefined, ' 5'].map(randomValue)).to.deep.equal(Array(8).fill(null));
-    expect(randomModes({ presets: 'song', gallery: 'often' })).to.deep.equal({ presets: 'song', gallery: 'off', lyrics: 'off' });
+    expect(randomModes({ presets: 'song', gallery: 'often' })).to.deep.equal({ presets: 'song', gallery: 'off', lyrics: 'off', monitors: {} });
+    expect(randomModes({ monitors: { 'DP-1': 5, 'DP-2': 'off', 'DP-3': 'often' } }).monitors).to.deep.equal({ 'DP-1': 5 });
     expect(['off', 'song', 1, 15].map(randomWords)).to.deep.equal(['off', 'every song', 'every minute', 'every 15 minutes']);
     expect(pickOther(['a', 'b'], 'a', () => 0.99)).to.equal('b');
     expect(pickOther(['a'], 'a')).to.equal(null);
@@ -84,7 +86,38 @@ describe('Randomizer', () => {
     clock.tick(60 * 60_000);
     await daemon.last;
     expect(daemon.presets).to.have.length(1);
-    expect(randomizer.summary()).to.deep.equal({ presets: 'off', gallery: 'off', lyrics: 'off' });
+    expect(randomizer.summary()).to.deep.equal({ presets: 'off', gallery: 'off', lyrics: 'off', monitors: {} });
+  });
+
+  it('changes one monitor\'s own preset with each song or every few minutes, leaving the others and the automatic preset', async () => {
+    const clock = sinon.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const daemon = fakeDaemon();
+    daemon.autoPreset.enabled = true;
+    const randomizer = build(daemon);
+    randomizer.begin();
+    await randomizer.set('presets', 'song', 'DP-1');
+    await randomizer.set('presets', '5', 'DP-2');
+    await randomizer.set('presets', 'song', 'HDMI-9');
+    expect(randomizer.summary()).to.include({ presets: 'off' });
+    expect(randomizer.summary().monitors).to.deep.equal({ 'DP-1': 'song', 'DP-2': 5, 'HDMI-9': 'song' });
+    await daemon.song('one');
+    await daemon.song('two');
+    await daemon.song('three');
+    // Never the one it has, and none for a monitor that is not connected
+    expect(daemon.own.map(([monitor]) => monitor)).to.deep.equal(['DP-1', 'DP-1']);
+    expect(daemon.own[0][1]).to.not.equal(daemon.own[1][1]);
+    clock.tick(5 * 60_000);
+    await daemon.last;
+    expect(daemon.own.at(-1)[0]).to.equal('DP-2');
+    await randomizer.set('presets', 'off', 'DP-2');
+    clock.tick(60 * 60_000);
+    await daemon.last;
+    expect(daemon.own).to.have.length(3);
+    await randomizer.set('presets', 'now', 'DP-2');
+    expect(daemon.own).to.have.length(4);
+    expect(daemon.presets).to.deep.equal([]);
+    expect(daemon.autoPreset.setEnabled.called).to.equal(false);
+    expect(await randomizer.set('lyrics', 'song', 'DP-1').catch(error => error.message)).to.equal('only random presets are for one monitor');
   });
 
   it('gives the GLava instances another gallery look and the page another lyrics look, the preset staying', async () => {

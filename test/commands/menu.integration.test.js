@@ -272,7 +272,7 @@ async function startXvfb(attempts = 3) {
         display, rating: {}, view, thumbnail: async () => null, workspace: async () => async () => {}, control: async () => ({ monitors, visualizer })
       });
       await command.open({ page: 'visualizer' });
-      // Visualizer keys: e p u r s c, then q, from 10; load's: r z, then q, i
+      // Visualizer keys: e p z u r s a c, then q, from 10; load's: r z, then q, i
       expect(runs.map(run => run.code)).to.deep.equal([11, 13, 1, 1, 1]);
       // Names alone in the buttons; the screenshot only in the inspection's banner
       expect(runs[1].args).to.not.include('-show-icons');
@@ -313,8 +313,8 @@ async function startXvfb(attempts = 3) {
         }
       });
       await command.open({ page: 'visualizer' });
-      // Visualizer keys: e p u r s a c, then q, from 10; customize's: w f v y p 1 2 3 4, then q; the slot's: e m o a v r c
-      expect(runs.map(run => run.code)).to.deep.equal([16, 15, 16, 0, 1, 12, 1, 1, 1, 1]);
+      // Visualizer keys: e p z u r s a c, then q, from 10; customize's: w f v y p 1 2 3 4, then q; the slot's: e m o a v r c
+      expect(runs.map(run => run.code)).to.deep.equal([17, 15, 16, 0, 1, 12, 1, 1, 1, 1]);
       expect(sent).to.deep.equal([{ visualizer_set: { instance: 'main', changes: { palette: { source: 'config' } } } }]);
       cleanStderr();
     } finally {

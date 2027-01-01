@@ -11,14 +11,14 @@ import { AUTO_VALUES, PREFER_VALUES, PROJECTM_COMMANDS } from './actions.js';
 import { LABEL_MODES } from '../config/schema.js';
 import { PRESET_NAME } from '../services/VisualizerService.js';
 import { SETTLE_S, ShotsService } from '../services/ShotsService.js';
-import { RANDOM_GALLERIES, RANDOM_SETTING, randomModes, randomValue, randomWords } from '../visualizer/random.js';
+import { RANDOM_GALLERIES, RANDOM_SETTING, randomModeOf, randomModes, randomValue, randomWords, withRandomMode } from '../visualizer/random.js';
 import { checkVisualizer, compositorRuns } from '../visualizer/check.js';
 import { presetShotPath } from '../visualizer/PresetShots.js';
 import { importPreset } from '../visualizer/galleryPresets.js';
 import { displayPath, out, fmt } from '../utils/output.js';
 
 // The actions each switch goes with, and those that take no name
-const SWITCH_ACTIONS = { next: ['preset'], clear: ['preset'], monitor: ['preset', 'shots'], check: ['reload'], all: ['shots'], settle: ['shots'], replace: ['import'] };
+const SWITCH_ACTIONS = { next: ['preset'], clear: ['preset'], monitor: ['preset', 'random', 'shots'], check: ['reload'], all: ['shots'], settle: ['shots'], replace: ['import'] };
 const NAMELESS_ACTIONS = ['reload', 'check'];
 
 export { VISUALIZER_ACTIONS };
@@ -59,7 +59,7 @@ export class VisualizerCommand {
     if (name !== undefined && NAMELESS_ACTIONS.includes(action)) throw new Error(`visualizer ${action} takes no name: ${name}`);
     if (options.value !== undefined && !['random', 'import'].includes(action)) throw new Error(`visualizer ${action} takes one name, not ${options.value} too`);
     if (action === 'check') return this.check();
-    if (action === 'random') return this.random(name, options.value);
+    if (action === 'random') return this.random(name, options.value, options);
     if (action === 'import') return this.import(name, options.value, options);
     if (action === 'label') return this.label(name);
     if (action === 'shots') return this.shots(name, options);
@@ -218,32 +218,41 @@ export class VisualizerCommand {
   }
 
   // `backdrop visualizer random [WHAT] [VALUE]`: another look at once (now), by itself (song, minutes) or not (off); the
-  // setting alone without a value
-  async random(what, value) {
+  // setting alone without a value. monitor: that monitor's own preset.
+  async random(what, value, { monitor = null } = {}) {
     if (what !== undefined && !RANDOM_GALLERIES.includes(what)) throw new Error(`random takes ${RANDOM_GALLERIES.join(', ')}, not ${what}`);
     const mode = value === undefined || value === 'now' ? value : randomValue(value);
     if (mode === null) throw new Error(`random takes now, off, song or 1 to 1440 minutes, not ${value}`);
+    if (monitor !== null && what !== 'presets') throw new Error('--monitor goes with random presets (the gallery and lyrics looks change on every monitor)');
     const state = await readState(this.runtimeDir);
+    const known = (state?.monitors ?? []).map(item => item.name);
+    if (monitor !== null && state && !known.includes(monitor)) throw new Error(`No monitor ${monitor}; the daemon shows ${known.join(', ') || 'none'}`);
     const kept = () => randomModes(this.database.getSetting(RANDOM_SETTING, null));
-    if (value === undefined) return this.randomStatus(state?.random ?? kept(), what);
+    if (value === undefined) return this.randomStatus(randomModes(state?.random ?? kept()), what, monitor);
     if (!state) {
       if (mode === 'now') {
         out.info('Daemon not running; nothing to change');
         return;
       }
-      this.database.setSetting(RANDOM_SETTING, { ...kept(), [what]: mode });
-      out.info(`Random ${what} ${randomWords(mode)} from the daemon's next start (not running)`);
+      this.database.setSetting(RANDOM_SETTING, withRandomMode(kept(), what, mode, monitor));
+      out.info(`Random ${what}${monitor ? ` on ${monitor}` : ''} ${randomWords(mode)} from the daemon's next start (not running)`);
       return;
     }
-    const current = await this.send(state, { random: { what, value: mode } });
+    const current = await this.send(state, { random: { what, value: mode, ...(monitor ? { monitor } : {}) } });
     if (!current) this.stopped();
-    if (mode !== 'now') return this.randomStatus(current.random, what);
-    if (what === 'presets') out.success(`Preset ${current.visualizer?.preset ?? 'none'}`);
+    if (mode !== 'now') return this.randomStatus(randomModes(current.random), what, monitor);
+    if (monitor) out.success(`Preset ${current.visualizer?.monitorPresets?.[monitor] ?? 'none'} on ${monitor}`);
+    else if (what === 'presets') out.success(`Preset ${current.visualizer?.preset ?? 'none'}`);
     else out.success(`Another ${what === 'gallery' ? 'visualizer' : 'lyrics'} look`);
   }
 
-  randomStatus(modes, what) {
-    for (const name of what ? [what] : RANDOM_GALLERIES) out.print(`${name.padEnd(8)} ${fmt.bold(randomWords(modes[name]))}`);
+  // Each gallery's mode, and under the presets the monitors with one of their own; monitor: that one alone
+  randomStatus(modes, what, monitor = null) {
+    for (const name of what ? [what] : RANDOM_GALLERIES) {
+      out.print(`${name.padEnd(8)} ${fmt.bold(randomWords(randomModeOf(modes, name, monitor)))}${monitor ? fmt.dim(` on ${monitor}`) : ''}`);
+      if (name !== 'presets' || monitor) continue;
+      for (const [own, mode] of Object.entries(modes.monitors)) out.print(`${''.padEnd(8)} ${fmt.bold(randomWords(mode))}${fmt.dim(` on ${own}`)}`);
+    }
   }
 
   // `backdrop visualizer import FILE [NAME]`: a preset file of glava's gallery as visualizer.presets.NAME in the config

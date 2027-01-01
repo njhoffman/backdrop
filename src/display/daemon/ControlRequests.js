@@ -153,9 +153,9 @@ export class ControlRequests {
       // The two would pick against each other
       if (this.daemon.autoPreset.enabled && this.daemon.randomizer.modes.presets !== 'off') await this.daemon.randomizer.set('presets', 'off');
     }
-    // `backdrop visualizer random` and the menus' random and randomize: { what, value }
+    // `backdrop visualizer random` and the menus' random and randomize: { what, value, monitor? }
     if (request.random) {
-      await this.daemon.randomizer.set(request.random.what, request.random.value)
+      await this.daemon.randomizer.set(request.random.what, request.random.value, request.random.monitor ?? null)
         .catch(error => this.daemon.logger.warn('Random look request refused', { error: error.message }));
     }
     if (request.prefer !== undefined) await this.daemon.autoPreset.setPrefer(request.prefer);

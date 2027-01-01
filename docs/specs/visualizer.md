@@ -572,7 +572,13 @@ the text as it is now to `visualizer.lyric_looks.<name>` (the text's settings as
 gallery looks or of the lyrics looks by itself, with every song or every so many minutes (`daemon/Randomizer.js`), kept in the
 database (`visualizer_random`); `now`, and the `random` button, pick one at once. It is never the one in force, nor a preset
 that shows no visualizer. Random presets wait while the screensaver, which has looks of its own, is on, and turn the
-automatic preset off, as turning that on turns them off. A monitor with a preset of its own keeps it.
+automatic preset off, as turning that on turns them off. A monitor with a preset of its own keeps it, unless it has random presets of its own:
+`random presets VALUE -m MONITOR`, or `randomize` in the menu's load preset with that monitor as the target, changes that
+monitor's own preset (`monitors` in the setting and in state.json's `random`) and leaves the others and the automatic
+preset as they are. Turned off, the monitor keeps the preset it has.
+
+In the menu's grids the buttons that are no look to pick (the monitor, random, randomize, the info label, keep, none) are
+amber: rofi's urgent state, which the panel themes color (`tool` and `tool-alt`) and backdrop uses for nothing else.
 
 ## Info label
 

@@ -3,6 +3,7 @@ import { sendControl } from '../display/control.js';
 import { reservedPresets } from '../display/daemon/Screensaver.js';
 import { presetShotPath } from '../visualizer/PresetShots.js';
 import { lookInstances, presetsOf } from '../visualizer/settings.js';
+import { randomModeOf, randomModes } from '../visualizer/random.js';
 
 // How long a look gets with music playing before its picture, and how long past that one is waited for
 export const SETTLE_S = 30;
@@ -58,12 +59,14 @@ export class ShotsService {
     if (Object.keys(state.visualizer.live ?? {}).length) throw new Error('The look has unsaved changes; save or reset them first (backdrop menu visualizer)');
     const known = (state.monitors ?? []).map(item => item.name);
     if (monitor && !known.includes(monitor)) throw new Error(`No monitor ${monitor}; the daemon shows ${known.join(', ') || 'none'}`);
-    const before = { preset: state.visualizer.chosen ?? state.visualizer.preset ?? null, auto: Boolean(state.auto?.enabled), random: state.random?.presets ?? 'off' };
+    const before = { preset: state.visualizer.chosen ?? state.visualizer.preset ?? null, auto: Boolean(state.auto?.enabled), random: randomModes(state.random) };
+    const randoms = [null, ...Object.keys(before.random.monitors)].map(name => ({ monitor: name, value: randomModeOf(before.random, 'presets', name) })).filter(item => item.value !== 'off');
+    const setRandom = ({ monitor: name, value }) => this.send(state, { random: { what: 'presets', value, ...(name ? { monitor: name } : {}) } });
     const results = [];
     try {
       // Either would switch the preset meanwhile
       if (before.auto) await this.send(state, { auto: false });
-      if (before.random !== 'off') await this.send(state, { random: { what: 'presets', value: 'off' } });
+      for (const item of randoms) await setRandom({ ...item, value: 'off' });
       for (const [index, name] of names.entries()) {
         if (signal?.aborted) break;
         onProgress({ name, index, total: names.length });
@@ -73,7 +76,7 @@ export class ShotsService {
       }
     } finally {
       await this.send(state, { preset: before.preset });
-      if (before.random !== 'off') await this.send(state, { random: { what: 'presets', value: before.random } });
+      for (const item of randoms) await setRandom(item);
       if (before.auto) await this.send(state, { auto: true });
     }
     return results;

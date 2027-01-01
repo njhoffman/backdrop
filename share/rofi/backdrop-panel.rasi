@@ -17,6 +17,8 @@ configuration {
     selected:       #61afef;
     active:         #98c379;
     urgent:         #e06c75;
+    tool:           #e5c07b;
+    tool-alt:       #3b3628;
     font:           "JetBrainsMono Nerd Font 10";
     background-color: transparent;
     text-color:       @foreground;
@@ -116,8 +118,9 @@ element-text {
 
 element normal.active,
 element alternate.active   { text-color: @active; }
+/* rofi's urgent state marks the buttons of a grid that are no look to pick: random, randomize, the monitor */
 element normal.urgent,
-element alternate.urgent   { text-color: @urgent; }
+element alternate.urgent   { background-color: @tool-alt; text-color: @tool; }
 element selected.normal    { background-color: @selected; text-color: @background; }
 element selected.active    { background-color: @active;   text-color: @background; }
-element selected.urgent    { background-color: @urgent;   text-color: @background; }
+element selected.urgent    { background-color: @tool;     text-color: @background; }

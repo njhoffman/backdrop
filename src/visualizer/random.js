@@ -12,10 +12,19 @@ export function randomValue(value) {
   return Number.isInteger(minutes) && minutes >= 1 && minutes <= MOST_MINUTES ? minutes : null;
 }
 
-// The setting as kept, off for what it does not say
+// The setting as kept, off for what it does not say. monitors has the ones whose own preset changes by itself, apart
+// from the preset for every monitor: { MONITOR: mode }, without those that are off.
 export function randomModes(kept) {
-  return Object.fromEntries(RANDOM_GALLERIES.map(what => [what, randomValue(kept?.[what]) ?? 'off']));
+  const monitors = Object.entries(kept?.monitors ?? {}).map(([name, mode]) => [name, randomValue(mode) ?? 'off']).filter(([, mode]) => mode !== 'off');
+  return { ...Object.fromEntries(RANDOM_GALLERIES.map(what => [what, randomValue(kept?.[what]) ?? 'off'])), monitors: Object.fromEntries(monitors) };
 }
+
+// The mode of a gallery, or of the presets on one monitor
+export const randomModeOf = (modes, what, monitor = null) => (monitor === null ? modes[what] : modes.monitors[monitor] ?? 'off');
+
+// The setting with one of its modes changed
+export const withRandomMode = (modes, what, mode, monitor = null) =>
+  randomModes(monitor === null ? { ...modes, [what]: mode } : { ...modes, monitors: { ...modes.monitors, [monitor]: mode } });
 
 export const randomWords = mode => (Number.isInteger(mode) ? `every ${mode === 1 ? 'minute' : `${mode} minutes`}` : mode === 'song' ? 'every song' : 'off');
 

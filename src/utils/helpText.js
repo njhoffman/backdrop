@@ -428,7 +428,7 @@ Then fingerprints items that have none, by which backdrop doctor lists the ones 
     description: `Live changes to the running daemon's visualizer. A preset switched to stays until the daemon restarts or
 --clear; with -m it shows on that monitor alone, the others keeping theirs, and the screensaver shows its own
 everywhere until it ends. auto picks the preset from the music and the wallpaper (docs/specs/visualizer.md); random
-picks another of the presets, of GLava's gallery looks or of the lyrics looks. shots shows each preset without a
+picks another of the presets (with -m, for that monitor alone), of GLava's gallery looks or of the lyrics looks. shots shows each preset without a
 screenshot in turn and takes it, so it needs music playing and a monitor with no windows on it, about 35 seconds each.`,
     usage: [
       'backdrop visualizer reload [--check]',
@@ -437,6 +437,7 @@ screenshot in turn and takes it, so it needs music playing and a monitor with no
       'backdrop visualizer auto [on | off | toggle]',
       'backdrop visualizer prefer [cover | wallpaper | toggle]',
       'backdrop visualizer random [WHAT] [now | off | song | MINUTES]',
+      'backdrop visualizer random presets [now | off | song | MINUTES] [-m MONITOR]',
       'backdrop visualizer label [off | change | always]',
       'backdrop visualizer shots [NAME | --all] [--settle=SECONDS] [-m MONITOR]',
       'backdrop visualizer projectm [ACTION]',

@@ -54,6 +54,14 @@ describe('ShotsService', () => {
     expect(progress.filter(item => item.done)).to.have.length(2);
   });
 
+  it('holds the monitors\' own random presets too, and gives them back', async () => {
+    state.random = { presets: 'off', monitors: { 'DP-1': 10 } };
+    await service.run(['wave'], { settle: 5 });
+    expect(sent.filter(change => change.random)).to.deep.equal([
+      { random: { what: 'presets', value: 'off', monitor: 'DP-1' } }, { random: { what: 'presets', value: 10, monitor: 'DP-1' } }
+    ]);
+  });
+
   it('says why one was not taken and goes on, and puts things back when stopped or failing', async () => {
     fails.wave = 'DP-1 is covered by Firefox';
     const results = await service.run(['wave', 'bars'], { settle: 5 });
