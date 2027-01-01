@@ -82,6 +82,48 @@ describe('VisualizerCommand', () => {
     expect(lines).to.include('Preset aurora replaced');
   });
 
+  it('try: shows a gallery preset file on each GLava visualizer shown, unsaved, and --clear drops the changes', async () => {
+    const file = path.join(dir, 'night-bars.preset');
+    await fs.writeFile(file, '# title: Night\n-m bars\n-D BAR_WIDTH=PX(12)\n-D COLOR=vec4(d, 0.2, 0.5, 1.0)\n');
+    config.set('visualizer.presets', { calm: { module: 'wave' }, party: { instances: [{ name: 'ring', module: 'radial' }] }, words: { visible: false } });
+    const write = sinon.stub(config, 'setInFile').resolves();
+    const sent = [];
+    const warnings = [];
+    sinon.stub(console, 'error').callsFake(line => warnings.push(line));
+    const visualizer = { enabled: true, preset: 'calm', monitorPresets: { 'HDMI-1': 'party' }, live: {} };
+    const build = () => new VisualizerCommand(config, null, silentLogger, {
+      glavaPresets: async () => [],
+      requester: async (runtime, current, change) => {
+        sent.push(change);
+        const { instance, changes } = change.visualizer_set ?? {};
+        return { ...current, visualizer: { ...current.visualizer, live: instance ? { [instance]: changes } : {} } };
+      }
+    });
+    await state(visualizer);
+    await build().run('try', file);
+    expect(sent.map(change => change.visualizer_set.instance)).to.deep.equal(['main', 'ring@HDMI-1']);
+    for (const { visualizer_set: { changes } } of sent) expect(changes).to.deep.include({ module: 'bars' }).and.to.have.nested.property('bars.width', 12);
+    expect(lines[0]).to.equal('Night shows on the desktop, unsaved');
+    expect(warnings.join('\n')).to.include('COLOR');
+    // With a preset of its own on every monitor, the one for the others is not touched; one that shows nothing is not either
+    sent.length = 0;
+    await state({ ...visualizer, monitorPresets: { 'HDMI-1': 'party' }, autoMonitorPresets: { 'DP-3': 'words', 'HDMI-1': 'calm' } });
+    await build().run('try', file);
+    expect(sent.map(change => change.visualizer_set.instance)).to.deep.equal(['ring@HDMI-1']);
+    sent.length = 0;
+    await build().run('try', undefined, { clear: true });
+    expect(sent).to.deep.equal([{ visualizer_reset: true }]);
+    expect(write.called).to.equal(false);
+
+    const refused = (...args) => build().run('try', ...args).then(() => null, error => error.message);
+    expect(await refused(undefined)).to.include('try takes a preset file');
+    expect(await refused(file, { clear: true })).to.include('not both');
+    await state({ ...visualizer, preset: 'words', monitorPresets: {} });
+    expect(await refused(file)).to.include('No GLava visualizer shows');
+    await fs.writeFile(file, '-m bars\n--pipe=fg\n');
+    expect(await refused(file)).to.include('Not a preset backdrop can show');
+  });
+
   it('reports the error the daemon found, or that it is off', async () => {
     await state({ enabled: false, error: null, generation: 1 });
     answer = () => state({ enabled: false, error: 'GLava shaders not found in /x (no bars.glsl); set visualizer.glava.shader_dir', generation: 2 });
@@ -105,7 +147,7 @@ describe('VisualizerCommand', () => {
 
     await state({ enabled: true, error: null, generation: 4 });
     expect(await fails()).to.include('The daemon did not reload the visualizer');
-    expect(await command().run('restart').catch(error => error.message)).to.equal('Unknown action restart; use reload, preset, check, auto, prefer, random, rate, label, even, shots, projectm, import');
+    expect(await command().run('restart').catch(error => error.message)).to.equal('Unknown action restart; use reload, preset, check, auto, prefer, random, rate, label, even, shots, projectm, import, try');
   });
 
   it('refuses a switch or a name the action does not take, before doing anything', async () => {

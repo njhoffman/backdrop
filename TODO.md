@@ -306,9 +306,10 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
 - [ ] **Covers can stay still after a sleeve that drew without the GPU restarts.** (p3) [bug] (added 2027-01-01) `handleExit` does not call `applyLightened()`, so `shownLightened` stays true.
 - [x] **Random GLava presets follow the gallery's ratings.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 09:28) `~/.config/glava/gallery/ratings.tsv` (preset, style, 0 to 3): pick by it as `pickRated` does, never one rated 0; rate there from the keys too.
 - [ ] **Draw GLava slower behind windows.** (p2) [perf] (added 2027-01-01) A monitor whose workspace has windows (`WorkspaceWatcher`) gets a lower `setframerate`, as under load: the terminals are see-through, so not a stop.
-- [ ] **Pictures in the GLava gallery menu.** (p3) [feature] (added 2027-01-01) From glava-gallery's clips, once glava writes an index of them (its TODO has it).
+- [ ] **Pictures in the GLava gallery menu.** (p3) [feature] (added 2027-01-01) From glava-gallery's clips: `~/.cache/glava/gallery/index.json` (glava 1.63.0) has each preset's clip by style, and its cost.
 - [ ] **Cheaper GLava presets under load.** (p3) [perf] (added 2027-01-01) `~/.local/state/glava/gallery-bench.json` has each one's cost; random picks could leave out the dear ones while the load is high.
-- [ ] **Take a GLava preset file live, and write a look as one.** (p3) [feature] (added 2027-01-01) For glava-gallery's page: try a look on the desktop before `visualizer import`, and edit one of backdrop's there.
+- [x] **Take a GLava preset file live.** (p3) [feature] (added 2027-01-01) (done 2027-01-01 11:25) For glava-gallery's page: `visualizer try FILE` shows a look on the desktop before `visualizer import`.
+- [ ] **Write a look as a GLava preset file.** (p3) [feature] (added 2027-01-01) For glava-gallery's page: open one of backdrop's looks there, to edit it with the page's controls.
 
 ### sleeve as an engine
 

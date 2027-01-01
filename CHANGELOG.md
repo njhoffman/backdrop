@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.158.0] - 2027-01-01
+
+### Added
+
+- `backdrop visualizer try FILE` shows a preset file of GLava's gallery on the desktop without saving it, on each GLava visualizer
+  that shows; `--clear` drops the unsaved changes. glava-gallery's web page (glava 1.63.0) has a button for it.
+
 ## [3.157.0] - 2027-01-01
 
 ### Added

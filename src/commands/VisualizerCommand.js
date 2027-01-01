@@ -8,7 +8,7 @@ import { reservedMessage, reservedPresets } from '../display/daemon/Screensaver.
 import { DisplayControl } from '../display/DisplayControl.js';
 import { sendControl } from '../display/control.js';
 import { byLayout, LAYOUTS } from '../visualizer/layouts.js';
-import { presetKind, presetsOf, sameKind, visualizerSettings } from '../visualizer/settings.js';
+import { instanceLook, lookInstances, mainLive, monitorLive, presetKind, presetsOf, sameKind, visualizerSettings } from '../visualizer/settings.js';
 import { AUTO_VALUES, PREFER_VALUES, PROJECTM_COMMANDS, RATE_VALUES } from './actions.js';
 import { rateLook, ratedName } from '../visualizer/lookRatings.js';
 import { STYLE_KINDS, readLyricStyles, styleName, stylesNamed } from '../visualizer/styles.js';
@@ -16,16 +16,16 @@ import { pageSleeveVersion, sleeveCommand } from '../visualizer/sleeveVersion.js
 import { ratingValue, ratingWords, readRatings, stepRated } from '../visualizer/presetRatings.js';
 import { evenWords } from '../display/evening.js';
 import { LABEL_MODES } from '../config/schema.js';
-import { PRESET_NAME } from '../services/VisualizerService.js';
+import { PRESET_NAME, VisualizerService } from '../services/VisualizerService.js';
 import { SETTLE_S, ShotsService } from '../services/ShotsService.js';
 import { RANDOM_FROM, RANDOM_FROM_WORDS, RANDOM_GALLERIES, RANDOM_SETTING, randomModeOf, randomModes, randomName, randomValue, randomWords, withRandomMode } from '../visualizer/random.js';
 import { checkVisualizer, compositorRuns } from '../visualizer/check.js';
 import { presetShotPath } from '../visualizer/PresetShots.js';
-import { importPreset, readPresets } from '../visualizer/galleryPresets.js';
+import { importPreset, parsePreset, presetChanges, readPresets } from '../visualizer/galleryPresets.js';
 import { displayPath, out, fmt } from '../utils/output.js';
 
 // The actions each switch goes with, and those that take no name
-const SWITCH_ACTIONS = { next: ['preset'], previous: ['preset'], clear: ['preset'], monitor: ['preset', 'random', 'rate', 'shots'], check: ['reload'], all: ['shots'], settle: ['shots'], replace: ['import'] };
+const SWITCH_ACTIONS = { next: ['preset'], previous: ['preset'], clear: ['preset', 'try'], monitor: ['preset', 'random', 'rate', 'shots'], check: ['reload'], all: ['shots'], settle: ['shots'], replace: ['import'] };
 const NAMELESS_ACTIONS = ['reload', 'check'];
 
 export { VISUALIZER_ACTIONS };
@@ -33,16 +33,31 @@ const RELOAD_TIMEOUT_MS = 5000;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+// The GLava visualizers that show on a monitor, as a running daemon's state has them: [{ instance (what a change is for:
+// NAME, or NAME@MONITOR of a monitor's own preset), look }]
+function glavaShown(section, state) {
+  const { preset = null, live = {}, monitorPresets = {}, autoMonitorPresets = {} } = state.visualizer ?? {};
+  const own = { ...autoMonitorPresets, ...monitorPresets };
+  const names = (state.monitors ?? []).map(monitor => monitor.name);
+  const looks = (options, target) => lookInstances(section, options).filter(item => item.visible && item.engine === 'glava')
+    .map(({ name }) => ({ instance: target(name), look: instanceLook(section, options, name) }));
+  return [
+    ...(names.some(name => !own[name]) ? looks({ preset, live: mainLive(live) }, name => name) : []),
+    ...names.filter(name => own[name]).flatMap(monitor => looks({ preset: own[monitor], live: monitorLive(live, monitor) }, name => `${name}@${monitor}`))
+  ];
+}
+
 
 export class VisualizerCommand {
   constructor(config, database, logger, {
     kill = process.kill, timeout = RELOAD_TIMEOUT_MS, pollInterval = 100, check = checkVisualizer, compositor = compositorRuns,
-    control = new DisplayControl({ config, database }), shooter = null,
+    control = new DisplayControl({ config, database }), shooter = null, requester = sendControl,
     glavaPresets = async () => readPresets(await installedGlava()),
     lyricStyles = async section => readLyricStyles(sleeveCommand(section), await pageSleeveVersion(section, this.runtimeDir).catch(() => null))
   } = {}) {
     Object.assign(this, { glavaPresets, lyricStyles });
     this.control = control;
+    this.requester = requester;
     this.shooter = shooter ?? new ShotsService({ config, control });
     this.config = config;
     this.database = database;
@@ -73,6 +88,7 @@ export class VisualizerCommand {
     if (action === 'random') return this.random(name, options.value, options);
     if (action === 'rate') return this.rate(name, options.value, options);
     if (action === 'import') return this.import(name, options.value, options);
+    if (action === 'try') return this.try(name, options);
     if (action === 'label') return this.label(name);
     if (action === 'even') return this.even(name);
     if (action === 'shots') return this.shots(name, options);
@@ -346,6 +362,29 @@ export class VisualizerCommand {
     out.success(`Preset ${as} ${exists ? 'replaced' : 'added'}`);
     if (dropped.length) out.warn(`Left out, as backdrop takes no such value: ${dropped.join(', ')}`);
     out.detail(`Switch to it with \`backdrop visualizer preset ${as}\``);
+  }
+
+  // `backdrop visualizer try FILE`: a preset file of glava's gallery over each GLava visualizer that shows, as a pick in the
+  // menu: an unsaved change, which a switch of the preset keeps and a restart of the daemon or --clear drops
+  async try(file, { clear = false } = {}) {
+    if (clear && file) throw new Error('Give a preset file or --clear, not both');
+    const service = new VisualizerService({ config: this.config, database: this.database, logger: this.logger, control: this.control, send: this.requester });
+    if (clear) {
+      await service.reset();
+      out.success('The unsaved changes are dropped');
+      return;
+    }
+    if (!file) throw new Error('try takes a preset file of glava\'s gallery');
+    const preset = parsePreset(path.basename(file).replace(/\.preset$/, ''), await fs.readFile(file, 'utf8'));
+    if (!preset) throw new Error('Not a preset backdrop can show: it needs a "-m MODULE" line of a module backdrop has, and no --pipe lines');
+    const state = await service.state();
+    const targets = glavaShown(this.config.get().visualizer ?? {}, state);
+    if (!targets.length) throw new Error('No GLava visualizer shows (pick a preset with one: backdrop visualizer preset)');
+    const gallery = await this.glavaPresets().catch(() => []);
+    for (const { instance, look } of targets) await service.change(instance, presetChanges(preset, look, gallery));
+    out.success(`${preset.title} shows on the desktop, unsaved`);
+    if (preset.dropped.length) out.warn(`Left out, as backdrop has no option for it: ${preset.dropped.join(', ')}`);
+    out.detail('Back to the look before with `backdrop visualizer try --clear`, which drops every unsaved change');
   }
 
   // `backdrop visualizer even [PERCENT]`: display.even_out, as label keeps its setting

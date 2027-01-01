@@ -556,6 +556,11 @@ changes, so the file wins; other saves leave them, including a preset saved from
 `visualizer.presets.NAME` (the gallery's web page exports with it): its settings as backdrop's options, any other define
 as it is (`defines`), and placed as its module usually is. `--replace` writes over a preset of that name.
 
+`backdrop visualizer try FILE` shows such a file on the desktop without writing it anywhere (the page's Try on the desktop): over each
+GLava visualizer that shows, monitors with a preset of their own too, as an unsaved change (`visualizer_set`, as a pick in the menu's
+GLava gallery makes it). A define backdrop has no option for is left out, and named. `try --clear` drops the unsaved changes, all of
+them, as the menu's Reset does.
+
 `backdrop visualizer shots` takes them without waiting for each preset to be used (`ShotsService`): those without one,
 every one (`--all`) or the one named. It shows each in turn, waits `--settle` seconds (30) for the music to fill it, and
 asks the daemon for the picture (`{ shot: { preset, monitor } }`, `PresetShots.take`, whose result is `visualizer.shot` in
