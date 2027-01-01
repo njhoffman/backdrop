@@ -12,8 +12,9 @@ const ESCAPE = 0xff1b;
 const GRABS = [1, 2];
 const ATOM_WINDOW = 33;
 const SHIFT = 1;
+const CONTROL = 0x04;
 // Control, Alt, Super and AltGr (Mod1, Mod3, Mod4, Mod5); Lock and NumLock (Mod2) change nothing
-const OTHERS = 0x04 | 0x08 | 0x20 | 0x40 | 0x80;
+const OTHERS = CONTROL | 0x08 | 0x20 | 0x40 | 0x80;
 const RETRY_MS = [1000, 5000, 30000];
 
 const keySettings = { connect: connectX11 };
@@ -35,6 +36,7 @@ function readKeys(rows, first) {
 }
 
 export class FocusKeys {
+  // Ctrl-[ is Escape, as in a terminal; no other key with Control, Alt or Super counts
   // onKey({ key, shifted, plain, x, y }): the character typed, whether Shift was held, the character without it, and where the pointer is
   // onLeave(): a window took the focus, so no more keys come
   constructor({ logger, onKey, onLeave = () => {}, connect, retry = RETRY_MS }) {
@@ -105,11 +107,15 @@ export class FocusKeys {
     if (event.name === 'PropertyNotify' && event.atom === this.atom) this.find().catch(failed);
     if (event.name === 'MappingNotify') this.readMap().catch(failed);
     if (event.name === 'FocusOut' && event.wid === this.window && !GRABS.includes(event.mode)) this.onLeave();
-    if (event.name !== 'KeyPress' || event.wid !== this.window || event.buttons & OTHERS) return;
+    if (event.name !== 'KeyPress' || event.wid !== this.window) return;
     const [plain, upper] = this.keys.get(event.keycode) ?? [];
+    const place = { x: event.rootx, y: event.rooty };
+    const held = event.buttons & OTHERS;
+    if ((held === CONTROL && plain === '[') || (!held && plain === 'Escape')) return this.onKey({ key: 'Escape', shifted: false, plain: 'Escape', ...place });
+    if (held) return;
     const shifted = Boolean(event.buttons & SHIFT);
     const key = shifted ? upper : plain;
-    if (key || plain) this.onKey({ key, shifted, plain, x: event.rootx, y: event.rooty });
+    if (key || plain) this.onKey({ key, shifted, plain, ...place });
   }
 
   lost(client) {

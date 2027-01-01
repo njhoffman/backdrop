@@ -619,7 +619,7 @@ stops all of it. The panel says beside each how often it changes. Letters take S
 preset of its own changes alone. What a key did is on the info label, or in a notification without one.
 
 The panel (`daemon/KeysPanel.js`) is drawn and shown as the info label is, in the middle of the monitor, and lists only what would do something there. It stays
-open while keys are pressed: the key's letter or number is lit in a box while its action runs and 0.3 s more, red when nothing came of it. Escape, `q` or
+open while keys are pressed: the key's letter or number is lit in a box while its action runs and 0.3 s more, red when nothing came of it. Escape, Ctrl-[, `q` or
 `?` closes it, and so does a window that takes the focus, since the keys then go there.
 
 `I` shows what milkglass has found about the projectM preset showing, at the bottom left of the monitor (`daemon/PresetPanel.js`): your rating and the one in

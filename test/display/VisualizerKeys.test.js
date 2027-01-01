@@ -315,6 +315,8 @@ const runnable = canRun('keys', ['Xvfb', 'i3', 'xdotool', 'xmessage']);
     };
     try {
       expect(await type('n', 'question', '2', 'ctrl+n', 'super+n', 'Escape')).to.deep.equal(['n', '?', '2', 'Escape']);
+      // Ctrl-[ is Escape, and Shift changes nothing about it
+      expect(await type('ctrl+bracketleft', 'shift+Escape', 'super+bracketleft', 'q')).to.deep.equal(['Escape', 'Escape', 'q']);
       await type('shift+3');
       expect(heard).to.deep.equal([['#', true, '3']]);
       // i3's own binding keeps its key

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.147.1] - 2027-01-01
+
+### Fixed
+
+- Ctrl-[ closes the panel of keys too, as Escape and `q` do, and so does Escape with Shift held.
+
 ## [3.147.0] - 2027-01-01
 
 ### Added
