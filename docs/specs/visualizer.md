@@ -579,7 +579,8 @@ Three things change by themselves, each apart (`backdrop visualizer random WHAT 
 backdrop presets (`presets`), GLava's own presets (`glava`) and the styles of the lyric text (`styles`), with every song or every so many
 minutes (`daemon/Randomizer.js`), kept in the database (`visualizer_random`); `now`, and the `random` buttons, pick one at once. `random from` says
 which presets: `shown` (the group of the one shown, the default), `lyrics`, `visualizer` (only) or `all`. `styles` also takes `preset`, the
-default: a random style of each kind with each random preset that has lyrics. `off` leaves the styles picked as they are. Before 3.145.0 the last
+default: a random style of each kind with each random preset that has lyrics. `off` leaves the styles picked as they are. Random presets for every
+monitor wait while each monitor has a preset of its own (`shared`), since nobody would see them but for the styles. Before 3.145.0 the last
 two were `gallery` and `lyrics`, which still work, and random presets always took random styles, which a setting kept from then goes on doing. It is never the one in force, nor a preset
 that shows no visualizer. Random presets wait while the screensaver, which has looks of its own, is on, and turn the
 automatic preset off, as turning that on turns them off. A monitor with a preset of its own keeps it, unless it has random presets of its own:

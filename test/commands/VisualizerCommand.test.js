@@ -430,6 +430,9 @@ describe('VisualizerCommand', () => {
       await build().run('random', 'presets', { value: '5', monitor: 'DP-3' });
       expect((await fs.readJson(controlPath(dir))).random).to.deep.equal({ what: 'presets', value: 5, monitor: 'DP-3' });
       expect(lines.at(-1)).to.equal('presets  every 5 minutes on DP-3');
+      await state({ enabled: true, error: null, generation: 1, monitorPresets: { 'DP-3': 'ring' } }, { monitors, random: { presets: 1 } });
+      await build().run('random', 'presets');
+      expect(lines.at(-1)).to.match(/^presets  every minute \(waiting: each monitor has a preset of its own/);
       expect(await refused('random', 'presets', { value: '5', monitor: 'DP-9' })).to.match(/^No monitor DP-9; the daemon shows /);
     });
 

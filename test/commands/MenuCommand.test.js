@@ -1816,6 +1816,15 @@ describe('MenuCommand', () => {
         { random: { what: 'presets', value: 1 } }, { random: { what: 'from', value: 'lyrics' } }, { random: { what: 'glava', value: 60 } },
         { random: { what: 'styles', value: 'off' } }, { random: { what: 'styles', value: 'song' } }, { random: { what: 'presets', value: 10, monitor: 'HDMI-1' } }
       ]);
+      // On a monitor with a preset of its own, that one's
+      random = { presets: 'song' };
+      vis.monitorPresets = { 'DP-1': 'ring' };
+      picks = ['randomize ▸', 'presets on DP-1', null, null];
+      shown.length = 0;
+      await open().open({ page: 'visualizer' });
+      expect(entryOf(shown[1], 'presets on DP-1')).to.include({ detail: 'off', active: false });
+      expect(requests.at(-1)).to.deep.equal({ random: { what: 'presets', value: 'song', monitor: 'DP-1' } });
+      vis.monitorPresets = {};
       // Styles that wait for random presets are not on
       random = { presets: 'off', styles: 'preset' };
       picks = ['randomize ▸', null, null];

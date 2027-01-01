@@ -1518,26 +1518,28 @@ export class MenuCommand {
 
   // Everything that can change by itself, each with a button of its own: the backdrop presets and which of them, GLava's
   // presets and the styles of the lyric text. Enter and Shift+L go on to the next choice, Shift+H back.
-  randomizeEntry(state) {
+  randomizeEntry(state, monitor) {
     const summary = this.randomSummary(state);
     return { icon: VISUALIZER_ICONS.random, label: 'randomize ▸', caption: 'randomize', detail: summary, key: 'z', active: summary !== 'off',
       ...setting(summary, 'changes the look by itself, with every song or every few minutes: the presets, GLava\'s presets and the styles of the lyrics, each apart'),
-      run: () => this.randomizeMenu() };
+      run: () => this.randomizeMenu(monitor) };
   }
 
-  async randomizeMenu() {
+  // monitor: the one under the pointer, whose presets these are when it has one of its own, as the keys do
+  async randomizeMenu(monitor) {
     for (;;) {
       const state = await this.control.state();
       const modes = randomModes(state.random);
-      const stepped = (what, words, label, icon, key) => {
-        const { caption: _caption, inlineIcon: _inline, tool: _tool, ...entry } = this.randomEntries(state, what, { words })[1];
-        return { ...entry, icon, label, key, detail: randomWords(modes[what]) };
+      const target = state.visualizer?.monitorPresets?.[monitor] || modes.monitors[monitor] ? monitor : null;
+      const stepped = (what, words, label, icon, key, own = null) => {
+        const { caption: _caption, inlineIcon: _inline, tool: _tool, ...entry } = this.randomEntries(state, what, { words, monitor: own })[1];
+        return { ...entry, icon, label, key, detail: randomWords(randomModeOf(modes, what, own)) };
       };
       const from = async delta => this.sendVisualizer(state, { random: { what: 'from', value: RANDOM_FROM[(RANDOM_FROM.indexOf(modes.from) + delta + RANDOM_FROM.length) % RANDOM_FROM.length] } });
       const styles = stepped('styles', 'style of each kind (colors, lettering and words)', 'styles', VISUALIZER_ICONS.lyrics, 's');
       const still = modes.presets === 'off' && !Object.keys(modes.monitors).length;
       const entries = [
-        stepped('presets', 'backdrop preset', 'presets', VISUALIZER_ICONS.preset, 'p'),
+        stepped('presets', 'backdrop preset', target ? `presets on ${target}` : 'presets', VISUALIZER_ICONS.preset, 'p', target),
         { icon: VISUALIZER_ICONS.look, label: 'presets from', detail: RANDOM_FROM_WORDS[modes.from], key: 'f', active: modes.from !== 'shown',
           ...setting(RANDOM_FROM_WORDS[modes.from], 'which presets the random ones are: of the group of the one shown, those with lyrics, those with a visualizer only, or all'),
           step: from, run: () => from(1) },
@@ -1801,7 +1803,7 @@ export class MenuCommand {
         { icon: VISUALIZER_ICONS.preset, label: 'load preset ▸', caption: 'load preset', detail: options.preset ?? 'none', key: 'p', active: Boolean(options.preset),
           ...setting(options.preset ?? 'none', 'tries each preset as you pick it, with its screenshot and what it shows'),
           run: () => this.presetMenu(state, section, options.preset) },
-        this.randomizeEntry(state),
+        this.randomizeEntry(state, monitor),
         { icon: VISUALIZER_ICONS.auto, label: auto.enabled ? 'auto preset off' : 'auto preset on', caption: 'auto preset',
           detail: auto.enabled ? auto.preset ?? 'choosing' : 'off', key: 'u', active: Boolean(auto.enabled),
           about: escapeMarkup(auto.enabled

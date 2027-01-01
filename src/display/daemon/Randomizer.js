@@ -55,11 +55,25 @@ export class Randomizer {
   // its own takes no part in the random presets for every monitor, and in the screensaver none change.
   on(monitor) {
     const { modes } = this;
+    const active = this.presetPicks(modes);
     const own = this.daemon.visualizers.assignedPresets?.[monitor] !== undefined;
     const items = this.picks(modes).filter(pick => (pick.what === 'presets'
       ? !this.daemon.screensaver?.active && (pick.monitor === null ? !own && !modes.monitors[monitor] : pick.monitor === monitor) : true))
       .map(({ key, what, mode }) => ({ what, mode, ...(what === 'presets' ? { from: this.groupOn(monitor, modes) } : {}), left: this.timers.has(key) ? Math.max(0, this.timers.get(key).at - this.now()) : null }));
-    return modes.styles === WITH_PRESET && items.some(item => item.what === 'presets') ? [...items, { what: 'styles', mode: WITH_PRESET, left: null }] : items;
+    // They change on every monitor, with the presets of any
+    return modes.styles === WITH_PRESET && active.length ? [...items, { what: 'styles', mode: WITH_PRESET, left: null }] : items;
+  }
+
+  // The random presets that come: for every monitor only while one shows that preset, for one while it is connected
+  presetPicks(modes = this.modes) {
+    const { monitors, screensaver } = this.daemon;
+    return screensaver?.active ? [] : this.picks(modes).filter(pick => pick.what === 'presets' && (pick.monitor === null ? this.shared() : monitors.has(pick.monitor)));
+  }
+
+  // Whether a monitor shows the preset for every monitor, none of its own
+  shared() {
+    const { monitors, visualizers } = this.daemon;
+    return [...monitors.keys()].some(name => visualizers.assignedPresets?.[name] === undefined);
   }
 
   // The preset a monitor shows (null: the one for every monitor)
@@ -144,6 +158,8 @@ export class Randomizer {
         if (asked) throw new Error('the visualizer is off');
         return null;
       }
+      // By itself it would change what nobody sees, and the styles with it
+      if (what === 'presets' && monitor === null && !asked && !this.shared()) return null;
       const name = what === 'presets' ? await this.pickPreset(monitor) : await this.pickLook(what);
       if (name) {
         daemon.logger.info('Random look', { what, name, ...(monitor ? { monitor } : {}) });
@@ -159,7 +175,7 @@ export class Randomizer {
   // Another preset of the group set (from), for every monitor or for one that is connected
   async pickPreset(monitor) {
     const { daemon } = this;
-    if (daemon.screensaver?.active || (monitor && !daemon.monitors.some(item => item.name === monitor))) return null;
+    if (daemon.screensaver?.active || (monitor && !daemon.monitors.has(monitor))) return null;
     const section = daemon.config.get().visualizer;
     const { from, styles } = this.modes;
     const current = this.presetOn(monitor);

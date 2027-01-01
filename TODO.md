@@ -510,6 +510,9 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 
 ## Visualizer menu and galleries
 
+- [x] **Random presets for one monitor never come.** (p1) [bug] (added 2027-01-01) (done 2027-01-01 06:49) `Randomizer.pickPreset` calls `some` on
+  the daemon's Map of monitors, so each pick fails; and random presets for every monitor go on, changing the styles, where
+  every monitor has a preset of its own.
 - [x] **Randomize GLava presets, lyrics presets, backdrop presets and styles apart.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 06:43)
   Random presets always change the styles of the text too, whatever the setting for styles says. Give styles a choice of
   their own (off, with each preset, every song or few minutes), presets a choice of which to pick from, one menu page for

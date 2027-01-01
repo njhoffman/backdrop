@@ -12,7 +12,7 @@ function fakeDaemon({ section = { preset: 'lyrics' }, modes = null } = {}) {
   let listener;
   const users = new Set();
   const daemon = {
-    logger: silentLogger, users, presets: [], own: [], monitors: [{ name: 'DP-1' }, { name: 'DP-2' }], runtimeDir: '/nowhere', screensaver: { active: null }, autoPreset: { enabled: false, setEnabled: sinon.stub().resolves() },
+    logger: silentLogger, users, presets: [], own: [], monitors: new Map(['DP-1', 'DP-2'].map(name => [name, { name }])), runtimeDir: '/nowhere', screensaver: { active: null }, autoPreset: { enabled: false, setEnabled: sinon.stub().resolves() },
     database: { getSetting: (key, fallback) => stored.get(key) ?? fallback, setSetting: (key, value) => stored.set(key, value) },
     config: { get: () => ({ visualizer: section, screensaver: { preset: 'screensaver' } }) },
     nowPlaying: { track: null, subscribe: fn => { listener = fn; }, use: name => users.add(name), release: name => users.delete(name) },
@@ -209,6 +209,33 @@ describe('Randomizer', () => {
     expect(randomizer.on('DP-1')).to.deep.equal([{ what: 'presets', mode: 'song', from: 'lyrics', left: null }, { what: 'styles', mode: 'preset', left: null }]);
     await randomizer.set('presets', 'off');
     expect(randomizer.on('DP-1')).to.deep.equal([]);
+    randomizer.end();
+  });
+
+  it('leaves presets for every monitor, and the styles with them, where each monitor has its own', async () => {
+    const daemon = fakeDaemon();
+    const randomizer = build(daemon);
+    randomizer.begin();
+    await randomizer.set('presets', 'song');
+    daemon.visualizers.assignedPresets = { 'DP-1': 'lyrics' };
+    await daemon.song('a');
+    await daemon.song('b');
+    expect(daemon.presets).to.have.length(1);
+    // The styles change on the monitor with its own too
+    expect(randomizer.on('DP-1').map(item => item.what)).to.deep.equal(['styles']);
+    daemon.visualizers.assignedPresets = { 'DP-1': 'lyrics', 'DP-2': 'ring' };
+    await daemon.song('c');
+    expect(daemon.presets).to.have.length(1);
+    expect(daemon.styles.pick.callCount).to.equal(1);
+    expect(randomizer.on('DP-1')).to.deep.equal([]);
+    // Asked for, it comes
+    await randomizer.set('presets', 'now');
+    expect(daemon.presets).to.have.length(2);
+    await randomizer.set('presets', 'song', 'DP-2');
+    expect(randomizer.on('DP-1').map(item => item.what)).to.deep.equal(['styles']);
+    expect(randomizer.on('DP-2').map(item => item.what)).to.deep.equal(['presets', 'styles']);
+    await daemon.song('d');
+    expect(daemon.own.map(([monitor]) => monitor)).to.deep.equal(['DP-2']);
     randomizer.end();
   });
 

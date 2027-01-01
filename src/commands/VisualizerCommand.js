@@ -247,7 +247,9 @@ export class VisualizerCommand {
     const known = (state?.monitors ?? []).map(item => item.name);
     if (monitor !== null && state && !known.includes(monitor)) throw new Error(`No monitor ${monitor}; the daemon shows ${known.join(', ') || 'none'}`);
     const kept = () => randomModes(this.database.getSetting(RANDOM_SETTING, null));
-    if (value === undefined) return this.randomStatus(randomModes(state?.random ?? kept()), what, monitor);
+    // None shows the preset for every monitor: random ones of it wait
+    const waits = now => known.length > 0 && known.every(name => now?.visualizer?.monitorPresets?.[name]);
+    if (value === undefined) return this.randomStatus(randomModes(state?.random ?? kept()), what, monitor, waits(state));
     if (!state) {
       if (mode === 'now') {
         out.info('Daemon not running; nothing to change');
@@ -264,7 +266,7 @@ export class VisualizerCommand {
     }
     const current = await this.send(state, { random: { what, value: mode, ...(monitor ? { monitor } : {}) } });
     if (!current) this.stopped();
-    if (mode !== 'now') return this.randomStatus(randomModes(current.random), what, monitor);
+    if (mode !== 'now') return this.randomStatus(randomModes(current.random), what, monitor, waits(current));
     if (monitor) out.success(`Preset ${current.visualizer?.monitorPresets?.[monitor] ?? 'none'} on ${monitor}`);
     else if (what === 'presets') out.success(`Preset ${current.visualizer?.preset ?? 'none'}`);
     else out.success(what === 'glava' ? 'Another GLava preset' : 'Other lyric styles');
@@ -288,13 +290,13 @@ export class VisualizerCommand {
   }
 
   // Each one's mode, and under the presets the group they are of and the monitors with a mode of their own; monitor: that one alone
-  randomStatus(modes, what, monitor = null) {
+  randomStatus(modes, what, monitor = null, waits = false) {
     const from = () => out.print(`${'from'.padEnd(8)} ${fmt.bold(RANDOM_FROM_WORDS[modes.from])}`);
     if (what === 'from') return from();
     const still = modes.presets === 'off' && !Object.keys(modes.monitors).length;
     for (const name of what ? [what] : RANDOM_GALLERIES) {
       const mode = randomModeOf(modes, name, monitor);
-      out.print(`${name.padEnd(8)} ${fmt.bold(randomWords(mode))}${monitor ? fmt.dim(` on ${monitor}`) : ''}${mode === WITH_PRESET && still ? fmt.dim(' (random presets are off)') : ''}`);
+      out.print(`${name.padEnd(8)} ${fmt.bold(randomWords(mode))}${monitor ? fmt.dim(` on ${monitor}`) : ''}${name === 'presets' && !monitor && waits && mode !== 'off' ? fmt.dim(' (waiting: each monitor has a preset of its own; -m MONITOR is for that one)') : ''}${mode === WITH_PRESET && still ? fmt.dim(' (random presets are off)') : ''}`);
       if (name !== 'presets') continue;
       if (!what) from();
       if (monitor) continue;

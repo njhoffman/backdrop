@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.145.1] - 2027-01-01
+
+### Fixed
+
+- Random presets for one monitor never changed it: each pick failed. They come now, from the menu, the keys and `-m`.
+- Random presets for every monitor wait while each monitor has a preset of its own, which they leave alone. They went on
+  out of sight, and the styles of the lyrics changed with them. `backdrop visualizer random` says when they wait.
+- The info label names the styles that change with another monitor's presets.
+- `randomize` in the visualizer menu sets the presets of the monitor under the pointer when it has one of its own.
+
 ## [3.145.0] - 2027-01-01
 
 ### Added
