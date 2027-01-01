@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Node.js 22.22.2, 24.15 or 26 (or later in each) is needed, for `@inquirer/prompts` 10.
 - Encoding on another machine: a finished copy whose download failed is fetched at the next attempt, instead of sending the
   video and encoding it again.
 

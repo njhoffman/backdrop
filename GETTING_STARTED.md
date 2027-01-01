@@ -6,7 +6,7 @@ one mpv wallpaper per monitor, ratings, and Pexels search and download.
 ## Prerequisites
 
 - An X11 session (Wayland is not supported)
-- Node.js 22.13 or later
+- Node.js 22.22.2, 24.15 or 26, or later in each
 - `mpv`, `xwinwrap`, `xrandr` and `xdotool` for playback
 - `ffprobe` (from ffmpeg) for import and download; `ffmpeg` itself is only needed by the test suite
 - Optional, for the music visualizer: `glava`, a compositor (picom or similar), and `pactl` for

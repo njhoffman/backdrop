@@ -36,7 +36,7 @@ them through mpv with one IPC socket per monitor.
 
 ## Requirements
 
-- Node.js 22.13 or later (uses the built-in `node:sqlite`)
+- Node.js 22.22.2, 24.15 or 26, or later in each (uses the built-in `node:sqlite`)
 - X11 with `xwinwrap`, `mpv`, `xrandr` and `xdotool`; `ffprobe` for media dimensions; `yt-dlp` for stream links
 - A Pexels API key for Pexels search
 - For the visualizer: `glava` and a compositor such as picom; `sleeve` for lyrics and covers, `milkglass` (or

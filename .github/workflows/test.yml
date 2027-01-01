@@ -16,8 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The oldest supported (node:sqlite) and the newest
-        node: ['22.13', 'latest']
+        # The oldest supported (@inquirer/prompts 10) and the newest
+        node: ['22.22.2', 'latest']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

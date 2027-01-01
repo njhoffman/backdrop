@@ -38,7 +38,7 @@ that downloads no browser) against stand-in services, failing on any script erro
 policy violation; it is skipped without Chrome or Chromium installed. Its Chrome gets a missing D-Bus address, since a desktop bus slow to answer stalls `newPage()`, which has no timeout. `test/sources/pexels.live.test.js` calls the real Pexels API only with `BACKDROP_LIVE_TESTS=1` and
 `PEXELS_API` set (three requests); routine runs skip it.
 
-Requires Node.js 22.13+ (built-in `node:sqlite`).
+Requires Node.js 22.22.2+, 24.15+ or 26+ (`@inquirer/prompts` 10; the built-in `node:sqlite` needs 22.13).
 
 ## Workflow
 

@@ -15,7 +15,7 @@ in [legacy-pexels-cli.md](legacy-pexels-cli.md) as reference for porting. Open w
 | Display server | X11 only, via xwinwrap + mpv; Wayland is out of scope |
 | Display control | mpv JSON IPC, one socket per monitor in the runtime dir; no external hooks |
 | Sources | Only sites with a public API; no scraping (excludes MoeWalls, wallsflow.com) |
-| Database | `node:sqlite` (built in, Node >= 22.13); new schema, no migration from pexels-cli data |
+| Database | `node:sqlite` (built in from Node 22.13; `engines` in `package.json` asks for more); new schema, no migration from pexels-cli data |
 | Item state | Status (`new`/`kept`/`skipped`) lives in the database, files stay in one folder per kind |
 | Skipped files | Moved to a trash folder and purged after `library.trash_days` (default 30) |
 | Local imports | Copied (originals untouched), pre-approved: status `kept`, rating `library.default_import_rating` (default 2), named `local-<n>.<ext>` with numbers never reused; rescanned on every daemon start |
