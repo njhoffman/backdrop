@@ -5,7 +5,7 @@ import { randomBytes } from 'crypto';
 import { LOOK_PREFIX, looksOf } from '../library/measure.js';
 import { tagsFor } from '../library/tags.js';
 
-export const SCHEMA_VERSION = 19;
+export const SCHEMA_VERSION = 20;
 export const IMPORT_STATUSES = ['imported', 'duplicate', 'too_small', 'unsupported', 'failed'];
 export const MEDIA_KINDS = ['image', 'video', 'gif'];
 export const MEDIA_STATUSES = ['new', 'kept', 'skipped'];
@@ -244,7 +244,11 @@ const MIGRATIONS = [`
     brightness REAL NOT NULL, contrast REAL NOT NULL, dark REAL NOT NULL, color REAL NOT NULL, detail REAL NOT NULL,
     motion REAL, jerk REAL, colors TEXT NOT NULL DEFAULT '[]', sha256 TEXT
   );
-`];
+`, database => {
+  // How symmetric each item is; NULL for one measured before, which is measured again (withoutMeasure)
+  const columns = database.db.prepare('PRAGMA table_info(measures)').all().map(column => column.name);
+  if (!columns.includes('symmetry')) database.db.exec('ALTER TABLE measures ADD COLUMN symmetry REAL');
+}];
 
 // The item an entry of the sync log names on every machine: SOURCE:SOURCE_ID, or sha256:HASH for a local import (its
 // source id is this machine's own); null for one with neither, which is not synced
@@ -1006,26 +1010,26 @@ export class DatabaseManager {
 
   // An item's numbers (measure.js), with what they come to as its look: tags
   setMeasure(mediaId, item, sha256 = null) {
-    const { brightness, contrast, dark, color, detail, motion = null, jerk = null, colors = [] } = item;
+    const { brightness, contrast, dark, color, detail, symmetry = null, motion = null, jerk = null, colors = [] } = item;
     this.transaction(() => {
-      this.db.prepare(`INSERT OR REPLACE INTO measures (media_id, brightness, contrast, dark, color, detail, motion, jerk, colors, sha256)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(mediaId, brightness, contrast, dark, color, detail, motion, jerk, JSON.stringify(colors), sha256 ?? null);
+      this.db.prepare(`INSERT OR REPLACE INTO measures (media_id, brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors, sha256)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(mediaId, brightness, contrast, dark, color, detail, symmetry, motion, jerk, JSON.stringify(colors), sha256 ?? null);
       this.db.prepare("DELETE FROM media_tags WHERE media_id = ? AND origin = 'look'").run(mediaId);
       const insert = this.db.prepare("INSERT INTO media_tags (media_id, tag, origin) VALUES (?, ?, 'look')");
       for (const look of looksOf({ ...item, motion })) insert.run(mediaId, `${LOOK_PREFIX}${look}`);
     });
   }
 
-  // { brightness, contrast, dark, color, detail, motion, jerk, colors }, or null when not measured
+  // { brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors }, or null when not measured
   getMeasure(mediaId) {
-    const row = this.db.prepare('SELECT brightness, contrast, dark, color, detail, motion, jerk, colors FROM measures WHERE media_id = ?').get(mediaId);
+    const row = this.db.prepare('SELECT brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors FROM measures WHERE media_id = ?').get(mediaId);
     return row ? { ...row, colors: JSON.parse(row.colors) } : null;
   }
 
-  // Items with a file and no numbers of it, skipped ones left out
+  // Items with a file and no numbers of it, or not all (symmetry came later), skipped ones left out
   withoutMeasure() {
     return this.db.prepare(`SELECT m.* FROM media m LEFT JOIN measures f ON f.media_id = m.id AND f.sha256 IS m.sha256
-      WHERE m.path IS NOT NULL AND m.status != 'skipped' AND f.media_id IS NULL ORDER BY m.id`).all().map(parseMedia);
+      WHERE m.path IS NOT NULL AND m.status != 'skipped' AND f.symmetry IS NULL ORDER BY m.id`).all().map(parseMedia);
   }
 
   // Items with a file and no fingerprint of it, skipped ones left out

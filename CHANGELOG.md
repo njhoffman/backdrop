@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.150.0] - 2027-01-01
+
+### Added
+
+- How symmetric each wallpaper is, from left to right, is measured with the rest when it is imported or downloaded (`measured.symmetry`
+  with `--json`), as milkglass does for projectM presets. The daemon measures the ones you have again while the machine has
+  room; `backdrop rescan` does them at once.
+- `F1` on an empty workspace turns the info label on and off; the panel `?` opens lists it.
+
+### Changed
+
+- `I` on an empty workspace also tells about the wallpaper, where no projectM preset shows: its rating, file, looks, colors and measures.
+- The panel `I` opens stands right above the info label, and moves with it.
+
+### Removed
+
+- The info label's buttons in the menus: `F1`, or `backdrop visualizer label`, sets it.
+- The info label's `projectm` line: `I` shows the projectM preset and its rating.
+- Its `waiting` line about random presets; `backdrop visualizer random` still says when they wait.
+
 ## [3.149.0] - 2027-01-01
 
 ### Added

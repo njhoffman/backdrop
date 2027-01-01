@@ -15,7 +15,7 @@ describe('RescanCommand', () => {
     probed = {};
     probe = sinon.stub().callsFake(async file => probed[file] ?? null);
     control = { refreshMedia: sinon.stub().resolves(), appendMedia: sinon.stub().resolves({}) };
-    command = new RescanCommand(makeConfig(), db, silentLogger, { probe, control, fingerprint: fingerprint = sinon.stub().resolves('f'), measure: async () => ({ brightness: 0.6, contrast: 0.2, dark: 0, color: 0.05, detail: 0.05, motion: 0.02, jerk: 0.1, colors: [] }) });
+    command = new RescanCommand(makeConfig(), db, silentLogger, { probe, control, fingerprint: fingerprint = sinon.stub().resolves('f'), measure: async () => ({ brightness: 0.6, contrast: 0.2, dark: 0, color: 0.05, detail: 0.05, symmetry: 0.3, motion: 0.02, jerk: 0.1, colors: [] }) });
     lines = [];
     sinon.stub(console, 'log').callsFake(line => lines.push(line));
     sinon.stub(console, 'error').callsFake(line => lines.push(line));

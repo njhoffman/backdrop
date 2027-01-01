@@ -306,7 +306,7 @@ Paths and `library.import_dirs` expand a leading `~`, `$VAR` and `${VAR}`; unkno
 
 The first run creates the config file from the user defaults. After that backdrop changes single keys in it and
 nothing else: `ConfigManager.setInFile()` writes one through `spliceYaml` and `removeInFile()` takes one out, both
-keeping every comment and the file's layout. They serve the menu (saved presets, the info label), the web Config page,
+keeping every comment and the file's layout. They serve the menu (saved presets), the key for the info label, the web Config page,
 `backdrop visualizer label` and `backdrop encodes gate`, and the daemon's one conversion of load thresholds from before
 they were per CPU. `set()` changes the loaded config in memory only. Environment credentials and derived paths never end
 up on disk.

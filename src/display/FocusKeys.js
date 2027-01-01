@@ -7,7 +7,7 @@ import { bounded, connect as connectX11 } from './x11.js';
 const KEY_PRESS = 0x00000001;
 const FOCUS_CHANGE = 0x00200000;
 const PROPERTY_CHANGE = 0x00400000;
-const ESCAPE = 0xff1b;
+const NAMED = { 0xff1b: 'Escape', 0xffbe: 'F1' };
 // A FocusOut's modes that leave the focus where it was: a key or menu grabbed the keyboard, or let go of it
 const GRABS = [1, 2];
 const ATOM_WINDOW = 33;
@@ -29,9 +29,9 @@ function call(client, request, ...args) {
   }), request, () => client.terminate?.());
 }
 
-// What a key is by the keyboard's map, for printable Latin keys and Escape: { code: [plain, shifted] }
+// What a key is by the keyboard's map, for printable Latin keys, Escape and F1: { code: [plain, shifted] }
 function readKeys(rows, first) {
-  const text = symbol => (symbol === ESCAPE ? 'Escape' : symbol > 0x20 && symbol < 0x7f ? String.fromCharCode(symbol) : null);
+  const text = symbol => (NAMED[symbol] ? NAMED[symbol] : symbol > 0x20 && symbol < 0x7f ? String.fromCharCode(symbol) : null);
   return new Map(rows.map((row, index) => [first + index, [text(row[0]), text(row[1])]]));
 }
 

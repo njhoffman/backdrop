@@ -596,7 +596,7 @@ alone. The grid shows the layout of the preset in force; its button (`g`) lists 
 picks from the whole group. The web page and `backdrop visualizer preset` have a heading for each. `--next`, `--previous`, the keys and, with `random from shown`, random presets stay in the group of the preset shown (`sameKind`); picking one of the
 other by name or in the menu is the way across.
 
-In the menu's grids the buttons that are no look to pick (the monitor, the group, random, randomize, the info label, keep, none) are
+In the menu's grids the buttons that are no look to pick (the monitor, the group, random, randomize, keep, none) are
 amber: rofi's urgent state, which the panel themes color (`tool` and `tool-alt`) and backdrop uses for nothing else.
 
 ## Fonts
@@ -615,14 +615,15 @@ With `display.keys` (the default), keys work on an empty workspace (`daemon/Visu
 a panel of the keys there are, `N` and `P` show the next and previous preset, `0` to `3` rate the preset and with Shift the projectM preset (0 skips it for
 good), and `B`, `L`, `G` and `S` switch on and off what is random: backdrop presets (of all groups), lyrics presets, GLava presets and styles (with each preset while
 those are random, else by themselves). `R` and `M` have what is on change with every song or every minute (the presets when nothing is), and `O`
-stops all of it. The panel says beside each how often it changes. Letters take Shift, so that none is hit by chance. A monitor with a
+stops all of it. `F1` turns the info label off and on again (always, or as it was last), kept in the config file. The panel says beside each how often it changes. Letters take Shift, so that none is hit by chance. A monitor with a
 preset of its own changes alone. What a key did is on the info label, or in a notification without one.
 
 The panel (`daemon/KeysPanel.js`) is drawn and shown as the info label is, in the middle of the monitor, and lists only what would do something there. It stays
 open while keys are pressed: the key's letter or number is lit in a box while its action runs and 0.3 s more, red when nothing came of it. Escape, Ctrl-[, `q` or
 `?` closes it, and so does a window that takes the focus, since the keys then go there.
 
-`I` shows what milkglass has found about the projectM preset showing, at the bottom left of the monitor (`daemon/PresetPanel.js`): your rating and the one in
+`I` shows what is known of the backdrop there. Without a projectM preset that is the wallpaper: its rating, file, looks, main colors
+and a bar for each measure (`src/library/measure.js`), on the same scale. With one it is what milkglass has found about the projectM preset showing, at the bottom right of the monitor right above the info label (`daemon/PresetPanel.js`): your rating and the one in
 its file, its traits, its main colors, a bar for each measure (full where milkglass-gallery's is) and how long it takes. It follows the preset and its
 rating, and stays until `I` is pressed again, whatever takes the focus; on another monitor, `I` brings it there. A preset that `milkglass --analyze` has not seen says so.
 
@@ -638,18 +639,16 @@ with a shuffle icon there and after each name above that changes so, drawn by `s
 every song, or every so many minutes with the time to the next one when `info_label_stats` is on). `daemon/InfoLabel.js` compares them after every write of the state;
 `labelWindow.js` has ffmpeg draw the text and shows it in a window of backdrop's own, which takes no clicks and carries
 the `_BACKDROP_OVERLAY` mark (Overlays above), so it is stacked over the visualizers and under every other window.
-A `*` after the preset says it has changes saved in no preset (a gallery look picked at random aside). `projectm` is the projectM preset
-showing with its rating, and `wallpaper` the wallpaper's number and rating (`display.info_label_wallpaper`); these two change
-by themselves, so they never bring the label up with `change`. `waiting` and `limited` say why something does not happen: random
-presets wait while every monitor has a preset of its own (`Randomizer.waiting`), and a high load, the battery or sleeve drawing
-without the GPU allow images only or hold covers still.
+A `*` after the preset says it has changes saved in no preset (a gallery look picked at random aside). `wallpaper` is the number and rating of the wallpaper
+showing (`display.info_label_wallpaper`), which changes by itself and so never brings the label up with `change`. `limited` says what is held back and why: a high load, the
+battery or sleeve drawing without the GPU allow images only or hold covers still.
 With `display.info_label_stats` the label also says, every 3 s while it shows (`src/display/usage.js`): on its last line the
 whole machine's CPU and GPU use and how full the card's own memory is (amdgpu's own figures, `nvidia-smi`; on i915, which has no
 memory of its own, only the share of the time the card was awake) (`cpu`, `gpu`, `mem`);
 and above it, a line each with the numbers ending in one column, the frames a second each
 window there drew (`countFrames`: X's DAMAGE extension over one second, so the same for mpv, GLava, sleeve and milkglass;
 what stands still is left out). Each piece of text is drawn by itself and kept, so ffmpeg runs only for a text not seen lately.
-The menus offer it (`labelEntry`) in the visualizer menu, customize, the preset list and both galleries.
+`F1` on an empty workspace turns it on and off (Ratings and keys), and `backdrop visualizer label` sets it.
 
 ## Automatic preset
 

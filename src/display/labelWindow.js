@@ -8,7 +8,7 @@ import { bounded, connect, closeClient, OVERLAY_PROPERTY, X11 } from './x11.js';
 const DIM_COLOR = '0x9aa4b2';
 const NOTE_COLOR = '0x727d8c';
 const NUMBER_COLOR = '0x9ee6a0';
-const NAME_COLORS = { preset: '0xffd166', visualizer: '0x5ff4ff', lyrics: '0xff8fd8', veil: '0xc3b4ff', projectm: '0x5ff4ff', waiting: '0xffb05c', limited: '0xffb05c' };
+const NAME_COLORS = { preset: '0xffd166', visualizer: '0x5ff4ff', lyrics: '0xff8fd8', veil: '0xc3b4ff', limited: '0xffb05c' };
 // The machine's figures: the word before each, and the room it takes in font sizes
 // A key of the panel of keys, its box when lit, and the room for each
 const KEY_COLOR = '0xffd166';
@@ -259,9 +259,14 @@ const FADE_MS = 500;
 
 // The label windows, one per monitor, over one X connection that lasts while any shows: the windows end with it
 export class LabelWindows {
-  // title: the windows' name; middle or left: in the middle of the monitor or at its bottom left, rather than at its bottom right
-  constructor({ sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), title = 'backdrop info label', middle = false, left = false } = {}) {
-    Object.assign(this, { sleep, title, middle, left });
+  // title: the windows' name; middle: in the middle of the monitor rather than at its bottom right; above: other LabelWindows, whose
+  // window on the same monitor these stand on, following it as it grows, shrinks and goes
+  constructor({ sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), title = 'backdrop info label', middle = false, above = null } = {}) {
+    Object.assign(this, { sleep, title, middle, above });
+    above?.followers.push(this);
+    this.followers = [];
+    // What shows on each monitor: { monitor, image: { width, height, margin } }
+    this.shown = new Map();
     // Called when the connection goes, and every window with it, without close
     this.onLost = () => {};
     this.x = null;
@@ -287,6 +292,7 @@ export class LabelWindows {
       client.on('end', () => {
         if (this.x !== x) return;
         Object.assign(this, { x: null, windows: new Map(), sizes: new Map() });
+        this.cleared();
         this.onLost();
       });
       Object.assign(this, { x, root: screen.root, visual, colormap, shape, atom });
@@ -317,7 +323,26 @@ export class LabelWindows {
 
   placeOn(monitor, { width, height, margin }) {
     if (this.middle) return { x: monitor.x + Math.round((monitor.width - width) / 2), y: monitor.y + Math.round((monitor.height - height) / 2) };
-    return { x: this.left ? monitor.x + margin : monitor.x + monitor.width - width - margin, y: monitor.y + monitor.height - height - margin };
+    const under = this.above?.shown.get(monitor.name)?.image;
+    return { x: monitor.x + monitor.width - width - margin, y: monitor.y + monitor.height - height - margin - (under ? under.height + Math.round(margin / 2) : 0) };
+  }
+
+  // Keeps what shows on a monitor (null: nothing), and moves the windows that stand on it
+  note(name, now) {
+    const before = this.shown.get(name);
+    if (now) this.shown.set(name, now);
+    else this.shown.delete(name);
+    if (before?.image.height !== now?.image.height) for (const follower of this.followers) follower.settle(name);
+  }
+
+  cleared() {
+    for (const name of [...this.shown.keys()]) this.note(name, null);
+  }
+
+  settle(name) {
+    const id = this.windows.get(name);
+    const now = this.shown.get(name);
+    if (id && now && this.x) this.x.client.ConfigureWindow(id, this.placeOn(now.monitor, now.image));
   }
 
   // Another picture in the window a monitor has, which keeps its place among the others; nothing without one
@@ -335,6 +360,7 @@ export class LabelWindows {
     client.ClearArea(id, 0, 0, 0, 0, 0);
     await this.x.check('drawing the label again');
     this.release(client, used);
+    this.note(monitor.name, { monitor, image: { width, height, margin: image.margin } });
   }
 
   // Shows a picture at the bottom right of a monitor, in place of the one there
@@ -362,6 +388,7 @@ export class LabelWindows {
     this.windows.set(monitor.name, id);
     this.sizes.delete(old);
     this.sizes.set(id, `${width}x${height}`);
+    this.note(monitor.name, { monitor, image: { width, height, margin: image.margin } });
     return id;
   }
 
@@ -376,6 +403,7 @@ export class LabelWindows {
     // Replaced meanwhile by a newer one, which stays
     if (this.windows.get(name) !== id || !this.x) return;
     this.windows.delete(name);
+    this.note(name, null);
     this.x.client.DestroyWindow(id);
     await this.x.check('hiding the label');
     if (!this.windows.size) await this.close();
@@ -384,6 +412,7 @@ export class LabelWindows {
   async close() {
     const { x } = this;
     Object.assign(this, { x: null, windows: new Map(), sizes: new Map() });
+    this.cleared();
     if (x) await closeClient(x.client);
   }
 }

@@ -18,7 +18,8 @@ const NEAR_COLOR = 90;
 const TIMEOUT_MS = 60_000;
 
 // Brightness, contrast, dark (the share that is), color (after Hasler and Süsstrunk) and detail of one frame, its
-// colors added to bins
+// colors added to bins; and its symmetry, left to right, against how alike it is to itself moved aside: an even picture is not
+// symmetric for being even
 function look(pixels, at, bins) {
   const count = WIDTH * HEIGHT;
   const lumas = new Float64Array(count);
@@ -28,7 +29,7 @@ function look(pixels, at, bins) {
     lumas[index] = 0.299 * pixels[p] + 0.587 * pixels[p + 1] + 0.114 * pixels[p + 2];
     light += lumas[index] / count;
   }
-  let [square, dark, rg, rg2, yb, yb2, edges] = [0, 0, 0, 0, 0, 0, 0];
+  let [square, dark, rg, rg2, yb, yb2, edges, mirrored, shifted] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
   for (let index = 0; index < count; index++) {
     const p = at + index * 3;
     const [r, g, b] = [pixels[p], pixels[p + 1], pixels[p + 2]];
@@ -37,6 +38,9 @@ function look(pixels, at, bins) {
     rg += a; rg2 += a * a; yb += c; yb2 += c * c;
     if (index % WIDTH) edges += Math.abs(lumas[index] - lumas[index - 1]);
     if (index >= WIDTH) edges += Math.abs(lumas[index] - lumas[index - WIDTH]);
+    const [x, y] = [index % WIDTH, Math.floor(index / WIDTH)];
+    mirrored += Math.abs(lumas[index] - lumas[y * WIDTH + WIDTH - 1 - x]);
+    shifted += Math.abs(lumas[index] - lumas[(y + HEIGHT / 3) % HEIGHT * WIDTH + (x + WIDTH / 3) % WIDTH]);
     const top = Math.max(r, g, b);
     if (top < DARK) {
       dark++;
@@ -51,7 +55,8 @@ function look(pixels, at, bins) {
     bins.set(key, bin);
   }
   const spread = Math.sqrt(Math.max(0, rg2 / count - (rg / count) ** 2) + Math.max(0, yb2 / count - (yb / count) ** 2));
-  return { brightness: light / 255, contrast: Math.sqrt(square / count) / 128, dark: dark / count, color: (spread + 0.3 * Math.hypot(rg / count, yb / count)) / 128, detail: edges / count / 255 };
+  return { brightness: light / 255, contrast: Math.sqrt(square / count) / 128, dark: dark / count, color: (spread + 0.3 * Math.hypot(rg / count, yb / count)) / 128, detail: edges / count / 255,
+    symmetry: shifted < count ? 0 : Math.max(0, 1 - mirrored / shifted) };
 }
 
 // How far two frames after each other are apart, 0 to 1
@@ -112,7 +117,7 @@ export function measureFrames(reads, { fps = null, moving = false } = {}) {
   };
 }
 
-// An item's numbers, { brightness, contrast, dark, color, detail, motion, jerk, colors }; motion and jerk are null for an
+// An item's numbers, { brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors }; motion and jerk are null for an
 // image. Rejects when ffmpeg cannot decode it. signal: ends ffmpeg.
 export async function measure(media, { exec = decode, signal } = {}) {
   const moving = media.kind !== 'image';

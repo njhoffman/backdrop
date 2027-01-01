@@ -1,7 +1,7 @@
 # Database
 
 SQLite via the built-in `node:sqlite` module (synchronous). The schema version is stored in
-`PRAGMA user_version` (currently 19); opening a database with a newer version fails rather than guessing.
+`PRAGMA user_version` (currently 20); opening a database with a newer version fails rather than guessing.
 Foreign keys are enforced, and file databases use WAL so the daemon and CLI can share them.
 
 ## Backups
@@ -102,6 +102,7 @@ downloads, `backdrop rescan` and the daemon fill it in. What the numbers come to
 |---|---|
 | `media_id` | The item, one row each |
 | `brightness`, `contrast`, `dark`, `color`, `detail` | The average light (0 to 1), its spread, the share that is dark, how colorful, how detailed |
+| `symmetry` | How alike its left and right are, 0 to 1, against the picture moved aside; null for one measured before schema v20, which is measured again |
 | `motion`, `jerk` | For a video, how far frames are apart as at 30 a second, and how unevenly; null for an image |
 | `colors` | Up to four main colors, a JSON list of `#rrggbb` |
 | `sha256` | The file the numbers are of; another one is measured again |

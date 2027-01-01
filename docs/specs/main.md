@@ -71,7 +71,7 @@ IPC socket) would break a wallpaper.
   `display.image_duration` seconds). Only one mode plays at a time, on all monitors. `backdrop mode` toggles,
   `backdrop mode video|image` sets it; the mode is stored in the database and survives restarts.
 - **Looks** (`src/library/measure.js`, schema v19 `measures`): each item is measured once: brightness, contrast, the share that is dark, color,
-  detail, main colors and, for a video, how much and how unevenly it moves, by the same formulas as milkglass's analysis of projectM's presets. A
+  detail, symmetry (v20), main colors and, for a video, how much and how unevenly it moves, by the same formulas as milkglass's analysis of projectM's presets. A
   video is read at three points from the keyframe before each (1.5 to 3 s of CPU). Imports and downloads measure new items, `rescan` the rest at once,
   and the daemon (`daemon/Measuring.js`) one every 15 s while the 1-minute load per CPU is under 0.5. What the numbers come to (`LOOKS`) are
   tags with origin `look` (`look:dark`, `bright`, `gray`, `colorful`, `plain`, `busy`, `calm`, `lively`, `jerky`), so every tag filter takes them:

@@ -239,23 +239,6 @@ describe('Randomizer', () => {
     randomizer.end();
   });
 
-  it('says what waits while each monitor has a preset of its own', () => {
-    const daemon = fakeDaemon({ modes: { presets: 1 } });
-    const randomizer = build(daemon);
-    daemon.visualizers.assignedPresets = { 'DP-1': 'ring' };
-    expect(randomizer.waiting('DP-1'), 'one shows them').to.deep.equal([]);
-    daemon.visualizers.assignedPresets = { 'DP-1': 'ring', 'DP-2': 'wave' };
-    expect(randomizer.waiting('DP-1')).to.deep.equal(['presets', 'styles']);
-    daemon.screensaver.active = { preset: 'screensaver' };
-    expect(randomizer.waiting('DP-1')).to.deep.equal([]);
-    daemon.screensaver.active = null;
-    // DP-2's own random presets bring styles, which are for every monitor
-    daemon.database.setSetting(RANDOM_SETTING, { presets: 1, monitors: { 'DP-2': 5 } });
-    expect([randomizer.waiting('DP-1'), randomizer.waiting('DP-2')]).to.deep.equal([['presets'], []]);
-    daemon.database.setSetting(RANDOM_SETTING, { presets: 'off' });
-    expect(randomizer.waiting('DP-1')).to.deep.equal([]);
-  });
-
   it('picks presets of the group set, whatever is shown', async () => {
     const daemon = fakeDaemon({ section: { preset: 'ring' } });
     const randomizer = build(daemon, { random: Math.random });

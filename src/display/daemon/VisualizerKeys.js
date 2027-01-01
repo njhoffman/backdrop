@@ -15,7 +15,7 @@ const RATINGS = [0, 1, 2, 3];
 const CLOSING = ['Escape', 'q'];
 
 // The keys of the visualizer, for a Daemon (passed in), on an empty workspace (FocusKeys): ? a panel of the keys there are (KeysPanel), which
-// Escape, Ctrl-[, q or ? closes, I what is known of the projectM preset (PresetPanel) until I is pressed again, N and P the next and previous preset of its group, 0 to 3 a rating for the preset, with Shift for the projectM
+// Escape, Ctrl-[, q or ? closes, I what is known of the projectM preset or the wallpaper (PresetPanel) until I is pressed again, F1 the info label on and off, N and P the next and previous preset of its group, 0 to 3 a rating for the preset, with Shift for the projectM
 // preset. B, L, G and S switch on and off what changes by itself: backdrop presets, those with lyrics, GLava's and the styles of the
 // lyric text; R and M have it change with every song or every minute, and O stops all of it. Letters take Shift, so that none is hit by chance. They are for
 // the focused monitor: its own preset when it has one, else the one for every monitor. display.keys: false turns them off.
@@ -25,6 +25,7 @@ export class VisualizerKeys {
     this.busy = false;
     // How often what is switched on changes: as what was on last
     this.every = 'song';
+    this.labelOn = 'always';
     this.panel = panel({ rows: monitor => this.rowsOn(monitor) });
     this.preset = preset();
     this.keys = keys({ logger: daemon.logger, onKey: press => this.pressed(press), onLeave: () => this.panel.close() });
@@ -51,7 +52,8 @@ export class VisualizerKeys {
     if (!this.daemon.visualizers.active) return [[[], 'The visualizer is off'], close];
     const key = text => ({ id: text, text });
     return [
-      ...(this.projectmOn(monitor) || this.preset.monitor === monitor ? [[[key('I')], `${this.preset.monitor === monitor ? 'hide' : 'show'} what is known of the projectM preset`]] : []),
+      [[key('F1')], `info label: ${this.labelMode === 'change' ? 'on change' : this.labelMode}`],
+      ...(this.preset.about(monitor) || this.preset.monitor === monitor ? [[[key('I')], `${this.preset.monitor === monitor ? 'hide ' : ''}backdrop media info`]] : []),
       [[key('N')], 'next preset'],
       [[key('P')], 'previous preset'],
       [RATINGS.map(rating => key(String(rating))), 'rate the preset'],
@@ -102,9 +104,24 @@ export class VisualizerKeys {
     if (key === 'N' || key === 'P') return { id: key, action: monitor => this.step(monitor, key === 'N' ? 1 : -1) };
     if (Object.hasOwn(RANDOM_KEYS, key ?? '')) return { id: key, action: monitor => this.switchRandom(monitor, key) };
     if (Object.hasOwn(EVERY_KEYS, key ?? '')) return { id: key, action: monitor => this.randomEvery(monitor, EVERY_KEYS[key]) };
+    if (key === 'F1') return { id: key, action: () => this.toggleLabel() };
     if (key === 'I') return { id: key, action: monitor => this.togglePreset(monitor) };
     if (key === 'O') return { id: key, action: monitor => this.randomOff(monitor) };
     return null;
+  }
+
+  get labelMode() {
+    return this.daemon.config.get().display?.info_label ?? 'off';
+  }
+
+  // The info label off, or on as it was last (always at first), kept in the config file; the state written after it shows it
+  async toggleLabel() {
+    const { config } = this.daemon;
+    const mode = this.labelMode;
+    if (mode !== 'off') this.labelOn = mode;
+    const next = mode === 'off' ? this.labelOn : 'off';
+    await config.setInFile(['display', 'info_label'], next);
+    config.set('display.info_label', next);
   }
 
   // Closed where it shows, else shown on this monitor in place of another
@@ -237,6 +254,6 @@ export class VisualizerKeys {
 
   // A notification of what a key did, where the info label does not show it
   say(message, { always = false } = {}) {
-    if (always || (this.daemon.config.get().display?.info_label ?? 'off') === 'off') notifyKeys(message, { logger: this.daemon.logger });
+    if (always || this.labelMode === 'off') notifyKeys(message, { logger: this.daemon.logger });
   }
 }

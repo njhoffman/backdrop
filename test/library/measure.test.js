@@ -11,7 +11,7 @@ import { silentLogger } from '../helpers/fakes.js';
 import { hasCommand } from '../helpers/require.js';
 
 const frame = color => Buffer.from(Array.from({ length: WIDTH * HEIGHT }, (_, index) => (typeof color === 'function' ? color(index % WIDTH, Math.floor(index / WIDTH)) : color)).flat());
-const NUMBERS = { brightness: 0.4, contrast: 0.3, dark: 0.1, color: 0.2, detail: 0.05, motion: 0.004, jerk: 0.1, colors: ['#336699'] };
+const NUMBERS = { brightness: 0.4, contrast: 0.3, dark: 0.1, color: 0.2, detail: 0.05, symmetry: 0.2, motion: 0.004, jerk: 0.1, colors: ['#336699'] };
 
 describe('how an item looks', () => {
   it('is told in numbers: light, color, detail and the main colors', () => {
@@ -24,6 +24,11 @@ describe('how an item looks', () => {
     expect(halves.colors).to.have.members(['#ff0000', '#00ff00']);
     expect(halves.color).to.be.above(0.9);
     expect(measureFrames([frame((x, y) => ((x + y) % 2 ? [255, 255, 255] : [0, 0, 0]))]).detail).to.be.above(1);
+    const symmetry = color => measureFrames([frame(color)]).symmetry;
+    const white = on => (on ? [255, 255, 255] : [0, 0, 0]);
+    expect(symmetry((x, y) => white(Math.abs(x - (WIDTH - 1) / 2) < 10 + y / 4)), 'the same on both sides').to.equal(1);
+    expect(symmetry(x => white(x < WIDTH / 4)), 'all on one').to.equal(0);
+    expect(symmetry([90, 90, 90]), 'even, with nothing to be alike').to.equal(0);
     expect(() => measureFrames([Buffer.alloc(0)])).to.throw('no frame');
   });
 
@@ -99,6 +104,15 @@ describe('how an item looks', () => {
       // Another file under the same item is measured again
       db.updateMedia(media.id, { sha256: 'b' });
       expect(db.withoutMeasure()).to.have.length(1);
+    });
+
+    it('is measured again when it was before symmetry was', async () => {
+      db.setMeasure(media.id, NUMBERS, media.sha256);
+      db.db.exec('UPDATE measures SET symmetry = NULL');
+      expect(db.getMeasure(media.id)).to.deep.equal({ ...NUMBERS, symmetry: null });
+      expect(db.withoutMeasure().map(item => item.id)).to.deep.equal([media.id]);
+      await storeMeasure(db, media, { make: async () => NUMBERS });
+      expect(db.withoutMeasure()).to.deep.equal([]);
     });
 
     it('is measured by the daemon while the machine has room, a failure once', async () => {

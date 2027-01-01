@@ -10,7 +10,7 @@ import { LabelWindows, renderLabel } from '../labelWindow.js';
 import { getChosenMode } from '../Playlist.js';
 import { isPicture } from '../../visualizer/SleevePages.js';
 import { countFrames, Usage } from '../usage.js';
-import { ratedWords, short } from './PresetPanel.js';
+import { ratedWords } from './PresetPanel.js';
 
 // How often the numbers on a label are taken anew
 export const STATS_EVERY_MS = 3000;
@@ -20,9 +20,8 @@ const RANDOM_LINES = { presets: 'preset', glava: 'visualizer', styles: 'styles' 
 const RANDOM_WHAT = { glava: 'GLava presets', styles: 'styles' };
 const randomLine = ({ what, from, mode }) => `${RANDOM_WHAT[what] ?? RANDOM_FROM_WORDS[from] ?? what} ${randomWords(mode)}`;
 const shuffled = ([kind, text]) => [kind, text, undefined, 'shuffle'];
-// Lines that change by themselves all the time: they show what they say now, but never bring the label up (change)
-const QUIET = ['projectm', 'wallpaper'];
-const PROJECTM_LENGTH = 36;
+// A line that changes by itself all the time: it shows what it says now, but never brings the label up (change)
+const QUIET = 'wallpaper';
 // How long to the next, in seconds under a minute
 const leftWords = ms => (ms < 60_000 ? `in ${Math.ceil(ms / 1000)} s` : `in ${Math.round(ms / 60_000)} min`);
 
@@ -32,8 +31,8 @@ const installedGlava = () => readGlavaVersion((file, args) => new Promise((resol
 
 // The label at the bottom right of each monitor naming the looks selected (display.info_label), for a Daemon (passed
 // in): the backdrop preset, each visualizer's gallery look, the lyrics look and the veil, a line each, with the preset's
-// rating and what changes by itself (Randomizer), and when, the projectM preset and the wallpaper showing, and why something
-// waits or is held back; no label when none is.
+// rating and what changes by itself (Randomizer), and when, the wallpaper showing, and why something
+// is held back; no label when none is.
 // change shows it for display.info_label_seconds whenever one of them changes, always keeps it there. The daemon calls
 // update after each write of its state, which is when a look may have changed. With display.info_label_stats
 // under the looks are the frames a second the wallpaper and each visualizer there draw, a line each, and last how busy the
@@ -86,7 +85,7 @@ export class InfoLabel {
     for (const name of [...this.said.keys()].filter(name => !monitors.some(monitor => monitor.name === name))) await this.drop(name);
     for (const monitor of monitors) {
       const lines = this.linesOn(monitor.name);
-      const said = JSON.stringify([lines.filter(([kind]) => !QUIET.includes(kind)), stats, monitor.x, monitor.y, monitor.width, monitor.height]);
+      const said = JSON.stringify([lines.filter(([kind]) => kind !== QUIET), stats, monitor.x, monitor.y, monitor.width, monitor.height]);
       // The looks the daemon starts with are no change; a mode just chosen shows what it will say
       const first = !this.said.has(monitor.name) && !switched;
       if (said === this.said.get(monitor.name) && !switched) {
@@ -205,32 +204,27 @@ export class InfoLabel {
     const unsaved = Object.entries(options.live).some(([key, changes]) => !glava.includes(key) && Object.keys(changes ?? {}).length);
     if (unsaved && looks[0]?.[0] === 'preset') looks[0] = ['preset', `${looks[0][1]} *`];
     return [...looks, ...(styled && engines.includes('sleeve') ? [['styles', styled]] : [])].map(line => (marked.includes(line[0]) ? shuffled(line) : line))
-      .concat(veil ? [['veil', veil]] : [], this.showingOn(name), random.map((item, index) => (index ? [null, randomLine(item)] : shuffled(['random', randomLine(item)]))), this.reasonsOn(name, engines));
+      .concat(veil ? [['veil', veil]] : [], this.showingOn(name), random.map((item, index) => (index ? [null, randomLine(item)] : shuffled(['random', randomLine(item)]))), this.reasonsOn(name));
   }
 
-  // The projectM preset and the wallpaper showing there, each with its rating
+  // The wallpaper showing there, with its rating
   showingOn(name) {
     const { daemon } = this;
-    const projectm = daemon.visualizers.projectmOn?.(name);
     const screen = this.settings.wallpaper ? daemon.screenOn?.(name) : null;
     const media = screen?.media;
-    return [...(projectm ? [['projectm', `${short(projectm.preset, PROJECTM_LENGTH)}, ${ratedWords(projectm.rating)}`]] : []),
-      ...(media ? [['wallpaper', `#${media.id}, ${ratedWords(daemon.database.getLatestRating(media.id)?.rating)}`]] : screen?.stream ? [['wallpaper', 'stream']] : [])];
+    return media ? [['wallpaper', `#${media.id}, ${ratedWords(daemon.database.getLatestRating(media.id)?.rating)}`]] : screen?.stream ? [['wallpaper', 'stream']] : [];
   }
 
-  // Why something that was asked for does not happen there: random looks that wait, and what the load, the battery or a
-  // missing GPU holds back
-  reasonsOn(name, engines) {
+  // What the load, the battery or a missing GPU holds back there, and why
+  reasonsOn(name) {
     const { daemon } = this;
-    const waiting = (daemon.randomizer?.waiting?.(name) ?? []).filter(what => what === 'presets' || engines.includes('sleeve'));
     const busy = (daemon.load?.level ?? 'normal') !== 'normal';
     const covers = daemon.visualizers.lightened && [...daemon.visualizers.entries?.values() ?? []]
       .some(({ monitor, instance }) => monitor.name === name && (isPicture(instance.sleeve?.background) || isPicture(instance.sleeve?.lyricsBackground)));
     const images = (busy || daemon.power?.holdsImages) && daemon.screenOn?.(name) && getChosenMode(daemon.database) !== 'image';
     const held = [...(images ? [['images only', busy ? 'the machine is busy' : 'on battery']] : []),
       ...(covers ? [['covers still', busy ? 'the machine is busy' : 'drawn without the GPU']] : [])];
-    return [...(waiting.length ? [['waiting', `random ${waiting.join(' and ')}: each monitor has its own preset`]] : []),
-      ...[...new Set(held.map(([, why]) => why))].map(why => ['limited', `${held.filter(item => item[1] === why).map(([what]) => what).join(', ')}: ${why}`])];
+    return [...new Set(held.map(([, why]) => why))].map(why => ['limited', `${held.filter(item => item[1] === why).map(([what]) => what).join(', ')}: ${why}`]);
   }
 
   // What changes by itself there

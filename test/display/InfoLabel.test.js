@@ -119,45 +119,36 @@ describe('InfoLabel', () => {
     expect(label.linesOn('DP-2')[0][1]).to.equal('ring');
   });
 
-  it('says the projectM preset and the wallpaper with their ratings, which never bring it up', async () => {
-    let projectm = { preset: 'a'.repeat(60), rating: 2 };
+  it('says the wallpaper with its rating, which never brings it up', async () => {
     let rating = null;
     const screen = { media: { id: 12 } };
-    daemon.visualizers.projectmOn = name => (name === 'DP-1' ? projectm : null);
     daemon.screenOn = name => (name === 'DP-1' ? screen : undefined);
     daemon.database = { getSetting: (key, fallback) => fallback, getLatestRating: () => rating };
     label.windows.update = async monitor => calls.push(['update', monitor.name]);
     label.mode = 'change';
     await label.update();
-    projectm = { preset: 'Flexi - alien', rating: 0 };
+    screen.media = { id: 13 };
     await label.update();
     expect(said(), 'not shown').to.deep.equal([]);
     daemon.visualizers.settings.preset = 'ring';
     daemon.monitors.delete('DP-2');
     await label.update();
-    expect(said().filter(([kind]) => kind === 'lines')).to.deep.equal([['lines', 'preset ring', 'projectm Flexi - alien, skipped', 'wallpaper #12, not rated']]);
+    expect(said().filter(([kind]) => kind === 'lines')).to.deep.equal([['lines', 'preset ring', 'wallpaper #13, not rated']]);
     // In the window that shows, for what is left of its time
     rating = { rating: 3 };
-    projectm = { preset: 'b'.repeat(60), rating: null };
     await label.update();
-    expect(said()).to.deep.equal([['lines', 'preset ring', `projectm ${'b'.repeat(35)}…, not rated`, 'wallpaper #12, 3 of 3'], ['update', 'DP-1']]);
+    expect(said()).to.deep.equal([['lines', 'preset ring', 'wallpaper #13, 3 of 3'], ['update', 'DP-1']]);
     Object.assign(screen, { media: null, stream: {} });
-    projectm = null;
     expect(label.linesOn('DP-1').slice(1)).to.deep.equal([['wallpaper', 'stream']]);
     daemon.config.set('display.info_label_wallpaper', false);
     expect(label.linesOn('DP-1')).to.have.length(1);
     await label.stop();
   });
 
-  it('says why something does not happen', () => {
-    const reasons = name => label.linesOn(name).filter(([kind]) => ['waiting', 'limited'].includes(kind));
+  it('says what is held back, and why', () => {
+    const reasons = name => label.linesOn(name).filter(([kind]) => kind === 'limited');
     let mode = 'video';
     daemon.database = { getSetting: (key, fallback) => (key === 'mode' ? mode : fallback), getLatestRating: () => null };
-    daemon.randomizer = { on: () => [], waiting: () => ['presets', 'styles'] };
-    expect(reasons('DP-1')).to.deep.equal([['waiting', 'random presets and styles: each monitor has its own preset']]);
-    daemon.visualizers.settings.monitorPresets = { 'DP-2': 'ring' };
-    expect(reasons('DP-2'), 'no lyrics there').to.deep.equal([['waiting', 'random presets: each monitor has its own preset']]);
-    daemon.randomizer.waiting = () => [];
     daemon.load = { level: 'image' };
     daemon.visualizers.lightened = true;
     expect(reasons('DP-1'), 'neither a wallpaper nor a cover').to.deep.equal([]);
@@ -390,8 +381,26 @@ describe('InfoLabel', () => {
     expect(at(8, 0), 'the full part').to.deep.equal([0x00, 0xd7, 0xaf]);
     expect(at(14, 0), 'the empty part').to.not.deep.equal([0x00, 0xd7, 0xaf]);
     expect([at(7, 1), at(10, 1)], 'the swatches').to.deep.equal([[0x10, 0x20, 0x30], [0xa0, 0xb0, 0xc0]]);
-    const windows = new LabelWindows({ left: true });
-    expect(windows.placeOn({ x: 100, y: 0, width: 1000, height: 500 }, { width: 200, height: 100, margin: 9 })).to.deep.equal({ x: 109, y: 391 });
+  });
+
+  it('stands on the windows under it, following them as they grow and go', () => {
+    const monitor = { name: 'V', x: 100, y: 0, width: 1000, height: 500 };
+    const label = new LabelWindows();
+    const panel = new LabelWindows({ above: label });
+    const moves = [];
+    const image = { width: 200, height: 100, margin: 10 };
+    expect(panel.placeOn(monitor, image), 'no label').to.deep.equal({ x: 890, y: 390 });
+    label.note('V', { monitor, image: { width: 300, height: 40, margin: 10 } });
+    expect(panel.placeOn(monitor, image)).to.deep.equal({ x: 890, y: 345 });
+    panel.x = { client: { ConfigureWindow: (id, place) => moves.push([id, place.y]) } };
+    panel.windows.set('V', 7);
+    panel.note('V', { monitor, image });
+    label.note('V', { monitor, image: { width: 350, height: 40, margin: 10 } });
+    expect(moves, 'only wider').to.deep.equal([]);
+    label.note('V', { monitor, image: { width: 300, height: 60, margin: 10 } });
+    label.note('other', { monitor: { ...monitor, name: 'other' }, image });
+    label.cleared();
+    expect(moves).to.deep.equal([[7, 325], [7, 390]]);
   });
 
   it('keeps a name from ending its filter, and cuts the picture to the text on a rounded backing', () => {

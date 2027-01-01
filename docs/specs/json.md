@@ -30,7 +30,7 @@ A library item, as printed by every command below.
 | `status` | `"new"`, `"kept"` or `"skipped"` | |
 | `rating` | object or null | `{ value, orientation, at }`: 0 (skip) to 3, the orientation of the monitor it was given on, and the time as ISO UTC (`2026-12-12T10:00:00Z`) |
 | `tags` | string[] | derived from the file name, page and description, then what it looks like (`look:dark`) |
-| `measured` | object or null | `{ brightness, contrast, dark, color, detail, motion, jerk, colors }`, null until measured: brightness is 0 to 1, `dark` the share that is, `motion` and `jerk` are null for images, `colors` up to four main ones as `#rrggbb` |
+| `measured` | object or null | `{ brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors }`, null until measured: brightness is 0 to 1, `dark` the share that is, `motion` and `jerk` are null for images, `colors` up to four main ones as `#rrggbb` |
 | `queries` | string[] | searches that found the item |
 | `playback` | object or null | `{ cpu_percent, seconds, decoder }`: mpv's average CPU (percent of one core) over the seconds sampled, and the last decoder (`vaapi` and the like, or `software`); fields are null until sampled |
 | `author`, `page_url` | string or null | attribution |

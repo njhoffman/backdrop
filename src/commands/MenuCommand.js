@@ -29,7 +29,6 @@ import { RATINGS, pickRated, ratePreset, readRatings } from '../visualizer/prese
 import { RANDOM_FROM, RANDOM_FROM_WORDS, WITH_PRESET, pickOther, randomChoices, randomModeOf, randomModes, randomName, randomWords } from '../visualizer/random.js';
 import { lyricLookChanges, lyricLookOf, lyricLooks } from '../visualizer/lyricLooks.js';
 import { evenWords } from '../display/evening.js';
-import { LABEL_MODES } from '../config/schema.js';
 import { detailEntries, lookSections, mediaSections } from './details.js';
 import { PERIOD_MODES, fixedPalette, paletteModes, readStyles, styleChanges, styleOf } from '../visualizer/paletteStyles.js';
 import { presetChanges, presetOf, readPresets } from '../visualizer/galleryPresets.js';
@@ -171,8 +170,6 @@ const MONITOR_KEY = 'Tab';
 const VISUALIZER_KEY = 'z';
 // o opens the web interface's Now playing page: the running `backdrop web`'s, or a new one started for it
 const WEB_KEY = 'o';
-// Steps the info label (display.info_label) wherever its button is; the main menu has no key left for it
-const LABEL_KEY = 'i';
 // Steps how far the backgrounds are evened out, in customize
 const EVEN_KEY = 'e';
 const EVEN_STEPS = [0, 25, 50, 75, 100];
@@ -205,7 +202,7 @@ export const VISUALIZER_ICONS = {
   // One per kind of setting, so alike buttons look alike: every color, tint and glow the paintbrush (colors), sizes and
   // widths a pair of arrows outward, times and speeds a clock (duration), switches a toggle, text and fonts a letter,
   // corners, edges, shapes and masks a square, blurs and backings a cloud (veil), effects a wand (auto)
-  random: '\uf074', label: '\uf02b', even: '\uf042',
+  random: '\uf074', even: '\uf042',
   size: '\uf065', toggle: '\uf205', text: '\uf031', shape: '\uf0c8'
 };
 
@@ -1074,8 +1071,6 @@ async function done(action) {
   return warnings?.length ? { warnings } : {};
 }
 
-const labelWords = mode => (mode === 'change' ? 'on change' : mode ?? 'off');
-
 // Menus are built as { prompt, title, message, status, preview, banner ('tall' for a 16:9 preview), selected (the row
 // to start on), entries: [{ icon, image (a picture for the panel's button), label, caption, detail (a small line
 // under it), key, active, disabled }], keys } and drawn by a view, which resolves to an entry index, { key, index }
@@ -1350,7 +1345,6 @@ export class MenuCommand {
     if (filters.image_duration !== undefined) lines.push(field('images', formatSetting(filters.image_duration)));
     if (filters.video_duration !== undefined) lines.push(field('videos', formatSetting(filters.video_duration)));
     lines.push(`${field('visualizer', 'menu')}  (${VISUALIZER_KEY})${this.fork ? `  ${field('details', 'Shift+I')}` : ''}`);
-    lines.push(`${field('info label', labelWords(this.config.get().display?.info_label))}  (${VISUALIZER_KEY}, ${LABEL_KEY} there)`);
     const web = await this.webInfo(this.config.get().paths.runtime);
     lines.push(`${field('web', web ? `port ${web.port}` : 'off')}  (${WEB_KEY} opens it)`);
     if (monitors.length > 1) {
@@ -1826,7 +1820,6 @@ export class MenuCommand {
         { icon: VISUALIZER_ICONS.customize, label: 'customize ▸', caption: 'customize', key: 'c',
           about: escapeMarkup('changes the look live: the wallpaper, the visualizer, lyrics, veil and the rest, slot by slot'),
           run: () => this.customizeMenu(monitor) },
-        this.labelEntry(),
         // Each monitor apart: backdrop off or on there, its own preset, and customize for it
         ...((state.monitors ?? []).length > 1 ? [{ icon: VISUALIZER_ICONS.monitor, label: 'monitors ▸', caption: 'monitors', key: 'm',
           detail: monitorsWords(state), about: escapeMarkup('each monitor apart: backdrop off or on there, a preset of its own, and customize for that preset'),
@@ -1848,7 +1841,7 @@ export class MenuCommand {
     }
   }
 
-  // How far wallpapers, projectM presets and sleeve's covers are evened out (display.even_out), kept as the info label is
+  // How far wallpapers, projectM presets and sleeve's covers are evened out (display.even_out), kept in the config file, which the daemon follows
   evenEntry() {
     const percent = this.config.get().display?.even_out ?? 0;
     const step = async delta => {
@@ -1860,20 +1853,6 @@ export class MenuCommand {
     };
     return { icon: VISUALIZER_ICONS.even, label: 'even out', detail: evenWords(percent), key: EVEN_KEY, active: percent > 0,
       ...setting(evenWords(percent), 'takes every wallpaper and projectM preset toward the same brightness and color, and every cover toward what its look shows of a middling one, this far; a veil goes over that. Shift+H and Shift+L step it'),
-      step, run: () => step(1) };
-  }
-
-  // The info label at the bottom right of the screen (display.info_label), kept in the config file, which the daemon follows
-  labelEntry() {
-    const mode = this.config.get().display?.info_label ?? 'off';
-    const step = async delta => {
-      const next = LABEL_MODES[(LABEL_MODES.indexOf(mode) + delta + LABEL_MODES.length) % LABEL_MODES.length];
-      await this.config.setInFile(['display', 'info_label'], next);
-      this.config.set('display.info_label', next);
-      return {};
-    };
-    return { icon: VISUALIZER_ICONS.label, label: 'info label', detail: labelWords(mode), key: LABEL_KEY, active: mode !== 'off',
-      ...setting(labelWords(mode), 'names the preset, visualizer look and lyrics look selected, with the frame rates and CPU and GPU use, at the bottom right of the screen: always, or for some seconds when one changes. Shift+H and Shift+L step it'),
       step, run: () => step(1) };
   }
 
@@ -2001,8 +1980,7 @@ export class MenuCommand {
           about: escapeMarkup(`${item.visible ? `shown, ${item.module}` : 'hidden'}: an instance no slot holds; Enter opens its own settings`),
           run: () => this.instanceMenu(monitor, item.name)
         })),
-        this.evenEntry(),
-        this.labelEntry()
+        this.evenEntry()
       ];
       const item = await this.describe(monitor);
       const picked = await this.show({ prompt: 'customize', title: crumbs('customize', this.customKeyed ? `${options.preset} on ${this.customTarget}` : options.preset ?? 'none'), message: item.message, preview: item.preview,
@@ -2777,8 +2755,7 @@ export class MenuCommand {
       const first = [
         // Random lyrics are of the styles (stylesMenu), not of the looks saved
         ...(what === 'lyrics' ? [] : this.randomEntries(state, what, { words, run: () => { const name = pickOther(shown.map(look => look.name), current); return name ? apply(name) : {}; } })),
-        ...extra({ current, options }),
-        { ...this.labelEntry(), tool: true }
+        ...extra({ current, options })
       ];
       const entries = [...first, ...shown.map(look => ({ icon: this.fork ? null : VISUALIZER_ICONS.look, label: look.name, active: look.name === current, look,
         about: `${look.about}\n${faint(escapeMarkup(look.name === current ? 'The current look: Enter goes back' : 'Enter shows it at once'))}`, run: () => apply(look.name) }))];
@@ -3319,9 +3296,6 @@ export class MenuCommand {
       const targeting = targets.length > 2;
       const pool = grouped.filter(name => presetsOf(section)[name].visible !== false);
       const random = this.randomEntries(state, 'presets', { words: 'preset', monitor: target });
-      // On one line like the others; i describes a preset where rofi shows no details
-      const { detail: labelled, key: labelKey, ...infoLabel } = this.labelEntry();
-      random.push({ ...infoLabel, inlineIcon: this.fork, tool: true, caption: `info label: ${labelled}`, ...(this.fork ? { key: labelKey } : {}) });
       const offset = (targeting ? 2 : 1) + (kind === 'lyrics' && !listing ? 1 : 0) + random.length + (tried ? 1 : 0);
       const deletable = Object.keys(section.presets ?? {}).filter(name => name !== current && name !== section.preset && !Object.values(assigned).includes(name));
       // On the rofi fork each button carries its preset's description as its details and its screenshot as the banner

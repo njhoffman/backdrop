@@ -183,8 +183,9 @@ describe('VisualizerKeys', () => {
 
     it('lists only what would do something there', () => {
       const ids = () => keys.rowsOn('DP-2').flatMap(([list]) => list.map(key => key.id));
-      expect(ids()).to.deep.equal(['I', 'N', 'P', '0', '1', '2', '3', 'shift+0', 'shift+1', 'shift+2', 'shift+3', 'B', 'L', 'G', 'S', 'R', 'M', 'O', '?', 'q']);
+      expect(ids()).to.deep.equal(['F1', 'I', 'N', 'P', '0', '1', '2', '3', 'shift+0', 'shift+1', 'shift+2', 'shift+3', 'B', 'L', 'G', 'S', 'R', 'M', 'O', '?', 'q']);
       daemon.visualizers.describe = () => [];
+      shown = null;
       expect(ids()).to.not.include.members(['shift+0', 'I']);
       daemon.visualizers.active = false;
       expect(ids()).to.deep.equal(['?', 'q']);
@@ -208,6 +209,22 @@ describe('VisualizerKeys', () => {
     });
   });
 
+  it('turns the info label off and on again as it was with F1, in the config file', async () => {
+    const display = { info_label: 'change' };
+    const written = [];
+    daemon.config = { get: () => ({ display }), set: (key, value) => { display[key.split('.')[1]] = value; }, setInFile: async (...given) => written.push(given) };
+    const row = () => keys.rowsOn('DP-2').find(([list]) => list[0]?.id === 'F1')[1];
+    expect(row()).to.equal('info label: on change');
+    for (const mode of ['off', 'change']) {
+      await did('F1');
+      expect([display.info_label, written.pop()]).to.deep.equal([mode, [['display', 'info_label'], mode]]);
+    }
+    keys.labelOn = 'always';
+    display.info_label = 'off';
+    await did('F1');
+    expect(row()).to.equal('info label: always');
+  });
+
   describe('the panel about the projectM preset', () => {
     const info = () => did('I', { shifted: true, plain: 'i' });
     const update = async () => { drawn = []; await preset.update(); return drawn; };
@@ -219,7 +236,8 @@ describe('VisualizerKeys', () => {
       await did('Escape');
       await did('q');
       expect(drawn).to.deep.equal([['show', 'DP-2', 'a']]);
-      expect(keys.rowsOn('DP-2')[0][1]).to.match(/^hide/);
+      expect(keys.rowsOn('DP-2')[1][1]).to.equal('hide backdrop media info');
+      expect(keys.rowsOn('DP-1')[1][1]).to.equal('backdrop media info');
       workspaces = [{ output: 'DP-1', focused: true }];
       await info();
       await preset.drawing;
@@ -249,14 +267,31 @@ describe('VisualizerKeys', () => {
       daemon.monitors.set('DP-2', { name: 'DP-2', x: 0, y: 0, width: 1920, height: 1080 });
       expect(await update()).to.deep.equal([['show', 'DP-2', 'b']]);
       shown = null;
-      expect(await update()).to.deep.equal([['draw', 'DP-2', 'No projectM preset here']]);
+      expect(await update()).to.deep.equal([['draw', 'DP-2', 'Nothing known here']]);
       drawn = [];
       await keys.hold(true);
       await preset.update();
       await keys.hold(false);
-      expect(drawn).to.deep.equal([['close'], ['show', 'DP-2', 'No projectM preset here']]);
+      expect(drawn).to.deep.equal([['close'], ['show', 'DP-2', 'Nothing known here']]);
       await keys.end();
       expect(preset.isOpen).to.equal(false);
+    });
+
+    it('says what is known of the wallpaper where no projectM preset shows', async () => {
+      const media = { id: 7, kind: 'image', source: 'local', original_name: 'Sea.jpg', width: 3840, height: 2160 };
+      let measure = null;
+      daemon.screenOn = name => (name === 'DP-2' ? { media } : undefined);
+      Object.assign(daemon.database, { getLatestRating: () => ({ rating: 3 }), getMeasure: () => measure });
+      expect(preset.about('DP-2')).to.have.property('projectm');
+      shown = null;
+      expect([preset.about('DP-1'), preset.about('DP-2')]).to.deep.equal([null, { media }]);
+      expect(preset.lines('DP-2').map(line => line[1])).to.deep.equal(['#7  Sea.jpg', 'rating', 'file', 'measures']);
+      measure = { brightness: 0.1, contrast: 0.2, dark: 0, color: 0.6, detail: 0.05, symmetry: 0.7, motion: null, jerk: null, colors: ['#102030'] };
+      const lines = preset.lines('DP-2');
+      expect(lines[1]).to.deep.equal(['fact', 'rating', '3 of 3']);
+      expect(lines[3]).to.deep.equal(['fact', 'looks', 'dark, colorful']);
+      expect(lines.slice(4).map(line => line.slice(0, 2).join(' '))).to.deep.equal(['swatches colors', 'bar brightness', 'bar contrast', 'bar dark', 'bar color', 'bar detail', 'bar symmetry']);
+      expect(lines.find(line => line[1] === 'color').slice(2)).to.deep.equal([0.5, '0.6']);
     });
 
     it('says what is known, and only that', () => {
@@ -315,8 +350,8 @@ const runnable = canRun('keys', ['Xvfb', 'i3', 'xdotool', 'xmessage']);
     };
     try {
       expect(await type('n', 'question', '2', 'ctrl+n', 'super+n', 'Escape')).to.deep.equal(['n', '?', '2', 'Escape']);
-      // Ctrl-[ is Escape, and Shift changes nothing about it
-      expect(await type('ctrl+bracketleft', 'shift+Escape', 'super+bracketleft', 'q')).to.deep.equal(['Escape', 'Escape', 'q']);
+      // Ctrl-[ is Escape, and Shift changes nothing about it; 67 is F1, whose name has xdotool hold Alt too
+      expect(await type('ctrl+bracketleft', 'shift+Escape', 'super+bracketleft', 'q', '67', '68')).to.deep.equal(['Escape', 'Escape', 'q', 'F1']);
       await type('shift+3');
       expect(heard).to.deep.equal([['#', true, '3']]);
       // i3's own binding keeps its key
