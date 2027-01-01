@@ -6,7 +6,7 @@ import { AUTO_SETTING, DEFAULT_PREFER, PREFER_SETTING } from '../display/daemon/
 import { reservedMessage, reservedPresets } from '../display/daemon/Screensaver.js';
 import { DisplayControl } from '../display/DisplayControl.js';
 import { sendControl } from '../display/control.js';
-import { PRESET_KINDS, presetKind, presetsOf, visualizerSettings } from '../visualizer/settings.js';
+import { PRESET_KINDS, presetKind, presetsOf, sameKind, visualizerSettings } from '../visualizer/settings.js';
 import { AUTO_VALUES, PREFER_VALUES, PROJECTM_COMMANDS, RATE_VALUES } from './actions.js';
 import { ratePreset, ratingValue, ratingWords, readRatings, stepRated } from '../visualizer/presetRatings.js';
 import { LABEL_MODES } from '../config/schema.js';
@@ -161,7 +161,7 @@ export class VisualizerCommand {
     }
     if (monitor !== undefined) return this.monitorPreset(monitor, clear ? null : name, { delta, ratings, state, names, reserved, assigned, active });
     const choices = names.filter(preset => !reserved.includes(preset));
-    const target = clear ? null : name ?? stepRated(choices, active, delta, ratings);
+    const target = clear ? null : name ?? stepRated(sameKind(section, choices, active), active, delta, ratings);
     if (!clear && !target) throw new Error('No other preset to go to');
     if (target && reserved.includes(target)) throw new Error(reservedMessage(target));
     // Checks the name and the preset before the daemon sees them
@@ -181,7 +181,7 @@ export class VisualizerCommand {
     const section = this.config.get().visualizer;
     if (delta) {
       const choices = names.filter(preset => !reserved.includes(preset));
-      name = stepRated(choices, assigned[monitor] ?? active, delta, ratings);
+      name = stepRated(sameKind(section, choices, assigned[monitor] ?? active), assigned[monitor] ?? active, delta, ratings);
       if (!name) throw new Error('No other preset to go to');
     }
     if (name && reserved.includes(name)) throw new Error(reservedMessage(name));

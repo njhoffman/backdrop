@@ -13,6 +13,7 @@ import { paletteFields, readStyles } from '../visualizer/paletteStyles.js';
 import { presetFields, readPresets } from '../visualizer/galleryPresets.js';
 import { lyricLookChanges, lyricLookFields, lyricLooks, textOf } from '../visualizer/lyricLooks.js';
 import { pageSleeveVersion, readStyleDefaults, sleeveCommand } from '../visualizer/sleeveVersion.js';
+import { installedFonts } from '../visualizer/fonts.js';
 import { STYLE_GROUPS, styleFields } from '../visualizer/styleFields.js';
 import {
   ANCHORS, MODULES, PALETTE_PICKS, PROJECTM_TRAITS, commandSetting, deepMerge, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, instanceLook, instanceRaw, lookAsPreset, presetInfo, presetKind, presetsOf, monitorLive, presetSummary, visualizerSettings
@@ -57,7 +58,7 @@ export class VisualizerService {
   async sleeveVersion() {
     if (!this.sleeveRead || this.now() - this.sleeveRead.at > SLEEVE_VERSION_MS) {
       const version = await this.readSleeveVersion().catch(() => null);
-      this.sleeveRead = { at: this.now(), version, defaults: await this.readSleeveDefaults(version).catch(() => null) };
+      this.sleeveRead = { at: this.now(), version, defaults: await this.readSleeveDefaults(version).catch(() => null), fonts: await installedFonts() };
     }
     return this.sleeveRead.version;
   }
@@ -145,7 +146,7 @@ export class VisualizerService {
         name, look, changed: Boolean(options.live[name]), sent: sent(name),
         // What each monitor's milkglass shows, while one runs: [{ monitor, preset, file, locked, rating?, undo?, looks? }]
         projectm: projectmOf(state, name),
-        fields: look.engine === 'sleeve' ? [...lyricLookFields(section, options, name, sleeveVersion), ...styleFields(look, sleeveVersion, this.sleeveRead?.defaults ?? null)] : look.colorOption && glavaVersion ? [...presetFields(look, gallery), ...paletteFields(look, glavaVersion, styles), ...moduleFields(look, glavaVersion)] : null,
+        fields: look.engine === 'sleeve' ? [...lyricLookFields(section, options, name, sleeveVersion), ...styleFields(look, sleeveVersion, this.sleeveRead?.defaults ?? null, this.sleeveRead?.fonts)] : look.colorOption && glavaVersion ? [...presetFields(look, gallery), ...paletteFields(look, glavaVersion, styles), ...moduleFields(look, glavaVersion)] : null,
         yaml: { settings: toYaml(instanceRaw(section, options, name)), live: options.live[name] ? toYaml(options.live[name]) : '' }
       })),
       choices: {

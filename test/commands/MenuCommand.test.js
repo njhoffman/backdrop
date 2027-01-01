@@ -1802,6 +1802,23 @@ describe('MenuCommand', () => {
       expect(again.entries[again.selected].label).to.equal('lyrics-only');
     });
 
+    it('offers the fonts installed, each drawn in its own letters', async () => {
+      config.set('visualizer.preset', 'lyrics');
+      vis.preset = 'lyrics';
+      vis.live = { lyrics: { sleeve: { style: { '--lyrics-font': 'Gone Font, serif' } } } };
+      const command = open({ sleeveVersion: async () => '0.116.0' });
+      await command.readSleeve();
+      const look = { engine: 'sleeve', sleeve: { style: { '--lyrics-font': 'Gone Font, serif' } } };
+      const entry = command.fieldEntry('lyrics', command.fieldsOf(look).font, { key: 'f', pick: 'font' });
+      expect(entry.detail).to.equal('Gone Font');
+      const menus = [];
+      command.show = async menu => { menus.push(menu); return null; };
+      await entry.run();
+      expect(menus[0].entries.map(item => item.label)).to.deep.equal(['default', 'serif', 'sans', 'mono', 'script', 'display', 'Ubuntu', 'Lato', 'Special Elite', 'Impact', 'Gone Font']);
+      expect(menus[0].entries[8].icon).to.equal('<span face="Special Elite, monospace">Aa</span>');
+      expect(menus[0].entries[8].about).to.include('a worn typewriter');
+    });
+
     it('tries a random preset as any other, and steps the random ones through the daemon', async () => {
       picks = ['load preset ▸', 'random', { stepOn: 'randomize', step: 1 }, 'randomize', null, null];
       await open().open({ page: 'visualizer' });

@@ -582,10 +582,17 @@ preset as they are. Turned off, the monitor keeps the preset it has.
 The presets are listed in two groups (`presetKind`): with lyrics, when a visible sleeve page draws them, and visualizer only, the rest, which
 takes in a page with the song card alone (`lyrics_area: none`). The menu's grid shows one group, opening on the one of the preset in force, and
 `t` or the button naming it goes to the other; `random now` there picks from the group shown. The web page and `backdrop visualizer preset`
-have a heading for each. Random presets by themselves, `--next` and the keys go through both.
+have a heading for each. Random presets, `--next`, `--previous` and the keys stay in the group of the preset shown (`sameKind`); picking one of the
+other by name or in the menu is the way across.
 
 In the menu's grids the buttons that are no look to pick (the monitor, the group, random, randomize, the info label, keep, none) are
 amber: rofi's urgent state, which the panel themes color (`tool` and `tool-alt`) and backdrop uses for nothing else.
+
+## Fonts
+
+The font fields of a sleeve page (`--lyrics-font`, `--now-font`) offer the generic fonts and the families listed in `src/visualizer/fonts.js`
+that this machine has (`fc-list`), each with a generic one to fall back on; installing another of that list makes it appear. Any other family can be set in
+the config, without quotes (`style: { --lyrics-font: 'Fira Sans, sans-serif' }`), and is then named by its family.
 
 ## Ratings and keys
 

@@ -234,9 +234,9 @@ describe('VisualizerCommand', () => {
       expect(lines[0]).to.include('Preset party');
       expect(lines.slice(1)).to.deep.equal(['  DP-3 base: bars at 2560x360+0+1080', '  DP-3 ring: radial at 1024x864+768+288']);
 
-      // party is active now; --next goes to the one after it
+      // party is active now; --next goes to the next one without lyrics
       await command().run('preset', undefined, { next: true });
-      expect(await fs.readJson(controlPath(dir))).to.deep.equal({ pid: process.pid, preset: 'lyrics' });
+      expect(await fs.readJson(controlPath(dir))).to.deep.equal({ pid: process.pid, preset: 'cover-radials' });
       await command().run('preset', undefined, { clear: true });
       expect(await fs.readJson(controlPath(dir))).to.deep.equal({ pid: process.pid, preset: null });
       expect(lines.at(-3)).to.include('Preset cleared');
@@ -251,9 +251,14 @@ describe('VisualizerCommand', () => {
       expect(await failure(command().run('reload'))).to.include('The daemon stopped before it answered');
     });
 
-    it('wraps --next around from the last preset to the first', async () => {
+    it('wraps --next around from the last preset of a group to its first', async () => {
       await running({ preset: 'lyrics-develop' });
       answer = answering();
+      await command().run('preset', undefined, { next: true });
+      expect((await fs.readJson(controlPath(dir))).preset).to.equal('lyrics');
+      await command().run('preset', undefined, { previous: true });
+      expect((await fs.readJson(controlPath(dir))).preset).to.equal('lyrics-develop');
+      await running({ preset: 'cover-radials' });
       await command().run('preset', undefined, { next: true });
       expect((await fs.readJson(controlPath(dir))).preset).to.equal('subtle');
     });

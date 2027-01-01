@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.138.0] - 2027-01-01
+
+### Added
+
+- Many more fonts for the lyrics and the song panel: some 50 known ones, sans, narrow, serif, typewriter, handwriting and poster letters,
+  of which the menu and the web page offer those installed on the machine. The menu draws each in its own letters. A font set in the
+  config shows by its name. Weights go up to 900.
+
+### Changed
+
+- Random presets, `n` and `p`, and `visualizer preset --next` and `--previous` stay in the group of the preset shown, visualizer only or with
+  lyrics. Load one of the other group to change over.
+
 ## [3.137.0] - 2027-01-01
 
 ### Changed

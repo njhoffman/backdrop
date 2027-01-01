@@ -52,6 +52,10 @@ describe('VisualizerKeys', () => {
     expect((await did('p'))[0]).to.deep.equal(['preset', 'subtle']);
     daemon.visualizers.assignedPresets = { 'DP-2': 'subtle' };
     expect(await did('n')).to.deep.equal([['own', 'DP-2', next]]);
+    // A preset with lyrics goes on to another with them
+    daemon.visualizers.assignedPresets = { 'DP-2': 'lyrics' };
+    expect(await did('n')).to.deep.equal([['own', 'DP-2', 'lyrics-only']]);
+    daemon.visualizers.assignedPresets = { 'DP-2': 'subtle' };
     stored[PRESET_RATINGS] = { [next]: 0 };
     expect((await did('n'))[0][2]).to.not.equal(next);
   });

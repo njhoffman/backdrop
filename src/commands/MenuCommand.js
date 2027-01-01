@@ -22,6 +22,7 @@ import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { SETTING_COLORS, SETTING_STEPS, STEP_LIMITS, SWATCHES, moduleSettings, settingChange, settingShown, settingValue } from '../visualizer/moduleSettings.js';
 import { styleFields } from '../visualizer/styleFields.js';
 import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_LATER_EFFECTS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, PRESET_KINDS, PRESET_KIND_WORDS, presetKind, presetsOf, presetSummary, mainLive, monitorLive, deepMerge } from '../visualizer/settings.js';
+import { fontAbout, fontFace, installedFonts } from '../visualizer/fonts.js';
 import { RATINGS, pickRated, ratePreset, readRatings } from '../visualizer/presetRatings.js';
 import { RANDOM_CHOICES, pickOther, randomModeOf, randomModes, randomWords } from '../visualizer/random.js';
 import { lyricLookChanges, lyricLookOf, lyricLooks } from '../visualizer/lyricLooks.js';
@@ -1109,6 +1110,8 @@ export class MenuCommand {
     this.sleeveVersion = undefined;
     this.readSleeveDefaults = sleeveDefaults ?? (version => readStyleDefaults(sleeveCommand(this.config.get().visualizer ?? {}), version));
     this.sleeveDefaults = null;
+    // The font families installed, read with the two
+    this.fonts = null;
     // The rofi fork's build (rofiFork), read when the menu opens: from FORK_SINCE the panel is forkView
     this.rofiVersion = rofiVersion;
     // fork: whether the menus are built for the fork's view (details, previews, steps), for an injected view
@@ -1444,7 +1447,7 @@ export class MenuCommand {
   async detailTools(section, options) {
     const engines = lookInstances(section, options).map(item => item.engine);
     await Promise.all([...(engines.includes('sleeve') ? [this.readSleeve()] : []), this.readGlava()]);
-    return { sleeveVersion: this.sleeveVersion, sleeveDefaults: this.sleeveDefaults, glavaVersion: this.glavaVersion, gallery: this.galleryPresets };
+    return { sleeveVersion: this.sleeveVersion, sleeveDefaults: this.sleeveDefaults, fonts: this.fonts, glavaVersion: this.glavaVersion, gallery: this.galleryPresets };
   }
 
   // The item playing on the menu's monitor, and the look there
@@ -1478,9 +1481,9 @@ export class MenuCommand {
       return this.sendVisualizer(state, { random: { what, value: choices[(choices.indexOf(mode) + delta + choices.length) % choices.length], ...(monitor ? { monitor } : {}) } });
     };
     return [
-      { icon: VISUALIZER_ICONS.random, inlineIcon: this.fork, tool: true, label: 'random', caption: 'random now', key: RANDOM_KEY, about: escapeMarkup(`Another ${words} at once`), run },
+      { icon: VISUALIZER_ICONS.random, inlineIcon: this.fork, tool: true, label: 'random', caption: 'random now', key: RANDOM_KEY, about: escapeMarkup(`Another ${words}${what === 'presets' ? ' of the same group' : ''} at once`), run },
       { icon: VISUALIZER_ICONS.duration, inlineIcon: this.fork, tool: true, label: 'randomize', caption: `randomize: ${randomWords(mode)}`, key: 'z', active: mode !== 'off',
-        ...setting(randomWords(mode), `changes to another ${words}${monitor ? ` on ${monitor} alone` : ''} by itself, with every song or every few minutes${what === 'presets' ? ', in place of the automatic preset' : ''}. Enter goes on to the next choice, Shift+H and Shift+L step it: off, every song, every 1 to 60 minutes`),
+        ...setting(randomWords(mode), `changes to another ${words}${what === 'presets' ? ' of the group of the one shown (visualizer only or with lyrics)' : ''}${monitor ? ` on ${monitor} alone` : ''} by itself, with every song or every few minutes${what === 'presets' ? ', in place of the automatic preset' : ''}. Enter goes on to the next choice, Shift+H and Shift+L step it: off, every song, every 1 to 60 minutes`),
         step, run: () => step(1) }
     ];
   }
@@ -2112,7 +2115,7 @@ export class MenuCommand {
   async readSleeve() {
     this.readingSleeve ??= (async () => {
       const version = await this.readSleeveVersion();
-      this.sleeveDefaults = await this.readSleeveDefaults(version).catch(() => null);
+      [this.sleeveDefaults, this.fonts] = await Promise.all([this.readSleeveDefaults(version).catch(() => null), installedFonts()]);
       this.sleeveVersion = version;
     })();
     await this.readingSleeve;
@@ -2129,7 +2132,7 @@ export class MenuCommand {
   // A sleeve instance's settings as styleFields gives them (src/visualizer/styleFields.js), by id: the value in force,
   // the choices with their changes, and why one is disabled; the web Visualizer page draws the same
   fieldsOf(look) {
-    return Object.fromEntries(styleFields(look, this.sleeveVersion, this.sleeveDefaults).map(item => [item.id, item]));
+    return Object.fromEntries(styleFields(look, this.sleeveVersion, this.sleeveDefaults, this.fonts).map(item => [item.id, item]));
   }
 
   // A menu entry from one of those fields, saying what the field does (FIELD_HELP), with this menu's own touches: its key,
@@ -2145,12 +2148,17 @@ export class MenuCommand {
     const choiceOf = name => usable.find(choice => choice.name === name);
     const swatchLook = { icon: name => colorSwatch(choiceOf(name)?.value),
       about: name => (colorStops(choiceOf(name)?.value) ? `${colorSwatch(choiceOf(name).value, 16)}  ${choiceOf(name).value}` : null) };
+    // A font's choices are drawn in it
+    const face = name => `face="${escapeMarkup(fontFace(choiceOf(name)?.value ?? 'inherit'))}"`;
+    const fontLook = { columns: 5, icon: name => `<span ${face(name)}>Aa</span>`,
+      about: name => `<span ${face(name)} font_size="x-large">The words as they are sung</span>${fontAbout(name) ? `\n${escapeMarkup(fontAbout(name))}` : ''}` };
+    const look = field.id === 'font' || field.id === 'now_font' ? fontLook : swatches ? swatchLook : {};
     const more = typeof note === 'function' ? note(current) : note;
     const entry = {
       icon, label: `${label ?? field.label.toLowerCase()} ▸`, caption: name, detail: current, key,
       ...setting(current, `${field.about}${more ? `. ${more}` : ''}${step ? '. Shift+H and Shift+L step it' : ''}`),
       step: step ? delta => this.changeVisualizer(instance, choiceOf(stepChoice(names, current, delta)).changes) : undefined,
-      run: () => this.pickMenu(instance, pick, names, current, name => choiceOf(name).changes, swatches ? swatchLook : {})
+      run: () => this.pickMenu(instance, pick, names, current, name => choiceOf(name).changes, look)
     };
     if (!field.disabled) return entry;
     return { ...entry, disabled: true, step: undefined, about: escapeMarkup(field.needs ? field.disabled : `${field.about}. ${sentence(field.disabled)}`) };

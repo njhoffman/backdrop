@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { notifyKeys } from '../../utils/notify.js';
 import { ratePreset, ratingWords, readRatings, stepRated } from '../../visualizer/presetRatings.js';
 import { randomWords } from '../../visualizer/random.js';
-import { presetsOf } from '../../visualizer/settings.js';
+import { presetsOf, sameKind } from '../../visualizer/settings.js';
 import { FocusKeys } from '../FocusKeys.js';
 import { run as defaultRun } from '../Monitors.js';
 import { reservedPresets } from './Screensaver.js';
@@ -18,7 +18,7 @@ function openVisualizerMenu(monitor) {
 }
 
 // The keys of the visualizer, for a Daemon (passed in), on an empty workspace (FocusKeys): ? the visualizer menu, n and p the next
-// and previous preset, 0 to 3 a rating for the preset, with Shift for the projectM preset, and r, m and o random presets with every
+// and previous preset of its group, 0 to 3 a rating for the preset, with Shift for the projectM preset, and r, m and o random presets with every
 // song, every minute or off. They are for the focused monitor: its own preset when it has one, else the one for every
 // monitor. display.keys: false turns them off.
 export class VisualizerKeys {
@@ -91,7 +91,7 @@ export class VisualizerKeys {
     const reserved = reservedPresets(settings, Boolean(daemon.screensaver?.active));
     const names = Object.entries(presetsOf(settings.visualizer)).filter(([name, preset]) => !reserved.includes(name) && preset.visible !== false).map(([name]) => name);
     const { own, preset } = this.shownOn(monitor);
-    const name = stepRated(names, preset, delta, readRatings(daemon.database));
+    const name = stepRated(sameKind(settings.visualizer, names, preset), preset, delta, readRatings(daemon.database));
     if (!name) return;
     if (own) await daemon.visualizers.setMonitorPreset(monitor, name);
     else {

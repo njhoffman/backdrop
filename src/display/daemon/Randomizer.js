@@ -4,7 +4,7 @@ import { presetChanges, presetOf, readPresets } from '../../visualizer/galleryPr
 import { lyricLookChanges, lyricLookOf, lyricLooks } from '../../visualizer/lyricLooks.js';
 import { RANDOM_GALLERIES, RANDOM_SETTING, pickOther, randomModes, randomValue, withRandomMode } from '../../visualizer/random.js';
 import { pickRated, readRatings } from '../../visualizer/presetRatings.js';
-import { instanceLook, lookInstances, mainLive, presetsOf } from '../../visualizer/settings.js';
+import { instanceLook, lookInstances, mainLive, presetsOf, sameKind } from '../../visualizer/settings.js';
 import { pageSleeveVersion } from '../../visualizer/sleeveVersion.js';
 import { reservedPresets } from './Screensaver.js';
 
@@ -136,7 +136,7 @@ export class Randomizer {
     }
   }
 
-  // Another preset for every monitor, or for one that is connected
+  // Another preset of the group of the one shown, for every monitor or for one that is connected
   async pickPreset(monitor) {
     const { daemon } = this;
     if (daemon.screensaver?.active || (monitor && !daemon.monitors.some(item => item.name === monitor))) return null;
@@ -146,7 +146,8 @@ export class Randomizer {
     const current = monitor ? assignedPresets[monitor] ?? autoMonitorPresets[monitor] ?? all : all;
     const reserved = reservedPresets(daemon.config.get(), false);
     // One that shows no visualizer (visible: false, a wallpaper alone) is no look to land on
-    const names = Object.entries(presetsOf(section)).filter(([name, preset]) => !reserved.includes(name) && preset.visible !== false).map(([name]) => name);
+    const shown = Object.entries(presetsOf(section)).filter(([name, preset]) => !reserved.includes(name) && preset.visible !== false).map(([name]) => name);
+    const names = sameKind(section, shown, current);
     const name = pickRated(names, current, readRatings(daemon.database), this.random);
     if (name) await (monitor ? daemon.visualizers.setMonitorPreset(monitor, name) : daemon.visualizers.setPreset(name));
     return name;

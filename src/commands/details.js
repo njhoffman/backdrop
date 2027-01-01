@@ -144,7 +144,7 @@ function instanceRows(section, options, name, tools) {
     { ...row('Monitors', raw.monitors ?? 'all', 'The monitors it shows on, some with a placement of their own', 'all'), group: 'placement' },
     ...(engine === 'lavfi' ? [] : tableRows(PALETTE_ROWS, raw.palette, 'palette'))
   );
-  const fieldsOf = of => (engine === 'sleeve' ? styleFields(of, tools.sleeveVersion, tools.sleeveDefaults)
+  const fieldsOf = of => (engine === 'sleeve' ? styleFields(of, tools.sleeveVersion, tools.sleeveDefaults, tools.fonts)
     : engine === 'glava' ? [...paletteFields(of, tools.glavaVersion, tools.styles ?? []), ...moduleFields(of, tools.glavaVersion)] : []);
   const standard = new Map(fieldsOf(bare).map(field => [field.id, field.current]));
   const fields = fieldsOf(look);

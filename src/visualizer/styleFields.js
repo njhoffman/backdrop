@@ -14,10 +14,11 @@ import {
   PART_OPACITIES, PART_OPACITIES_SINCE, SOFT_BACKINGS_SINCE, SONG_FADE_SINCE, SONG_FADES, WORD_LOOKS_SINCE, choiceName,
   partOpacity, songFadeChanges, withGradients, TEXT_STYLE_SINCE, COUNT_IN_SINCE, BACKING_VOCALS_SINCE, LYRICS_WEIGHTS, LYRICS_FADES_SIDE, LYRICS_FADES_TOP, LYRICS_ROW_GAPS, HORIZONTAL_SINCE,
   LYRICS_FADES_BOTTOM, LYRICS_CLEARS, LYRICS_SCRIM_BLURS, LYRICS_SCRIM_EDGES, LYRICS_COUNT_INS, BACKING_VOCAL_SIZES, BACKING_VOCAL_OPACITIES,
-  LYRICS_SWELL_SIZES, LYRICS_PULSE_GLOWS, BLENDS_SINCE, BLUR_BRIGHTNESSES, BLUR_SATURATIONS, BORDERS, CONTAINERS_SINCE, FALLOFFS, FONT_STYLES, FONTS, GRADIENTS,
+  LYRICS_SWELL_SIZES, LYRICS_PULSE_GLOWS, BLENDS_SINCE, BLUR_BRIGHTNESSES, BLUR_SATURATIONS, BORDERS, CONTAINERS_SINCE, FALLOFFS, FONT_STYLES, GRADIENTS,
   INNER_SHADOWS, LETTER_SPACINGS, LYRICS_ANCHORS, LYRICS_BLENDS, LYRICS_CASES, LYRICS_LINE_GAPS, LYRICS_MARGINS, LYRICS_MASKS, MASK_EDGE_AUTO_SINCE, BARE_GRADIENT_SINCE, lyricsMaskEdges, maskEdgeName, partFallback, LYRICS_OUTLINES,
   LYRICS_PLATES, LYRICS_REST_BLURS, LYRICS_REST_SCALES, LYRICS_TILTS, MASKS, NOW_COVER_CORNERS, NOW_COVER_SHADOWS, NOW_COVER_SPINS, SHADOWS, VIGNETTES
 } from './slots.js';
+import { fontChoices } from './fonts.js';
 import { FIELD_HELP } from './fieldHelp.js';
 
 export const STYLE_GROUPS = ['lyrics', 'text', 'lettering', 'words', 'backing', 'opacity', 'song panel'];
@@ -74,7 +75,8 @@ function containerFields(group, prefix, part, look, { off, blurOff }) {
 
 // The fields for a sleeve instance's look, gated on the installed sleeve's version (null when unknown: every gated
 // field then needs its version). defaults: sleeve's own value of each style variable (`sleeve styles --json`), or null
-export function styleFields(look, sleeveVersion, defaults = null) {
+// fonts: the families installed (installedFonts), which the font fields offer besides the generic ones
+export function styleFields(look, sleeveVersion, defaults = null, fonts = null) {
   const css = look.sleeve.style ?? {};
   const gradients = versionAtLeast(sleeveVersion, LYRIC_GRADIENTS_SINCE);
   const textColors = withGradients(LYRICS_COLORS, gradients);
@@ -137,7 +139,7 @@ export function styleFields(look, sleeveVersion, defaults = null) {
     styleField('text', 'swell_size', 'Swell size', '--lyrics-swell-size', LYRICS_SWELL_SIZES, look, 'normal', { since: WORD_LOOKS_SINCE, disabled: effectOff('swell') }),
     styleField('text', 'pulse_glow', 'Pulse glow', '--lyrics-pulse-glow', LYRICS_PULSE_GLOWS, look, 'normal', { since: WORD_LOOKS_SINCE, disabled: effectOff('pulse') }),
 
-    styleField('lettering', 'font', 'Font', '--lyrics-font', FONTS, look, 'default', { since: CONTAINERS_SINCE }),
+    styleField('lettering', 'font', 'Font', '--lyrics-font', fontChoices(fonts, look.sleeve.style?.['--lyrics-font']), look, 'default', { since: CONTAINERS_SINCE }),
     styleField('lettering', 'font_style', 'Font style', '--lyrics-font-style', FONT_STYLES, look, 'normal', { since: CONTAINERS_SINCE }),
     styleField('lettering', 'case', 'Case', '--lyrics-case', LYRICS_CASES, look, 'as written', { since: CONTAINERS_SINCE }),
     styleField('lettering', 'letter_spacing', 'Letter spacing', '--lyrics-letter-spacing', LETTER_SPACINGS, look, 'normal', { since: CONTAINERS_SINCE }),
@@ -206,7 +208,7 @@ export function styleFields(look, sleeveVersion, defaults = null) {
     ...containerFields('song panel', 'now_backing_', 'now', look, { off: panelShown ?? noBacking, blurOff: blurred('--now-background-blur') ? null : 'turn the backing blur on first' })
       // The gradient is a backing by itself
       .map(item => (item.id === 'now_backing_gradient' ? { ...item, disabled: panelShown } : item)),
-    styleField('song panel', 'now_font', 'Font', '--now-font', FONTS, look, 'default', { since: CONTAINERS_SINCE, disabled: panelShown }),
+    styleField('song panel', 'now_font', 'Font', '--now-font', fontChoices(fonts, look.sleeve.style?.['--now-font']), look, 'default', { since: CONTAINERS_SINCE, disabled: panelShown }),
     styleField('song panel', 'now_letter_spacing', 'Letter spacing', '--now-letter-spacing', LETTER_SPACINGS, look, 'normal', { since: CONTAINERS_SINCE, disabled: panelShown }),
     styleField('song panel', 'now_cover_corners', 'Cover corners', '--now-cover-radius', NOW_COVER_CORNERS, look, 'rounded', { since: CONTAINERS_SINCE, disabled: panelShown }),
     styleField('song panel', 'now_cover_shadow', 'Cover shadow', '--now-cover-shadow', NOW_COVER_SHADOWS, look, 'soft', { since: CONTAINERS_SINCE, disabled: panelShown }),

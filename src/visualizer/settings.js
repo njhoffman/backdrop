@@ -1256,6 +1256,9 @@ export function presetKind(section = {}, name) {
     && String(item.sleeve?.lyrics_area ?? raw.sleeve?.lyrics_area ?? '').trim() !== SLEEVE_NO_LYRICS) ? 'lyrics' : 'visualizer';
 }
 
+// The names of the group a preset is in (null: the section's own look), which next, previous and the random presets stay in
+export const sameKind = (section, names, current) => names.filter(name => presetKind(section, name) === presetKind(section, current));
+
 // What each part of a look draws, for a preset without a description
 function partName(item, raw) {
   const engine = item.engine ?? raw.engine ?? 'glava';

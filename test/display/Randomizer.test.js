@@ -4,7 +4,7 @@ import { Randomizer } from '../../src/display/daemon/Randomizer.js';
 import { RANDOM_SETTING, pickOther, randomModes, randomValue, randomWords } from '../../src/visualizer/random.js';
 import { LYRIC_LOOKS, lyricLookOf } from '../../src/visualizer/lyricLooks.js';
 import { PRESET_RATINGS } from '../../src/visualizer/presetRatings.js';
-import { deepMerge, presetsOf } from '../../src/visualizer/settings.js';
+import { deepMerge, presetKind, presetsOf } from '../../src/visualizer/settings.js';
 import { silentLogger } from '../helpers/fakes.js';
 
 // A daemon as Randomizer sees it, with a visualizer that records its presets and keeps its live changes
@@ -123,7 +123,7 @@ describe('Randomizer', () => {
 
   it('never picks a preset rated 0, and says what changes on a monitor and how long until then', async () => {
     const clock = sinon.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    const daemon = fakeDaemon({ section: { preset: 'lyrics', presets: { mine: { opacity: 0.5 } } } });
+    const daemon = fakeDaemon({ section: { preset: 'ring', presets: { mine: { opacity: 0.5 } } } });
     const names = Object.keys(presetsOf({ presets: { mine: {} } }));
     daemon.database.setSetting(PRESET_RATINGS, Object.fromEntries(names.filter(name => name !== 'mine').map(name => [name, 0])));
     let now = 0;
@@ -144,6 +144,17 @@ describe('Randomizer', () => {
     daemon.screensaver.active = { trigger: 'manual' };
     expect(randomizer.on('DP-2').map(item => item.what)).to.deep.equal(['lyrics']);
     clock.restore();
+  });
+
+  it('stays in the group of the preset shown', async () => {
+    const daemon = fakeDaemon({ section: { preset: 'lyrics' } });
+    const randomizer = build(daemon);
+    for (let count = 0; count < 5; count++) await randomizer.set('presets', 'now');
+    expect(new Set(daemon.presets.map(name => presetKind({}, name)))).to.deep.equal(new Set(['lyrics']));
+    const plain = fakeDaemon({ section: { preset: 'ring' } });
+    const other = build(plain);
+    for (let count = 0; count < 5; count++) await other.set('presets', 'now');
+    expect(new Set(plain.presets.map(name => presetKind({}, name)))).to.deep.equal(new Set(['visualizer']));
   });
 
   it('gives the GLava instances another gallery look and the page another lyrics look, the preset staying', async () => {

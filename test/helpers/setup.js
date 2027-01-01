@@ -5,6 +5,7 @@ import { configureOutput } from '../../src/utils/output.js';
 import { configureNotify } from '../../src/utils/notify.js';
 import { configurePointer } from '../../src/display/x11.js';
 import { configureX11Watch } from '../../src/display/X11Watcher.js';
+import { configureFonts } from '../../src/visualizer/fonts.js';
 import { configureFocusKeys } from '../../src/display/FocusKeys.js';
 import { configurePowerSupplies } from '../../src/display/daemon/Power.js';
 
@@ -70,6 +71,8 @@ configureNotify({
 
 // No test watches the desktop's X server for window changes; the stacking test on Xvfb turns it back on
 configureX11Watch({ connect: null });
+// The machine's fonts, the same on every one
+configureFonts({ list: async () => 'Ubuntu\nLato,Lato Light\nSpecial Elite\nImpact\n' });
 // Nor hears its keys
 configureFocusKeys({ connect: null });
 // No power supplies: on AC, as on a desktop

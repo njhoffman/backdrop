@@ -222,7 +222,7 @@ export const LYRICS_HALO_SIZES = { tight: '0.2em', normal: '0.35em', wide: '0.6e
 export const TEXT_STYLE_SINCE = [0, 56];
 export const COUNT_IN_SINCE = [0, 70];
 export const BACKING_VOCALS_SINCE = [0, 72];
-export const LYRICS_WEIGHTS = ['300', '400', '500', '600', '700', '800'];
+export const LYRICS_WEIGHTS = ['300', '400', '500', '600', '700', '800', '900'];
 export const LYRICS_FADES_TOP = { none: '0%', short: '10%', normal: '20%', long: '35%', longest: '50%' };
 export const LYRICS_FADES_BOTTOM = { none: '0%', short: '12%', normal: '24%', long: '36%', longest: '50%' };
 export const LYRICS_CLEARS = { none: '0%', small: '4%', normal: '8%', large: '15%', largest: '25%' };
@@ -244,7 +244,7 @@ export const NOW_COVER_SCALES = ['0.6', '0.8', '1', '1.25', '1.5', '2'];
 export const NOW_COLORS = { auto: 'auto', ...LYRIC_PALETTE };
 export const NOW_DIM_COLORS = { auto: 'auto', ...LYRIC_PALETTE, grey: '#9aa0aa', slate: '#7c8696', dusk: '#8a7fa8' };
 export const NOW_GLOWS = { none: '0px', soft: '6px', strong: '14px' };
-export const NOW_WEIGHTS = ['300', '400', '500', '600', '700', '800'];
+export const NOW_WEIGHTS = ['300', '400', '500', '600', '700', '800', '900'];
 export const NOW_BACKGROUNDS = { none: 'none', shade: '#00000066', dark: '#000000a0', deep: '#000000d0', navy: '#0a0f1ab3', light: '#ffffff33' };
 export const NOW_PADDINGS = { tight: '0.4em', normal: '0.75em', roomy: '1.2em', wide: '1.8em' };
 export const NOW_CORNERS = { square: '0px', rounded: '8px', round: '16px', pill: '999px' };
@@ -313,8 +313,7 @@ export const BLENDS_SINCE = [0, 101];
 export const LYRICS_BLENDS = ['normal', 'multiply', 'screen', 'overlay', 'soft-light', 'color-dodge'];
 
 // The lettering (sleeve 0.100.0): the lyrics' font and spacing, the lines not being sung and the plate behind the one
-// that is; and the panel's font and cover. Fonts are unquoted names, generic ones last, as a value holds no quotes
-export const FONTS = { default: 'inherit', serif: 'Georgia, serif', sans: 'sans-serif', mono: 'ui-monospace, monospace', script: 'cursive', display: 'fantasy' };
+// that is; and the panel's font and cover. The fonts are in fonts.js
 export const FONT_STYLES = { normal: 'normal', italic: 'italic' };
 export const LYRICS_CASES = { 'as written': 'none', uppercase: 'uppercase', lowercase: 'lowercase', capitalize: 'capitalize' };
 export const LETTER_SPACINGS = { tight: '-0.02em', normal: 'normal', airy: '0.04em', wide: '0.08em', 'very wide': '0.16em' };
