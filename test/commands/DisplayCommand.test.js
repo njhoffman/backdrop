@@ -221,6 +221,12 @@ describe('DisplayCommand', () => {
       expect(lines.join('\n')).to.include('wallpaper off (backdrop start --wallpaper)');
     });
 
+    it('says that a daemon still starting stops once its start is done', async () => {
+      command.service.stop = async () => ({ action: 'stopping', pid: 7 });
+      await command.stop();
+      expect(lines.at(-1)).to.include('Still starting (pid 7); it stops as soon as its start is done');
+    });
+
     it('confirms stop -m and start -m, naming the other monitors still off', () => {
       command.printMonitors({ monitors_off: ['DP-1', 'HDMI-1'] }, 'DP-1', true);
       command.printMonitors({ monitors_off: ['HDMI-1'] }, 'DP-1', false);

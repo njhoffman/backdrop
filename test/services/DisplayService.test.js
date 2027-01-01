@@ -41,6 +41,41 @@ describe('DisplayService', () => {
     expect(printed).to.deep.equal([]);
   });
 
+  describe('stop while the daemon starts (daemon.lock held, no state yet)', () => {
+    const lock = () => path.join(dir, 'daemon.lock');
+    const hold = () => fs.outputJson(lock(), { pid: process.ppid, start: processStart(process.ppid) });
+
+    it('ends the lock\'s holder and waits for it, leaving its children to it', async () => {
+      await hold();
+      const reap = sinon.stub().resolves([]);
+      const kill = sinon.stub().callsFake(() => { setTimeout(() => fs.removeSync(lock()), 50); });
+      expect(await make({ reap, kill }).stop()).to.deep.equal({ action: 'stopped' });
+      expect(kill.args).to.deep.equal([[process.ppid, 'SIGTERM']]);
+      expect(reap.called).to.equal(false);
+    });
+
+    it('says it is stopping when the start outlasts the wait', async () => {
+      await hold();
+      expect(await make({ kill: () => {}, timeout: 50 }).stop()).to.deep.equal({ action: 'stopping', pid: process.ppid });
+    });
+
+    it('refuses to turn off a part or a monitor, signalling nothing', async () => {
+      await hold();
+      const kill = sinon.stub();
+      for (const options of [{ wallpaper: true }, { monitor: 'DP-1' }]) {
+        expect((await make({ kill }).stop(options).catch(error => error)).message).to.include('still starting');
+      }
+      expect(kill.called).to.equal(false);
+    });
+
+    it('takes a lock a dead daemon left for none', async () => {
+      await fs.outputJson(lock(), { pid: process.ppid, start: 'another process' });
+      const kill = sinon.stub();
+      expect(await make({ kill, reap: async () => [] }).stop()).to.deep.equal({ action: 'not-running' });
+      expect(kill.called).to.equal(false);
+    });
+  });
+
   describe('start', () => {
     // A spawned daemon that writes its state after ms, or never (null); exitCode set later by the test
     function daemonAfter(ms) {

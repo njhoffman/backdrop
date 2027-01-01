@@ -211,7 +211,7 @@ Categories: risk cleanup contract security
       silently. Fix: build xwinwrap in the job (cached), install zsh and sqlite3 by name, and a
       `BACKDROP_REQUIRE=mpv,rofi,hotplug,placement` list that turns a skip into a failure. The skip conditions
       are traced; no CI log was read.
-- [~] **stop says "Not running" while a daemon is starting.** (p3) [bug] (added 2026-12-31) `start` reads `daemon.lock` and says "Still starting"; `stop` does not, exits 0, and the daemon comes up anyway.
+- [x] **stop says "Not running" while a daemon is starting.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 18:46) `start` reads `daemon.lock` and says "Still starting"; `stop` does not, exits 0, and the daemon comes up anyway.
       `src/services/DisplayService.js:129`. Reproduced with a held lock and no state.json. Fix: end the lock's
       holder and wait, once SIGTERM is known to be handled at every point of `Daemon.start`. Test: a held lock
       without state.

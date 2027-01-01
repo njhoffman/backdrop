@@ -115,6 +115,8 @@ export class DisplayCommand {
       out.success(`Stopped ${names}, left running by a daemon that exited without stopping`);
     } else if (result.action === 'not-running') {
       out.info('Not running');
+    } else if (result.action === 'stopping') {
+      out.info(`Still starting (pid ${result.pid}); it stops as soon as its start is done`);
     } else if (result.action === 'changed') {
       this.printParts(result.state);
     } else if (result.action === 'monitor') {

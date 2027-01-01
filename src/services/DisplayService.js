@@ -128,9 +128,13 @@ export class DisplayService {
 
   // Without parts, stops the daemon; with them, turns only those off (the daemon stops itself when neither is left).
   // Returns { action: 'reaped', orphans } | { action: 'not-running' } | { action: 'changed', state } | { action: 'stopped' }
+  // | { action: 'stopping', pid } (a daemon still starting, which stops once its start is done)
   async stop(options = {}) {
     const state = await readState(this.runtimeDir);
     if (!state) {
+      // Before the orphans: a starting daemon's wallpapers are in children.json too
+      const starting = await this.startingDaemon();
+      if (starting) return this.stopStarting(starting, options);
       // Wallpapers and visualizers a crashed daemon left running are what a stop is wanted for
       const orphans = await this.reap(this.runtimeDir);
       return orphans.length ? { action: 'reaped', orphans } : { action: 'not-running' };
@@ -152,6 +156,36 @@ export class DisplayService {
     this.kill(state.pid, 'SIGTERM');
     await this.waitForExit(state.pid);
     return { action: 'stopped' };
+  }
+
+  // The daemon that holds daemon.lock without a state.json yet, as { pid }, or null
+  async startingDaemon() {
+    const lock = new FileLock(daemonLockPath(this.runtimeDir));
+    // Its pid is null for the moment the lock is being written
+    for (let tries = 0; tries < 20; tries++) {
+      const holder = lock.holder();
+      if (!holder || holder.pid) return holder;
+      await sleep(50);
+    }
+    return null;
+  }
+
+  // Ends a daemon still starting. It takes SIGTERM from before it holds the lock (Daemon.run) and stops with its
+  // wallpapers when its start is done, which can outlast this wait
+  async stopStarting({ pid }, options) {
+    if (this.parts(options) || options.monitor !== undefined) {
+      throw new Error(`The daemon is still starting (pid ${pid}); try again once backdrop status shows it`);
+    }
+    const unit = this.unitRuntime() && await this.unitPid() === pid;
+    if (unit) await this.exec('systemctl', ['--user', 'stop', DAEMON_UNIT]);
+    else this.kill(pid, 'SIGTERM');
+    const lock = new FileLock(daemonLockPath(this.runtimeDir));
+    const deadline = Date.now() + this.timeout;
+    while (lock.holder()?.pid === pid) {
+      if (Date.now() >= deadline) return { action: 'stopping', pid };
+      await sleep(100);
+    }
+    return { action: 'stopped', ...(unit ? { unit: DAEMON_UNIT } : {}) };
   }
 
   // Restarts the daemon and a running `backdrop web` on this checkout's code, so an update (`just install`) takes effect:

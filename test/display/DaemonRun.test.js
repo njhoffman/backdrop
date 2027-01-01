@@ -52,6 +52,18 @@ describe('Daemon.run', () => {
     expect(process.listenerCount('SIGUSR1')).to.equal(before);
   });
 
+  it('stops once started when SIGTERM comes while it starts (backdrop stop on daemon.lock)', async () => {
+    daemon.stop = async () => { calls.push('stop'); endRun(); };
+    const running = Daemon.prototype.run.call(daemon, {});
+    await settle();
+    process.emit('SIGTERM');
+    await settle();
+    expect(calls).to.deep.equal([]);
+    finishStart();
+    await running;
+    expect(calls).to.include('stop');
+  });
+
   it('lets go of the signals when the start fails', async () => {
     const before = process.listenerCount('SIGUSR1');
     const running = Daemon.prototype.run.call(daemon, {});

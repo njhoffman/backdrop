@@ -51,7 +51,7 @@ monitor stop -m turned it off on.`,
     summary: 'Stop the daemon, or turn one part of it off',
     description: `With --wallpaper or --visualizer, the daemon keeps running with the other part. With -m, backdrop is
 off on that monitor alone, wallpaper and visualizer, through the screensaver too, until start -m or a stop of the
-daemon (restart keeps it).`,
+daemon (restart keeps it). A daemon still starting is stopped once its start is done.`,
     examples: [
       ['backdrop stop', 'Stop the daemon and every process it started'],
       ['backdrop stop --wallpaper', 'Keep the visualizer over the bare desktop'],
