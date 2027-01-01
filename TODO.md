@@ -215,7 +215,7 @@ Categories: risk cleanup contract security
       `src/services/DisplayService.js:129`. Reproduced with a held lock and no state.json. Fix: end the lock's
       holder and wait, once SIGTERM is known to be handled at every point of `Daemon.start`. Test: a held lock
       without state.
-- [~] **The load-preset menu highlights the wrong preset after the first try.** (p3) [bug] (added 2026-12-31) Trying one inserts a `keep` row above the list, but the remembered raw index is restored.
+- [x] **The load-preset menu highlights the wrong preset after the first try.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 18:45) Trying one inserts a `keep` row above the list, but the remembered raw index is restored.
       `src/commands/MenuCommand.js:1269`, `:2925-2960`. After picking `bars` the highlight is on `subtle`, so
       Enter to keep it tries `subtle`. Reproduced. Fix: set `menu.selected` from the preset's index plus the
       offset. Test: the entry selected after the first try.

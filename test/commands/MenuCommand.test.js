@@ -1643,6 +1643,18 @@ describe('MenuCommand', () => {
       expect(entryOf(afterRing, 'load preset ▸').detail).to.equal('ring');
     });
 
+    it('highlights the preset shown, then the one tried, though a try puts keep above the list', async () => {
+      picks = ['load preset ▸', 'ring', 'wave', null, 'load preset ▸', null, null];
+      await open().open({ page: 'visualizer' });
+      const grids = shown.filter(menu => menu.prompt === 'load');
+      const highlights = grids.map(menu => menu.entries[menu.selected].label);
+      expect(grids.map(menu => menu.entries.some(entry => entry.label === 'keep'))).to.deep.equal([false, true, true, false]);
+      expect(highlights.slice(1, 3)).to.deep.equal(['ring', 'wave']);
+      // Opened again on the preset Escape went back to
+      expect(highlights[3]).to.equal(highlights[0]);
+      expect(entryOf(grids[3], highlights[3]).active).to.equal(true);
+    });
+
     // The automatic preset, off by default, and the image it follows (wallpaper by default)
     it('turns the automatic preset on, and switches the image it follows under customize', async () => {
       picks = ['auto preset on', 'customize ▸', 'follow cover', null, null];

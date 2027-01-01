@@ -3005,6 +3005,9 @@ export class MenuCommand {
     // What the target had when it was taken, which Escape goes back to, and what it has now
     let opened = target ? assigned[target] ?? null : active;
     let current = opened;
+    // The preset to highlight: the one shown, then the one tried. By name, since a try puts keep above the list and the
+    // index show() remembers would then be one preset up; undefined leaves the highlight on the button picked last
+    let highlighted = current;
     // The value under inspection (an index into values), or null for the grid of pictures
     let inspected = null;
     for (;;) {
@@ -3050,6 +3053,8 @@ export class MenuCommand {
       const menu = { prompt: 'load', crumb: 'presets', title: crumbs('presets'), message: escapeMarkup(keys ? `${hint}  (${keys})` : hint),
         columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY, ...(this.fork ? [] : [INSPECT_KEY]), ...(deletable.length ? [DELETE_KEY] : [])], filter: true,
         details: index => (index >= offset ? this.presetDetailsOf(values[index - offset], about(values[index - offset])) : null) };
+      if (highlighted !== undefined) menu.selected = Math.max(0, values.indexOf(highlighted)) + offset;
+      highlighted = undefined;
       if (inspected !== null) Object.assign(menu, this.inspection(values[inspected], about(values[inspected]), hint), { selected: inspected + offset });
       const picked = await this.show(menu);
       if (picked === null) {
@@ -3095,6 +3100,7 @@ export class MenuCommand {
       }
       await this.applyPreset(target, name);
       current = name;
+      if (!button) highlighted = name;
       if (target) {
         if (name === null) delete assigned[target];
         else assigned[target] = name;
