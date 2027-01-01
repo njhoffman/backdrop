@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { pickRated } from './presetRatings.js';
 import { pickOther } from './random.js';
 import { versionAtLeast } from './SleeveVisualizer.js';
 
@@ -16,6 +17,11 @@ export const STYLE_KIND_HELP = {
 export const STYLES_SETTING = 'visualizer_styles';
 // The first sleeve that lists which setting is of which kind
 export const STYLES_SINCE = [0, 118];
+
+const NO_STYLE = '-';
+// How often random styles are ones rated, and the tries for a combination not rated 0
+const LIKED_SHARE = 0.5;
+const SKIPPED_TRIES = 20;
 
 // A few styles under one name. What a set leaves out is the preset's own.
 export const STYLE_SETS = {
@@ -136,8 +142,38 @@ export function hardToRead(catalog, style, background) {
   return background ? hard.includes(background) : hard.length > (catalog?.backgrounds.styles.length ?? 0) / 2;
 }
 
-// A random style of each kind, other than the ones picked, with colors readable on the background
-export function randomStyles(catalog, picked = {}, { background = null, random = Math.random } = {}) {
+// The picks as one name, which a rating goes by: "gold,bold,sweep", - for a kind left to the preset. Null with none
+export const styleName = picked => (styleWords(picked) ? STYLE_KINDS.map(kind => picked[kind] ?? NO_STYLE).join(',') : null);
+
+// The picks of such a name, or of a set's; null for neither
+export function stylesNamed(name) {
+  if (Object.hasOwn(STYLE_SETS, name)) return Object.fromEntries(STYLE_KINDS.map(kind => [kind, STYLE_SETS[name][kind] ?? null]));
+  const parts = name.split(',');
+  return parts.length === STYLE_KINDS.length && parts.every(Boolean) ? Object.fromEntries(STYLE_KINDS.map((kind, index) => [kind, parts[index] === NO_STYLE ? null : parts[index]])) : null;
+}
+
+const hasStyles = (catalog, picked) => Boolean(picked) && STYLE_KINDS.every(kind => !picked[kind] || catalog.styles[kind].some(style => style.name === picked[kind]));
+
+// The names to step through: the sets, then the other combinations rated
+export function styleNames(catalog, ratings = {}) {
+  const sets = styleSets(catalog).map(({ picked }) => styleName(picked));
+  return [...new Set([...sets, ...Object.keys(ratings).filter(name => hasStyles(catalog, stylesNamed(name))).sort()])];
+}
+
+// Half the times one of the combinations rated 1 to 3, by its rating, where there are some; else a random style of each kind, in no
+// combination rated 0 (the ones picked stay when there is no other). Other than the ones picked, with colors readable on the background
+export function randomStyles(catalog, picked = {}, { background = null, random = Math.random, ratings = {} } = {}) {
+  const readable = name => !hardToRead(catalog, catalog.styles.colors.find(style => style.name === stylesNamed(name).colors), background);
+  const liked = styleNames(catalog, ratings).filter(name => ratings[name] && name !== styleName(picked) && readable(name));
+  if (liked.length && random() < LIKED_SHARE) return stylesNamed(pickRated(liked, null, ratings, random));
+  for (let tries = 0; tries < SKIPPED_TRIES; tries++) {
+    const styles = randomOfEach(catalog, picked, { background, random });
+    if (ratings[styleName(styles)] !== 0) return styles;
+  }
+  return Object.fromEntries(STYLE_KINDS.map(kind => [kind, picked[kind] ?? null]));
+}
+
+function randomOfEach(catalog, picked, { background, random }) {
   return Object.fromEntries(STYLE_KINDS.map(kind => {
     const from = catalog.styles[kind].filter(style => kind !== 'colors' || !hardToRead(catalog, style, background));
     return [kind, pickOther(from.map(style => style.name), picked?.[kind], random) ?? picked?.[kind] ?? null];

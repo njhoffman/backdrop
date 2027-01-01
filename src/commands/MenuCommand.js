@@ -25,8 +25,9 @@ import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEE
 import { byLayout, LAYOUTS, presetLayout } from '../visualizer/layouts.js';
 import { LOOK_PREFIX } from '../library/measure.js';
 import { fontAbout, fontFace, installedFonts } from '../visualizer/fonts.js';
+import { rateLook, ratingsOf } from '../visualizer/lookRatings.js';
 import { RATINGS, pickRated, ratePreset, readRatings } from '../visualizer/presetRatings.js';
-import { RANDOM_FROM, RANDOM_FROM_WORDS, WITH_PRESET, pickOther, randomChoices, randomModeOf, randomModes, randomName, randomWords } from '../visualizer/random.js';
+import { RANDOM_FROM, RANDOM_FROM_WORDS, WITH_PRESET, randomChoices, randomModeOf, randomModes, randomName, randomWords } from '../visualizer/random.js';
 import { lyricLookChanges, lyricLookOf, lyricLooks } from '../visualizer/lyricLooks.js';
 import { evenWords } from '../display/evening.js';
 import { detailEntries, lookSections, mediaSections } from './details.js';
@@ -2656,9 +2657,10 @@ export class MenuCommand {
     const presets = this.galleryPresets;
     const shown = presetOf(look, presets);
     const named = name => presets.find(item => item.name === name);
+    const ratings = () => ratingsOf(this.database, 'glava');
     return { icon: VISUALIZER_ICONS.look, label: 'gallery ▸', caption: 'gallery', detail: shown?.name ?? 'none', key: 'p',
       ...setting(shown?.title ?? 'none', `one of GLava's ${presets.length} gallery looks: its module, settings and colors`),
-      run: () => this.galleryMenu(instance, { what: 'gallery', prompt: 'gallery', words: 'gallery look',
+      run: () => this.galleryMenu(instance, { what: 'gallery', prompt: 'gallery', words: 'gallery look', ratings, rate: (name, rating) => rateLook(this.database, 'glava', name, rating),
         read: (section, options) => {
           const current = instanceLook(section, options, instance);
           return { current: presetOf(current, presets)?.name ?? null, changes: name => presetChanges(named(name), current, presets) };
@@ -2755,10 +2757,13 @@ export class MenuCommand {
   }
 
   // A gallery of looks for one instance: each pick applies at once and the grid stays, to try the next; picking the one
-  // in force, or Escape, goes back. First its random buttons and the gallery's own (extra).
-  async galleryMenu(instance, { what, prompt, words, read, looks, extra = () => [] }) {
+  // in force, or Escape, goes back. First its random buttons and the gallery's own (extra). With rate, 0 to 3 rate the one under
+  // the cursor, the same again taking it away.
+  async galleryMenu(instance, { what, prompt, words, read, looks, extra = () => [], ratings = () => ({}), rate = null }) {
+    let highlighted = null;
     for (;;) {
       const state = await this.control.state();
+      const rated = ratings();
       const section = this.config.get().visualizer;
       const options = this.lookOptions(state);
       const { current, changes } = read(section, options);
@@ -2766,13 +2771,15 @@ export class MenuCommand {
       const apply = name => this.changeVisualizer(instance, changes(name));
       const first = [
         // Random lyrics are of the styles (stylesMenu), not of the looks saved
-        ...(what === 'lyrics' ? [] : this.randomEntries(state, what, { words, run: () => { const name = pickOther(shown.map(look => look.name), current); return name ? apply(name) : {}; } })),
+        ...(what === 'lyrics' ? [] : this.randomEntries(state, what, { words, run: () => { const name = pickRated(shown.map(look => look.name), current, rated); return name ? apply(name) : {}; } })),
         ...extra({ current, options })
       ];
       const entries = [...first, ...shown.map(look => ({ icon: this.fork ? null : VISUALIZER_ICONS.look, label: look.name, active: look.name === current, look,
+        ...(rated[look.name] === undefined ? {} : { caption: `${look.name} ${rated[look.name] ? '★'.repeat(rated[look.name]) : '✕'}` }),
         about: `${look.about}\n${faint(escapeMarkup(look.name === current ? 'The current look: Enter goes back' : 'Enter shows it at once'))}`, run: () => apply(look.name) }))];
-      const picked = await this.show({ prompt, title: crumbs('customize', prompt), columns: 5, entries, keys: [QUIT_KEY], filter: true,
-        message: `<b>${escapeMarkup(prompt)}</b>  ${currently(current ?? (what === 'lyrics' ? 'as preset' : 'none'))}`,
+      const picked = await this.show({ prompt, title: crumbs('customize', prompt), columns: 5, entries, keys: [QUIT_KEY, ...(rate ? RATINGS.map(String) : [])], filter: true,
+        ...(highlighted === null ? {} : { selected: entries.findIndex(entry => entry.look?.name === highlighted) }),
+        message: `<b>${escapeMarkup(prompt)}</b>  ${currently(current ?? (what === 'lyrics' ? 'as preset' : 'none'))}${rate ? faint('  (0 to 3 rate one, 0 never at random)') : ''}`,
         details: async index => {
           const look = entries[index]?.look;
           if (!look) return null;
@@ -2782,6 +2789,15 @@ export class MenuCommand {
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
       if (picked.again) continue;
+      if (rate && RATINGS.map(String).includes(picked.key)) {
+        const look = entries[picked.index]?.look;
+        if (look) {
+          highlighted = look.name;
+          rate(look.name, rated[look.name] === Number(picked.key) ? null : Number(picked.key));
+        }
+        continue;
+      }
+      highlighted = null;
       const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
       if (!entry || entry.disabled) continue;
       if (entry.look && entry.look.name === current) return {};

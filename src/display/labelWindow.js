@@ -17,6 +17,8 @@ const WORDS_COLOR = '0xd5dbe5';
 const LIT_BOXES = { done: [0x9e, 0xe6, 0xa0], failed: [0xff, 0x7b, 0x72] };
 const KEY_ROOM = 1.7;
 const KEY_COLUMNS = 4;
+// Where the rating and the name of what the keys can change start, in font sizes
+const TARGET_ROOMS = [8.5, 13];
 // The preset panel's: its name, the room before a fact, and its bars and swatches, in font sizes
 const TITLE_COLOR = '0xffd166';
 const FACT_ROOM = 6;
@@ -97,6 +99,7 @@ export function boxPiece(boxes, height, line) {
 // [kind, name] a look's, and with 'shuffle' as its fourth the icon after the name (after the kind for random); ['fps', number, name] a frame rate, its digits under the others' and the name dimmed (kind
 // null under the first); ['usage', { cpu, gpu, memory }] the machine's figures after their words, each in a room of its own
 // ['keys', [{ text, lit }], words] keys and what they do, a lit one in a box
+// ['target', name, text, { rating, chosen }] what the keys can change, the one they do marked
 // ['title', text]; ['fact', name, text, color]; ['bar', name, share, text] with a bar filled by its share (0 to 1);
 // ['swatches', name, [#rrggbb]]
 function piecesOf(line, sizes) {
@@ -105,6 +108,11 @@ function piecesOf(line, sizes) {
     const room = Math.round(sizes.font * KEY_ROOM);
     const keys = value.map(({ text, lit }, index) => ({ text, color: lit ? LIT_TEXT : KEY_COLOR, x: index * room + Math.round(sizes.font * 0.4), box: LIT_BOXES[lit] }));
     return [...keys, { text: note, color: WORDS_COLOR, x: value.length ? room * KEY_COLUMNS + sizes.gap : 0 }];
+  }
+  if (kind === 'target') {
+    const color = mark.chosen ? KEY_COLOR : DIM_COLOR;
+    return [...(mark.chosen ? [{ text: '>', color, x: 0 }] : []), { text: value, color, x: Math.round(sizes.font * 0.9) },
+      { text: mark.rating, color, x: Math.round(sizes.font * TARGET_ROOMS[0]) }, { text: note, color: mark.chosen ? WORDS_COLOR : DIM_COLOR, x: Math.round(sizes.font * TARGET_ROOMS[1]) }];
   }
   if (kind === 'title') return [{ text: value, color: TITLE_COLOR, x: 0 }];
   if (kind === 'fact' || kind === 'bar' || kind === 'swatches') {

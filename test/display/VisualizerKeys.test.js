@@ -7,6 +7,9 @@ import { configureFocusKeys, FocusKeys } from '../../src/display/FocusKeys.js';
 import { VisualizerKeys } from '../../src/display/daemon/VisualizerKeys.js';
 import { connect } from '../../src/display/x11.js';
 import { PresetPanel, presetLines } from '../../src/display/daemon/PresetPanel.js';
+import { KeyTargets, TARGET_SETTING } from '../../src/display/daemon/KeyTargets.js';
+import { readGlavaRatings, rateGlava } from '../../src/visualizer/glavaRatings.js';
+import { STYLE_RATINGS } from '../../src/visualizer/lookRatings.js';
 import { KeysPanel } from '../../src/display/daemon/KeysPanel.js';
 import { PRESET_RATINGS } from '../../src/visualizer/presetRatings.js';
 import { randomModes, withRandomMode } from '../../src/visualizer/random.js';
@@ -19,13 +22,13 @@ const press = (key, { shifted = false, plain = key } = {}) => ({ key, shifted, p
 
 describe('VisualizerKeys', () => {
   let preset, shown;
-  let daemon, keys, calls, stored, workspaces, windows, drawn, render, leave;
+  let service, daemon, keys, calls, stored, workspaces, windows, drawn, render, leave;
   beforeEach(() => {
     drawn = [];
     shown = { preset: 'a', rating: null };
     windows = { show: async (monitor, image) => { drawn.push(['show', monitor.name, image.lit]); }, update: async (monitor, image) => { drawn.push(['draw', monitor.name, image.lit]); },
       hide: async name => { drawn.push(['hide', name]); }, close: async () => { drawn.push(['close']); } };
-    render = async lines => ({ width: 100, lit: lines.flatMap(([, list]) => list).filter(key => key.lit).map(key => `${key.id} ${key.lit}`).join() });
+    render = async lines => ({ width: 100, lit: lines.filter(([kind]) => kind === 'keys').flatMap(([, list]) => list).filter(key => key.lit).map(key => `${key.id} ${key.lit}`).join() });
     calls = [];
     stored = {};
     workspaces = [{ output: 'DP-1', focused: false }, { output: 'DP-2', focused: true }];
@@ -50,7 +53,9 @@ describe('VisualizerKeys', () => {
       },
       enqueue: fn => fn(), writeState: async () => calls.push(['state'])
     };
+    service = name => ({ [name]: async (...given) => { calls.push([name, ...given]); } });
     keys = new VisualizerKeys(daemon, {
+      targets: new KeyTargets(daemon, { rating: { ...service('keep'), ...service('skip') }, display: { ...service('next'), ...service('prev') } }),
       keys: options => { leave = options.onLeave; return { start() {}, stop() {} }; }, panel: options => new KeysPanel(daemon, { ...options, windows, render, litMs: 20 }),
       preset: () => (preset = new PresetPanel(daemon, { windows, render: async lines => ({ width: 100, lit: lines[0][1] }) })), run: async () => JSON.stringify(workspaces)
     });
@@ -62,19 +67,23 @@ describe('VisualizerKeys', () => {
   };
 
   it('steps presets for every monitor, or the focused one alone when it has its own', async () => {
-    const [[, next], hold] = await did('N', { shifted: true, plain: 'n' });
+    const [[, next], hold] = await did('L', { shifted: true, plain: 'l' });
     expect(next).to.not.equal('subtle');
     expect(hold).to.deep.equal(['hold', next]);
     daemon.visualizers.settings.preset = next;
-    expect((await did('P', { shifted: true, plain: 'p' }))[0]).to.deep.equal(['preset', 'subtle']);
+    expect((await did('H', { shifted: true, plain: 'h' }))[0]).to.deep.equal(['preset', 'subtle']);
     daemon.visualizers.assignedPresets = { 'DP-2': 'subtle' };
-    expect(await did('N', { shifted: true, plain: 'n' })).to.deep.equal([['own', 'DP-2', next]]);
+    expect(await did('L', { shifted: true, plain: 'l' })).to.deep.equal([['own', 'DP-2', next]]);
     // A preset with lyrics goes on to another with them
     daemon.visualizers.assignedPresets = { 'DP-2': 'lyrics' };
-    expect(await did('N', { shifted: true, plain: 'n' })).to.deep.equal([['own', 'DP-2', 'lyrics-only']]);
+    expect(await did('L', { shifted: true, plain: 'l' })).to.deep.equal([['own', 'DP-2', 'lyrics-only']]);
+    // The ones without lyrics chosen: back to those
+    stored[TARGET_SETTING] = 'preset';
+    expect((await did('L', { shifted: true, plain: 'l' }))[0][2]).to.not.match(/^lyrics/);
+    delete stored[TARGET_SETTING];
     daemon.visualizers.assignedPresets = { 'DP-2': 'subtle' };
     stored[PRESET_RATINGS] = { [next]: 0 };
-    expect((await did('N', { shifted: true, plain: 'n' }))[0][2]).to.not.equal(next);
+    expect((await did('L', { shifted: true, plain: 'l' }))[0][2]).to.not.equal(next);
   });
 
   it('rates the preset, and with Shift the projectM one, and says so in a notification without the label', async () => {
@@ -88,11 +97,92 @@ describe('VisualizerKeys', () => {
     expect(notifications.at(-1).at(-1)).to.equal('projectM a rated 3 of 3');
   });
 
+  describe('what J and K choose', () => {
+    const shift = letter => did(letter, { shifted: true, plain: letter.toLowerCase() });
+    const gallery = [{ name: 'bars-a', module: 'bars', options: { bloom: 5 }, palette: null }, { name: 'bars-b', module: 'bars', options: { bloom: 9 }, palette: null }];
+    const styles = names => names.map(name => ({ name, hardToReadWith: [] }));
+    let picked;
+    beforeEach(() => {
+      picked = {};
+      daemon.infoLabel = { presets: gallery, optionsOn: () => ({ preset: 'lyrics', live: {} }), loadGallery: async () => {}, glavaOn: () => [] };
+      daemon.visualizers.settings.preset = 'lyrics';
+      daemon.visualizers.setLive = async change => calls.push(['live', change.instance, change.changes.bars.bloom]);
+      daemon.styles = {
+        get picked() { return picked; }, catalog: async () => ({ backgrounds: { names: [], styles: [] }, styles: { colors: styles(['neon', 'gold']), lettering: styles(['plain', 'serif']), words: styles(['flickering', 'sweep']) } }),
+        pick: async given => { calls.push(['styles', given]); picked = Object.fromEntries(Object.entries(given).filter(([, name]) => name)); return picked; }
+      };
+      daemon.screenOn = () => ({ media: { id: 7, source: 'local', original_name: 'Sea.jpg' } });
+      daemon.database.getLatestRating = () => ({ rating: 2 });
+    });
+    const rows = () => keys.rowsOn('DP-2').filter(([kind]) => kind === 'target').map(([, label, now, { rating, chosen }]) => `${chosen ? '> ' : ''}${label}: ${now}, ${rating}`);
+
+    it('lists the six with what shows and its rating, and remembers the one chosen', async () => {
+      expect(rows()).to.have.lengthOf(6);
+      expect(rows().slice(0, 2)).to.deep.equal(['preset: none shown, -', '> lyrics preset: lyrics, -']);
+      expect(rows().slice(3)).to.deep.equal(['projectM: a, -', 'styles: as preset, -', 'wallpaper: #7 Sea.jpg, 2 of 3']);
+      expect(rows()[2]).to.match(/^GLava: bars-a \(changed\), -$/);
+      notifications.length = 0;
+      await shift('J');
+      expect(stored[TARGET_SETTING]).to.match(/^glava:/);
+      expect(notifications.at(-1).at(-1)).to.match(/^The keys change: GLava/);
+      await shift('K');
+      await shift('K');
+      await shift('K');
+      expect(stored[TARGET_SETTING]).to.equal('wallpaper');
+      // Another GLava visualizer's name after a preset change: still GLava's; one not there at all: the preset shown
+      stored[TARGET_SETTING] = 'glava:gone';
+      expect(rows()[2]).to.match(/^> GLava/);
+      daemon.infoLabel.presets = [];
+      expect(rows()[1]).to.match(/^> lyrics preset/);
+    });
+
+    it('steps and rates GLava\'s presets, in the file of its gallery', async () => {
+      stored[TARGET_SETTING] = 'glava:';
+      const [[kind, , bloom]] = await shift('L');
+      expect([kind, bloom]).to.deep.equal(['live', 9]);
+      await did('3');
+      expect(readGlavaRatings()).to.deep.equal({ 'bars-a': 3 });
+      rateGlava('bars-b', 0);
+      expect(await shift('L')).to.deep.equal([]);
+      rateGlava('bars-a', null);
+      rateGlava('bars-b', null);
+    });
+
+    it('steps the styles through the sets and the combinations rated, and rates the one shown', async () => {
+      stored[TARGET_SETTING] = 'styles';
+      // Nothing of its own to rate yet
+      await did('2');
+      expect(stored[STYLE_RATINGS]).to.equal(undefined);
+      expect(await shift('L')).to.deep.equal([['styles', { colors: 'neon', lettering: 'plain', words: 'flickering' }]]);
+      await did('2');
+      expect(stored[STYLE_RATINGS]).to.deep.equal({ 'neon,plain,flickering': 2 });
+      expect(rows()[4]).to.equal('> styles: neon, 2 of 3');
+      stored[STYLE_RATINGS]['gold,-,sweep'] = 1;
+      expect(await shift('L')).to.deep.equal([['styles', { colors: 'gold', lettering: null, words: 'sweep' }]]);
+      expect(await shift('L')).to.deep.equal([['styles', { colors: null, lettering: null, words: null }]]);
+    });
+
+    it('steps projectM and the wallpaper, and rates both, the wallpaper outside the daemon\'s queue', async () => {
+      stored[TARGET_SETTING] = 'projectm';
+      expect(await shift('H')).to.deep.equal([['projectm', { instance: 'milk', command: 'previous' }]]);
+      expect(await did('1')).to.deep.equal([['projectm', { instance: 'milk', command: 'rate', rating: 1, file: '/p/a.milk' }]]);
+      stored[TARGET_SETTING] = 'wallpaper';
+      daemon.enqueue = () => { throw new Error('queued'); };
+      expect(await shift('L')).to.deep.equal([['next', { monitor: 'DP-2' }]]);
+      expect(await shift('H')).to.deep.equal([['prev', { monitor: 'DP-2' }]]);
+      expect(await did('3')).to.deep.equal([['keep', 3, { monitor: 'DP-2', expect: 7 }]]);
+      // It works, and alone, with the visualizer off
+      daemon.visualizers.active = false;
+      expect(await did('0')).to.deep.equal([['skip', { monitor: 'DP-2', expect: 7 }]]);
+      expect(rows()).to.deep.equal(['> wallpaper: #7 Sea.jpg, 2 of 3']);
+    });
+  });
+
   it('switches what is random on and off, each apart, and sets how often', async () => {
     const shift = letter => did(letter, { shifted: true, plain: letter.toLowerCase() });
     const words = () => keys.rowsOn('DP-2').map(([, text]) => text).filter(text => text.startsWith('random ') && text.includes(':'));
     expect(words()).to.deep.equal(['random backdrop presets: off', 'random lyrics presets: off', 'random GLava presets: off', 'random styles: off']);
-    expect(await shift('L')).to.deep.equal([['random', 'from', 'lyrics'], ['random', 'presets', 'song']]);
+    expect(await shift('Y')).to.deep.equal([['random', 'from', 'lyrics'], ['random', 'presets', 'song']]);
     expect(words()).to.deep.equal(['random backdrop presets: off', 'random lyrics presets: every song', 'random GLava presets: off', 'random styles: with each preset']);
     expect(await shift('M')).to.deep.equal([['random', 'presets', 1]]);
     // To the other group, as often
@@ -115,7 +205,7 @@ describe('VisualizerKeys', () => {
 
   it('switches the random presets of a monitor with its own alone', async () => {
     daemon.visualizers.assignedPresets = { 'DP-2': 'subtle' };
-    expect(await did('L', { shifted: true, plain: 'l' })).to.deep.equal([['random', 'from', 'lyrics'], ['random', 'presets', 'song', 'DP-2']]);
+    expect(await did('Y', { shifted: true, plain: 'y' })).to.deep.equal([['random', 'from', 'lyrics'], ['random', 'presets', 'song', 'DP-2']]);
     daemon.visualizers.assignedPresets = {};
     expect(await did('M', { shifted: true, plain: 'm' })).to.deep.equal([['random', 'presets', 1, 'DP-2']]);
     expect(await did('O', { shifted: true, plain: 'o' })).to.deep.equal([['random', 'presets', 'off', 'DP-2']]);
@@ -123,12 +213,12 @@ describe('VisualizerKeys', () => {
 
   it('does nothing for other keys, a monitor that is off, the visualizer off, or with display.keys off', async () => {
     expect(await did('x')).to.deep.equal([]);
-    for (const small of ['n', 'p', 'r', 'm', 'o', 'b', 'l', 'g', 's', 'q', 'Escape']) expect(await did(small)).to.deep.equal([]);
+    for (const small of ['h', 'j', 'k', 'n', 'p', 'r', 'm', 'o', 'b', 'l', 'g', 's', 'q', 'Escape']) expect(await did(small)).to.deep.equal([]);
     daemon.monitorsOff.add('DP-2');
-    expect(await did('N', { shifted: true, plain: 'n' })).to.deep.equal([]);
+    expect(await did('L', { shifted: true, plain: 'l' })).to.deep.equal([]);
     daemon.monitorsOff.clear();
     daemon.visualizers.active = false;
-    expect(await did('N', { shifted: true, plain: 'n' })).to.deep.equal([]);
+    expect(await did('L', { shifted: true, plain: 'l' })).to.deep.equal([]);
     daemon.config = { get: () => ({ display: { keys: false } }) };
     await did('?');
     expect(drawn).to.deep.equal([]);
@@ -182,8 +272,8 @@ describe('VisualizerKeys', () => {
     });
 
     it('lists only what would do something there', () => {
-      const ids = () => keys.rowsOn('DP-2').flatMap(([list]) => list.map(key => key.id));
-      expect(ids()).to.deep.equal(['F1', 'I', 'N', 'P', '0', '1', '2', '3', 'shift+0', 'shift+1', 'shift+2', 'shift+3', 'B', 'L', 'G', 'S', 'R', 'M', 'O', '?', 'q']);
+      const ids = () => keys.rowsOn('DP-2').flatMap(([list]) => (Array.isArray(list) ? list.map(key => key.id) : []));
+      expect(ids()).to.deep.equal(['J', 'K', 'H', 'L', '0', '1', '2', '3', 'F1', 'I', 'shift+0', 'shift+1', 'shift+2', 'shift+3', 'B', 'Y', 'G', 'S', 'R', 'M', 'O', '?', 'q']);
       daemon.visualizers.describe = () => [];
       shown = null;
       expect(ids()).to.not.include.members(['shift+0', 'I']);
@@ -226,6 +316,7 @@ describe('VisualizerKeys', () => {
   });
 
   describe('the panel about the projectM preset', () => {
+    const infoRow = monitor => keys.rowsOn(monitor).find(([list]) => list[0]?.id === 'I')[1];
     const info = () => did('I', { shifted: true, plain: 'i' });
     const update = async () => { drawn = []; await preset.update(); return drawn; };
 
@@ -236,8 +327,8 @@ describe('VisualizerKeys', () => {
       await did('Escape');
       await did('q');
       expect(drawn).to.deep.equal([['show', 'DP-2', 'a']]);
-      expect(keys.rowsOn('DP-2')[1][1]).to.equal('hide backdrop media info');
-      expect(keys.rowsOn('DP-1')[1][1]).to.equal('backdrop media info');
+      expect(infoRow('DP-2')).to.equal('hide backdrop media info');
+      expect(infoRow('DP-1')).to.equal('backdrop media info');
       workspaces = [{ output: 'DP-1', focused: true }];
       await info();
       await preset.drawing;
@@ -285,10 +376,10 @@ describe('VisualizerKeys', () => {
       expect(preset.about('DP-2')).to.have.property('projectm');
       shown = null;
       expect([preset.about('DP-1'), preset.about('DP-2')]).to.deep.equal([null, { media }]);
-      expect(preset.lines('DP-2').map(line => line[1])).to.deep.equal(['#7  Sea.jpg', 'rating', 'file', 'measures']);
+      expect(preset.lines('DP-2').map(line => line[1])).to.deep.equal(['#7  Sea.jpg', 'your rating', 'file', 'measures']);
       measure = { brightness: 0.1, contrast: 0.2, dark: 0, color: 0.6, detail: 0.05, symmetry: 0.7, motion: null, jerk: null, colors: ['#102030'] };
       const lines = preset.lines('DP-2');
-      expect(lines[1]).to.deep.equal(['fact', 'rating', '3 of 3']);
+      expect(lines[1]).to.deep.equal(['fact', 'your rating', '3 of 3']);
       expect(lines[3]).to.deep.equal(['fact', 'looks', 'dark, colorful']);
       expect(lines.slice(4).map(line => line.slice(0, 2).join(' '))).to.deep.equal(['swatches colors', 'bar brightness', 'bar contrast', 'bar dark', 'bar color', 'bar detail', 'bar symmetry']);
       expect(lines.find(line => line[1] === 'color').slice(2)).to.deep.equal([0.5, '0.6']);
@@ -301,11 +392,11 @@ describe('VisualizerKeys', () => {
     it('says what is known, and only that', () => {
       const numbers = { brightness: 0.4082, motion: 0.5, jerk: 0, rated: 5, flashes: 0.1667, frame_ms: 12.11, load_ms: 189, copies: 1 };
       expect(presetLines({ preset: 'x'.repeat(60), rating: 2, traits: ['calm', 'dark'], colors: ['#102030'], numbers })).to.deep.equal([
-        ['title', `${'x'.repeat(47)}…`], ['fact', 'rating', '2 of 3'], ['fact', 'in its file', '5 of 5', '0x5fff5f'], ['fact', 'traits', 'calm, dark'], ['swatches', 'colors', ['#102030']],
+        ['title', `${'x'.repeat(47)}…`], ['fact', 'your rating', '2 of 3'], ['fact', 'community', '5 of 5', '0x5fff5f'], ['fact', 'traits', 'calm, dark'], ['swatches', 'colors', ['#102030']],
         ['bar', 'brightness', 0.4082, '0.408'], ['bar', 'motion', 1, '0.5'], ['bar', 'jerk', 0, '0'], ['fact', 'flashes', '0.167 a second'], ['fact', 'frame', '12.1 ms'], ['fact', 'load', '189 ms']
       ]);
-      expect(presetLines({ preset: 'a', rating: 0, numbers: null })).to.deep.equal([['title', 'a'], ['fact', 'rating', 'skipped'], ['fact', 'analysis', 'none (milkglass --analyze)']]);
-      expect(presetLines({ preset: 'a', rating: null, numbers: { rated: -1 } })).to.deep.equal([['title', 'a'], ['fact', 'rating', 'not rated']]);
+      expect(presetLines({ preset: 'a', rating: 0, numbers: null })).to.deep.equal([['title', 'a'], ['fact', 'your rating', 'skipped'], ['fact', 'analysis', 'none (milkglass --analyze)']]);
+      expect(presetLines({ preset: 'a', rating: null, numbers: { rated: -1 } })).to.deep.equal([['title', 'a'], ['fact', 'your rating', 'not rated']]);
     });
   });
 });

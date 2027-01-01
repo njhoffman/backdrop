@@ -611,12 +611,29 @@ A preset can be rated 0 to 3 (`presetRatings.js`, the setting `preset_ratings`):
 preset in the menu's grid, or the keys below. Random presets take one rated 3 five times as often as one rated 1, one not rated twice as often, and
 never one rated 0; `--next`, `--previous` and the keys pass that by. Picked by name it always shows.
 
+Your ratings of the other looks are apart from it (`lookRatings.js`), and weigh their random picks likewise:
+
+| What | Kept in | Also rated with |
+| --- | --- | --- |
+| GLava presets | `~/.config/glava/gallery/ratings.tsv`, glava-gallery's file, as the preset in its own colors (`glavaRatings.js`) | `visualizer rate VALUE glava:NAME`, 0 to 3 in the menu's gallery, glava-gallery |
+| styles of the lyric text, each combination of the three kinds | the setting `style_ratings`, as `colors,lettering,words` with `-` for the preset's own | `visualizer rate VALUE style:NAME`, a set's name or such a combination |
+| projectM presets | milkglass's `ratings` | `visualizer projectm`, the menu, the web page, milkglass-gallery |
+| wallpapers | `ratings` in the database | `keep`, `skip` |
+
+Random styles are half the time one of the combinations rated 1 to 3, where there are some. The rating a projectM preset's own file
+gives is the community's: the `I` panel shows it under that name beside yours, and nothing of yours changes it.
+
 With `display.keys` (the default), keys work on an empty workspace (`daemon/VisualizerKeys.js`), for the monitor whose workspace has the focus: `?` opens
-a panel of the keys there are, `N` and `P` show the next and previous preset, `0` to `3` rate the preset and with Shift the projectM preset (0 skips it for
-good), and `B`, `L`, `G` and `S` switch on and off what is random: backdrop presets (of all groups), lyrics presets, GLava presets and styles (with each preset while
+a panel of the keys there are, `J` and `K` choose what the keys change (`daemon/KeyTargets.js`), `H` and `L` show the one before and the next of it, `0` to `3` rate it and with Shift the
+projectM preset (0 skips it for good), and `B`, `Y`, `G` and `S` switch on and off what is random: backdrop presets (of all groups), lyrics presets, GLava presets and styles (with each preset while
 those are random, else by themselves). `R` and `M` have what is on change with every song or every minute (the presets when nothing is), and `O`
 stops all of it. `F1` turns the info label off and on again (always, or as it was last), kept in the config file. The panel says beside each how often it changes. Letters take Shift, so that none is hit by chance. A monitor with a
 preset of its own changes alone. What a key did is on the info label, or in a notification without one.
+
+What the keys change is one of these there: the preset (without lyrics), the lyrics preset, the GLava preset (one for each GLava visualizer shown), the projectM
+preset, the styles (through the sets, the combinations rated and the preset's own) and the wallpaper, whose 0 moves it to the trash as `backdrop skip` does
+(`backdrop undo` brings it back). The panel lists them with what shows, your rating and the one chosen marked. The choice is kept (the setting
+`keys_target`); until one is made, or where it does not show, it is the preset of the group shown. The wallpaper's keys work with the visualizer off too.
 
 The panel (`daemon/KeysPanel.js`) is drawn and shown as the info label is, in the middle of the monitor, and lists only what would do something there. It stays
 open while keys are pressed: the key's letter or number is lit in a box while its action runs and 0.3 s more, red when nothing came of it. Escape, Ctrl-[, `q` or

@@ -6,7 +6,7 @@ export const LIT_MS = 300;
 // The panel of keys, drawn as the info label is, in the middle of a monitor: each key with what it does, and the one pressed lit
 // while it is done (red when nothing came of it). For a Daemon (passed in); VisualizerKeys opens, closes and lights it.
 export class KeysPanel {
-  // rows(monitor): its lines, as [[{ id, text }], words]
+  // rows(monitor): its lines, as [[{ id, text }], words], or a line of renderLabel's
   constructor(daemon, { rows, windows = new LabelWindows({ title: 'backdrop keys', middle: true }), render = renderLabel, litMs = LIT_MS }) {
     Object.assign(this, { daemon, rows, windows, render, litMs });
     this.monitor = null;
@@ -33,7 +33,7 @@ export class KeysPanel {
   }
 
   image(monitor, litOf = id => (this.lit?.id === id ? (this.lit.failed ? 'failed' : 'done') : null)) {
-    const lines = this.rows(monitor.name).map(([keys, words]) => ['keys', keys.map(key => ({ ...key, lit: litOf(key.id) })), words]);
+    const lines = this.rows(monitor.name).map(row => (typeof row[0] === 'string' ? row : ['keys', row[0].map(key => ({ ...key, lit: litOf(key.id) })), row[1]]));
     return this.render(lines, monitor, { minWidth: this.width });
   }
 

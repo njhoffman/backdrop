@@ -1,15 +1,16 @@
 import { execFile } from 'node:child_process';
 import { readGlavaVersion } from '../../visualizer/GlavaVisualizer.js';
 import { presetChanges, presetOf, readPresets } from '../../visualizer/galleryPresets.js';
-import { RANDOM_FROM, RANDOM_GALLERIES, RANDOM_SETTING, WITH_PRESET, pickOther, randomModes, randomName, randomValue, withRandomMode } from '../../visualizer/random.js';
+import { RANDOM_FROM, RANDOM_GALLERIES, RANDOM_SETTING, WITH_PRESET, randomModes, randomName, randomValue, withRandomMode } from '../../visualizer/random.js';
 import { pickRated, readRatings } from '../../visualizer/presetRatings.js';
+import { ratingsOf } from '../../visualizer/lookRatings.js';
 import { instanceLook, lookInstances, mainLive, presetKind, presetsOf, sameKind } from '../../visualizer/settings.js';
 import { styleWords } from '../../visualizer/styles.js';
 import { reservedPresets } from './Screensaver.js';
 
 const MINUTE_MS = 60_000;
 
-const installedGlava = () => readGlavaVersion((file, args) => new Promise((resolve, reject) => {
+export const installedGlava = () => readGlavaVersion((file, args) => new Promise((resolve, reject) => {
   execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
 }));
 
@@ -208,7 +209,7 @@ export class Randomizer {
     const picked = [];
     for (const instance of names) {
       const look = instanceLook(section, options(), instance);
-      const name = pickOther(looks.map(item => item.name), presetOf(look, looks)?.name, this.random);
+      const name = pickRated(looks.map(item => item.name), presetOf(look, looks)?.name, ratingsOf(daemon.database, 'glava'), this.random);
       const chosen = looks.find(item => item.name === name);
       if (!chosen) continue;
       await visualizers.setLive({ instance, changes: presetChanges(chosen, look, looks) });

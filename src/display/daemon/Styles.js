@@ -1,4 +1,5 @@
 import { pageSleeveVersion, sleeveCommand } from '../../visualizer/sleeveVersion.js';
+import { ratingsOf } from '../../visualizer/lookRatings.js';
 import { instanceRaw, lookInstances } from '../../visualizer/settings.js';
 import { STYLE_KINDS, STYLES_SETTING, backgroundStyle, knownPicks, randomStyles, readLyricStyles, styleChanges, withoutKinds } from '../../visualizer/styles.js';
 
@@ -38,7 +39,7 @@ export class Styles {
     const catalog = await this.catalog();
     const before = this.picked;
     if (!catalog && (picks === 'random' || STYLE_KINDS.some(kind => picks?.[kind]))) throw new Error('styles need sleeve 0.118.0 or later');
-    const asked = picks === 'random' ? randomStyles(catalog, before, { background: this.background(catalog, preset), random: this.random }) : picks;
+    const asked = picks === 'random' ? randomStyles(catalog, before, { background: this.background(catalog, preset), random: this.random, ratings: ratingsOf(database, 'style') }) : picks;
     const kinds = Object.keys(asked ?? {});
     for (const kind of kinds) {
       if (!STYLE_KINDS.includes(kind)) throw new Error(`styles are of ${STYLE_KINDS.join(', ')}, not ${kind}`);

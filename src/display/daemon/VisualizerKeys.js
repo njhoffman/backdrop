@@ -1,27 +1,30 @@
 import { notifyKeys } from '../../utils/notify.js';
-import { ratePreset, ratingWords, readRatings, stepRated } from '../../visualizer/presetRatings.js';
+import { ratingWords } from '../../visualizer/presetRatings.js';
 import { RANDOM_FROM_WORDS, WITH_PRESET, randomModeOf, randomWords } from '../../visualizer/random.js';
-import { presetsOf, sameKind } from '../../visualizer/settings.js';
 import { FocusKeys } from '../FocusKeys.js';
 import { run as defaultRun } from '../Monitors.js';
+import { KeyTargets } from './KeyTargets.js';
 import { KeysPanel } from './KeysPanel.js';
 import { PresetPanel } from './PresetPanel.js';
-import { reservedPresets } from './Screensaver.js';
 
 // What changes by itself, a switch each: two of them the presets, by which group those are of
-const RANDOM_KEYS = { B: 'all', L: 'lyrics', G: 'glava', S: 'styles' };
+const RANDOM_KEYS = { B: 'all', Y: 'lyrics', G: 'glava', S: 'styles' };
 const EVERY_KEYS = { R: 'song', M: 1 };
 const RATINGS = [0, 1, 2, 3];
+const NAME_LENGTH = 44;
+const LABEL_LENGTH = 15;
 const CLOSING = ['Escape', 'q'];
+const short = (name, length = NAME_LENGTH) => (name.length > length ? `${name.slice(0, length - 1).trimEnd()}…` : name);
+const capital = text => `${text[0].toUpperCase()}${text.slice(1)}`;
 
 // The keys of the visualizer, for a Daemon (passed in), on an empty workspace (FocusKeys): ? a panel of the keys there are (KeysPanel), which
-// Escape, Ctrl-[, q or ? closes, I what is known of the projectM preset or the wallpaper (PresetPanel) until I is pressed again, F1 the info label on and off, N and P the next and previous preset of its group, 0 to 3 a rating for the preset, with Shift for the projectM
-// preset. B, L, G and S switch on and off what changes by itself: backdrop presets, those with lyrics, GLava's and the styles of the
+// Escape, Ctrl-[, q or ? closes, I what is known of the projectM preset or the wallpaper (PresetPanel) until I is pressed again, F1 the info label on and off, J and K choose what is changed there (KeyTargets), H and L go to the
+// one before and the next of it, and 0 to 3 rate it, with Shift the projectM preset whatever is chosen. B, Y, G and S switch on and off what changes by itself: backdrop presets, those with lyrics, GLava's and the styles of the
 // lyric text; R and M have it change with every song or every minute, and O stops all of it. Letters take Shift, so that none is hit by chance. They are for
 // the focused monitor: its own preset when it has one, else the one for every monitor. display.keys: false turns them off.
 export class VisualizerKeys {
-  constructor(daemon, { keys = options => new FocusKeys(options), panel = options => new KeysPanel(daemon, options), preset = () => new PresetPanel(daemon), run = defaultRun } = {}) {
-    Object.assign(this, { daemon, run });
+  constructor(daemon, { keys = options => new FocusKeys(options), panel = options => new KeysPanel(daemon, options), preset = () => new PresetPanel(daemon), targets = new KeyTargets(daemon), run = defaultRun } = {}) {
+    Object.assign(this, { daemon, run, targets });
     this.busy = false;
     // How often what is switched on changes: as what was on last
     this.every = 'song';
@@ -49,15 +52,22 @@ export class VisualizerKeys {
   // What the panel lists on a monitor: [[{ id, text }], words]. Only what would do something there
   rowsOn(monitor) {
     const close = [[{ id: '?', text: '?' }, { id: 'q', text: 'q' }], 'or Escape, Ctrl-[: close this'];
-    if (!this.daemon.visualizers.active) return [[[], 'The visualizer is off'], close];
     const key = text => ({ id: text, text });
+    const targets = this.targets.on(monitor);
+    const chosen = this.targets.chosen(monitor, targets);
+    const change = chosen ? [
+      ['title', 'What the keys change'],
+      ...targets.map(target => ['target', short(target.label, LABEL_LENGTH), short(target.now ?? 'none shown'), { rating: target.rating === null ? '-' : target.rating === 0 ? 'skipped' : `${target.rating} of 3`, chosen: target === chosen }]),
+      ...(targets.length > 1 ? [[[key('J'), key('K')], 'choose what to change']] : []),
+      [[key('H'), key('L')], `previous, next ${chosen.label}`],
+      [RATINGS.map(rating => key(String(rating))), `rate the ${chosen.label}, 0 ${chosen.id === 'wallpaper' ? 'moves it to the trash' : 'skips it'}`]
+    ] : [];
+    if (!this.daemon.visualizers.active) return [...change, [[], 'The visualizer is off'], close];
     return [
+      ...change,
       [[key('F1')], `info label: ${this.labelMode === 'change' ? 'on change' : this.labelMode}`],
       ...(this.preset.about(monitor) || this.preset.monitor === monitor ? [[[key('I')], `${this.preset.monitor === monitor ? 'hide ' : ''}backdrop media info`]] : []),
-      [[key('N')], 'next preset'],
-      [[key('P')], 'previous preset'],
-      [RATINGS.map(rating => key(String(rating))), 'rate the preset'],
-      ...(this.projectmOn(monitor) ? [[RATINGS.map(rating => ({ id: `shift+${rating}`, text: String(rating) })), 'with Shift: rate the projectM preset, 0 skips it']] : []),
+      ...(chosen?.id !== 'projectm' && this.targets.projectmOn(monitor) ? [[RATINGS.map(rating => ({ id: `shift+${rating}`, text: String(rating) })), 'with Shift: rate the projectM preset, 0 skips it']] : []),
       ...Object.keys(RANDOM_KEYS).map(letter => [[key(letter)], `random ${this.randomOn(monitor, letter).words}`]),
       [[key('R'), key('M')], 'random every song, every minute'],
       [[key('O')], 'nothing random'],
@@ -75,15 +85,21 @@ export class VisualizerKeys {
     this.busy = true;
     try {
       const monitor = await this.focused(press);
-      // The preset panel closes also once there is no preset
-      if (!monitor || (!this.daemon.visualizers.active && !(found.id === 'I' && this.preset.isOpen))) return;
+      // The wallpaper has its keys without the visualizer, and the preset panel closes also once there is no preset
+      if (!monitor || (!this.daemon.visualizers.active && !found.target && !(found.id === 'I' && this.preset.isOpen))) return;
+      const target = found.target ? this.targets.chosen(monitor) : null;
+      if (found.target && !target) return;
       // It goes where the keys do
       if (this.panel.isOpen && this.panel.monitor !== monitor) this.panel.open(monitor);
-      await this.panel.light(found.id, () => this.daemon.enqueue(async () => {
-        const did = await found.action(monitor);
-        await this.daemon.writeState();
-        return did;
-      }));
+      await this.panel.light(found.id, async () => {
+        // What goes through the daemon's own queue must not wait in it
+        if (target?.outside && found.id !== 'J' && found.id !== 'K') return found.action(monitor, target);
+        return this.daemon.enqueue(async () => {
+          const did = await found.action(monitor, target);
+          await this.daemon.writeState();
+          return did;
+        });
+      });
     } catch (error) {
       this.daemon.logger.warn('Visualizer key failed', { key: press.key, error: error.message });
     } finally {
@@ -94,14 +110,17 @@ export class VisualizerKeys {
   async togglePanel(press) {
     const monitor = await this.focused(press);
     if (!monitor || this.panel.monitor === monitor) return this.panel.close();
+    // GLava's presets are not read yet with the label off
+    await this.daemon.infoLabel?.loadGallery?.();
     return this.panel.open(monitor);
   }
 
   // { id, action(monitor) } for a key, by its id in the panel; the action answers false when there was nothing to do
   actionOf({ key, shifted, plain }) {
     if (shifted && /^[0-3]$/.test(plain)) return { id: `shift+${plain}`, action: monitor => this.rateProjectm(monitor, Number(plain)) };
-    if (/^[0-3]$/.test(key)) return { id: key, action: monitor => this.rate(monitor, Number(key)) };
-    if (key === 'N' || key === 'P') return { id: key, action: monitor => this.step(monitor, key === 'N' ? 1 : -1) };
+    if (/^[0-3]$/.test(key)) return { id: key, target: true, action: (monitor, target) => this.rate(target, Number(key)) };
+    if (key === 'H' || key === 'L') return { id: key, target: true, action: (monitor, target) => this.step(target, key === 'L' ? 1 : -1) };
+    if (key === 'J' || key === 'K') return { id: key, target: true, action: monitor => this.choose(monitor, key === 'J' ? 1 : -1) };
     if (Object.hasOwn(RANDOM_KEYS, key ?? '')) return { id: key, action: monitor => this.switchRandom(monitor, key) };
     if (Object.hasOwn(EVERY_KEYS, key ?? '')) return { id: key, action: monitor => this.randomEvery(monitor, EVERY_KEYS[key]) };
     if (key === 'F1') return { id: key, action: () => this.toggleLabel() };
@@ -139,46 +158,31 @@ export class VisualizerKeys {
     return found && !this.daemon.monitorsOff?.has(found.name) ? found.name : null;
   }
 
-  // The preset a monitor shows, and whether it is its own
-  shownOn(monitor) {
-    const { visualizers, screensaver } = this.daemon;
-    const own = screensaver?.active ? undefined : visualizers.assignedPresets[monitor];
-    return { own: own !== undefined, preset: own ?? visualizers.autoMonitorPresets?.[monitor] ?? visualizers.settings?.preset ?? null };
+  // J and K: said in a notification where the panel does not show it
+  choose(monitor, delta) {
+    const target = this.targets.choose(monitor, delta);
+    if (!this.panel.isOpen) this.say(`The keys change: ${target.label} (${target.now ?? 'none shown'})`, { always: true });
   }
 
-  async step(monitor, delta) {
-    const { daemon } = this;
-    const settings = daemon.config.get();
-    const reserved = reservedPresets(settings, Boolean(daemon.screensaver?.active));
-    const names = Object.entries(presetsOf(settings.visualizer)).filter(([name, preset]) => !reserved.includes(name) && preset.visible !== false).map(([name]) => name);
-    const { own, preset } = this.shownOn(monitor);
-    const name = stepRated(sameKind(settings.visualizer, names, preset), preset, delta, readRatings(daemon.database));
-    if (!name) return false;
-    if (own) await daemon.visualizers.setMonitorPreset(monitor, name);
-    else {
-      daemon.visualizers.pickedByHand?.();
-      await daemon.visualizers.setPreset(name);
-      // The automatic preset leaves it until the next song, as one kept in the menu
-      daemon.autoPreset?.pickedByHand(name);
+  async step(target, delta) {
+    const name = await target.step(delta);
+    if (name === false) return false;
+    this.say(`${capital(target.label)}: ${name}`);
+  }
+
+  async rate(target, rating) {
+    const name = await target.rate(rating);
+    if (!name) {
+      this.say(`No ${target.label} to rate here`, { always: true });
+      return false;
     }
-    this.say(`Preset ${name}${own ? ` on ${monitor}` : ''}`);
-  }
-
-  rate(monitor, rating) {
-    const { preset } = this.shownOn(monitor);
-    if (!preset) return false;
-    ratePreset(this.daemon.database, preset, rating);
-    this.say(`Preset ${preset} rated ${ratingWords(rating)}`);
-  }
-
-  // The projectM preset a monitor shows that can be rated
-  projectmOn(monitor) {
-    return this.daemon.visualizers.describe(monitor).find(item => item.projectm?.file && item.projectm.rating !== undefined);
+    // The info label has the rating of the preset alone
+    this.say(`${capital(target.label)} ${name} rated ${ratingWords(rating)}`, { always: !['preset', 'lyrics'].includes(target.id) && !this.panel.isOpen });
   }
 
   rateProjectm(monitor, rating) {
     const { visualizers } = this.daemon;
-    const shown = this.projectmOn(monitor);
+    const shown = this.targets.projectmOn(monitor);
     if (!shown) {
       this.say('No projectM preset to rate here', { always: true });
       return false;
@@ -191,10 +195,10 @@ export class VisualizerKeys {
 
   // The monitor whose own presets the keys change there, or null for the ones for every monitor
   randomTarget(monitor) {
-    return this.shownOn(monitor).own || Object.hasOwn(this.daemon.randomizer.modes.monitors, monitor) ? monitor : null;
+    return this.targets.shownOn(monitor).own || Object.hasOwn(this.daemon.randomizer.modes.monitors, monitor) ? monitor : null;
   }
 
-  // One of the switches there: { what, on, mode, words }. Random presets are lyrics presets (L) or others (B), by the group they are of
+  // One of the switches there: { what, on, mode, words }. Random presets are lyrics presets (Y) or others (B), by the group they are of
   randomOn(monitor, letter) {
     const { randomizer } = this.daemon;
     const { modes } = randomizer;

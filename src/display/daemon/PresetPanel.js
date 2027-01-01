@@ -24,7 +24,7 @@ export function wallpaperLines({ media, rating, measure }) {
   const looks = measure ? looksOf(measure) : [];
   return [
     ['title', short(`#${media.id}  ${media.original_name ?? media.source}`)],
-    ['fact', 'rating', ratedWords(rating)],
+    ['fact', 'your rating', ratedWords(rating)],
     ['fact', 'file', describeMedia(media)],
     ...(looks.length ? [['fact', 'looks', looks.join(', ')]] : []),
     ...(measure?.colors.length ? [['swatches', 'colors', measure.colors]] : []),
@@ -40,8 +40,8 @@ export function presetLines(shown) {
   const facts = [['flashes', value => `${figure(value)} a second`], ['frame_ms', value => `${figure(value)} ms`, 'frame'], ['load_ms', value => `${figure(value)} ms`, 'load']];
   return [
     ['title', short(preset)],
-    ['fact', 'rating', ratedWords(rating)],
-    ...(has(numbers, 'rated') && numbers.rated >= 0 ? [['fact', 'in its file', `${figure(numbers.rated)} of 5`, worthColor(numbers.rated)]] : []),
+    ['fact', 'your rating', ratedWords(rating)],
+    ...(has(numbers, 'rated') && numbers.rated >= 0 ? [['fact', 'community', `${figure(numbers.rated)} of 5`, worthColor(numbers.rated)]] : []),
     ...(traits.length ? [['fact', 'traits', traits.join(', ')]] : []),
     ...(colors.length ? [['swatches', 'colors', colors]] : []),
     ...(numbers ? [] : [['fact', 'analysis', 'none (milkglass --analyze)']]),

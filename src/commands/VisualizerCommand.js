@@ -3,13 +3,17 @@ import path from 'path';
 import { VISUALIZER_ACTIONS } from './actions.js';
 import { readState } from '../display/state.js';
 import { AUTO_SETTING, DEFAULT_PREFER, PREFER_SETTING } from '../display/daemon/AutoPreset.js';
+import { installedGlava } from '../display/daemon/Randomizer.js';
 import { reservedMessage, reservedPresets } from '../display/daemon/Screensaver.js';
 import { DisplayControl } from '../display/DisplayControl.js';
 import { sendControl } from '../display/control.js';
 import { byLayout, LAYOUTS } from '../visualizer/layouts.js';
 import { presetKind, presetsOf, sameKind, visualizerSettings } from '../visualizer/settings.js';
 import { AUTO_VALUES, PREFER_VALUES, PROJECTM_COMMANDS, RATE_VALUES } from './actions.js';
-import { ratePreset, ratingValue, ratingWords, readRatings, stepRated } from '../visualizer/presetRatings.js';
+import { rateLook, ratedName } from '../visualizer/lookRatings.js';
+import { STYLE_KINDS, readLyricStyles, styleName, stylesNamed } from '../visualizer/styles.js';
+import { pageSleeveVersion, sleeveCommand } from '../visualizer/sleeveVersion.js';
+import { ratingValue, ratingWords, readRatings, stepRated } from '../visualizer/presetRatings.js';
 import { evenWords } from '../display/evening.js';
 import { LABEL_MODES } from '../config/schema.js';
 import { PRESET_NAME } from '../services/VisualizerService.js';
@@ -17,7 +21,7 @@ import { SETTLE_S, ShotsService } from '../services/ShotsService.js';
 import { RANDOM_FROM, RANDOM_FROM_WORDS, RANDOM_GALLERIES, RANDOM_SETTING, WITH_PRESET, randomModeOf, randomModes, randomName, randomValue, randomWords, withRandomMode } from '../visualizer/random.js';
 import { checkVisualizer, compositorRuns } from '../visualizer/check.js';
 import { presetShotPath } from '../visualizer/PresetShots.js';
-import { importPreset } from '../visualizer/galleryPresets.js';
+import { importPreset, readPresets } from '../visualizer/galleryPresets.js';
 import { displayPath, out, fmt } from '../utils/output.js';
 
 // The actions each switch goes with, and those that take no name
@@ -33,8 +37,11 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 export class VisualizerCommand {
   constructor(config, database, logger, {
     kill = process.kill, timeout = RELOAD_TIMEOUT_MS, pollInterval = 100, check = checkVisualizer, compositor = compositorRuns,
-    control = new DisplayControl({ config, database }), shooter = null
+    control = new DisplayControl({ config, database }), shooter = null,
+    glavaPresets = async () => readPresets(await installedGlava()),
+    lyricStyles = async section => readLyricStyles(sleeveCommand(section), await pageSleeveVersion(section, this.runtimeDir).catch(() => null))
   } = {}) {
+    Object.assign(this, { glavaPresets, lyricStyles });
     this.control = control;
     this.shooter = shooter ?? new ShotsService({ config, control });
     this.config = config;
@@ -272,21 +279,39 @@ export class VisualizerCommand {
     else out.success(what === 'glava' ? 'Another GLava preset' : 'Other lyric styles');
   }
 
-  // `backdrop visualizer rate VALUE [PRESET]`: a preset's rating, by default of the one shown (on monitor, when given)
+  // `backdrop visualizer rate VALUE [PRESET]`: a preset's rating, by default of the one shown (on monitor, when given), or with
+  // glava:NAME or style:NAME that of one of GLava's presets or of styles of the lyric text
   async rate(value, preset, { monitor } = {}) {
     const rating = ratingValue(value);
     if (rating === undefined) throw new Error(`rate takes ${RATE_VALUES.join(', ')}${value === undefined ? '' : `, not ${value}`}`);
     const section = this.config.get().visualizer;
+    const asked = preset === undefined ? null : ratedName(preset);
+    if (asked && asked.kind !== 'preset') return this.rateOther(asked, rating);
     const state = await readState(this.runtimeDir);
     const known = (state?.monitors ?? []).map(item => item.name);
     if (monitor !== undefined && state && !known.includes(monitor)) throw new Error(`No monitor ${monitor}; the daemon shows ${known.join(', ') || 'none'}`);
     const name = preset ?? state?.visualizer?.monitorPresets?.[monitor] ?? (state ? state.visualizer?.preset : section?.preset) ?? null;
     if (!name) throw new Error('No preset is in force; name the one to rate');
     if (!presetsOf(section)[name]) throw new Error(`No preset ${name} (backdrop visualizer preset lists them)`);
-    ratePreset(this.database, name, rating);
+    rateLook(this.database, 'preset', name, rating);
     out.success(`Preset ${name} ${rating === null ? 'has no rating' : `rated ${ratingWords(rating)}`}`);
     // The info label names it
     if (state) await this.send(state, {});
+  }
+
+  async rateOther({ kind, name }, rating) {
+    let rated = name;
+    if (kind === 'glava') {
+      if (!(await this.glavaPresets()).some(item => item.name === name)) throw new Error(`GLava's gallery has no preset ${name} (glava-gallery --list)`);
+    } else {
+      const picked = stylesNamed(name);
+      const catalog = await this.lyricStyles(this.config.get().visualizer ?? {});
+      rated = picked && styleName(picked);
+      const unknown = !rated || (catalog && STYLE_KINDS.some(one => picked[one] && !catalog.styles[one].some(style => style.name === picked[one])));
+      if (unknown) throw new Error(`No styles ${name}: a set such as neon, or ${STYLE_KINDS.join(',')} with - for the preset's own`);
+    }
+    rateLook(this.database, kind, rated, rating);
+    out.success(`${kind === 'glava' ? 'GLava preset' : 'Styles'} ${name} ${rating === null ? 'without a rating' : `rated ${ratingWords(rating)}`}`);
   }
 
   // Each one's mode, and under the presets the group they are of and the monitors with a mode of their own; monitor: that one alone

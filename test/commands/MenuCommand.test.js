@@ -14,6 +14,7 @@ import { askText, closedHookArgs, colorSwatch, crumbs, FORK_THEME, forkKeys, for
 import { setMode, setModeHold } from '../../src/display/Playlist.js';
 import { readNextFilters } from '../../src/display/nextFilters.js';
 import { stillFor, thumbnailFor, THUMBNAIL_TIMEOUT_MS } from '../../src/library/thumbnail.js';
+import { readGlavaRatings } from '../../src/visualizer/glavaRatings.js';
 import { notifications } from '../helpers/setup.js';
 import { makeConfig, silentLogger, writeDaemonState } from '../helpers/fakes.js';
 
@@ -1526,6 +1527,16 @@ describe('MenuCommand', () => {
         sound: { gravity_step: null, smooth_factor: null, avg_frames: null, mirror: null } } } }]);
       const entry = shown.find(item => item.prompt === 'visualizer 1').entries.find(item => item.label === 'gallery ▸');
       expect(entry).to.include({ key: 'p', caption: 'gallery', detail: 'none' });
+    });
+
+    it('rates a look of glava\'s gallery with 0 to 3, the same again taking it away', async () => {
+      const preset = { name: 'radial-ripples', title: 'Ripples', shows: null, module: 'radial', options: { center: 'ripples' }, palette: null, autogain: null, sound: null, dropped: [] };
+      const three = menu => ({ key: '3', index: menu.entries.findIndex(entry => entry.label === 'radial-ripples') });
+      picks = ['customize ▸', 'visualizer 1 ▸', 'gallery ▸', three, three, null, null, null, null];
+      await open({ glavaVersion: async () => '1.49.1', glavaPresets: async () => [preset] }).open({ page: 'visualizer' });
+      const captions = shown.filter(item => item.prompt === 'gallery').map(menu => entryOf(menu, 'radial-ripples').caption);
+      expect(captions).to.deep.equal([undefined, 'radial-ripples ★★★', undefined]);
+      expect(readGlavaRatings()).to.deep.equal({});
     });
 
     it('picks styles of the text apart from the preset, a set of them, random ones and the preset\'s own', async () => {

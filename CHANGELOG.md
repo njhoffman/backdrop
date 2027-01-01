@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.153.0] - 2027-01-01
+
+### Added
+
+- `J` and `K` on an empty workspace choose what the keys change: the preset, the lyrics preset, the GLava preset, the projectM preset, the styles of the
+  lyric text or the wallpaper. `H` and `L` then show the one before and the next, and `0` to `3` rate it. The panel `?` opens lists them
+  with what shows and your rating.
+- Your own ratings for GLava presets and for styles, which random picks follow: one rated higher comes more often, one rated 0 never. GLava's are in
+  glava-gallery's file, so both show the same. Also by `backdrop visualizer rate 3 glava:halo-nova` and `style:karaoke`, and with `0` to `3` in the menu's GLava gallery.
+
+### Changed
+
+- `H` and `L` take the place of `P` and `N`, and the switch for random lyrics presets is `Y` instead of `L`.
+- The `I` panel names your rating and the community's (the one in a projectM preset's file) apart.
+
 ## [3.152.0] - 2027-01-01
 
 ### Added

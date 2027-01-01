@@ -4,6 +4,7 @@ import os from 'os';
 import path from 'path';
 import sinon from 'sinon';
 import { VisualizerCommand } from '../../src/commands/VisualizerCommand.js';
+import { rateGlava, readGlavaRatings } from '../../src/visualizer/glavaRatings.js';
 import { presetShotPath } from '../../src/visualizer/PresetShots.js';
 import { controlPath, statePath } from '../../src/display/Daemon.js';
 import { makeConfig, silentLogger, writeDaemonState } from '../helpers/fakes.js';
@@ -374,7 +375,9 @@ describe('VisualizerCommand', () => {
 
   describe('random, label and shots', () => {
     let kept;
+    const catalog = { styles: { colors: [{ name: 'gold' }], lettering: [{ name: 'bold' }], words: [{ name: 'sweep' }] } };
     const build = (options = {}) => new VisualizerCommand(config, { getSetting: (key, fallback) => kept ?? fallback, setSetting: (key, value) => { kept = value; } }, silentLogger, {
+      glavaPresets: async () => [{ name: 'halo' }], lyricStyles: async () => catalog,
       kill: (pid, signal) => { signals.push([pid, signal]); return answer?.(); }, timeout: 200, pollInterval: 5, ...options
     });
     const refused = (...args) => build().run(...args).then(() => null, error => error.message);
@@ -421,6 +424,19 @@ describe('VisualizerCommand', () => {
       expect(await refused('rate', '2', { value: 'nope' })).to.match(/^No preset nope/);
       expect(await refused('rate', '2')).to.match(/^No preset is in force/);
       expect(await refused('preset', undefined, { next: true, previous: true })).to.match(/^--next and --previous/);
+    });
+
+    it('rate: rates styles and GLava\'s presets by their names, and refuses unknown ones', async () => {
+      await build().run('rate', '3', { value: 'style:karaoke' });
+      await build().run('rate', '0', { value: 'style:gold,-,sweep' });
+      expect(kept).to.deep.equal({ 'gold,bold,sweep': 3, 'gold,-,sweep': 0 });
+      expect(lines.slice(-2)).to.deep.equal(['Styles karaoke rated 3 of 3', 'Styles gold,-,sweep rated 0, never picked']);
+      expect(await refused('rate', '3', { value: 'style:pink,-,-' })).to.match(/^No styles pink/);
+      expect(await refused('rate', '3', { value: 'glava:halo' })).to.equal(null);
+      expect(readGlavaRatings()).to.deep.equal({ halo: 3 });
+      rateGlava('halo', null);
+      expect(await refused('rate', '3', { value: 'style:gold' })).to.match(/^No styles gold/);
+      expect(await refused('rate', '3', { value: 'glava:no-such' })).to.match(/^GLava's gallery has no preset no-such/);
     });
 
     it('random: asks the daemon for one monitor, and refuses one it does not show', async () => {
