@@ -363,6 +363,8 @@ export class ConfigManager {
         schedule: [],
         order: 'random',
         notify: 'commands',
+        info_label: 'off',
+        info_label_seconds: 8,
         xwinwrap_args: ['-b', '-s', '-st', '-sp', '-nf', '-ov', '-fdt', '-ni'],
         mpv_args: []
       },

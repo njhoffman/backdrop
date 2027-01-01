@@ -176,6 +176,10 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
 - **Automatic preset** (`src/display/daemon/AutoPreset.js`, `src/visualizer/autoRules.js`) - picks the visualizer
   preset: on the desktop always `bars`; in the screensaver from timed lyrics, the cover or wallpaper preferred and what it is like, through
   ordered rules (`visualizer.auto.rules` first); on/off and the preference are database settings (`visualizer auto|prefer`); see `docs/specs/visualizer.md`.
+- **Galleries, random looks and the label** - `lyricLooks.js` (looks for the lyric text; `lyricText.js`, which imports nothing, says which settings are
+  the text's), `random.js` and `daemon/Randomizer.js` (`random` control request, setting `visualizer_random`), `selectedLooks.js` with
+  `daemon/InfoLabel.js` and `labelWindow.js` (`display.info_label`; an overlay window drawn by ffmpeg), `ShotsService` (`visualizer shots`), and
+  `src/commands/details.js` (Shift+I in the menus: a new setting shows there through `styleFields`/`moduleFields`/`paletteFields`).
 - **Visualizer** (`src/visualizer/`) - an optional GLava music visualizer per monitor, above the wallpaper; see
   `docs/specs/visualizer.md`. `settings.js` checks the `visualizer` section and resolves placement; engines are
   adapters (`index.js`, `GlavaVisualizer`, `SleeveVisualizer`, `ProjectmVisualizer`, one per instance, `engine` per instance; GLava's use the glava fork's features by the version `glava --version` gives, `GLAVA_FEATURES`) with `prepare()` and `command(monitor, geometry)`, sleeve's also `display()` (`sleeve ctl display`) and `colorLines()`; projectM's runs milkglass when installed (`takesCommands`: presets, frame rate and preset time over stdin, events on fd 3), else projectMSDL;
@@ -243,7 +247,7 @@ Requires Node.js 22.13+ (built-in `node:sqlite`).
   `LAYOUT_SINCE` (nh.42) one of any shape too (`layout`, `forkLayout`; `keys`, `forkKeys`), opening a new one only for
   another theme or `menu.rofi_args`, closed by `MenuCommand.closeView` before a text prompt, at the end and on SIGTERM/SIGINT/SIGHUP); with i3 it shows an empty workspace while open
   (`src/utils/workspace.js`, `menu.workspace`; from nh.50 the kept rofi's `-on-menu-closed` restores it should backdrop die, `closedHookArgs`); from nh.47 (`INPUT_SINCE`) the kept rofi writes typed text (`-persist-events input`), and a menu with `input(text)` changes its entries in place for it, drawn again over the socket with an entry in the input bar and the arrows only (`TYPING_NAV_ARGS`), as save preset's name (`typePresetName`); a list menu marked `filter: true` (load preset, playlist tags, the visualizer pickers) binds `/` (`slash`) on a kept rofi from nh.42, which `show` turns into the same menu with `typing: true` (an entry, no letter keys, rofi filtering with the prefix sort; Escape leaves the filter); from nh.51 (`MULTI_SELECT_SINCE`) a menu marked `multi` (the playlist's tags) opens a rofi of its own with `-multi-select`, the kept one closed first (from nh.57, `MULTI_KEPT_SINCE`, the kept one takes it: `multi on` over the socket, an `accepted` event ending the rows), entries' `checked` rows checked from the start, and resolves to `{ checked }`; views bind entry keys to `-kb-custom-N` and resolve
-  to an index, `{ key }`, `{ step, index }`, `{ crumb }` or null, which `show` turns into `{ again: true }` (a menu draws
+  to an index, `{ key }`, `{ step, index }`, `{ inspect }` (Shift+I), `{ crumb }` or null, which `show` turns into `{ again: true }` (a menu draws
   itself again) after running a step or for a crumb; tests inject a `view` (and `fork: true` for the fork's menus), and
   `BACKDROP_MENU_SHOTS=1` keeps the screenshots of `test/commands/menu.integration.test.js`. `--json` goes through `mediaJson`/`playingJson` (`src/utils/mediaView.js`,
   format in `docs/specs/json.md`) and `setJsonOutput`, which moves every other stdout line to stderr.

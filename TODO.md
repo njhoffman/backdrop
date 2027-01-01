@@ -305,7 +305,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       `src/visualizer/check.js:42`, `:79`, `:88`; the engine honors it (`ProjectmVisualizer.js:212`).
       Reproduced. Fix: resolve the command per instance, as `sleeveCommand(section)` does. Test: a command given
       by path, neither name on PATH.
-- [ ] **Preset screenshots are taken while covers are held still.** (p3) [bug] (added 2026-12-31) `blocker()` checks `suspended` but not `lightened`, so a cover look can be saved as a flat dark picture.
+- [x] **Preset screenshots are taken while covers are held still.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 18:29) `blocker()` checks `suspended` but not `lightened`, so a cover look can be saved as a flat dark picture.
       `src/visualizer/PresetShots.js:72`. Reproduced that nothing blocks it; the picture itself is not seen.
       Fix: block while `lightened` when the look has a sleeve cover background. Test beside "suspended for the
       load".
@@ -465,15 +465,15 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 
 ## Visualizer menu and galleries
 
-- [~] **Command that takes the preset screenshots.** (p2) [feature] (added 2026-12-31) `backdrop visualizer shots [--missing | --all | NAME...] -m MONITOR`: steps the presets on a monitor with nothing over it, takes each one's picture, and puts back what was there. 8 presets have none.
-- [~] **Info label with the selected presets.** (p2) [feature] (added 2026-12-31) Bottom right, one line each for the backdrop preset, the visualizer gallery look and the lyrics look; off, on change, or always. Off by default.
-- [~] **Lyrics gallery.** (p2) [feature] (added 2026-12-31) Looks for the lyric text alone (font, colors, glow, word effects, backing), over any preset: from the built-in lyrics presets, and saved ones.
-- [~] **Randomize for presets, the visualizer gallery and the lyrics gallery.** (p2) [feature] (added 2026-12-31) A random button in each, and a setting that picks a new one by itself: off, every song, or every N minutes.
+- [x] **Command that takes the preset screenshots.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:29) `backdrop visualizer shots [--missing | --all | NAME...] -m MONITOR`: steps the presets on a monitor with nothing over it, takes each one's picture, and puts back what was there. 8 presets have none.
+- [x] **Info label with the selected presets.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:29) Bottom right, one line each for the backdrop preset, the visualizer gallery look and the lyrics look; off, on change, or always. Off by default.
+- [x] **Lyrics gallery.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:29) Looks for the lyric text alone (font, colors, glow, word effects, backing), over any preset: from the built-in lyrics presets, and saved ones.
+- [x] **Randomize for presets, the visualizer gallery and the lyrics gallery.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:29) A random button in each, and a setting that picks a new one by itself: off, every song, or every N minutes.
 - [x] **Song panel menu: grouped, evenly sized buttons, and no more "now".** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:10) The now panel becomes the song panel, "now X" the current value, "own" default.
 - [x] **A setting's choices keep its description in view.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:10) The pick and step menus say only "sets X to Y".
 - [x] **Every setting and preset has a clear, short description.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:10) The preset list shows dated tuning notes; those belong in the details window. A test finds a button without one.
 - [x] **More visualizer regions, in a sensible order.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:10) Edges, halves, thirds, corners and center, grouped as they lie on the screen.
-- [~] **Shift+I opens a details window in the menu.** (p2) [feature] (added 2026-12-31) Aligned and colored: the preset or gallery look highlighted, else what plays on the monitor; `v` shows or hides settings at their defaults.
+- [x] **Shift+I opens a details window in the menu.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:29) Aligned and colored: the preset or gallery look highlighted, else what plays on the monitor; `v` shows or hides settings at their defaults.
 
 ## 13. Deep scan (2026-12-12, second pass)
 

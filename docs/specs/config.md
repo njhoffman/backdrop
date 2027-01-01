@@ -15,7 +15,7 @@ Durations (`display.image_duration`, `display.video_duration`) take the times th
 The daemon applies a saved file without a restart (`Daemon.applyConfigChange`): it loads and checks the whole
 file again, keeps every running setting on a mistake (with a notification), restarts the visualizer when its
 section changed (only `opacity`, `palette.pick`, `palette.min_contrast` or `palette.cycle` apply to the running instances without
-one), and applies the rest by kind: `display.order`, `notify`, `library.trash_days`, `backup_days`, `backup_keep`, `min_duration` and
+one), and applies the rest by kind: `display.order`, `notify`, `info_label` (shown or taken away at once), `library.trash_days`, `backup_days`, `backup_keep`, `min_duration` and
 `default_import_rating` are read where used; `image_duration` and `video_duration` also change what plays now;
 `video_loop` swaps playlist entries for the next play and `bounce_cache_gb` prunes the copies, the `smooth` settings (with `smooth_cache_gb`) prune and queue smoothed copies;
 `allow_upscale` and `library.min_width`/`min_height` reload each monitor's playlist; `display.monitors`
@@ -98,6 +98,9 @@ display:
   order: random            # how next with filters picks a match: random (any still ahead this pass) or shuffle
                            #   (the next in playlist order); --random / --no-random override it per command.
                            #   Without filters next always plays the next entry of the shuffled playlist
+  info_label: off          # names the preset, visualizer gallery look and lyrics look selected at the bottom right of
+                           # each monitor: off, change (for info_label_seconds whenever one changes) or always
+  info_label_seconds: 8    # 1 to 600
   notify: commands         # notify-send on media changes: commands (navigation commands), all (every load
                            #   by the daemon, including automatic advances) or off
   xwinwrap_args: [-b, -s, -st, -sp, -nf, -ov, -fdt, -ni]  # -g <geometry> is added per monitor

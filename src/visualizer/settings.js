@@ -1,3 +1,4 @@
+import { lyricLooksProblem } from './lyricText.js';
 import { regionOf } from './regions.js';
 import { seconds } from '../config/schema.js';
 import { CHANNELS } from './channels.js';
@@ -142,11 +143,11 @@ export const DEFAULT_TINT_AMOUNT = 0.25;
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // Settings shared by every instance, which an instance cannot set for itself
-const SHARED_KEYS = ['enabled', 'wallpaper', 'reference_height', 'audio', 'source', 'glava', 'preset', 'presets', 'instances', 'only_while_playing', 'silence_grace', 'fade_ms', 'wallpaper_dim', 'latency_ms', 'screenshots', 'auto', 'preset_elsewhere', 'monitor_presets'];
+const SHARED_KEYS = ['enabled', 'wallpaper', 'reference_height', 'audio', 'source', 'glava', 'preset', 'presets', 'instances', 'only_while_playing', 'silence_grace', 'fade_ms', 'wallpaper_dim', 'latency_ms', 'screenshots', 'auto', 'preset_elsewhere', 'monitor_presets', 'lyric_looks'];
 // Settings of one visualizer; at the top of the section they are the defaults every instance inherits
 const INSTANCE_KEYS = ['name', 'engine', 'visible', 'sleeve', 'projectm', 'lavfi', 'module', 'monitors', 'placement', 'rect', 'opacity', 'background', 'palette', 'channel', 'autogain', 'sound', 'defines', 'requests', ...MODULES];
 // What a preset cannot change
-const PRESET_EXCLUDED = ['enabled', 'preset', 'presets', 'screenshots', 'auto', 'preset_elsewhere', 'monitor_presets'];
+const PRESET_EXCLUDED = ['enabled', 'preset', 'presets', 'screenshots', 'auto', 'preset_elsewhere', 'monitor_presets', 'lyric_looks'];
 
 // Objects merge recursively; lists and scalars from the override replace the base
 export function deepMerge(base, override) {
@@ -1079,6 +1080,16 @@ function autoRules(auto, presets) {
   });
 }
 
+// visualizer.lyric_looks: the user's own looks of the lyrics gallery (lyricLooks.js), { name: { description, lyrics_*, style } }
+function checkLyricLooks(looks) {
+  const problem = lyricLooksProblem(looks);
+  if (problem) throw new Error(`visualizer.lyric_looks${problem.startsWith('.') ? '' : ' '}${problem}`);
+  for (const [name, { description, ...sleeve }] of Object.entries(looks ?? {})) {
+    if (description !== undefined && typeof description !== 'string') fail(`lyric_looks.${name}.description`, 'a line of text', description);
+    sleeveSettings(sleeve, `lyric_looks.${name}.`);
+  }
+}
+
 // visualizer.preset_elsewhere: the preset in place of a look with lyrics while a song plays on another device
 function elsewherePreset({ preset_elsewhere: preset = null, audio }, presets) {
   if (preset === null) return;
@@ -1278,6 +1289,8 @@ function dropCleared(item) {
   for (const key of [...MODULES, 'sound']) {
     if (isObject(result[key])) result[key] = Object.fromEntries(Object.entries(result[key]).filter(([, value]) => value !== null));
   }
+  // A style variable cleared is sleeve's default again (a lyrics gallery look clears the text of the look before it)
+  if (isObject(result.sleeve?.style)) result.sleeve = { ...result.sleeve, style: Object.fromEntries(Object.entries(result.sleeve.style).filter(([, value]) => value !== null)) };
   return result;
 }
 
@@ -1459,6 +1472,7 @@ export function visualizerSettings(section = {}, { preset, live, monitorPresets 
     normalize(deepMerge(base, presets[name]), `presets.${name}.`);
   }
   autoRules(section.auto, Object.keys(presets));
+  checkLyricLooks(section.lyric_looks);
   elsewherePreset(section, Object.keys(presets));
   const assigned = assignedPresets(monitorPresets === undefined ? section.monitor_presets ?? {} : monitorPresets, presets);
   const own = mainLive(live);

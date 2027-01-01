@@ -12,6 +12,7 @@ import { presetAnalysis, presetInfo } from './presetInfo.js';
 import { projectmPresetPath, REDEALS } from './ProjectmVisualizer.js';
 import { SleevedWatcher } from './sleeved.js';
 import { SleevePages, changedLook, droppedLook, lostStartOption, styleChange } from './SleevePages.js';
+import { withoutText } from './lyricText.js';
 import { deepMerge, defaultPipe, fileLook, layoutFor, liveTarget, lookInstances, lookOf, lookOfInstance, lookOn, presetsOf, resolveGeometry, visualizerSettings } from './settings.js';
 import { notifyLoad, notifyMode } from '../utils/notify.js';
 import { settlesWithin } from '../utils/wait.js';
@@ -206,7 +207,7 @@ export class VisualizerManager {
     restartDelay = 1000, stopGrace = 2000, softwareDelay = SOFTWARE_DELAY_MS, windowAttempts = WINDOW_ATTEMPTS, windowDelay = WINDOW_DELAY_MS,
     settleDelay = SETTLE_MS, now = Date.now, create = createVisualizer,
     colorsFor = () => null, veilFor = () => null, lyricColorsFor = () => null, pipeGap = PIPE_GAP_MS, onMusicDim = () => {}, onOverlays = () => {},
-    sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onState = () => {}, onWallpaperPreset = () => {}, onCoverColors = () => {}, onSongs = () => {}, onPreset = () => {}, onSoftware = () => {}, cycleStep = CYCLE_STEP_MS, pulseSeconds = PULSE_SECONDS,
+    sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onState = () => {}, onWallpaperPreset = () => {}, onCoverColors = () => {}, onSongs = () => {}, onPreset = () => {}, onSoftware = () => {}, beforeShot = () => {}, afterShot = () => {}, cycleStep = CYCLE_STEP_MS, pulseSeconds = PULSE_SECONDS,
     channelSources = options => new ChannelSources(options), presetShots = options => new PresetShots(options),
     windowWatcher = options => new X11Watcher(options), watchDebounce = WATCH_DEBOUNCE_MS, fadeStep = FADE_STEP_MS,
     glavaVersion = readGlavaVersion,
@@ -220,7 +221,7 @@ export class VisualizerManager {
     Object.assign(this, {
       config, logger, monitors, screens, spawn, kill, exec, x11, audioWatcher,
       restartDelay, stopGrace, softwareDelay, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, lyricColorsFor, pipeGap, onMusicDim, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset, onCoverColors,
-      onSongs, onPreset, onSoftware, cycleStep, pulseSeconds, onState
+      onSongs, onPreset, onSoftware, beforeShot, afterShot, cycleStep, pulseSeconds, onState
     });
     // The one-speaker remap sources for instances with channel: left or right, and whether any were made
     this.channelSources = channelSources({ exec, logger });
@@ -687,8 +688,10 @@ export class VisualizerManager {
   // drops them all (null). A change that does not check out is refused and leaves the visualizer as it was.
   // reload: false only records the change, for a caller that reloads next (a preset switch)
   // Opacity and the wallpaper color pick apply to the running instances; any other change restarts them.
+  // change.clear: 'lyrics' first drops the instance's changes to the lyric text, so the preset's own (or the look given) shows
   async setLive(change, { reload = true } = {}) {
-    const live = change ? { ...this.live, [change.instance]: deepMerge(this.live[change.instance] ?? {}, change.changes) } : {};
+    const before = change && (change.clear === 'lyrics' ? withoutText(this.live[change.instance]) : this.live[change.instance] ?? {});
+    const live = change ? { ...this.live, [change.instance]: deepMerge(before, change.changes ?? {}) } : {};
     const next = this.relayed(visualizerSettings(this.config.get().visualizer, this.settingsOptions(live)));
     this.live = live;
     if (!reload) return;
@@ -2311,6 +2314,8 @@ export class VisualizerManager {
   summary() {
     return {
       enabled: this.enabled, error: this.error, generation: this.generation,
+      // The last screenshot asked for (PresetShots.take): { preset, taken, reason }, or null
+      shot: this.shots?.last ?? null,
       preset: this.settings?.preset ?? null,
       // The preset chosen, under visualizer.preset_elsewhere's while that shows
       chosen: this.elsewhere ? (this.presetOverride === undefined ? this.config.get().visualizer?.preset ?? null : this.presetOverride) : this.settings?.preset ?? null,

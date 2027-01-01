@@ -54,11 +54,11 @@ function call(client, request, ...args) {
 }
 
 // Closes a connection, giving up (and dropping it) when the server does not answer
-function closeClient(client) {
+export function closeClient(client) {
   return bounded(new Promise(resolve => client.close(() => resolve())), 'close', () => client.terminate?.()).catch(() => {});
 }
 
-function connect() {
+export function connect() {
   return bounded(new Promise((resolve, reject) => {
     x11.createClient((error, result) => (error ? reject(error) : resolve(result)));
   }), 'connect');

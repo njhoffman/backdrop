@@ -1,0 +1,121 @@
+import { expect } from 'chai';
+import sinon from 'sinon';
+import { Randomizer } from '../../src/display/daemon/Randomizer.js';
+import { RANDOM_SETTING, pickOther, randomModes, randomValue, randomWords } from '../../src/visualizer/random.js';
+import { LYRIC_LOOKS, lyricLookOf } from '../../src/visualizer/lyricLooks.js';
+import { deepMerge } from '../../src/visualizer/settings.js';
+import { silentLogger } from '../helpers/fakes.js';
+
+// A daemon as Randomizer sees it, with a visualizer that records its presets and keeps its live changes
+function fakeDaemon({ section = { preset: 'lyrics' }, modes = null } = {}) {
+  const stored = new Map(modes ? [[RANDOM_SETTING, modes]] : []);
+  let listener;
+  const users = new Set();
+  const daemon = {
+    logger: silentLogger, users, presets: [], runtimeDir: '/nowhere', screensaver: { active: null }, autoPreset: { enabled: false, setEnabled: sinon.stub().resolves() },
+    database: { getSetting: (key, fallback) => stored.get(key) ?? fallback, setSetting: (key, value) => stored.set(key, value) },
+    config: { get: () => ({ visualizer: section, screensaver: { preset: 'screensaver' } }) },
+    nowPlaying: { track: null, subscribe: fn => { listener = fn; }, use: name => users.add(name), release: name => users.delete(name) },
+    visualizers: {
+      active: true, live: {}, settings: { preset: section.preset },
+      async setPreset(name) { daemon.presets.push(name); this.settings = { preset: name }; },
+      async setLive({ instance, changes }) { this.live = { ...this.live, [instance]: deepMerge(this.live[instance] ?? {}, changes) }; }
+    },
+    enqueue: fn => { daemon.last = fn(); return daemon.last; },
+    writeState: sinon.stub().resolves(),
+    song: async track => { daemon.nowPlaying.track = track; listener('lyrics'); await daemon.last; }
+  };
+  return daemon;
+}
+const GALLERY = ['calm', 'storm'].map((name, index) => ({ name, title: name, module: 'bars', options: { width: 10 + index }, palette: null }));
+const build = (daemon, options = {}) => new Randomizer(daemon, { random: () => 0, glavaVersion: async () => '1.49.1', gallery: async () => GALLERY, sleeveVersion: async () => '0.110.2', ...options });
+
+describe('Randomizer', () => {
+  afterEach(() => sinon.restore());
+
+  it('takes off, song and whole minutes, off for anything kept it does not know', () => {
+    expect(['off', 'song', '5', 30].map(randomValue)).to.deep.equal(['off', 'song', 5, 30]);
+    expect(['0', '1441', '2.5', 'often', '', null, undefined, ' 5'].map(randomValue)).to.deep.equal(Array(8).fill(null));
+    expect(randomModes({ presets: 'song', gallery: 'often' })).to.deep.equal({ presets: 'song', gallery: 'off', lyrics: 'off' });
+    expect(['off', 'song', 1, 15].map(randomWords)).to.deep.equal(['off', 'every song', 'every minute', 'every 15 minutes']);
+    expect(pickOther(['a', 'b'], 'a', () => 0.99)).to.equal('b');
+    expect(pickOther(['a'], 'a')).to.equal(null);
+  });
+
+  it('picks another preset with each new song, not for the song already playing', async () => {
+    const daemon = fakeDaemon({ modes: { presets: 'song' } });
+    const randomizer = build(daemon);
+    randomizer.begin();
+    expect([...daemon.users]).to.deep.equal(['random']);
+    await daemon.song('one');
+    await daemon.song('one');
+    expect(daemon.presets).to.deep.equal([]);
+    await daemon.song('two');
+    await daemon.song(null);
+    await daemon.song('three');
+    expect(daemon.presets).to.have.length(2);
+    expect(daemon.presets[0]).to.not.equal('lyrics');
+    expect(daemon.presets).to.not.include('screensaver');
+    randomizer.end();
+    expect([...daemon.users]).to.deep.equal([]);
+    await daemon.song('four');
+    expect(daemon.presets).to.have.length(2);
+  });
+
+  it('picks every few minutes, the time following the setting, and waits for presets in the screensaver', async () => {
+    const clock = sinon.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const daemon = fakeDaemon();
+    const randomizer = build(daemon);
+    randomizer.begin();
+    await randomizer.set('presets', '5');
+    clock.tick(5 * 60_000);
+    await daemon.last;
+    expect(daemon.presets).to.have.length(1);
+    await randomizer.set('presets', '10');
+    clock.tick(9 * 60_000);
+    await daemon.last;
+    expect(daemon.presets).to.have.length(1);
+    daemon.screensaver.active = { trigger: 'manual' };
+    clock.tick(60_000);
+    await daemon.last;
+    expect(daemon.presets).to.have.length(1);
+    await randomizer.set('presets', 'off');
+    daemon.screensaver.active = null;
+    clock.tick(60 * 60_000);
+    await daemon.last;
+    expect(daemon.presets).to.have.length(1);
+    expect(randomizer.summary()).to.deep.equal({ presets: 'off', gallery: 'off', lyrics: 'off' });
+  });
+
+  it('gives the GLava instances another gallery look and the page another lyrics look, the preset staying', async () => {
+    const daemon = fakeDaemon();
+    const randomizer = build(daemon);
+    await randomizer.set('gallery', 'now');
+    expect(daemon.visualizers.live.bars).to.include({ module: 'bars' });
+    expect(daemon.visualizers.live.bars.bars.width).to.equal(10);
+    await randomizer.set('gallery', 'now');
+    expect(daemon.visualizers.live.bars.bars.width).to.equal(11);
+    await randomizer.set('lyrics', 'now');
+    const first = lyricLookOf({ preset: 'lyrics' }, { live: daemon.visualizers.live }, 'lyrics');
+    expect(Object.keys(LYRIC_LOOKS)).to.include(first);
+    await randomizer.set('lyrics', 'now');
+    expect(lyricLookOf({ preset: 'lyrics' }, { live: daemon.visualizers.live }, 'lyrics')).to.not.equal(first);
+    expect(daemon.presets).to.deep.equal([]);
+  });
+
+  it('turns the automatic preset off with random presets, and does nothing with the visualizer off', async () => {
+    const daemon = fakeDaemon();
+    daemon.autoPreset.enabled = true;
+    const randomizer = build(daemon);
+    await randomizer.set('lyrics', 'song');
+    expect(daemon.autoPreset.setEnabled.called).to.equal(false);
+    await randomizer.set('presets', 'song');
+    expect(daemon.autoPreset.setEnabled.args).to.deep.equal([[false]]);
+    daemon.visualizers.active = false;
+    expect(await randomizer.set('presets', 'now')).to.equal(null);
+    expect(daemon.presets).to.deep.equal([]);
+    for (const [what, value] of [['colors', 'song'], ['presets', 'often']]) {
+      expect(await randomizer.set(what, value).catch(error => error.message)).to.match(/^random takes/);
+    }
+  });
+});

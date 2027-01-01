@@ -5,11 +5,14 @@ import { reservedMessage, reservedPresets } from '../display/daemon/Screensaver.
 import { DisplayControl } from '../display/DisplayControl.js';
 import { sendControl } from '../display/control.js';
 import { presetsOf, visualizerSettings } from '../visualizer/settings.js';
+import { LABEL_MODES } from '../config/schema.js';
+import { SETTLE_S, ShotsService } from '../services/ShotsService.js';
+import { RANDOM_GALLERIES, RANDOM_SETTING, randomModes, randomValue, randomWords } from '../visualizer/random.js';
 import { checkVisualizer, compositorRuns } from '../visualizer/check.js';
 import { displayPath, out, fmt } from '../utils/output.js';
 
 // The actions each switch goes with, and those that take no name
-const SWITCH_ACTIONS = { next: ['preset'], clear: ['preset'], monitor: ['preset'], check: ['reload'] };
+const SWITCH_ACTIONS = { next: ['preset'], clear: ['preset'], monitor: ['preset', 'shots'], check: ['reload'], all: ['shots'], settle: ['shots'] };
 const NAMELESS_ACTIONS = ['reload', 'check'];
 
 export { VISUALIZER_ACTIONS };
@@ -23,9 +26,10 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 export class VisualizerCommand {
   constructor(config, database, logger, {
     kill = process.kill, timeout = RELOAD_TIMEOUT_MS, pollInterval = 100, check = checkVisualizer, compositor = compositorRuns,
-    control = new DisplayControl({ config, database })
+    control = new DisplayControl({ config, database }), shooter = null
   } = {}) {
     this.control = control;
+    this.shooter = shooter ?? new ShotsService({ config, control });
     this.config = config;
     this.database = database;
     this.checker = check;
@@ -50,7 +54,11 @@ export class VisualizerCommand {
       }
     }
     if (name !== undefined && NAMELESS_ACTIONS.includes(action)) throw new Error(`visualizer ${action} takes no name: ${name}`);
+    if (options.value !== undefined && action !== 'random') throw new Error(`visualizer ${action} takes one name, not ${options.value} too`);
     if (action === 'check') return this.check();
+    if (action === 'random') return this.random(name, options.value);
+    if (action === 'label') return this.label(name);
+    if (action === 'shots') return this.shots(name, options);
     if (action === 'preset') return this.preset(name, options);
     if (action === 'auto') return this.auto(name);
     if (action === 'prefer') return this.prefer(name);
@@ -203,6 +211,76 @@ export class VisualizerCommand {
       return;
     }
     this.autoStatus(await this.send(state, { prefer: value }));
+  }
+
+  // `backdrop visualizer random [WHAT] [VALUE]`: another look at once (now), by itself (song, minutes) or not (off); the
+  // setting alone without a value
+  async random(what, value) {
+    if (what !== undefined && !RANDOM_GALLERIES.includes(what)) throw new Error(`random takes ${RANDOM_GALLERIES.join(', ')}, not ${what}`);
+    const mode = value === undefined || value === 'now' ? value : randomValue(value);
+    if (mode === null) throw new Error(`random takes now, off, song or 1 to 1440 minutes, not ${value}`);
+    const state = await readState(this.runtimeDir);
+    const kept = () => randomModes(this.database.getSetting(RANDOM_SETTING, null));
+    if (value === undefined) return this.randomStatus(state?.random ?? kept(), what);
+    if (!state) {
+      if (mode === 'now') {
+        out.info('Daemon not running; nothing to change');
+        return;
+      }
+      this.database.setSetting(RANDOM_SETTING, { ...kept(), [what]: mode });
+      out.info(`Random ${what} ${randomWords(mode)} from the daemon's next start (not running)`);
+      return;
+    }
+    const current = await this.send(state, { random: { what, value: mode } });
+    if (!current) this.stopped();
+    if (mode !== 'now') return this.randomStatus(current.random, what);
+    if (what === 'presets') out.success(`Preset ${current.visualizer?.preset ?? 'none'}`);
+    else out.success(`Another ${what === 'gallery' ? 'visualizer' : 'lyrics'} look`);
+  }
+
+  randomStatus(modes, what) {
+    for (const name of what ? [what] : RANDOM_GALLERIES) out.print(`${name.padEnd(8)} ${fmt.bold(randomWords(modes[name]))}`);
+  }
+
+  // `backdrop visualizer label [VALUE]`: display.info_label, kept in the config file; the daemon follows the file
+  async label(value) {
+    if (value !== undefined && !LABEL_MODES.includes(value)) throw new Error(`label takes ${LABEL_MODES.join(', ')}, not ${value}`);
+    if (value !== undefined) await this.config.setInFile(['display', 'info_label'], value);
+    out.print(`Info label ${fmt.bold(value ?? this.config.get().display.info_label)}`);
+  }
+
+  // `backdrop visualizer shots [NAME]`: the screenshots of the presets without one, every one (--all), or one
+  async shots(name, { all = false, settle = SETTLE_S, monitor } = {}) {
+    const seconds = Number(settle);
+    if (!(seconds >= 5 && seconds <= 300)) throw new Error(`--settle takes 5 to 300 seconds, not ${settle}`);
+    if (name !== undefined && all) throw new Error('Give a preset or --all, not both');
+    const names = await this.shooter.names({ name: name ?? null, all });
+    if (!names.length) {
+      out.info('Every preset has a screenshot (--all takes them again)');
+      return;
+    }
+    const minutes = Math.ceil(names.length * (seconds + 5) / 60);
+    out.info(`${names.length} preset${names.length === 1 ? '' : 's'}, about ${minutes} minute${minutes === 1 ? '' : 's'}; keep the music playing and ${monitor ?? 'a monitor'} free of windows (Ctrl-C stops)`);
+    // Ctrl-C puts the preset back before it ends
+    const stop = new AbortController();
+    const onStop = () => stop.abort();
+    process.once('SIGINT', onStop);
+    try {
+      const results = await this.shooter.run(names, {
+        monitor: monitor ?? null, settle: seconds, signal: stop.signal,
+        onProgress: ({ name: preset, index, total, done, taken, reason }) => {
+          if (done) out.print(`  ${taken ? fmt.green('taken') : fmt.red('not taken')}  ${preset}${reason ? `: ${reason}` : ''}  ${fmt.dim(`${index + 1} of ${total}`)}`);
+        }
+      });
+      const taken = results.filter(result => result.taken).length;
+      if (taken === names.length) out.success(`${taken} taken`);
+      else {
+        out.warn(`${taken} of ${names.length} taken; run it again for the rest`);
+        process.exitCode = 1;
+      }
+    } finally {
+      process.removeListener('SIGINT', onStop);
+    }
   }
 
   // `backdrop visualizer projectm <command>`: steps, holds or rates the projectM preset on the monitor under the pointer

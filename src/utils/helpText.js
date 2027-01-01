@@ -426,13 +426,18 @@ Then fingerprints items that have none, by which backdrop doctor lists the ones 
     summary: 'Switch, reload and check the visualizer presets',
     description: `Live changes to the running daemon's visualizer. A preset switched to stays until the daemon restarts or
 --clear; with -m it shows on that monitor alone, the others keeping theirs, and the screensaver shows its own
-everywhere until it ends. auto picks the preset from the music and the wallpaper (docs/specs/visualizer.md).`,
+everywhere until it ends. auto picks the preset from the music and the wallpaper (docs/specs/visualizer.md); random
+picks another of the presets, of GLava's gallery looks or of the lyrics looks. shots shows each preset without a
+screenshot in turn and takes it, so it needs music playing and a monitor with no windows on it, about 35 seconds each.`,
     usage: [
       'backdrop visualizer reload [--check]',
       'backdrop visualizer preset [NAME | --next | --clear] [-m MONITOR]',
       'backdrop visualizer check',
       'backdrop visualizer auto [on | off | toggle]',
       'backdrop visualizer prefer [cover | wallpaper | toggle]',
+      'backdrop visualizer random [WHAT] [now | off | song | MINUTES]',
+      'backdrop visualizer label [off | change | always]',
+      'backdrop visualizer shots [NAME | --all] [--settle=SECONDS] [-m MONITOR]',
       'backdrop visualizer projectm [ACTION]'
     ],
     commands: [
@@ -441,10 +446,18 @@ everywhere until it ends. auto picks the preset from the music and the wallpaper
       ['check', 'Start every instance and preset briefly and report which fail'],
       ['auto', 'Whether the daemon picks the preset itself, or show it'],
       ['prefer', 'Whether the automatic preset follows the cover or the wallpaper'],
+      ['random', 'Another look at once, with every song or every few minutes'],
+      ['label', 'Name the looks selected at the bottom right of the screen'],
+      ['shots', 'Take the presets\' screenshots for the menu and the web page'],
       ['projectm', 'Step through and rate the projectM presets']
     ],
     arguments: [
       ['NAME', 'A preset (backdrop visualizer preset lists them)'],
+      ['WHAT', 'With random: presets, gallery or lyrics (default: what each is set to)'],
+      ['presets', 'With random: the whole backdrop presets'],
+      ['gallery', 'With random: GLava\'s gallery looks, for each GLava visualizer shown'],
+      ['lyrics', 'With random: the looks of the lyric text'],
+      ['MINUTES', 'With random: every so many minutes, 1 to 1440'],
       ['ACTION', 'With projectm: next, previous, lock, unlock, skip, 1, 2, 3, unrate, undo or retry-slow']
     ],
     examples: [
@@ -452,7 +465,7 @@ everywhere until it ends. auto picks the preset from the music and the wallpaper
       ['backdrop visualizer preset lyrics-veil', 'Switch to lyrics-veil'],
       ['backdrop visualizer preset lyrics-stage -m HDMI-0', 'Show lyrics-stage on HDMI-0 alone'],
       ['backdrop visualizer auto on', 'Let the daemon pick the preset'],
-      ['backdrop visualizer reload --check', 'Check everything, then apply the edited config']
+      ['backdrop visualizer random lyrics song', 'Another lyrics look with every song']
     ],
     seeAlso: ['backdrop menu visualizer', 'backdrop screensaver']
   },

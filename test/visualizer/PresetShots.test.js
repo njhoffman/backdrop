@@ -61,6 +61,20 @@ describe('PresetShots', () => {
     await fs.remove(dir);
   });
 
+  it('takes the one asked for at once, on the monitor asked for, and says why it could not', async () => {
+    manager.settings.screenshots = false;
+    const order = [];
+    manager.beforeShot = async () => order.push('before');
+    manager.afterShot = async () => order.push('after');
+    expect(await shots.take({ preset: 'wave' })).to.deep.equal({ preset: 'wave', taken: false, reason: 'ring is in force' });
+    expect(await shots.take({ preset: 'ring' })).to.deep.equal({ preset: 'ring', taken: true, reason: null });
+    expect(order).to.deep.equal(['before', 'after']);
+    expect((await shots.take({ preset: 'ring', monitor: 'DP-1' })).reason).to.match(/^DP-1 is covered/);
+    manager.loadLightened = true;
+    expect((await shots.take({ preset: 'ring' })).reason).to.equal('covers held still for the load');
+    expect(shots.last.taken).to.equal(false);
+  });
+
   const grabs = () => execs.filter(([file]) => file === 'nice');
 
   it('says once why a preset waits for its screenshot: what stands in the way, or the window covering each monitor', async () => {

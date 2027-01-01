@@ -62,6 +62,8 @@ export function queuedFrom(stack = '') {
   const name = /^at (?:async )?([\w.$<>]+) /.exec(caller)?.[1];
   return where ? `${name ? `${name} ` : ''}${where[1]}:${where[2]}` : 'unknown';
 }
+import { InfoLabel } from './daemon/InfoLabel.js';
+import { Randomizer } from './daemon/Randomizer.js';
 import { AutoPreset } from './daemon/AutoPreset.js';
 import { NowPlaying } from './daemon/NowPlaying.js';
 import { ControlRequests } from './daemon/ControlRequests.js';
@@ -244,6 +246,8 @@ export class Daemon {
     watchOutputs = options => new OutputWatcher(options),
     // The automatic preset's inputs (src/display/daemon/AutoPreset.js), for tests: { followLyrics, coverUrl, sampleArt }
     autoPresetOptions = {},
+    randomizerOptions = {},
+    infoLabelOptions = {},
     monitorFallback = MONITOR_FALLBACK_MS,
     // The failed streams' delays and reachability check (daemon/StreamRetry.js), for tests
     streamRetry = {},
@@ -361,6 +365,8 @@ export class Daemon {
     // After the cover's colors, so a pulse fades back to them
     this.nowPlaying.subscribe(kind => (kind === 'cover' ? this.songPulse() : undefined));
     this.autoPreset = new AutoPreset(this, { nowPlaying: this.nowPlaying });
+    this.randomizer = new Randomizer(this, randomizerOptions);
+    this.infoLabel = new InfoLabel(this, infoLabelOptions);
     this.sync = new SyncSchedule(this, { run: runSync });
     this.audioRelay = new AudioRelay(this, audioRelay);
     this.loadInterval = loadInterval;
@@ -384,6 +390,9 @@ export class Daemon {
         this.pulsedSong = undefined;
         return wanted ? this.nowPlaying.use('pulse') : this.nowPlaying.release('pulse');
       },
+      // No label in a preset's screenshot
+      beforeShot: () => this.infoLabel.hold(true),
+      afterShot: () => this.infoLabel.hold(false),
       onState: () => { this.writeState().catch(error => this.logger.warn('Failed to write the state', { error: error.message })); },
       onPreset: preset => this.notifyPreset(preset).catch(error => this.logger.warn('Notification failed', { error: error.message })),
       onSoftware: () => { this.writeState().catch(error => this.logger.warn('Failed to write the state', { error: error.message })); },
@@ -523,6 +532,7 @@ export class Daemon {
     // The automatic preset, when on, once the visualizers and wallpapers are up
     this.autoPreset.begin();
     this.enqueue(() => this.autoPreset.decide());
+    this.randomizer.begin();
     this.dims.scheduleNight();
     if (this.config.warnings?.length) this.logger.warn('Unknown config keys', { warnings: this.config.warnings });
 
@@ -1866,7 +1876,7 @@ export class Daemon {
       pid: process.pid, started: this.processStarted ??= processStart(process.pid), version, wallpaper: this.wallpaper, monitors_off: [...this.monitorsOff].sort(), wallpaper_preset: this.wallpaperPreset?.name ?? null, load: this.load.summary(), power: this.power.summary(), control: this.controlGeneration, handled: this.handledRequests, failed: this.failedRequests, monitors,
       // The least a wallpaper is dimmed now (the music and night dims), for `backdrop dim`
       dim_floor: this.dims.shownDim(null),
-      visualizer: this.visualizers.summary(), auto: this.autoPreset.summary(), screensaver: this.screensaver.summary(), smoothing: this.smoothing.summary(), bounce: this.bounce.summary(),
+      visualizer: this.visualizers.summary(), auto: this.autoPreset.summary(), random: this.randomizer.summary(), screensaver: this.screensaver.summary(), smoothing: this.smoothing.summary(), bounce: this.bounce.summary(),
       offload: this.offload.summary(), offload_status: { ...this.offload.hostsSummary?.(), paused: this.encodesPaused },
       // The span's area and monitors while one wallpaper covers them all (backdrop span), else null,
       // whether it is asked for (it waits for a second monitor or something wide enough)
@@ -1878,6 +1888,8 @@ export class Daemon {
       queue: this.queueTask?.shown ? { task: this.queueTask.label, since: new Date(this.queueTask.since).toISOString() } : null
     });
     await fs.rename(temporary, file);
+    // Not awaited: drawing it takes a moment, and placing it writes the state again
+    this.infoLabel.update();
   }
 
   async stop() {
@@ -1911,6 +1923,8 @@ export class Daemon {
     };
     await stopPart('screensaver', () => this.screensaver.leave());
     this.autoPreset.end();
+    this.randomizer.end();
+    await stopPart('info label', () => this.infoLabel.stop());
     this.nowPlaying.stop();
     await stopPart('audio relay', () => this.audioRelay.stop());
     await stopPart('reversed copies', () => this.bounce.stop());

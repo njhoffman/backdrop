@@ -69,10 +69,13 @@ export class PresetShots {
   }
 
   // Why no screenshot of the preset in force can be taken now, or null when nothing stands in the way
-  blocker() {
+  // asked: even with visualizer.screenshots off
+  blocker({ asked = false } = {}) {
     const manager = this.manager;
-    if (!this.wanted) return 'not wanted';
+    if (!(asked ? manager.active && manager.settings?.preset && !manager.stopping : this.wanted)) return 'not wanted';
     if (manager.suspended) return 'suspended for the load';
+    // Covers stand still, or are a plain color, under load: not what the preset looks like
+    if (manager.loadLightened) return 'covers held still for the load';
     if (Object.keys(manager.live ?? {}).length) return 'menu changes over the preset';
     const playing = manager.settings.audio === 'fifo' ? manager.audio.playing !== false : manager.audio.playing === true;
     if (!playing) return 'no sound playing';
@@ -131,11 +134,32 @@ export class PresetShots {
     }
   }
 
+  // A screenshot asked for (`backdrop visualizer shots`), of the preset in force, on monitor or the first nothing covers:
+  // { preset, taken, reason }, also kept for the daemon's state
+  async take({ preset, monitor = null }) {
+    const inForce = this.manager.settings?.preset ?? null;
+    const reason = preset !== inForce ? `${inForce ?? 'no preset'} is in force` : this.busy ? 'another is being taken' : this.blocker({ asked: true });
+    if (reason) return (this.last = { preset, taken: false, reason });
+    this.busy = true;
+    const key = this.key;
+    this.key = this.lookKey(preset);
+    try {
+      const taken = await this.capture(preset, { only: monitor, asked: true });
+      if (taken) this.taken = this.key;
+      const covering = this.covered?.[0];
+      return (this.last = { preset, taken, reason: taken ? null : covering ? `${covering.monitor} is covered by ${covering.title ?? covering.window}` : `${monitor ?? 'every monitor'} is covered, or shows no visualizer` });
+    } finally {
+      if (!this.last?.taken) this.key = key;
+      this.busy = false;
+    }
+  }
+
   // Grabs the first monitor nothing covers; false when every one is covered or the grab failed
-  async capture(preset) {
+  async capture(preset, { only = null, asked = false } = {}) {
     const manager = this.manager;
     const covered = [];
-    for (const name of this.monitorsShowing()) {
+    this.covered = covered;
+    for (const name of this.monitorsShowing().filter(item => only === null || item === only)) {
       const monitor = manager.monitors.get(name);
       if (!monitor) continue;
       let area = null;
@@ -161,7 +185,7 @@ export class PresetShots {
       }
       if (!area) continue;
       // The preset or its look may have changed while the windows were looked at
-      if (this.current() !== preset || this.lookKey(preset) !== this.key) return false;
+      if ((asked ? this.manager.settings?.preset : this.current()) !== preset || this.lookKey(preset) !== this.key) return false;
       return this.grab(preset, name, area);
     }
     this.logger.debug('Every monitor is covered, no preset screenshot yet', { preset });
@@ -178,6 +202,7 @@ export class PresetShots {
     const partial = `${target}.${process.pid}.jpg`;
     try {
       await fs.ensureDir(dir);
+      await this.manager.beforeShot?.();
       await this.exec('nice', ['-n', '19', 'ffmpeg', '-v', 'error', '-y', '-f', 'x11grab', '-draw_mouse', '0',
         '-video_size', `${area.width}x${area.height}`, '-i', `${this.display}+${area.x},${area.y}`,
         '-frames:v', '1', '-vf', `scale=${WIDTH}:-2`, '-q:v', '3', partial]);
@@ -188,6 +213,8 @@ export class PresetShots {
       await fs.remove(partial).catch(() => {});
       this.logger.warn('Visualizer preset screenshot failed', { preset, monitor, error: error.message });
       return false;
+    } finally {
+      await this.manager.afterShot?.();
     }
   }
 }

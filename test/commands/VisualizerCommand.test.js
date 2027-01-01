@@ -67,7 +67,7 @@ describe('VisualizerCommand', () => {
 
     await state({ enabled: true, error: null, generation: 4 });
     expect(await fails()).to.include('The daemon did not reload the visualizer');
-    expect(await command().run('restart').catch(error => error.message)).to.equal('Unknown action restart; use reload, preset, check, auto, prefer, projectm');
+    expect(await command().run('restart').catch(error => error.message)).to.equal('Unknown action restart; use reload, preset, check, auto, prefer, random, label, shots, projectm');
   });
 
   it('refuses a switch or a name the action does not take, before doing anything', async () => {
@@ -75,7 +75,7 @@ describe('VisualizerCommand', () => {
     expect(await refused('reload', 'calm')).to.equal('visualizer reload takes no name: calm');
     expect(await refused('check', 'calm')).to.equal('visualizer check takes no name: calm');
     expect(await refused('preset', 'calm', { check: true })).to.equal('--check goes with visualizer reload, not preset');
-    expect(await refused('auto', 'on', { monitor: 'DP-1' })).to.equal('--monitor goes with visualizer preset, not auto');
+    expect(await refused('auto', 'on', { monitor: 'DP-1' })).to.equal('--monitor goes with visualizer preset or shots, not auto');
     expect(await refused('check', undefined, { next: true })).to.equal('--next goes with visualizer preset, not check');
   });
 
@@ -320,6 +320,57 @@ describe('VisualizerCommand', () => {
       answer = () => setTimeout(() => state({ enabled: true, error: null, generation: 2 }), 20);
       await checking([results[0]]).run('reload', undefined, { check: true });
       expect(signals).to.deep.equal([[process.pid, 'SIGHUP']]);
+    });
+  });
+
+  describe('random, label and shots', () => {
+    let kept;
+    const build = (options = {}) => new VisualizerCommand(config, { getSetting: (key, fallback) => kept ?? fallback, setSetting: (key, value) => { kept = value; } }, silentLogger, {
+      kill: (pid, signal) => { signals.push([pid, signal]); return answer?.(); }, timeout: 200, pollInterval: 5, ...options
+    });
+    const refused = (...args) => build().run(...args).then(() => null, error => error.message);
+    beforeEach(() => { kept = null; });
+
+    it('random: shows and keeps the modes with no daemon, and refuses what it does not take', async () => {
+      await build().run('random', 'lyrics', { value: '15' });
+      expect(kept).to.deep.equal({ presets: 'off', gallery: 'off', lyrics: 15 });
+      await build().run('random', undefined);
+      expect(lines.slice(-3)).to.deep.equal(['presets  off', 'gallery  off', 'lyrics   every 15 minutes']);
+      expect(await refused('random', 'bars')).to.equal('random takes presets, gallery, lyrics, not bars');
+      expect(await refused('random', 'lyrics', { value: '0' })).to.equal('random takes now, off, song or 1 to 1440 minutes, not 0');
+      expect(await refused('preset', 'ring', { value: 'x' })).to.equal('visualizer preset takes one name, not x too');
+    });
+
+    it('label: shows the setting and writes it to the config file', async () => {
+      const written = sinon.stub(config, 'setInFile').resolves();
+      await build().run('label');
+      expect(lines.at(-1)).to.equal('Info label off');
+      await build().run('label', 'always');
+      expect(written.calledOnceWith(['display', 'info_label'], 'always')).to.equal(true);
+      expect(await refused('label', 'loud')).to.equal('label takes off, change, always, not loud');
+    });
+
+    it('shots: says what it will take, each result, and fails when some are missing', async () => {
+      const shooter = {
+        names: async () => ['ring', 'wave'],
+        run: async (names, { onProgress, settle, monitor }) => {
+          expect([settle, monitor]).to.deep.equal([10, 'DP-3']);
+          const results = [{ name: 'ring', taken: true, reason: null }, { name: 'wave', taken: false, reason: 'DP-3 is covered by Firefox' }];
+          results.forEach((result, index) => onProgress({ ...result, index, total: 2, done: true }));
+          return results;
+        }
+      };
+      const warn = sinon.stub(console, 'error');
+      const before = process.exitCode;
+      await build({ shooter }).run('shots', undefined, { settle: '10', monitor: 'DP-3' });
+      expect(process.exitCode).to.equal(1);
+      process.exitCode = before;
+      const said = [...lines, ...warn.args.flat()].join('\n');
+      expect(said).to.include('2 presets, about 1 minute').and.to.include('not taken  wave: DP-3 is covered by Firefox').and.to.include('1 of 2 taken');
+      expect(await refused('shots', 'ring', { all: true })).to.equal('Give a preset or --all, not both');
+      expect(await refused('shots', undefined, { settle: '2' })).to.equal('--settle takes 5 to 300 seconds, not 2');
+      await build({ shooter: { names: async () => [] } }).run('shots');
+      expect(lines.at(-1)).to.include('Every preset has a screenshot');
     });
   });
 });

@@ -1,4 +1,6 @@
 import { expect } from 'chai';
+import { lyricLookChanges, lyricLooks } from '../../src/visualizer/lyricLooks.js';
+import { lookInstances } from '../../src/visualizer/settings.js';
 import YAML from 'yaml';
 import { EventEmitter } from 'events';
 import fs from 'fs-extra';
@@ -46,6 +48,8 @@ describe('MenuCommand', () => {
       if (menuKeys(menu).length > 15) throw new Error(`${menu.prompt} binds ${menuKeys(menu).length} keys: ${menuKeys(menu).join(' ')}`);
       if (!picks.length) return { key: 'q' };
       const pick = picks.shift();
+      // { inspectOn: label } presses Shift+I on it, as the fork reports it
+      if (pick?.inspectOn) return { inspect: menu.entries.findIndex(entry => entry.label === pick.inspectOn) };
       if (pick?.inspect) return { key: 'i', index: menu.entries.findIndex(entry => entry.label === pick.inspect) };
       // { stepOn: label, step: 1 } presses Right (-1 Left) on that entry, as the rofi fork reports it
       if (pick?.stepOn) return { step: pick.step, index: menu.entries.findIndex(entry => entry.label === pick.stepOn) };
@@ -510,15 +514,15 @@ describe('MenuCommand', () => {
       // 4 rows, 3 in sight
       let args = await draw(12, { edgeScroll: true });
       expect(args[args.indexOf('-scroll-method') + 1]).to.equal('2');
-      expect(args).to.include('listview { columns: 3; lines: 3; scrollbar: true; }');
+      expect(args).to.include('listview { columns: 3; lines: 3; scrollbar: true; spacing: 8px; }');
       // All in sight: asked for all the same, since rofi shows it only while rows are out of sight, which a screen too
       // short for the window can make
       args = await draw(9, { edgeScroll: true });
-      expect(args).to.include('listview { columns: 3; lines: 3; scrollbar: true; }');
+      expect(args).to.include('listview { columns: 3; lines: 3; scrollbar: true; spacing: 8px; }');
       // An older fork scrolls by pages, where a scrollbar would only follow the highlight
       args = await draw(12, {});
       expect(args).to.not.include('-scroll-method');
-      expect(args).to.include('listview { columns: 3; lines: 3; scrollbar: false; }');
+      expect(args).to.include('listview { columns: 3; lines: 3; scrollbar: false; spacing: 8px; }');
       expect(EDGE_SCROLL_SINCE).to.equal(61);
     });
 
@@ -910,7 +914,7 @@ describe('MenuCommand', () => {
         const keys = written.find(line => line.startsWith('keys '));
         expect(keys).to.match(/^keys kb-custom-1=r kb-custom-2=x kb-custom-3=Tab kb-custom-4= /).and.match(/kb-custom-15= kb-element-next= kb-row-left=Control\+Page_Up,h /);
         const layout = written.find(line => line.startsWith('layout '));
-        expect(layout).to.include('configuration { show-icons: false; eh: 1; }').and.include('listview { columns: 1; lines: 2; scrollbar: false; }')
+        expect(layout).to.include('configuration { show-icons: false; eh: 1; }').and.include('listview { columns: 1; lines: 2; scrollbar: false; spacing: 8px; }')
           .and.include('mainbox { children: [ "preview", "inputbar", "info", "listview" ]; }');
         expect(written.indexOf(layout)).to.be.below(written.indexOf('rows 2'));
         // Its keys answer now
@@ -932,7 +936,7 @@ describe('MenuCommand', () => {
       it('reads the build for the layout: a kept rofi for every shape from nh.42', () => {
         expect(LAYOUT_SINCE).to.equal(42);
         expect(forkLayout({ eh: 3, icons: true, rasi: ['a { b: c; }'] })).to.equal('configuration { show-icons: true; eh: 3; } a { b: c; }');
-        expect(forkKeys([]).split(' ')).to.have.length(23);
+        expect(forkKeys([]).split(' ')).to.have.length(24);
       });
 
       it('leaves Escape out of the keys a menu may bind', async () => {
@@ -947,6 +951,8 @@ describe('MenuCommand', () => {
         expect(keptEvent('step\t0 +1', [])).to.be.undefined;
         expect(keptEvent('kb-custom-2\t-1 ', ['a', 'b'])).to.deep.equal({ key: 'b' });
         expect(keptEvent('kb-custom-9\t1 ', ['a'])).to.be.undefined;
+        expect(keptEvent('kb-custom-20\t3 ', ['a'])).to.deep.equal({ inspect: 3 });
+        expect(keptEvent('kb-custom-20\t-1 ', ['a'])).to.deep.equal({ inspect: null });
       });
     });
 
@@ -1245,9 +1251,9 @@ describe('MenuCommand', () => {
       await open().open();
       const [main, customize] = [shown[1], shown[2]];
       expect(main).to.include({ prompt: 'visualizer', title: 'visualizer' });
-      expect(captions(main)).to.deep.equal(['on', 'load preset', 'auto preset', 'reset preset', 'save preset', 'save auto', 'customize', 'monitors']);
+      expect(captions(main)).to.deep.equal(['on', 'load preset', 'auto preset', 'reset preset', 'save preset', 'save auto', 'customize', 'info label', 'monitors']);
       // The preset in force and the automatic one under their labels
-      expect(main.entries.map(entry => entry.detail)).to.deep.equal(['visualizer', 'none', 'off', undefined, undefined, undefined, undefined, 'DP-1 as all, HDMI-1 as all']);
+      expect(main.entries.map(entry => entry.detail)).to.deep.equal(['visualizer', 'none', 'off', undefined, undefined, undefined, undefined, 'off', 'DP-1 as all, HDMI-1 as all']);
       // Nothing changed: nothing to reset or save; no preset: no rule to save
       expect(main.entries.filter(entry => entry.disabled).map(entry => entry.caption ?? entry.label)).to.deep.equal(['reset preset', 'save preset', 'save auto']);
       expect(main.status).to.deep.equal(['preset  <b>none</b>']);
@@ -1478,6 +1484,29 @@ describe('MenuCommand', () => {
       expect(entry).to.include({ key: 'p', caption: 'gallery', detail: 'none' });
     });
 
+    it('tries lyrics looks one after another, goes back to the preset\'s own text, and saves the text as a look', async () => {
+      vis.preset = 'lyrics';
+      vis.instances = ['lyrics'];
+      const name = lookInstances({}, { preset: 'lyrics', live: {} }).find(item => item.engine === 'sleeve').name;
+      picks = ['customize ▸', 'lyrics ▸', 'gallery ▸', 'neon', 'random', { inspectOn: 'plain' }, null, null, null, null, null];
+      await open({ sleeveVersion: async () => '0.110.2', sleeveDefaults: async () => null }).open({ page: 'visualizer' });
+      expect(requests).to.have.length(2);
+      expect(requests[0].visualizer_set.instance).to.equal(name);
+      expect(requests[0].visualizer_set.changes).to.deep.equal(lyricLookChanges(lyricLooks().find(look => look.name === 'neon')));
+      expect(requests[1].visualizer_set.changes).to.not.deep.equal(requests[0].visualizer_set.changes);
+      const grids = shown.filter(menu => menu.prompt === 'lyrics gallery');
+      expect(grids[0].entries.slice(0, 4).map(entry => entry.label)).to.deep.equal(['random', 'randomize', 'as preset', 'save look ▸']);
+      expect(entryOf(grids[1], 'neon').active).to.equal(true);
+      expect(shown.find(menu => menu.prompt === 'details').title).to.equal('plain');
+      shown.length = 0;
+      requests.length = 0;
+      asked.answer = 'dusk';
+      picks = ['customize ▸', 'lyrics ▸', 'gallery ▸', 'save look ▸', 'as preset', null, null, null, null];
+      await open({ sleeveVersion: async () => '0.110.2', sleeveDefaults: async () => null }).open({ page: 'visualizer' });
+      expect(YAML.parse(await fs.readFile(configFile, 'utf8')).visualizer.lyric_looks.dusk).to.be.an('object');
+      expect(requests).to.deep.equal([{ reload_config: true }, { visualizer_set: { instance: name, clear: 'lyrics' } }]);
+    });
+
     it('sets autogain and the sound as the instance\'s, showing autogain\'s pace while it is on', async () => {
       const labels = () => shown.filter(item => item.prompt === 'settings').at(-1).entries.map(entry => entry.label);
       picks = ['customize ▸', 'visualizer 1 ▸', 'settings ▸', 'autogain ▸', '0.6', null, 'mirror', null, null, null];
@@ -1655,10 +1684,46 @@ describe('MenuCommand', () => {
       const loads = shown.filter(menu => menu.prompt === 'load');
       expect(loads[0]).to.include({ title: 'visualizer  ›  presets' });
       // The target first, with two monitors
-      expect(loads[0].entries.slice(0, 2).map(entry => entry.label)).to.deep.equal(['monitor: all', 'none']);
-      expect(loads[2].entries[1].caption).to.equal('keep wave');
+      expect(loads[0].entries.slice(0, 4).map(entry => entry.label)).to.deep.equal(['monitor: all', 'random', 'randomize', 'none']);
+      expect(loads[2].entries[3].caption).to.equal('keep wave');
       expect(loads[2].message).to.include('trying wave');
       expect(vis.preset).to.equal(null);
+    });
+
+    it('tries a random preset as any other, and steps the random ones through the daemon', async () => {
+      picks = ['load preset ▸', 'random', { stepOn: 'randomize', step: 1 }, 'randomize', null, null];
+      await open().open({ page: 'visualizer' });
+      expect(requests[0].preset).to.be.a('string');
+      expect(requests.slice(1)).to.deep.equal([
+        { random: { what: 'presets', value: 'song' } }, { random: { what: 'presets', value: 'song' } }, { preset: null }
+      ]);
+    });
+
+    it('opens the details window with Shift+I: what a preset sets, v for the defaults, and back to the same preset', async () => {
+      picks = ['load preset ▸', { inspectOn: 'ring' }, { key: 'v' }, null, null, null];
+      await open().open({ page: 'visualizer' });
+      const details = shown.filter(menu => menu.prompt === 'details');
+      expect(details).to.have.length(2);
+      expect(details[0]).to.include({ title: 'ring', columns: 1, list: true });
+      expect(details[1].entries.length).to.be.above(details[0].entries.length);
+      expect(details[0].message).to.match(/v shows \d+ more/);
+      const loads = shown.filter(menu => menu.prompt === 'load');
+      expect(loads[1].entries[loads[1].selected].label).to.equal('ring');
+      expect(requests).to.deep.equal([]);
+    });
+
+    it('opens the details of what the monitor plays anywhere else', async () => {
+      picks = [{ inspectOn: 'customize ▸' }, null, null];
+      await open().open({ page: 'visualizer' });
+      expect(shown[1]).to.include({ prompt: 'details', title: 'DP-1' });
+      expect(shown.at(-1).prompt).to.equal('visualizer');
+    });
+
+    it('turns the info label through off, on change and always in the config file', async () => {
+      picks = ['info label', null];
+      await open().open({ page: 'visualizer' });
+      expect(YAML.parse(await fs.readFile(configFile, 'utf8')).display.info_label).to.equal('change');
+      expect(entryOf(shown.at(-1), 'info label')).to.include({ detail: 'on change', active: true });
     });
 
     it('gives one monitor its own preset with the target row, marks who has what, and goes back on Escape', async () => {
@@ -1668,7 +1733,7 @@ describe('MenuCommand', () => {
       const loads = shown.filter(menu => menu.prompt === 'load');
       expect(entryOf(loads[0], 'wave')).to.include({ detail: 'DP-1' });
       // Stepped to DP-1: its own preset is current, and none means the one for every monitor
-      expect(loads[1].entries.slice(0, 2).map(entry => entry.label)).to.deep.equal(['monitor: DP-1', 'as all']);
+      expect(loads[1].entries.slice(0, 3).map(entry => entry.label)).to.deep.equal(['monitor: DP-1', 'random', 'as all']);
       expect(entryOf(loads[1], 'wave').active).to.equal(true);
       expect(loads[1].message).to.include('preset on DP-1: wave');
       expect(loads[3].message).to.include('trying party on DP-1');
@@ -1686,7 +1751,7 @@ describe('MenuCommand', () => {
       await open().open({ page: 'visualizer' });
       const loads = shown.filter(menu => menu.prompt === 'load');
       expect(loads.map(menu => menu.entries[0].label)).to.deep.equal(['monitor: all', 'monitor: DP-1', 'monitor: HDMI-1', 'monitor: HDMI-1']);
-      expect(loads[3].entries[1].caption).to.equal('keep as all');
+      expect(loads[3].entries[2].caption).to.equal('keep as all');
       expect(requests).to.deep.equal([{ monitor_preset: { monitor: 'HDMI-1', preset: null } }]);
       expect(vis.monitorPresets).to.deep.equal({});
     });
@@ -2405,7 +2470,7 @@ describe('MenuCommand', () => {
         // Back as the preset has them
         { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { lyrics_area: '33%x100%+0+0', now: 'full' } } } }
       ]);
-      expect(buttons(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['lyrics enabled', 'song panel full', 'align left', 'opacity 0.8', 'text size 1', 'text color auto', 'coming color auto', 'line color auto', 'glow none', 'words fill', 'lettering plain',
+      expect(buttons(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['lyrics enabled', 'song panel full', 'align left', 'opacity 0.8', 'gallery as preset', 'text size 1', 'text color auto', 'coming color auto', 'line color auto', 'glow none', 'words fill', 'lettering plain',
         'weights and fades 700', 'direction vertical', 'song fade normal', 'background none', 'background opacity 1', 'background edge hard', 'background corners square', 'backing plain', 'part opacity all 1']);
     });
 

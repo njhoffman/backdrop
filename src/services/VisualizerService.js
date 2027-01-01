@@ -11,6 +11,7 @@ import { readGlavaVersion } from '../visualizer/GlavaVisualizer.js';
 import { SWATCHES, moduleFields } from '../visualizer/moduleSettings.js';
 import { paletteFields, readStyles } from '../visualizer/paletteStyles.js';
 import { presetFields, readPresets } from '../visualizer/galleryPresets.js';
+import { lyricLookChanges, lyricLookFields, lyricLooks, textOf } from '../visualizer/lyricLooks.js';
 import { pageSleeveVersion, readStyleDefaults, sleeveCommand } from '../visualizer/sleeveVersion.js';
 import { STYLE_GROUPS, styleFields } from '../visualizer/styleFields.js';
 import {
@@ -144,7 +145,7 @@ export class VisualizerService {
         name, look, changed: Boolean(options.live[name]), sent: sent(name),
         // What each monitor's milkglass shows, while one runs: [{ monitor, preset, file, locked, rating?, undo?, looks? }]
         projectm: projectmOf(state, name),
-        fields: look.engine === 'sleeve' ? styleFields(look, sleeveVersion, this.sleeveRead?.defaults ?? null) : look.colorOption && glavaVersion ? [...presetFields(look, gallery), ...paletteFields(look, glavaVersion, styles), ...moduleFields(look, glavaVersion)] : null,
+        fields: look.engine === 'sleeve' ? [...lyricLookFields(section, options, name, sleeveVersion), ...styleFields(look, sleeveVersion, this.sleeveRead?.defaults ?? null)] : look.colorOption && glavaVersion ? [...presetFields(look, gallery), ...paletteFields(look, glavaVersion, styles), ...moduleFields(look, glavaVersion)] : null,
         yaml: { settings: toYaml(instanceRaw(section, options, name)), live: options.live[name] ? toYaml(options.live[name]) : '' }
       })),
       choices: {
@@ -170,7 +171,8 @@ export class VisualizerService {
     if (change.visualizer_set && current) {
       const { instance, changes } = change.visualizer_set;
       const applied = current.visualizer?.live?.[instance];
-      if (!applied || !Object.keys(changes).every(key => applied[key] !== undefined)) {
+      // A clear may leave the instance no changes at all
+      if (changes && (!applied || !Object.keys(changes).every(key => applied[key] !== undefined))) {
         throw new Error(`The daemon refused the change; see ${paths.logfile}`);
       }
     }
@@ -197,6 +199,35 @@ export class VisualizerService {
     const monitorPresets = { ...(visualizer.autoMonitorPresets ?? {}), ...(visualizer.monitorPresets ?? {}) };
     visualizerSettings(this.section, { preset: visualizer.preset ?? null, live, ...(Object.keys(monitorPresets).length ? { monitorPresets } : {}) });
     return this.send(state, { visualizer_set: { instance, changes } });
+  }
+
+  // A lyrics gallery look over an instance's lyric text (name), or the preset's own text again (null)
+  async setLyricLook(instance, name) {
+    await this.refresh();
+    if (name === null) return this.send(await this.state(), { visualizer_set: { instance, clear: 'lyrics' } });
+    const look = lyricLooks(this.section).find(item => item.name === name);
+    if (!look) throw new Error(`No lyrics look named ${name}`);
+    return this.change(instance, lyricLookChanges(look));
+  }
+
+  // Writes an instance's lyric text as it is now into the config as visualizer.lyric_looks.<name>, a look of the
+  // lyrics gallery; the daemon reads the config again, and the instance keeps its text. options: the look in force, as
+  // instanceRaw takes it. An existing one is replaced only with replace; otherwise the error has status 409.
+  async saveLyricLook(name, options, instance, { replace = false } = {}) {
+    if (typeof name !== 'string' || !PRESET_NAME.test(name)) throw new Error(`A look's name is letters, digits, - and _, not "${name}"`);
+    await this.refresh();
+    const section = this.section;
+    if (!replace && lyricLooks(section).some(look => look.name === name)) throw Object.assign(new Error(`A lyrics look named ${name} exists`), { status: 409 });
+    const look = textOf(instanceRaw(section, options, instance).sleeve);
+    const description = section.lyric_looks?.[name]?.description;
+    visualizerSettings({ ...section, lyric_looks: { ...(section.lyric_looks ?? {}), [name]: look } }, options);
+    await this.config.setInFile(['visualizer', 'lyric_looks', name], description ? { description, ...look } : look);
+    await this.written();
+    await this.refresh();
+    const state = await this.control.state({ required: false });
+    if (state) await this.send(state, { reload_config: true });
+    this.logger.info('Lyrics look saved', { name });
+    return { name, look };
   }
 
   // The Advanced box's changes: YAML of visualizer settings for one instance (`placement: { size: 0.3 }`), parsed and

@@ -14,14 +14,18 @@ import { readNextFilters, resolveNextFilters } from '../display/nextFilters.js';
 import { matchFilters } from '../library/match.js';
 import { thumbnailFor } from '../library/thumbnail.js';
 import { describeNotification, escapeMarkup, notifyError } from '../utils/notify.js';
-import { formatAdjustments } from '../utils/mediaView.js';
+import { formatAdjustments, mediaJson } from '../utils/mediaView.js';
 import { formatSetting } from '../utils/output.js';
 import { enterWorkspace, workspaceName } from '../utils/workspace.js';
 import { sendControl } from '../display/control.js';
 import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { SETTING_COLORS, SETTING_STEPS, STEP_LIMITS, SWATCHES, moduleSettings, settingChange, settingShown, settingValue } from '../visualizer/moduleSettings.js';
 import { styleFields } from '../visualizer/styleFields.js';
-import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_LATER_EFFECTS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary, mainLive, monitorLive } from '../visualizer/settings.js';
+import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_LATER_EFFECTS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary, mainLive, monitorLive, deepMerge } from '../visualizer/settings.js';
+import { RANDOM_CHOICES, pickOther, randomModes, randomWords } from '../visualizer/random.js';
+import { lyricLookChanges, lyricLookOf, lyricLooks } from '../visualizer/lyricLooks.js';
+import { LABEL_MODES } from '../config/schema.js';
+import { detailEntries, lookSections, mediaSections } from './details.js';
 import { PERIOD_MODES, fixedPalette, paletteModes, readStyles, styleChanges, styleOf } from '../visualizer/paletteStyles.js';
 import { presetChanges, presetOf, readPresets } from '../visualizer/galleryPresets.js';
 import { regionAbout, regionMap } from '../visualizer/regions.js';
@@ -150,6 +154,10 @@ const ICONS = {
 
 // Keys every menu answers besides its buttons': q closes the menu from anywhere, Tab opens the monitor picker
 const QUIT_KEY = 'q';
+// The details window's: the settings at their default too, or only the ones changed; and its rows
+const VERBOSE_KEY = 'v';
+const DETAIL_ROWS = 24;
+const RANDOM_KEY = 'r';
 const MONITOR_KEY = 'Tab';
 // z opens the visualizer menu from the main one (while the wallpaper is off, next turns it on instead)
 const VISUALIZER_KEY = 'z';
@@ -180,6 +188,7 @@ export const VISUALIZER_ICONS = {
   // One per kind of setting, so alike buttons look alike: every color, tint and glow the paintbrush (colors), sizes and
   // widths a pair of arrows outward, times and speeds a clock (duration), switches a toggle, text and fonts a letter,
   // corners, edges, shapes and masks a square, blurs and backings a cloud (veil), effects a wand (auto)
+  random: '\uf074', label: '\uf02b',
   size: '\uf065', toggle: '\uf205', text: '\uf031', shape: '\uf0c8'
 };
 
@@ -503,11 +512,13 @@ const MAX_KEYS = 16;
 const NAV_KEYS = ['h', 'j', 'k', 'l'];
 const NAV_ARGS = ['-kb-row-left', 'Control+Page_Up,h', '-kb-row-right', 'Control+Page_Down,l',
   '-kb-row-up', 'Up,Control+p,Control+P,k', '-kb-row-down', 'Down,Control+n,j'];
-const STEP_ARGS = ['-kb-custom-18', 'H', '-kb-custom-19', 'L'];
+// Shift+I opens the details window (MenuCommand.detailsMenu)
+const INSPECT_EXIT = 29;
+const STEP_ARGS = ['-kb-custom-18', 'H', '-kb-custom-19', 'L', '-kb-custom-20', 'I'];
 // A menu that takes typed text (nh.47's menu.input) moves with the arrows only and steps nothing, so every letter types
 const TYPING_NAV_ARGS = ['-kb-row-left', 'Control+Page_Up', '-kb-row-right', 'Control+Page_Down',
   '-kb-row-up', 'Up,Control+p,Control+P', '-kb-row-down', 'Down,Control+n'];
-const TYPING_STEP_ARGS = ['-kb-custom-18', '', '-kb-custom-19', ''];
+const TYPING_STEP_ARGS = ['-kb-custom-18', '', '-kb-custom-19', '', '-kb-custom-20', ''];
 
 // Runs rofi -dmenu on the given input and resolves to the picked index, { key } for one of keys, or null
 // when dismissed. -format i returns the index, so labels never have to be parsed back; -no-custom rejects
@@ -547,6 +558,7 @@ function runRofi(args, input, spawnProcess, keys = [], { fork = false, multi = f
       if (code === 1) resolve(null);
       else if (fork && code === CRUMB_EXIT && /^\d+$/.test(value)) resolve({ crumb: Number(value) });
       else if (fork && (code === STEP_DOWN_EXIT || code === STEP_UP_EXIT) && index !== null) resolve({ step: code === STEP_UP_EXIT ? 1 : -1, index });
+      else if (fork && code === INSPECT_EXIT) resolve({ inspect: index });
       // rofi prints the entry under the cursor with a key too, for a key acting on it (the preset menu's inspect)
       else if (code >= 10 && code < 10 + keys.length) resolve(index !== null ? { key: keys[code - 10], index } : { key: keys[code - 10] });
       else if (code === 0 && multi) resolve({ checked: output.split('\n').map(line => line.split(' ')[0]).filter(first => /^\d+$/.test(first)).map(Number) });
@@ -622,6 +634,8 @@ const PANEL_COLUMNS = 7;
 // caption, and ones that do not apply to the item are drawn faded. The icon is markup itself (a glyph, or a
 // colored swatch span), so it is not escaped.
 function buttonMarkup(entry, { faded = true } = {}) {
+  // A row written whole (the details window's)
+  if (entry.markup) return entry.markup.replace(/\|/g, '¦');
   const clean = text => escapeMarkup(text).replace(/\|/g, '¦');
   const caption = clean(entry.caption ?? entry.label);
   const key = entry.key ? `<span alpha="55%">${escapeMarkup(entry.key)}</span>  ` : '';
@@ -740,8 +754,13 @@ export function forkView(extraArgs = [], spawnProcess = spawn, theme = FORK_THEM
       rasi: [
         // A scrollbar says there are rows out of sight: rofi shows it, to scale, only while some are (EDGE_SCROLL_SINCE),
         // those menu.rows leaves out or those a window taller than the screen does
-        `listview { columns: ${columns}; lines: ${lines}; scrollbar: ${edgeScroll}; }`,
+        `listview { columns: ${columns}; lines: ${lines}; scrollbar: ${edgeScroll}; spacing: ${menu.list ? 1 : 8}px; }`,
         `element-icon { size: ${IMAGE_SIZE}; }`,
+        // Buttons are centered, the details window's rows begin at the left
+        `element-text { horizontal-align: ${menu.list ? 0 : 0.5}; }`,
+        `element { padding: ${menu.list ? '1px 6px' : '4px'}; background-color: ${menu.list ? 'transparent' : '@background-alt'}; }`,
+        // Its rows have colors of their own, which the buttons' bright highlight would drown
+        `element selected.normal { background-color: ${menu.list ? '#3b4454' : '@selected'}; }`,
         `mainbox { children: [ ${[...(BANNER_WIDGET[bannerKind] ? [BANNER_WIDGET[bannerKind]] : []), 'inputbar', 'info', 'listview'].map(name => `"${name}"`).join(', ')} ]; }`,
         `box-banner { padding: ${bannerKind === 'tall' ? TALL_BANNER : BANNER_PADDING} 0px; }`,
         // The theme has no entry: a menu that takes typed text (menu.input, or filtering: menu.typing) shows one under the
@@ -977,6 +996,7 @@ export function keptEvent(line, keys) {
   if (number === BACK_KEY) return null;
   if (number === 17) return /^\d+$/.test(value) ? { crumb: Number(value) } : undefined;
   if (number === 18 || number === 19) return index !== null ? { step: number === 19 ? 1 : -1, index } : undefined;
+  if (number === 20) return { inspect: index };
   const key = keys[number - 1];
   if (!key) return undefined;
   return index !== null ? { key, index } : { key };
@@ -1265,7 +1285,7 @@ export class MenuCommand {
     if (filters.keywords?.length) lines.push(field('words', filters.keywords.join(', ')));
     if (filters.image_duration !== undefined) lines.push(field('images', formatSetting(filters.image_duration)));
     if (filters.video_duration !== undefined) lines.push(field('videos', formatSetting(filters.video_duration)));
-    lines.push(`${field('visualizer', 'menu')}  (${VISUALIZER_KEY})`);
+    lines.push(`${field('visualizer', 'menu')}  (${VISUALIZER_KEY})${this.fork ? `  ${field('details', 'Shift+I')}` : ''}`);
     const web = await this.webInfo(this.config.get().paths.runtime);
     lines.push(`${field('web', web ? `port ${web.port}` : 'off')}  (${WEB_KEY} opens it)`);
     if (monitors.length > 1) {
@@ -1292,7 +1312,7 @@ export class MenuCommand {
     this.unwindTo = null;
     this.stack.push({ id, crumb: String(menu.crumb ?? menu.prompt) });
     const remembered = this.selection.get(id);
-    const selected = Number.isInteger(menu.selected) || !Number.isInteger(remembered) || remembered >= menu.entries.length ? menu.selected : remembered;
+    if (menu.selected === undefined && Number.isInteger(remembered) && remembered < menu.entries.length) menu = { ...menu, selected: remembered };
     const path = this.stack.map(level => level.crumb);
     const ids = this.stack.map(level => level.id);
     // A list menu (menu.filter) on a kept rofi that rebuilds its layout: / shows an entry and rofi filters by what is
@@ -1301,8 +1321,18 @@ export class MenuCommand {
     let picked;
     for (let filtering = false; ;) {
       picked = await this.current.show(filtering
-        ? { ...menu, selected, path, ids, typing: true, keys: [], placeholder: 'filter', entries: menu.entries.map(({ key, step, ...entry }) => entry) }
-        : { ...menu, selected, path, ids, ...(filters ? { keys: [...(menu.keys ?? []), FILTER_KEY], message: `${menu.message ?? ''}${menu.message ? '  ·  ' : ''}/ filters` } : {}) });
+        ? { ...menu, path, ids, typing: true, keys: [], placeholder: 'filter', entries: menu.entries.map(({ key, step, ...entry }) => entry) }
+        : { ...menu, path, ids, ...(filters ? { keys: [...(menu.keys ?? []), FILTER_KEY], message: `${menu.message ?? ''}${menu.message ? '  ·  ' : ''}/ filters` } : {}) });
+      if (picked?.inspect !== undefined) {
+        // The details window over this menu, which is drawn again after it with the same entry highlighted
+        const result = await this.attempt(() => this.detailsMenu(picked.inspect, menu));
+        if (this.unwindTo !== null && depth > this.unwindTo) return null;
+        this.unwindTo = null;
+        this.stack.length = depth + 1;
+        if (result.quit) return { key: QUIT_KEY };
+        if (Number.isInteger(picked.inspect)) menu = { ...menu, selected: picked.inspect };
+        continue;
+      }
       if (filters && !filtering && picked?.key === FILTER_KEY) {
         filtering = true;
         continue;
@@ -1330,6 +1360,73 @@ export class MenuCommand {
     return picked;
   }
 
+  // The details window (Shift+I in any menu, on the rofi fork): what the highlighted preset or gallery look sets
+  // (menu.details, which answers null for a button that is neither), else what the menu's monitor plays and shows. A
+  // row per setting, aligned, the ones changed from their default in color; v shows or hides those at their default,
+  // and the highlighted one says what it is for.
+  async detailsMenu(index, menu) {
+    const { title, sections, about = null } = (Number.isInteger(index) ? await menu.details?.(index) : null) ?? await this.playingDetails();
+    this.selection.delete('details');
+    for (;;) {
+      const { entries, hidden } = detailEntries(sections, { verbose: this.verbose });
+      const hint = this.verbose ? 'v hides the settings at their default' : hidden ? `v shows ${hidden} more at their default` : 'every setting shown';
+      const picked = await this.show({ prompt: 'details', title, columns: 1, rows: DETAIL_ROWS, list: true, details: () => null,
+        message: [about && escapeMarkup(about), escapeMarkup(hint)].filter(Boolean).join('\n'),
+        status: [`<b>${escapeMarkup(title)}</b>`], keys: [VERBOSE_KEY, QUIT_KEY],
+        entries: entries.length ? entries.map(entry => ({ icon: null, ...entry })) : [{ icon: null, label: 'nothing set', about: escapeMarkup('everything is at its default') }] });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.key === VERBOSE_KEY) {
+        this.verbose = !this.verbose;
+        this.selection.delete('details');
+      }
+    }
+  }
+
+  // What reads a look's settings takes: the installed versions, and GLava's gallery
+  async detailTools(section, options) {
+    const engines = lookInstances(section, options).filter(item => item.visible).map(item => item.engine);
+    await Promise.all([...(engines.includes('sleeve') ? [this.readSleeve()] : []), this.readGlava()]);
+    return { sleeveVersion: this.sleeveVersion, sleeveDefaults: this.sleeveDefaults, glavaVersion: this.glavaVersion, gallery: this.galleryPresets };
+  }
+
+  // The item playing on the menu's monitor, and the look there
+  async playingDetails() {
+    const state = await this.control.state();
+    const monitor = this.monitor;
+    const { media } = await this.describe(monitor);
+    const visualizer = state.visualizer ?? {};
+    const own = (state.monitors ?? []).find(item => item.name === monitor)?.preset ?? null;
+    const options = own ? { preset: own, live: monitorLive(visualizer.live ?? {}, monitor) ?? {} } : { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
+    const section = this.config.get().visualizer;
+    const look = visualizer.enabled ? lookSections(section, options, await this.detailTools(section, options)) : [];
+    return { title: monitor ?? 'details', sections: [...mediaSections(media ? mediaJson(this.database, media) : null), ...look] };
+  }
+
+  // A preset's: its description and notes above, its settings below
+  async presetDetailsOf(name, info) {
+    const section = this.config.get().visualizer;
+    const options = { preset: name, live: {} };
+    return { title: name ?? 'no preset', about: [info.description, ...(info.details ?? [])].filter(Boolean).join('\n'),
+      sections: lookSections(section, options, await this.detailTools(section, options), { heading: false }) };
+  }
+
+  // The two buttons of a gallery's random looks: one picks another at once, the other says when it does so by itself
+  // (src/display/daemon/Randomizer.js), stepped through off, every song and every few minutes
+  randomEntries(state, what, { words, run }) {
+    const mode = randomModes(state.random)[what];
+    const step = async delta => {
+      const choices = RANDOM_CHOICES.includes(mode) ? RANDOM_CHOICES : [...RANDOM_CHOICES, mode];
+      return this.sendVisualizer(state, { random: { what, value: choices[(choices.indexOf(mode) + delta + choices.length) % choices.length] } });
+    };
+    return [
+      { icon: VISUALIZER_ICONS.random, inlineIcon: this.fork, label: 'random', key: RANDOM_KEY, about: escapeMarkup(`Another ${words} at once`), run },
+      { icon: VISUALIZER_ICONS.duration, inlineIcon: this.fork, label: 'randomize', caption: `randomize: ${randomWords(mode)}`, key: 'z', active: mode !== 'off',
+        ...setting(randomWords(mode), `changes to another ${words} by itself, with every song or every few minutes${what === 'presets' ? ', in place of the automatic preset' : ''}. Shift+H and Shift+L step it`),
+        step, run: () => step(1) }
+    ];
+  }
+
   // The web interface's Now playing page in the browser: the running server's address (with its token, which the page
   // swaps for a cookie), or a server started for it. The menu closes, since the browser takes the focus.
   async openWeb() {
@@ -1343,6 +1440,7 @@ export class MenuCommand {
   // p s u m d. Buttons that do not apply to the item stay in place, faded, and do nothing. Keep rates the
   // item and leaves it playing; skip moves on to the next item, with the stored filters and order like next.
   async mainMenu(monitor) {
+    this.monitor = monitor;
     const item = await this.describe(monitor);
     const { media } = item;
     const { monitors } = await this.control.state();
@@ -1543,6 +1641,7 @@ export class MenuCommand {
   // sit in this menu; with several each instance has an entry opening its own menu, which can also hide it, and
   // Escape there comes back here. Resolves like the other menus: { quit: true } for q, {} for Escape.
   async visualizerMenu(monitor) {
+    this.monitor = monitor;
     for (;;) {
       const state = await this.control.state();
       const visualizer = state.visualizer ?? {};
@@ -1585,6 +1684,7 @@ export class MenuCommand {
         { icon: VISUALIZER_ICONS.customize, label: 'customize ▸', caption: 'customize', key: 'c',
           about: escapeMarkup('changes the look live: the wallpaper, the visualizer, lyrics, veil and the rest, slot by slot'),
           run: () => this.customizeMenu(monitor) },
+        this.labelEntry(),
         // Each monitor apart: backdrop off or on there, its own preset, and customize for it
         ...((state.monitors ?? []).length > 1 ? [{ icon: VISUALIZER_ICONS.monitor, label: 'monitors ▸', caption: 'monitors', key: 'm',
           detail: monitorsWords(state), about: escapeMarkup('each monitor apart: backdrop off or on there, a preset of its own, and customize for that preset'),
@@ -1595,7 +1695,7 @@ export class MenuCommand {
         ? `<b>visualizer off:</b> ${escapeMarkup(visualizer.error)}`
         : [...(auto.enabled ? autoLines(auto) : []), item.message].filter(Boolean).join('\n');
       const picked = await this.show({ prompt: 'visualizer', title: crumbs(), message, preview: item.preview,
-        status: this.presetStatus(options), entries, keys: [QUIT_KEY], columns: entries.length });
+        status: this.presetStatus(options), entries, keys: [QUIT_KEY], columns: entries.length > 8 ? 5 : entries.length });
       if (picked === null) return {};
       if (picked.key === QUIT_KEY) return { quit: true };
       if (picked.again) continue;
@@ -1604,6 +1704,20 @@ export class MenuCommand {
       const result = await this.attempt(entry.run);
       if (result.quit) return result;
     }
+  }
+
+  // The info label at the bottom right of the screen (display.info_label), kept in the config file, which the daemon follows
+  labelEntry() {
+    const mode = this.config.get().display?.info_label ?? 'off';
+    const step = async delta => {
+      const next = LABEL_MODES[(LABEL_MODES.indexOf(mode) + delta + LABEL_MODES.length) % LABEL_MODES.length];
+      await this.config.setInFile(['display', 'info_label'], next);
+      this.config.set('display.info_label', next);
+      return {};
+    };
+    return { icon: VISUALIZER_ICONS.label, label: 'info label', detail: mode === 'change' ? 'on change' : mode, key: 'i', active: mode !== 'off',
+      ...setting(mode === 'change' ? 'on change' : mode, 'names the preset, visualizer look and lyrics look selected at the bottom right of the screen: always, or for some seconds when one changes. Shift+H and Shift+L step it'),
+      step, run: () => step(1) };
   }
 
   // Every monitor, each a button with what it shows (off, its own preset, or as all), opening its own menu
@@ -1992,6 +2106,7 @@ export class MenuCommand {
     const colors = { swatches: true, note: gradientNote };
     // Those without a key: the slot's menu has the 15 a kept rofi binds already (the arrows and h j k l reach the rest)
     return [
+      this.lyricGalleryEntry(instance),
       // The text and its colors
       field('text_size', 'text size', 's', 'text size'),
       field('text_color', 'text color', 't', 'text color', colors),
@@ -2015,7 +2130,7 @@ export class MenuCommand {
       field('lyrics_background', 'background', 'u', 'lyrics background', { swatches: true }),
       fields.background_opacity.disabled
         ? { ...opacity, disabled: true, step: undefined, about: escapeMarkup(`${fields.background_opacity.about}. ${sentence(fields.background_opacity.disabled)}`) } : opacity,
-      field('edge', 'background edge', 'f', 'edge', { swatches: true }),
+      field('edge', 'background edge', undefined, 'edge', { swatches: true }),
       field('corners', 'background corners', undefined, 'corners', { swatches: true }),
       gated({ icon: VISUALIZER_ICONS.veil, label: 'backing ▸', caption: 'backing', detail: this.backingSummary(style),
         ...setting(this.backingSummary(style), 'more for the background: its shape, blur, gradient, shadow and border, and a halo behind the words'),
@@ -2377,8 +2492,76 @@ export class MenuCommand {
     const named = name => presets.find(item => item.name === name);
     return { icon: VISUALIZER_ICONS.look, label: 'gallery ▸', caption: 'gallery', detail: shown?.name ?? 'none', key: 'p',
       ...setting(shown?.title ?? 'none', `one of GLava's ${presets.length} gallery looks: its module, settings and colors`),
-      run: () => this.pickMenu(instance, 'gallery', presets.map(item => item.name), shown?.name ?? 'none', name => presetChanges(named(name), look),
-        { about: name => `<b>${escapeMarkup(named(name).title)}</b>${named(name).shows ? `  ${escapeMarkup(named(name).shows)}` : ''}` }) };
+      run: () => this.galleryMenu(instance, { what: 'gallery', prompt: 'gallery', words: 'gallery look',
+        read: (section, options) => {
+          const current = instanceLook(section, options, instance);
+          return { current: presetOf(current, presets)?.name ?? null, changes: name => presetChanges(named(name), current) };
+        },
+        looks: () => presets.map(item => ({ name: item.name, about: `<b>${escapeMarkup(item.title)}</b>${item.shows ? `  ${escapeMarkup(item.shows)}` : ''}`, description: [item.title, item.shows].filter(Boolean).join(': ') })) }) };
+  }
+
+  // The lyrics gallery: whole looks for the lyric text (lyricLooks.js), and the ones saved here
+  lyricGalleryEntry(instance) {
+    const section = this.config.get().visualizer;
+    const shown = lyricLookOf(section, this.lookInForce, instance) ?? 'as preset';
+    const looks = () => lyricLooks(this.config.get().visualizer, this.sleeveVersion ?? null);
+    return { icon: VISUALIZER_ICONS.look, label: 'gallery ▸', caption: 'gallery', detail: shown, key: 'p',
+      ...setting(shown, `one of ${looks().length} looks for the lyric text: its font, colors, glow, word effects and backing`),
+      run: () => this.galleryMenu(instance, { what: 'lyrics', prompt: 'lyrics gallery', words: 'lyrics look',
+        read: (now, options) => ({ current: lyricLookOf(now, options, instance), changes: name => lyricLookChanges(looks().find(look => look.name === name)) }),
+        looks: () => looks().map(look => ({ name: look.name, about: escapeMarkup(look.description), description: look.description })),
+        extra: ({ current, options }) => [
+          { icon: VISUALIZER_ICONS.reset, inlineIcon: this.fork, label: 'as preset', active: current === null, about: escapeMarkup('The preset\'s own text again, without the changes made to it'),
+            run: async () => { await this.visualizer.setLyricLook(this.targetName(instance), null); return {}; } },
+          { icon: VISUALIZER_ICONS.save, inlineIcon: this.fork, label: 'save look ▸', caption: 'save look', key: 's', about: escapeMarkup('Writes the lyric text as it is now into the config as a look of this gallery'),
+            run: () => this.saveLyricLook(instance, options, current) }
+        ] }) };
+  }
+
+  // A gallery of looks for one instance: each pick applies at once and the grid stays, to try the next; picking the one
+  // in force, or Escape, goes back. First its random buttons and the gallery's own (extra).
+  async galleryMenu(instance, { what, prompt, words, read, looks, extra = () => [] }) {
+    for (;;) {
+      const state = await this.control.state();
+      const section = this.config.get().visualizer;
+      const options = this.lookOptions(state);
+      const { current, changes } = read(section, options);
+      const shown = looks();
+      const apply = name => this.changeVisualizer(instance, changes(name));
+      const first = [
+        ...this.randomEntries(state, what, { words, run: () => { const name = pickOther(shown.map(look => look.name), current); return name ? apply(name) : {}; } }),
+        ...extra({ current, options })
+      ];
+      const entries = [...first, ...shown.map(look => ({ icon: this.fork ? null : VISUALIZER_ICONS.look, label: look.name, active: look.name === current, look,
+        about: `${look.about}\n${faint(escapeMarkup(look.name === current ? 'The current look: Enter goes back' : 'Enter shows it at once'))}`, run: () => apply(look.name) }))];
+      const picked = await this.show({ prompt, title: crumbs('customize', prompt), columns: 5, entries, keys: [QUIT_KEY], filter: true,
+        message: `<b>${escapeMarkup(prompt)}</b>  ${currently(current ?? (what === 'lyrics' ? 'as preset' : 'none'))}`,
+        details: async index => {
+          const look = entries[index]?.look;
+          if (!look) return null;
+          const live = deepMerge(options.live ?? {}, { [instance]: changes(look.name) });
+          return { title: look.name, about: look.description, sections: lookSections(section, { ...options, live }, await this.detailTools(section, options), { only: instance, heading: false }) };
+        } });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again) continue;
+      const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
+      if (!entry || entry.disabled) continue;
+      if (entry.look && entry.look.name === current) return {};
+      const result = await this.attempt(() => done(entry.run()));
+      if (result.quit) return result;
+    }
+  }
+
+  // The lyric text as a look of the gallery, under a name typed or one of the saved ones
+  async saveLyricLook(instance, options, current) {
+    const saved = Object.keys(this.config.get().visualizer?.lyric_looks ?? {});
+    const answer = this.current?.show?.typing ? await this.typePresetName(saved, { preset: current }, { prompt: 'save look', noun: 'look' })
+      : await this.ask('save look', escapeMarkup('Pick a look to replace, or type a new name (letters, digits, - and _)'), saved);
+    if (answer === null) return {};
+    const { text: name, picked } = typeof answer === 'string' ? { text: answer, picked: saved.includes(answer) } : answer;
+    await this.visualizer.saveLyricLook(name, options, instance, { replace: picked });
+    return {};
   }
 
   // How long each projectM preset shows
@@ -2665,8 +2848,8 @@ export class MenuCommand {
     const visualizer = state.visualizer ?? {};
     const own = this.customTarget ? (state.monitors ?? []).find(item => item.name === this.customTarget)?.preset ?? null : null;
     this.customKeyed = Boolean(own);
-    if (!own) return { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
-    return { preset: own, live: monitorLive(visualizer.live ?? {}, this.customTarget) };
+    this.lookInForce = own ? { preset: own, live: monitorLive(visualizer.live ?? {}, this.customTarget) } : { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
+    return this.lookInForce;
   }
 
   // An instance's name as the daemon runs it for customize's target: NAME@MONITOR for a monitor's own preset
@@ -2829,7 +3012,10 @@ export class MenuCommand {
       const about = name => (name === null ? (target ? asAll : none) : details[name] ?? { description: null, summary: null, shot: null });
       const tried = current !== opened;
       const targeting = targets.length > 2;
-      const offset = (targeting ? 1 : 0) + (tried ? 1 : 0);
+      // Random ones by themselves are for every monitor
+      const pool = names.filter(name => presetsOf(section)[name].visible !== false);
+      const random = this.randomEntries(state, 'presets', { words: 'preset' }).slice(0, target ? 1 : 2);
+      const offset = (targeting ? 1 : 0) + random.length + (tried ? 1 : 0);
       const deletable = Object.keys(section.presets ?? {}).filter(name => name !== current && name !== section.preset && !Object.values(assigned).includes(name));
       // On the rofi fork each button carries its preset's description as its details and its screenshot as the banner
       // while highlighted; elsewhere the names alone, and i shows one in full
@@ -2849,6 +3035,7 @@ export class MenuCommand {
         ...(targeting ? [{ icon: VISUALIZER_ICONS.monitor, inlineIcon: this.fork, label: `monitor: ${target ?? 'all'}`, caption: target ?? 'all', active: target !== null,
           about: escapeMarkup(`the preset for ${target ?? 'every monitor'}; Shift+H and Shift+L (or Enter) step through all, ${targets.slice(1).join(', ')}`),
           step: delta => stepTarget(delta), target: true }] : []),
+        ...random,
         ...(tried ? [{ icon: VISUALIZER_ICONS.save, inlineIcon: this.fork, label: 'keep', caption: `keep ${label(current)}`, ...described(current),
           ...(this.fork && !target ? { about: `${escapeMarkup(`keeps ${current ?? 'none'}, which the automatic preset then holds`)}\n${presetAbout(current, about(current))}` } : {}) }] : []),
         // One line each on the fork, the picture being the banner's; else under the same icon
@@ -2861,7 +3048,8 @@ export class MenuCommand {
       const hint = tried ? `trying ${label(current)}${where}: pick it again or keep to keep it, Escape for ${label(opened)}` : `preset${where}: ${label(opened)}`;
       const keys = [...(this.fork ? [] : [`${INSPECT_KEY} describes the one under the cursor`]), ...(deletable.length ? [`${DELETE_KEY} deletes a saved one`] : [])].join(', ');
       const menu = { prompt: 'load', crumb: 'presets', title: crumbs('presets'), message: escapeMarkup(keys ? `${hint}  (${keys})` : hint),
-        columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY, ...(this.fork ? [] : [INSPECT_KEY]), ...(deletable.length ? [DELETE_KEY] : [])], filter: true };
+        columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY, ...(this.fork ? [] : [INSPECT_KEY]), ...(deletable.length ? [DELETE_KEY] : [])], filter: true,
+        details: index => (index >= offset ? this.presetDetailsOf(values[index - offset], about(values[index - offset])) : null) };
       if (inspected !== null) Object.assign(menu, this.inspection(values[inspected], about(values[inspected]), hint), { selected: inspected + offset });
       const picked = await this.show(menu);
       if (picked === null) {
@@ -2874,7 +3062,8 @@ export class MenuCommand {
       }
       if (picked.key === QUIT_KEY) return { quit: true };
       if (picked.again) {
-        // A step of the target row ran in show; what it took in is read here
+        // A step of the target row ran in show; what it took in is read here, and randomize's from the daemon
+        state = await this.control.state();
         continue;
       }
       if (picked.key === DELETE_KEY) return this.deletePresetMenu(deletable);
@@ -2887,8 +3076,17 @@ export class MenuCommand {
         stepTarget(1);
         continue;
       }
+      const button = picked.key ? random.find(entry => entry.key === picked.key) : random.find(entry => entry === entries[picked]);
+      if (picked.key && !button) continue;
+      if (button?.step) {
+        await this.attempt(button.run);
+        state = await this.control.state();
+        continue;
+      }
       const index = picked - offset;
-      const name = tried && picked === offset - 1 ? current : values[index];
+      // random is a try like any other: Escape goes back to the preset before
+      const name = button ? pickOther(pool, current) : tried && picked === offset - 1 ? current : values[index];
+      if (button && name === null) continue;
       if (name === current) {
         // Kept: only now does the automatic preset hold it (a try is not a choice); it drives every monitor but the
         // ones with their own
@@ -2998,7 +3196,7 @@ export class MenuCommand {
 
   // The preset's name typed in the open menu (rofi fork nh.47): the presets to replace, with the typed name first as a
   // new one while it is no preset's, faded while it is not a name. No letter keys, since letters are the name.
-  async typePresetName(choices, options) {
+  async typePresetName(choices, options, { prompt = 'save preset', noun = 'preset' } = {}) {
     const entriesFor = text => {
       const typed = text.trim();
       // The caption is the name, since rofi matches what is typed against the button's text
@@ -3007,7 +3205,7 @@ export class MenuCommand {
       if (!typed || choices.includes(typed)) return shown;
       const valid = PRESET_NAME.test(typed);
       return [{ icon: VISUALIZER_ICONS.save, label: typed, caption: typed, detail: valid ? 'new' : 'not a name', disabled: !valid, name: typed, picked: false,
-        about: escapeMarkup(valid ? `saves this look as ${typed}` : 'a preset name is letters, digits, - and _') }, ...shown];
+        about: escapeMarkup(valid ? `saves this look as ${typed}` : `a ${noun} name is letters, digits, - and _`) }, ...shown];
     };
     const entries = entriesFor('');
     // What was typed last: a pick that is not it replaces a preset, which is confirmed (Enter can come before the
@@ -3020,8 +3218,8 @@ export class MenuCommand {
       return exact === -1 ? 0 : exact;
     };
     for (;;) {
-      const picked = await this.show({ prompt: 'save preset', title: crumbs('save preset'), entries, input, placeholder: 'a new name, or pick one to replace',
-        message: escapeMarkup(`Type a new name (letters, digits, - and _), or pick a preset to replace${options.preset ? `; in force: ${options.preset}` : ''}`) });
+      const picked = await this.show({ prompt, title: crumbs(prompt), entries, input, placeholder: 'a new name, or pick one to replace',
+        message: escapeMarkup(`Type a new name (letters, digits, - and _), or pick a ${noun} to replace${options.preset ? `; in force: ${options.preset}` : ''}`) });
       if (picked === null) return null;
       if (picked.again) continue;
       const entry = entries[Number.isInteger(picked) ? picked : picked.index];

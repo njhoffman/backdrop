@@ -12,6 +12,7 @@ import { CHANNELS as RELAY_CHANNELS, RATES as RELAY_RATES } from '../audio/Relay
 
 export const ORDERS = ['shuffle', 'random'];
 export const NOTIFY_MODES = ['commands', 'all', 'off'];
+export const LABEL_MODES = ['off', 'change', 'always'];
 // How a video repeats: from the start again, or played backwards to the start and forwards again
 export const VIDEO_LOOPS = ['loop', 'bounce'];
 export const MENU_STYLES = ['panel', 'minimal'];
@@ -170,6 +171,8 @@ const SECTIONS = {
       return value;
     }, { kind: 'list', nullable: true, help: 'Times each shuffle cycle holds an item, by rating, as YAML: { new: 1, 1: 1, 2: 2, 3: 3 }; repeats are spread apart. Empty for once each' }),
     order: field(oneOf(ORDERS), { kind: 'choice', choices: ORDERS, help: 'How next with filters picks a match: random (any still ahead) or shuffle (the next in order)' }),
+    info_label: field(oneOf(LABEL_MODES), { kind: 'choice', choices: LABEL_MODES, help: 'A label at the bottom right naming the preset, visualizer gallery look and lyrics look selected: off, on each change, or always' }),
+    info_label_seconds: field(integer(1, 600), { kind: 'integer', min: 1, max: 600, help: 'How long the info label stays after a change, in seconds' }),
     notify_actions: field(boolean, { kind: 'boolean', help: 'Keep and Skip buttons on the notification for what plays, rating it on that monitor' }),
     notify: field(oneOf(NOTIFY_MODES), { kind: 'choice', choices: NOTIFY_MODES, help: 'Desktop notifications: on commands, on every load, or off' }),
     xwinwrap_args: field(strings, { readOnly: true, kind: 'strings', help: 'xwinwrap arguments, one per line; -g geometry is added per monitor' }),

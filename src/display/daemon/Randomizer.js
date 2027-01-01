@@ -1,0 +1,154 @@
+import { execFile } from 'node:child_process';
+import { readGlavaVersion } from '../../visualizer/GlavaVisualizer.js';
+import { presetChanges, presetOf, readPresets } from '../../visualizer/galleryPresets.js';
+import { lyricLookChanges, lyricLookOf, lyricLooks } from '../../visualizer/lyricLooks.js';
+import { RANDOM_GALLERIES, RANDOM_SETTING, pickOther, randomModes, randomValue } from '../../visualizer/random.js';
+import { instanceLook, lookInstances, mainLive, presetsOf } from '../../visualizer/settings.js';
+import { pageSleeveVersion } from '../../visualizer/sleeveVersion.js';
+import { reservedPresets } from './Screensaver.js';
+
+const MINUTE_MS = 60_000;
+
+const installedGlava = () => readGlavaVersion((file, args) => new Promise((resolve, reject) => {
+  execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+}));
+
+// Picks another backdrop preset, GLava gallery look or lyrics look by itself, for a Daemon (passed in): with each new
+// song or every few minutes, as set for each of the three (`backdrop visualizer random`, the menus), kept in the
+// database. It changes the look for every monitor; a monitor with a preset of its own keeps it. Random presets wait
+// while the screensaver, which has looks of its own, is on; the other two go on there. The automatic preset and random
+// presets would pick against each other, so turning one on turns the other off.
+export class Randomizer {
+  constructor(daemon, { random = Math.random, glavaVersion = installedGlava, gallery = readPresets, sleeveVersion = pageSleeveVersion } = {}) {
+    Object.assign(this, { daemon, random, glavaVersion, gallery, sleeveVersion });
+    this.running = false;
+    this.timers = new Map();
+    this.track = undefined;
+    daemon.nowPlaying.subscribe(kind => (kind === 'lyrics' ? this.heard(daemon.nowPlaying.track) : undefined));
+  }
+
+  get modes() {
+    return randomModes(this.daemon.database.getSetting(RANDOM_SETTING, null));
+  }
+
+  // Once the visualizers are up
+  begin() {
+    this.running = true;
+    this.follow();
+  }
+
+  end() {
+    this.running = false;
+    this.follow();
+  }
+
+  // The timers of the ones that change every few minutes, and the song followed while one changes with it
+  follow() {
+    const modes = this.running ? this.modes : randomModes(null);
+    for (const what of RANDOM_GALLERIES) {
+      const timer = this.timers.get(what);
+      if (timer?.minutes === modes[what]) continue;
+      clearInterval(timer?.id);
+      this.timers.delete(what);
+      if (!Number.isInteger(modes[what])) continue;
+      const id = setInterval(() => this.queue([what]), modes[what] * MINUTE_MS);
+      id.unref?.();
+      this.timers.set(what, { id, minutes: modes[what] });
+    }
+    if (Object.values(modes).includes('song')) this.daemon.nowPlaying.use('random');
+    else {
+      this.daemon.nowPlaying.release('random');
+      this.track = undefined;
+    }
+  }
+
+  // A song sleeved names: the first one heard is the one playing already
+  heard(track) {
+    if (!track || track === this.track) return;
+    const first = this.track === undefined;
+    this.track = track;
+    if (!first) this.queue(RANDOM_GALLERIES.filter(what => this.modes[what] === 'song'));
+  }
+
+  // Not awaited: a song message comes from inside the daemon's queue, which this waits in
+  queue(names) {
+    if (!this.running || !names.length) return;
+    this.daemon.enqueue(async () => {
+      for (const what of names) await this.pick(what);
+    }).catch?.(error => this.daemon.logger.warn('Random look failed', { error: error.message }));
+  }
+
+  // `backdrop visualizer random WHAT VALUE` and the menus' randomize: off, song, minutes, or now for one pick
+  async set(what, value) {
+    if (!RANDOM_GALLERIES.includes(what)) throw new Error(`random takes ${RANDOM_GALLERIES.join(', ')}, not ${what}`);
+    if (value === 'now') return this.pick(what, { asked: true });
+    const mode = randomValue(value);
+    if (mode === null) throw new Error(`random takes now, off, song or 1 to 1440 minutes, not ${value}`);
+    this.daemon.database.setSetting(RANDOM_SETTING, { ...this.modes, [what]: mode });
+    this.daemon.logger.info('Random looks', { what, mode });
+    if (what === 'presets' && mode !== 'off' && this.daemon.autoPreset?.enabled) await this.daemon.autoPreset.setEnabled(false);
+    this.follow();
+  }
+
+  // Changes to another look at once; asked: by a person, who hears why it could not. Nothing to change to is no error.
+  async pick(what, { asked = false } = {}) {
+    const { daemon } = this;
+    try {
+      if (!daemon.visualizers.active) {
+        if (asked) throw new Error('the visualizer is off');
+        return null;
+      }
+      const name = what === 'presets' ? await this.pickPreset() : await this.pickLook(what);
+      if (name) {
+        daemon.logger.info('Random look', { what, name });
+        await daemon.writeState();
+      }
+      return name;
+    } catch (error) {
+      daemon.logger.warn('Random look failed', { what, error: error.message });
+      return null;
+    }
+  }
+
+  async pickPreset() {
+    const { daemon } = this;
+    if (daemon.screensaver?.active) return null;
+    const section = daemon.config.get().visualizer;
+    const current = daemon.visualizers.settings?.preset ?? null;
+    const reserved = reservedPresets(daemon.config.get(), false);
+    // One that shows no visualizer (visible: false, a wallpaper alone) is no look to land on
+    const names = Object.entries(presetsOf(section)).filter(([name, preset]) => !reserved.includes(name) && preset.visible !== false).map(([name]) => name);
+    const name = pickOther(names, current, this.random);
+    if (name) await daemon.visualizers.setPreset(name);
+    return name;
+  }
+
+  // Another gallery look for each GLava instance shown, or another lyrics look for each page with lyrics
+  async pickLook(what) {
+    const { daemon } = this;
+    const { visualizers } = daemon;
+    const section = daemon.config.get().visualizer;
+    const engine = what === 'gallery' ? 'glava' : 'sleeve';
+    const options = () => ({ preset: visualizers.settings?.preset ?? null, live: mainLive(visualizers.live) ?? {} });
+    const names = lookInstances(section, options()).filter(item => item.visible && item.engine === engine).map(item => item.name);
+    if (!names.length) return null;
+    const looks = what === 'gallery' ? await this.gallery(await this.glavaVersion())
+      : lyricLooks(section, await this.sleeveVersion(section, daemon.runtimeDir).catch(() => null));
+    const picked = [];
+    for (const instance of names) {
+      const look = instanceLook(section, options(), instance);
+      if (what === 'lyrics' && look.sleeve?.lyrics_area === 'none') continue;
+      const current = what === 'gallery' ? presetOf(look, looks)?.name : lyricLookOf(section, options(), instance, looks);
+      const name = pickOther(looks.map(item => item.name), current, this.random);
+      const chosen = looks.find(item => item.name === name);
+      if (!chosen) continue;
+      await visualizers.setLive({ instance, changes: what === 'gallery' ? presetChanges(chosen, look) : lyricLookChanges(chosen) });
+      picked.push(name);
+    }
+    return picked.join(', ') || null;
+  }
+
+  summary() {
+    return this.modes;
+  }
+}

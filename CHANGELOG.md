@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The region of a visualizer has many more choices (halves, thirds, quarters, bars, strips, center), in the order they
   lie on the screen, each with a small map of where it is.
+- A lyrics gallery: 19 looks for the lyric text alone (font, colors, glow, word effects, backing) over any preset, in the
+  menu under lyrics and on the web page; `save look` adds the text as you have it.
+- Random looks: a `random` button in the presets, the visualizer gallery and the lyrics gallery picks another at once, and
+  `randomize` beside it does so by itself with every song or every few minutes. Also `backdrop visualizer random`.
+- An info label at the bottom right of the screen names the preset, visualizer look and lyrics look selected: off, for
+  some seconds on a change, or always (`display.info_label`, the menu's `info label`, `backdrop visualizer label`).
+- Shift+I in the menu opens a details window: everything the highlighted preset or look sets, or what the monitor plays
+  and shows. `v` shows or hides the settings at their default.
+- `backdrop visualizer shots` takes the screenshots of the presets that have none (`--all` for every one), with music
+  playing and a monitor free of windows.
 
 ### Changed
 
@@ -21,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- No preset screenshot is taken while the system load holds covers still, which saved a flat picture.
 - Stopping the audio relay while its pipe was starting again no longer leaves its silent output device behind.
 
 ## [3.121.0] - 2026-12-31

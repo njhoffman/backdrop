@@ -160,7 +160,7 @@ backdrop visualizer preset                    # List the presets, the active one
 backdrop visualizer preset lyrics-veil        # Switch to lyrics-veil
 backdrop visualizer preset lyrics-stage -m HDMI-0  # Show lyrics-stage on HDMI-0 alone
 backdrop visualizer auto on                   # Let the daemon pick the preset
-backdrop visualizer reload --check            # Check everything, then apply the edited config
+backdrop visualizer random lyrics song        # Another lyrics look with every song
 backdrop screensaver                          # Toggle it
 backdrop screensaver status                   # Whether it is on
 backdrop audio                                # Which machine plays, and the relay

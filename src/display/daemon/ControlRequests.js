@@ -142,7 +142,16 @@ export class ControlRequests {
     // until the next song or change of view
     if (typeof request.hold === 'string') this.daemon.autoPreset.pickedByHand(request.hold);
     // `backdrop visualizer auto` and `prefer`: the automatic preset on or off, and the image it follows
-    if (request.auto !== undefined) await this.daemon.autoPreset.setEnabled(request.auto);
+    if (request.auto !== undefined) {
+      await this.daemon.autoPreset.setEnabled(request.auto);
+      // The two would pick against each other
+      if (this.daemon.autoPreset.enabled && this.daemon.randomizer.modes.presets !== 'off') await this.daemon.randomizer.set('presets', 'off');
+    }
+    // `backdrop visualizer random` and the menus' random and randomize: { what, value }
+    if (request.random) {
+      await this.daemon.randomizer.set(request.random.what, request.random.value)
+        .catch(error => this.daemon.logger.warn('Random look request refused', { error: error.message }));
+    }
     if (request.prefer !== undefined) await this.daemon.autoPreset.setPrefer(request.prefer);
     if (request.screensaver) await this.daemon.screensaver.apply(request.screensaver);
     if (typeof request.visualizer === 'boolean') {
@@ -152,6 +161,8 @@ export class ControlRequests {
       // unless the same request picked one (a preset chosen while it was off)
       if (request.visualizer && request.preset === undefined && request.monitor_preset === undefined) await this.daemon.autoPreset?.decide();
     }
+    // `backdrop visualizer shots`: a screenshot of the preset in force; its result is in the visualizer's state
+    if (request.shot) await this.daemon.visualizers.shots.take(request.shot);
     // `backdrop restack`: look for overlay windows on every monitor and stack everything again
     if (request.restack) await this.daemon.visualizers.restackAll({ scan: true });
   }

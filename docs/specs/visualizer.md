@@ -512,6 +512,39 @@ To build a preset live, add one to `visualizer.presets`, pick it (`backdrop visu
 keeps the running look and raises a notification naming the key. Opacity and sleeve's look change in place, and anything else restarts the instances that use it. A save that changes the look in use drops the menu's
 changes, so the file wins; other saves leave them, including a preset saved from the menu under a new name. A preset can name any instances, and its place in the list is its stacking order.
 
+`backdrop visualizer shots` takes them without waiting for each preset to be used (`ShotsService`): those without one,
+every one (`--all`) or the one named. It shows each in turn, waits `--settle` seconds (30) for the music to fill it, and
+asks the daemon for the picture (`{ shot: { preset, monitor } }`, `PresetShots.take`, whose result is `visualizer.shot` in
+`state.json`), trying for 20 seconds more while something is in the way. It needs music, the visualizer on, no unsaved
+changes and a monitor with nothing over it. The automatic and random presets are off meanwhile, and they and the preset
+before come back at the end, on Ctrl-C too. Covers held still for the load are no picture of a preset, so none is taken
+then, here or by the daemon itself. The info label steps aside for each picture.
+
+## Lyrics gallery
+
+Whole looks for the lyric text alone (`src/visualizer/lyricLooks.js`): its font, colors, glow, word effects and what is
+behind the words, over any preset, whose song panel, veil, wallpaper and visualizer stay. A look sets every one of the text's
+settings (`lyricText.js`), null for those it leaves out, so nothing of the text before stays. It is a live change like
+any other: it stays over the next preset until a reset, and `{ visualizer_set: { instance, clear: 'lyrics' } }` goes back to
+the preset's own text. The menu's `gallery` under lyrics and the web page's Gallery look offer them, and `save look` writes
+the text as it is now to `visualizer.lyric_looks.<name>` (the text's settings as an instance's `sleeve` has them, and a
+`description`), which goes before a built-in look of the same name.
+
+## Random looks
+
+`backdrop visualizer random WHAT VALUE` and the `randomize` button of each gallery: another of the presets, of GLava's
+gallery looks or of the lyrics looks by itself, with every song or every so many minutes (`daemon/Randomizer.js`), kept in the
+database (`visualizer_random`); `now`, and the `random` button, pick one at once. It is never the one in force, nor a preset
+that shows no visualizer. Random presets wait while the screensaver, which has looks of its own, is on, and turn the
+automatic preset off, as turning that on turns them off. A monitor with a preset of its own keeps it.
+
+## Info label
+
+`display.info_label` names the looks selected at the bottom right of each monitor, a line each: the preset, GLava's gallery
+look and the lyrics look (`selectedLooks.js`). `daemon/InfoLabel.js` compares them after every write of the state;
+`labelWindow.js` has ffmpeg draw the text and shows it in a window of backdrop's own, which takes no clicks and carries
+the `_BACKDROP_OVERLAY` mark (Overlays above), so it is stacked over the visualizers and under every other window.
+
 ## Automatic preset
 
 `backdrop visualizer auto on|off|toggle` (off by default; the menu has the same toggle) has the daemon pick the preset
@@ -940,6 +973,14 @@ the active preset with the changes (`lookAsPreset`) to `visualizer.presets.<name
 lines into the file (`spliceYaml` in `ConfigManager.js`), so the file's comments and layout stay; it then sends
 `{ reload_config, visualizer_reset, preset }` so the daemon switches to the saved preset in one reload. An
 existing name, the built-in ones included, is replaced only after a confirmation.
+
+### Details
+
+Shift+I in any menu (rofi fork) opens a details window (`src/commands/details.js`, `MenuCommand.detailsMenu`): on a preset or a
+look of a gallery, everything it sets; anywhere else, what the menu's monitor plays and the look there. A row per setting,
+in columns, with what differs from the default in color and the default beside it; `v` shows or hides the settings at their
+default, and the info box says what the highlighted one is for. The default is the value the setting has on a visualizer
+of the same kind with nothing set.
 
 ### On the rofi fork
 

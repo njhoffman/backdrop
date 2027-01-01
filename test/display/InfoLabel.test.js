@@ -1,0 +1,128 @@
+import { expect } from 'chai';
+import sinon from 'sinon';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
+import { InfoLabel } from '../../src/display/daemon/InfoLabel.js';
+import { labelImage, labelSizes, renderLabel, textArguments } from '../../src/display/labelWindow.js';
+import { lyricLookChanges, lyricLooks } from '../../src/visualizer/lyricLooks.js';
+import { makeConfig, silentLogger } from '../helpers/fakes.js';
+import { canRun } from '../helpers/require.js';
+
+const exec = promisify(execFile);
+const runnable = canRun('label', ['Xvfb', 'xvfb-run', 'xwininfo', 'xprop', 'ffmpeg']);
+const MONITORS = [{ name: 'DP-1', x: 0, y: 0, width: 2560, height: 1440 }, { name: 'DP-2', x: 2560, y: 0, width: 1920, height: 1080 }];
+
+describe('InfoLabel', () => {
+  let daemon, label, calls, clock;
+  const said = () => calls.splice(0);
+  beforeEach(() => {
+    calls = [];
+    daemon = {
+      config: makeConfig({ 'display.info_label': 'change', 'display.info_label_seconds': 8 }), logger: silentLogger, stopping: false, monitorsOff: new Set(),
+      monitors: new Map(MONITORS.map(monitor => [monitor.name, monitor])),
+      visualizers: { active: true, live: {}, settings: { preset: 'lyrics', monitorPresets: {} }, restack: async name => calls.push(['restack', name]) }
+    };
+    label = new InfoLabel(daemon, {
+      windows: { show: async monitor => calls.push(['show', monitor.name]), hide: async (name, { fade = false } = {}) => calls.push(['hide', name, fade]), close: async () => calls.push(['close']) },
+      render: async lines => { calls.push(['lines', ...lines.map(line => line.join(' '))]); return {}; }, glavaVersion: async () => '1.49.1', gallery: async () => []
+    });
+  });
+  afterEach(() => {
+    clock?.restore();
+    clock = null;
+    sinon.restore();
+  });
+
+  it('shows nothing while off, and only what changed for some seconds with change', async () => {
+    daemon.config.set('display.info_label', 'off');
+    await label.update();
+    expect(said()).to.deep.equal([]);
+    daemon.config.set('display.info_label', 'change');
+    label.mode = 'change';
+    await label.update();
+    expect(said(), 'the looks it starts with').to.deep.equal([]);
+    clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    daemon.visualizers.settings = { preset: 'ring', monitorPresets: {} };
+    await label.update();
+    expect(said()).to.deep.equal([['lines', 'preset ring'], ['show', 'DP-1'], ['restack', 'DP-1'], ['lines', 'preset ring'], ['show', 'DP-2'], ['restack', 'DP-2']]);
+    await label.update();
+    expect(said()).to.deep.equal([]);
+    await clock.tickAsync(8000);
+    expect(said()).to.deep.equal([['hide', 'DP-1', true], ['hide', 'DP-2', true]]);
+  });
+
+  it('always names every look selected, a line each, per monitor, and none where backdrop is off', async () => {
+    daemon.config.set('display.info_label', 'always');
+    daemon.visualizers.settings.monitorPresets = { 'DP-2': 'ring' };
+    const neon = lyricLooks().find(look => look.name === 'neon');
+    daemon.visualizers.live = { lyrics: lyricLookChanges(neon) };
+    await label.update();
+    expect(said().filter(([kind]) => kind === 'lines')).to.deep.equal([['lines', 'preset lyrics', 'lyrics neon'], ['lines', 'preset ring']]);
+    daemon.monitorsOff.add('DP-2');
+    await label.update();
+    expect(said()).to.deep.equal([['hide', 'DP-2', false]]);
+    daemon.visualizers.active = false;
+    await label.update();
+    expect(said()).to.deep.equal([['hide', 'DP-1', false]]);
+  });
+
+  it('steps aside for a screenshot, goes with the daemon, and survives a failing X', async () => {
+    daemon.config.set('display.info_label', 'always');
+    await label.update();
+    said();
+    await label.hold(true);
+    expect(said()).to.deep.equal([['close']]);
+    await label.hold(false);
+    expect(said().filter(([kind]) => kind === 'show')).to.have.length(2);
+    await label.stop();
+    expect(said()).to.deep.equal([['close']]);
+    label.windows.show = async () => { throw new Error('no X'); };
+    daemon.visualizers.settings = { preset: 'wave', monitorPresets: {} };
+    const warn = sinon.spy();
+    daemon.logger = { ...silentLogger, warn };
+    await label.update();
+    await label.update();
+    expect(warn.callCount).to.equal(1);
+  });
+
+  it('keeps a name from ending its filter, and cuts the picture to the text on a rounded backing', () => {
+    const { args } = textArguments([['preset', "a:b',c\\%{n}"]], labelSizes(MONITORS[0]));
+    const graph = args[args.indexOf('-i') + 1];
+    expect(graph).to.include("text='a\\:b’,c/%{n}'").and.to.include('expansion=none');
+    const rgba = Buffer.alloc(10 * 2 * 4);
+    rgba.fill(255, 3 * 4, 4 * 4);
+    const image = labelImage(rgba, { width: 10, height: 2 }, { pad: 4, radius: 3 });
+    expect([image.width, image.height]).to.deep.equal([12, 10]);
+    expect(image.data[3], 'a corner').to.equal(0);
+    expect([...image.data.subarray((4 * 12 + 7) * 4, (4 * 12 + 7) * 4 + 4)], 'the text').to.deep.equal([255, 255, 255, 255]);
+    expect(image.data[(4 * 12 + 1) * 4 + 3], 'the backing').to.equal(158);
+  });
+
+  it('draws and shows the window at the bottom right, marked as an overlay, and takes it away', async function () {
+    if (!runnable) this.skip();
+    this.timeout(30000);
+    const script = `
+      import { LabelWindows, renderLabel } from '${new URL('../../src/display/labelWindow.js', import.meta.url).pathname}';
+      import { execFileSync } from 'node:child_process';
+      const run = (...args) => execFileSync(args[0], args.slice(1), { timeout: 5000 }).toString();
+      const monitor = { name: 'V', x: 0, y: 0, width: 1280, height: 720 };
+      const windows = new LabelWindows({ sleep: async () => {} });
+      const image = await renderLabel([['preset', 'ring'], ['lyrics', 'neon']], monitor);
+      const id = await windows.show(monitor, image);
+      const info = run('xwininfo', '-id', String(id));
+      const mark = run('xprop', '-id', String(id), '_BACKDROP_OVERLAY');
+      await windows.hide('V', { fade: true });
+      const left = run('xwininfo', '-root', '-tree').includes('backdrop info label');
+      console.log(JSON.stringify({ info, mark, left, open: Boolean(windows.x), right: image.width + image.margin, bottom: image.height + image.margin }));`;
+    const { stdout } = await exec('xvfb-run', ['-a', '-s', '-screen 0 1280x720x24', process.execPath, '--input-type=module', '-e', script], { timeout: 25000 });
+    const result = JSON.parse(stdout);
+    expect(result.info).to.include('IsViewable').and.to.match(new RegExp(`Absolute upper-left X: +${1280 - result.right}\\n`)).and.to.match(new RegExp(`Absolute upper-left Y: +${720 - result.bottom}\\n`));
+    expect(result.mark).to.include('"above"');
+    expect(result).to.include({ left: false, open: false });
+  });
+
+  it('fails clearly when ffmpeg cannot draw', async () => {
+    const caught = await renderLabel([['preset', 'x']], MONITORS[0], { draw: async () => { throw new Error('ffmpeg is missing'); } }).catch(error => error);
+    expect(caught.message).to.equal('ffmpeg is missing');
+  });
+});
