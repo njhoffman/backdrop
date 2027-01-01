@@ -5,9 +5,9 @@ manager that displays everything through mpv IPC sockets. Section 1 covers bugs 
 surveying the current code; the remaining sections are the planned redesign, roughly in
 dependency order.
 
-Reviewed: 2026-12-31
+Reviewed: 2027-01-01
 
-Categories: risk cleanup contract security
+Categories: risk cleanup contract security ux robustness
 
 ## 3. Display engine on mpv sockets
 
@@ -276,6 +276,22 @@ Categories: risk cleanup contract security
 
 ## 9. Music visualizer
 
+- [ ] **The look in force does not survive a crash or a reboot.** (p2) [feature] (added 2027-01-01) Styles, random
+      modes and ratings are in the database; the preset, monitors' own presets and unsaved changes pass only through
+      `backdrop restart`, and the projectM preset showing not even then. So a login brings yesterday's styles over the
+      config's preset. To decide: a setting such as `visualizer.resume`.
+- [ ] **Looks chosen by the song's mood and tempo.** (p2) [feature] (added 2027-01-01) `autoRules` knows view, lyrics,
+      cover and time, not the song. musicman has tempo, key and mood scores for the whole library: a `mood` and a
+      `tempo` condition. Waits for musicman's `song_features` view (its TODO, in its contract first).
+- [ ] **One store for the ratings of sleeve's styles, and what each costs.** (p3) [contract] (added 2027-01-01) The
+      same styles are rated here and in sleeve, and random picks cannot leave out heavy ones under load or on battery.
+      In `docs/specs/sleeve.md` first; goes with "Cheaper GLava presets under load".
+- [ ] **Sampling a heavy wallpaper fails and leaves the page without veil and colors.** (p3) [robustness] (added
+      2027-01-01) "ffmpeg took over 15 s" 16 times in the log, and `WallpaperColors.sampleScreen` marks the item
+      failed for as long as it shows. Fix: fall back to the thumbnail or the stored measure.
+- [ ] **The info label measures when nobody sees it.** (p3) [perf] (added 2027-01-01) With `always`, `InfoLabel.tick`
+      counts frames for a second and starts `nvidia-smi` about every 4 s, behind windows, locked and on battery too.
+      Fix: pause it then (`WorkspaceWatcher`).
 Backdrop places GLava above its wallpaper and below every window, on each monitor, and drives its options. GLava stays
 the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
 - [x] **One monitor's preset change fades every monitor's visualizers.** (p2) [bug] (added 2027-01-01) (done 2027-01-01 09:28) `VisualizerManager.changePreset` fades all entries
@@ -375,6 +391,12 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 
 ## 10. Web interface
 
+- [ ] **The web page gets no live updates when it starts before the runtime folder exists.** (p2) [bug] (added
+      2027-01-01) `WebCommand.run` listens, which starts the event hub, before `ensurePrivateDir`, and `EventHub`
+      tries `fs.watch` once (reproduced); the folder is gone after each boot. Fix: make the folder first, and watch
+      again after an error as `ConfigChanges.watch` does.
+- [ ] **Ratings, random modes and saving what shows on the web page.** (p3) [feature] (added 2027-01-01) The control
+      requests are there; the web API has no routes for them.
 - [x] **Search page: picking results by hand never enables Download.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 14:39) The change event arrives as `running` in `updateButtons(running)`, and an Event is truthy, so the button stays disabled.
       `share/web/search.js:34`, `:44`. Only "Select all waiting" enables it, and unticking one box disables it
       again: everything or nothing, since the page was added. Reproduced in Chrome. Fix: `() =>
@@ -423,6 +445,8 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 
 ## 11. Two machines
 
+- [ ] **Sync the ratings of looks.** (p3) [feature] (added 2027-01-01) `preset_ratings` and `style_ratings` stay on
+      each machine; `sync_log` carries those of wallpapers. A new kind of entry raises `SYNC_PROTOCOL`.
 - [x] **An offloaded job has no overall deadline.** (p3) [risk] (added 2026-12-12) (done 2026-12-31 20:19) `RemoteEncoder.work` waits on the heartbeat only; a worker that hangs after sending `done` keeps the SSH session and the encode slot forever. End the session a while after `done`.
 
 minerva (the always-on desktop, NVIDIA) is the source of truth; charon (the laptop) offloads encodes to it and syncs
@@ -525,6 +549,25 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 
 ## Visualizer menu and galleries
 
+- [ ] **Keys act on the backdrop preset when the info label is off.** (p2) [bug] (added 2027-01-01) `KeyTargets.on`
+      offers GLava only once `infoLabel.presets` is loaded, which with the label off (the default) only `?` or `I`
+      does: after a start, `L` changes the preset and `0` rates it instead (reproduced). Fix: `loadGallery()` in
+      `VisualizerKeys.pressed` before `targets.chosen`.
+- [ ] **A key whose work fails lights as done.** (p2) [bug] (added 2027-01-01) `Daemon.enqueue` catches every error,
+      so `KeysPanel.light` sees no failure and only the log has it (reproduced): `S` with a config that cannot be
+      written, styles without a sleeve new enough. Fix: catch in the queued function, answer `false`, and say why.
+- [ ] **One failed `glava --version` hides its gallery until a restart.** (p3) [bug] (added 2027-01-01) `loadGallery`
+      keeps its first answer, an empty one too (reproduced), and presets added later are missed. Fix: keep no empty
+      one; `readPresets` caches by itself.
+- [ ] **`visualizer random ... now` says it changed when it did not.** (p3) [bug] (added 2027-01-01) `Randomizer.pick`
+      throws for a person's request and catches it itself; the command prints success regardless. Fix: throw it on,
+      and print the name picked.
+- [ ] **Rating a look 0 leaves it on the screen.** (p3) [ux] (added 2027-01-01) "0 skips it" holds for wallpapers and
+      projectM; presets, GLava and styles only keep the rating (reproduced for presets). Fix: step on after a 0.
+- [ ] **A look just picked by key can be replaced a second later.** (p3) [ux] (added 2027-01-01) The random timer runs
+      on after `H` or `L` (reproduced). Fix: start it again.
+- [ ] **An undo key.** (p2) [feature] (added 2027-01-01) `0` moves a wallpaper to the trash with one key and only
+      `backdrop undo` brings it back. `RatingService.undo` and projectM's exist; looks need their last rating kept.
 - [x] **Show milkglass's display names.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 07:48) Presets show by file names of up to 155 characters in
   notifications, the panel and the menu, where milkglass 0.18.0 has a short, unique name for each.
 - [x] **The info label says what is held back and why, unsaved changes and the wallpaper.** (p2) [feature]
