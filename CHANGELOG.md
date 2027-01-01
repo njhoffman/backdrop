@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.139.0] - 2027-01-01
+
+### Added
+
+- Presets for three more layouts: `lyrics-subtitles` (a few lines low on the screen), `lyrics-strip-top` (the song along the top) and
+  `lyrics-tall` (a card with the cover over the lyrics, for a monitor on its side).
+
+### Changed
+
+- The presets with lyrics are grouped by layout: panel left, panel right, left column, song below, song and wave below, song above, card above and
+  lyrics alone. Load preset opens on the layout of the preset in use; `g`, or the button naming it, lists the layouts. The web page and `backdrop
+  visualizer preset` list them under a heading each. Your own presets are sorted in by where their lyrics and song are.
+
 ## [3.138.0] - 2027-01-01
 
 ### Added

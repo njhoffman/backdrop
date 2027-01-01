@@ -870,6 +870,20 @@ const PRESETS = {
     details: ['Needs sleeve 0.116.0 or later: an older one shows the sharp cover moving, with no soft focus.'],
     wallpaper: false,
     instances: page({ ...MIDDLE, background: 'cover', cover: 'develop', ...STRIP })
+  },
+  // The layouts the others leave out (2027-01-01), after sleeve's low-band, strip-top and tall
+  'lyrics-subtitles': {
+    description: 'A few lines low on the screen, as a film\'s subtitles, over the clear wallpaper',
+    instances: page({ now: 'lyrics', lyrics_area: '80%x30%+10%+66%', lyrics_align: 'center', background: 'transparent', style: { '--lyrics-anchor': '50%' } }, WALLPAPER_COLORS)
+  },
+  'lyrics-strip-top': {
+    description: 'The song on a strip along the top, its lyrics centered below, on a veil over the wallpaper',
+    instances: page({ lyrics_area: '60%x84%+20%+16%', lyrics_align: 'center', background: 'auto', ...nowPanel('strip', 'top-center', 3) }, WALLPAPER_COLORS)
+  },
+  'lyrics-tall': {
+    description: 'A card with the cover over centered lyrics, for a monitor on its side',
+    wallpaper: false,
+    instances: page({ lyrics_area: '90%x50%+5%+50%', lyrics_align: 'center', background: 'cover', cover: 'blurred', ...nowPanel('card', 'center', 1.1, '100%x48%+0+0') })
   }
 };
 

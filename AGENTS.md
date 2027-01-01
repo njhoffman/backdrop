@@ -188,7 +188,7 @@ Requires Node.js 22.22.2+, 24.15+ or 26+ (`@inquirer/prompts` 10; the built-in `
 - **Visualizer** (`src/visualizer/`) - an optional GLava music visualizer per monitor, above the wallpaper; see
   `docs/specs/visualizer.md`. `settings.js` checks the `visualizer` section and resolves placement; engines are
   adapters (`index.js`, `GlavaVisualizer`, `SleeveVisualizer`, `ProjectmVisualizer`, one per instance, `engine` per instance; GLava's use the glava fork's features by the version `glava --version` gives, `GLAVA_FEATURES`) with `prepare()` and `command(monitor, geometry)`, sleeve's also `display()` (`sleeve ctl display`) and `colorLines()`; projectM's runs milkglass when installed (`takesCommands`: presets, frame rate and preset time over stdin, events on fd 3), else projectMSDL;
-  the section holds `instances` (defaults from the section itself) and `presets` (`presets.js` ships built-in ones,
+  the section holds `instances` (defaults from the section itself) and `presets` (`presets.js` ships built-in ones, `layouts.js` groups those with lyrics by where the page's areas are,
   laid over with `deepMerge`); a monitor can have a preset of its own (`monitor_presets`, `setMonitorPreset`, `composeMonitors`:
   its instances run as `NAME@MONITOR`, and `lookOn` gives what the monitor's look decides: wallpaper, silence, dim); `audio.js` follows `pactl subscribe` for `only_while_playing`; `VisualizerManager`
   (a preset switch, `switchLook`, keeps the instances `keptBy` finds in both looks running) owns the processes and places each window directly above its monitor's wallpaper with its opacity

@@ -180,7 +180,7 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
       describe: sinon.stub().resolves({
         running: true, enabled: true, error: null, wallpaper: true, preset: null, changed: false,
         presets: [{ name: 'ring', source: 'built in', description: 'A ring', summary: 'radial center', screenshot: 1 },
-          { name: 'wave', kind: 'lyrics', source: 'built in', description: null, summary: 'wave fill', screenshot: null }],
+          { name: 'wave', kind: 'lyrics', layout: 'song below', source: 'built in', description: null, summary: 'wave fill', screenshot: null }],
         none: { summary: 'bars bottom' },
         instances: [{ name: 'main', changed: false, sent: null, yaml: { settings: 'opacity: 0.8\n', live: '' },
           fields: moduleFields({ module: 'bars', settings: { bass_swell: 0.4 }, bloom: 0 }, '1.46.0'),
@@ -620,8 +620,8 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     expect(visualizer.projectm.lastCall.args).to.deep.equal(['milk', { command: 'rate', rating: 3, monitor: 'DP-1', file: '/p/Swirl.milk' }]);
     // Under a heading for each group, one without a kind among the visualizers
     expect(await page.$$eval('#gallery > *', items => items.map(item => (item.tagName === 'H3' ? item : item.querySelector('strong')).textContent)))
-      .to.deep.equal(['none', 'Visualizer only (1)', 'ring', 'With lyrics (1)', 'wave']);
-    expect(await page.$$eval('#preset optgroup', groups => groups.map(group => [group.label, group.children.length]))).to.deep.equal([['Visualizer only', 1], ['With lyrics', 1]]);
+      .to.deep.equal(['none', 'Visualizer only (1)', 'ring', 'With lyrics, song below (1)', 'wave']);
+    expect(await page.$$eval('#preset optgroup', groups => groups.map(group => [group.label, group.children.length]))).to.deep.equal([['Visualizer only', 1], ['With lyrics, song below', 1]]);
     // The presets with their screenshots and descriptions, the one in force pressed
     await page.waitForFunction(() => document.querySelector('.preset-shot img')?.complete);
     expect(await page.$$eval('.preset-card', cards => cards.map(card => [card.querySelector('strong').textContent, card.querySelector('.small').textContent, card.getAttribute('aria-pressed')])))

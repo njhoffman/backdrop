@@ -1779,27 +1779,38 @@ describe('MenuCommand', () => {
       ]);
     });
 
-    it('shows the presets with lyrics apart, opening on the group of the one in force, and picks random ones from it', async () => {
-      picks = ['load preset ▸', { key: 't' }, 'lyrics-only', 'random', { stepOn: 'show: with lyrics', step: 1 }, 'ring', 'ring', null];
+    it('shows the presets with lyrics apart, by layout, opening on the one in force, and picks random ones from them all', async () => {
+      picks = ['load preset ▸', { key: 't' }, 'song below ▸', 'lyrics-only', 'random', { stepOn: 'show: with lyrics', step: 1 }, 'ring', 'ring', null];
       await open().open({ page: 'visualizer' });
       const loads = shown.filter(menu => menu.prompt === 'load');
       const has = (menu, label) => menu.entries.some(entry => entry.label === label);
       expect([has(loads[0], 'ring'), has(loads[0], 'lyrics-only'), has(loads[0], 'none')]).to.deep.equal([true, false, true]);
-      expect([has(loads[1], 'ring'), has(loads[1], 'lyrics-only'), has(loads[1], 'none')]).to.deep.equal([false, true, true]);
-      expect(entryOf(loads[1], 'show: with lyrics').caption).to.match(/^with lyrics \(\d+\)$/);
-      expect(loads[2].entries[loads[2].selected].label).to.equal('lyrics-only');
+      // None is in force, so the layouts come first
+      expect(loads[1].entries.filter(entry => entry.label.endsWith('▸')).map(entry => entry.label)).to.include.members(['panel left ▸', 'song below ▸', 'card above ▸']).and.not.include('other ▸');
+      expect(entryOf(loads[1], 'song below ▸').about).to.include('lyrics-focus');
+      expect([has(loads[2], 'lyrics-only'), has(loads[2], 'lyrics-veil'), has(loads[2], 'none'), has(loads[2], 'layout: song below')]).to.deep.equal([true, false, true, true]);
+      expect(loads[3].entries[loads[3].selected].label).to.equal('lyrics-only');
       const sent = requests.filter(request => request.preset !== undefined).map(request => request.preset);
       expect(sent[0]).to.equal('lyrics-only');
       expect(presetKind({}, sent[1])).to.equal('lyrics');
+      // The one dealt shows in its own layout
+      expect(has(loads[4], sent[1])).to.equal(true);
       expect(sent[2]).to.equal('ring');
       // What is tried in the other group can still be kept
-      expect(has(loads[4], 'keep')).to.equal(true);
-      shown = [];
-      picks = ['load preset ▸', null, null];
+      expect(has(loads[5], 'keep')).to.equal(true);
+    });
+
+    it('opens on the layout of the preset in force, steps through them, and goes back to their list from one picked there', async () => {
       vis.preset = 'lyrics-only';
+      picks = ['load preset ▸', { stepOn: 'layout: song below', step: 1 }, { key: 'g' }, 'lyrics alone ▸', null, null, null];
       await open().open({ page: 'visualizer' });
-      const again = shown.find(menu => menu.prompt === 'load');
-      expect(again.entries[again.selected].label).to.equal('lyrics-only');
+      const loads = shown.filter(menu => menu.prompt === 'load');
+      const layout = menu => menu.entries.find(entry => entry.label.startsWith('layout: '))?.label ?? 'list';
+      expect(loads.map(layout)).to.deep.equal(['layout: song below', 'layout: song and wave below', 'list', 'layout: lyrics alone', 'list']);
+      expect(loads[0].entries[loads[0].selected].label).to.equal('lyrics-only');
+      expect(loads[2].entries[loads[2].selected].label).to.equal('song below ▸');
+      expect(loads[4].entries[loads[4].selected].label).to.equal('lyrics alone ▸');
+      expect(requests).to.deep.equal([]);
     });
 
     it('offers the fonts installed, each drawn in its own letters', async () => {
@@ -2033,9 +2044,9 @@ describe('MenuCommand', () => {
     // A swirl look's i also says how its cover moves and what the long look at it showed
     it('shows how a look\'s cover moves and its notes with i', async () => {
       config.set('paths.thumbnails', path.join(runtime, 'empty'));
-      picks = ['load preset ▸', { key: 't' }, { inspect: 'lyrics-blurred-soft' }, null, null, null];
+      picks = ['load preset ▸', { key: 't' }, 'panel left ▸', { inspect: 'lyrics-blurred-soft' }, null, null, null, null];
       await open().open({ page: 'visualizer' });
-      const soft = shown.filter(menu => menu.prompt === 'load')[2];
+      const soft = shown.filter(menu => menu.prompt === 'load')[3];
       expect(soft.title).to.equal('visualizer  ›  presets  ›  lyrics-blurred-soft');
       expect(soft.message).to.include('CSS swirl (Sunamu\'s, full-resolution cover): layers 2x the screen, brightness 0.75')
         .and.include('blur 50px').and.include('Seen over 80 s on 1440p').and.include('The top pick.');

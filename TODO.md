@@ -531,7 +531,7 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [x] **Deleting a preset a rule or monitor uses breaks the visualizer.** (p1) [bug] (added 2026-12-31) (done 2026-12-31 22:51) `deletePreset` checks only the preset in force. One named by `auto.rules`, `monitor_presets` or `preset_elsewhere` makes the section invalid: saves are refused, and the next start has no visualizer. Refuse, naming what uses it.
 - [x] **wallpaper on does nothing on a monitor that is off.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) The menu's `n` sends `start --wallpaper`, which returns at once as the wallpaper counts as on. Turn that monitor on, or say why it is held.
 - [x] **Picking a saved lyrics look to replace fails.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:45) Chosen with the arrows it counts as typed, and the save throws "exists". Confirm as `savePreset` does.
-- [~] **Lyrics presets grouped by layout, and the missing layouts.** (p2) [feature] (added 2027-01-01) Load preset's lyrics side opens on a list of layouts, each with its
+- [x] **Lyrics presets grouped by layout, and the missing layouts.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 03:00) Load preset's lyrics side opens on a list of layouts, each with its
       presets, which differ mostly in background. New: subtitles low on the screen, a strip along the top, a card above the lyrics for a monitor on its side.
 - [ ] **Lyric styles picked apart from the presets.** (p2) [feature] (added 2027-01-01) Presets keep the layout, GLava, the wallpaper and the page's
       background; sleeve's colors, lettering and words are picked over them and stay when the preset changes, and random presets take random ones. No preset

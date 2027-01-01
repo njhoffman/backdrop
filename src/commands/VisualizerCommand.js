@@ -6,7 +6,8 @@ import { AUTO_SETTING, DEFAULT_PREFER, PREFER_SETTING } from '../display/daemon/
 import { reservedMessage, reservedPresets } from '../display/daemon/Screensaver.js';
 import { DisplayControl } from '../display/DisplayControl.js';
 import { sendControl } from '../display/control.js';
-import { PRESET_KINDS, presetKind, presetsOf, sameKind, visualizerSettings } from '../visualizer/settings.js';
+import { byLayout, LAYOUTS } from '../visualizer/layouts.js';
+import { presetKind, presetsOf, sameKind, visualizerSettings } from '../visualizer/settings.js';
 import { AUTO_VALUES, PREFER_VALUES, PROJECTM_COMMANDS, RATE_VALUES } from './actions.js';
 import { ratePreset, ratingValue, ratingWords, readRatings, stepRated } from '../visualizer/presetRatings.js';
 import { LABEL_MODES } from '../config/schema.js';
@@ -27,7 +28,6 @@ const RELOAD_TIMEOUT_MS = 5000;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-const PRESET_KIND_TITLES = { visualizer: 'Visualizer only', lyrics: 'With lyrics' };
 
 export class VisualizerCommand {
   constructor(config, database, logger, {
@@ -145,10 +145,11 @@ export class VisualizerCommand {
     const reserved = reservedPresets(this.config.get(), Boolean(state?.screensaver?.active));
     const ratings = readRatings(this.database);
     if (!name && !delta && !clear) {
-      // Visualizer only and with lyrics apart, each in the order next goes through them all
-      for (const kind of PRESET_KINDS) {
-        const group = names.filter(preset => presetKind(section, preset) === kind);
-        if (group.length) out.print(fmt.bold(`${PRESET_KIND_TITLES[kind]} (${group.length})`));
+      // Visualizer only, then with lyrics by layout, each in the order next goes through them all
+      const plain = names.filter(preset => presetKind(section, preset) === 'visualizer');
+      const groups = [['Visualizer only', plain], ...byLayout(section, names).map(([layout, group]) => [`With lyrics, ${LAYOUTS[layout].title}`, group])];
+      for (const [title, group] of groups) {
+        if (group.length) out.print(fmt.bold(`${title} (${group.length})`));
         for (const preset of group) {
           const note = reserved.includes(preset) ? fmt.dim('  (screensaver only)') : '';
           const monitors = Object.keys(assigned).filter(key => assigned[key] === preset).sort();

@@ -581,8 +581,10 @@ preset as they are. Turned off, the monitor keeps the preset it has.
 
 The presets are listed in two groups (`presetKind`): with lyrics, when a visible sleeve page draws them, and visualizer only, the rest, which
 takes in a page with the song card alone (`lyrics_area: none`). The menu's grid shows one group, opening on the one of the preset in force, and
-`t` or the button naming it goes to the other; `random now` there picks from the group shown. The web page and `backdrop visualizer preset`
-have a heading for each. Random presets, `--next`, `--previous` and the keys stay in the group of the preset shown (`sameKind`); picking one of the
+`t` or the button naming it goes to the other. The ones with lyrics are further in layouts (`src/visualizer/layouts.js`), by where the page's areas put
+the lyrics and the song: panel left or right, left column, song below (with or without a visualizer), song above, card above, lyrics
+alone. The grid shows the layout of the preset in force; its button (`g`) lists them all, or steps through them with Shift+H and Shift+L. `random now`
+picks from the whole group. The web page and `backdrop visualizer preset` have a heading for each. Random presets, `--next`, `--previous` and the keys stay in the group of the preset shown (`sameKind`); picking one of the
 other by name or in the menu is the way across.
 
 In the menu's grids the buttons that are no look to pick (the monitor, the group, random, randomize, the info label, keep, none) are

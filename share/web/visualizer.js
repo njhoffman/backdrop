@@ -73,7 +73,7 @@ function render(next, changed = null) {
   enabled.disabled = !next.running;
 
   const preset = $('#preset');
-  preset.replaceChildren(new Option('None', ''), ...byKind(next.presets).map(([title, group]) => {
+  preset.replaceChildren(new Option('None', ''), ...byGroup(next.presets).map(([title, group]) => {
     const options = document.createElement('optgroup');
     options.label = title;
     options.append(...group.map(({ name, source }) => new Option(`${name} (${source})`, name)));
@@ -378,9 +378,12 @@ function presetCard({ name, description, details = [], summary, animation = null
   return card;
 }
 
-// The presets' two groups, each under its heading
-const KINDS = [['visualizer', 'Visualizer only'], ['lyrics', 'With lyrics']];
-const byKind = presets => KINDS.map(([kind, title]) => [title, presets.filter(preset => (preset.kind ?? 'visualizer') === kind)]).filter(([, group]) => group.length);
+// The presets without lyrics, then those with by layout, each group under its heading
+const groupOf = ({ kind, layout }) => (kind !== 'lyrics' ? 'Visualizer only' : layout ? `With lyrics, ${layout}` : 'With lyrics');
+function byGroup(presets) {
+  const titles = [...new Set(presets.map(groupOf))].sort((a, b) => (b === 'Visualizer only') - (a === 'Visualizer only'));
+  return titles.map(title => [title, presets.filter(preset => groupOf(preset) === title)]);
+}
 
 function galleryTitle(title, count) {
   const heading = document.createElement('h3');
@@ -390,7 +393,7 @@ function galleryTitle(title, count) {
 
 function renderGallery(next) {
   const none = { name: null, description: 'No preset: the visualizer section as the config file sets it', summary: next.none?.summary ?? null, screenshot: null };
-  const shown = [presetCard(none, next), ...byKind(next.presets).flatMap(([title, group]) => [galleryTitle(title, group.length), ...group.map(preset => presetCard(preset, next))])];
+  const shown = [presetCard(none, next), ...byGroup(next.presets).flatMap(([title, group]) => [galleryTitle(title, group.length), ...group.map(preset => presetCard(preset, next))])];
   keepFocus($('#gallery'), element => element.dataset.preset, () => $('#gallery').replaceChildren(...shown));
 }
 

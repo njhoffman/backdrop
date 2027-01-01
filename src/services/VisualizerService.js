@@ -13,6 +13,7 @@ import { paletteFields, readStyles } from '../visualizer/paletteStyles.js';
 import { presetFields, readPresets } from '../visualizer/galleryPresets.js';
 import { lyricLookChanges, lyricLookFields, lyricLooks, textOf } from '../visualizer/lyricLooks.js';
 import { pageSleeveVersion, readStyleDefaults, sleeveCommand } from '../visualizer/sleeveVersion.js';
+import { LAYOUTS, presetLayout } from '../visualizer/layouts.js';
 import { installedFonts } from '../visualizer/fonts.js';
 import { STYLE_GROUPS, styleFields } from '../visualizer/styleFields.js';
 import {
@@ -131,7 +132,7 @@ export class VisualizerService {
       // moving cover is drawn (or null), and when its screenshot was taken (ms, or null: none yet), which
       // /visualizer-shots/<name>.jpg serves
       presets: Object.keys(presetsOf(section)).filter(name => !this.reserved(state).includes(name) || name === options.preset).map(name => ({
-        name, kind: presetKind(section, name), source: own[name] ? (BUILTIN_PRESETS[name] ? 'config, over the built-in one' : 'config') : 'built in',
+        name, kind: presetKind(section, name), layout: LAYOUTS[presetLayout(section, name)]?.title ?? null, source: own[name] ? (BUILTIN_PRESETS[name] ? 'config, over the built-in one' : 'config') : 'built in',
         description: details[name].description, details: details[name].details, summary: details[name].summary,
         animation: details[name].animation, screenshot: details[name].shot?.mtime ?? null
       })),

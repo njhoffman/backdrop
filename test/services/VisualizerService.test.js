@@ -44,7 +44,7 @@ describe('VisualizerService', function () {
     expect(view.instances[0].look).to.include({ module: 'bars', opacity: 0.8 });
     expect(view.instances[0].sent).to.deep.equal({ fg: '#112233ff', fg2: '#445566ff' });
     expect(view.presets.find(preset => preset.name === 'ring')).to.deep.equal({
-      name: 'ring', kind: 'visualizer', source: 'built in', description: 'A ring of bars in the middle', details: [], summary: 'radial (center)', animation: null, screenshot: null
+      name: 'ring', kind: 'visualizer', layout: null, source: 'built in', description: 'A ring of bars in the middle', details: [], summary: 'radial (center)', animation: null, screenshot: null
     });
     expect(view.none).to.deep.equal({ summary: 'bars (bottom)' });
     expect(view.choices.modules).to.include('radial');
@@ -368,7 +368,7 @@ describe('VisualizerService', function () {
       const service = make(config, { reload: true });
       await fs.appendFile(file, '  presets:\n    dusk:\n      opacity: 0.3\n');
       const view = await service.describe();
-      expect(view.presets.find(preset => preset.name === 'dusk')).to.deep.equal({ name: 'dusk', kind: 'visualizer', source: 'config', description: null, details: [], summary: 'bars (bottom)', animation: null, screenshot: null });
+      expect(view.presets.find(preset => preset.name === 'dusk')).to.deep.equal({ name: 'dusk', kind: 'visualizer', layout: null, source: 'config', description: null, details: [], summary: 'bars (bottom)', animation: null, screenshot: null });
     });
   });
 });
