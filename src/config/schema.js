@@ -1,7 +1,8 @@
 import { timeRange } from '../visualizer/autoRules.js';
 import { wallpaperProblem } from '../display/wallpapers.js';
 import { SYMBOL_SETS } from '../utils/output.js';
-import { parseFilterText } from '../library/filterText.js';
+import { FILTER_FIELDS, parseFilterText } from '../library/filterText.js';
+import { parseWhere } from '../library/where.js';
 import { CHANNELS as RELAY_CHANNELS, RATES as RELAY_RATES } from '../audio/RelayPipe.js';
 
 // The checks for every setting outside the visualizer section (which src/visualizer/settings.js checks), run
@@ -86,7 +87,7 @@ const SECTIONS = {
         if (problem) fail(`wallpaper presets that check out ("${name}" ${problem})`);
       }
       return value;
-    }, { kind: 'list', help: 'Wallpaper presets visualizer presets name with wallpaper: <name>, as YAML: name: { kind: video|image, stars: 0-3, tag, query, keywords, image_duration, video_duration }, or name: { streams: [url or { url, title, speed }], shuffle, video_duration }' }),
+    }, { kind: 'list', help: 'Wallpaper presets, which are also the named playlists of backdrop playlist NAME and which visualizer presets name with wallpaper: <name>, as YAML: name: { kind: video|image, stars: 0-3, tag, query, keywords, where, image_duration, video_duration }, or name: { streams: [url or { url, title, speed }], shuffle, video_duration }' }),
     monitors: field(value => (value === 'auto' || (Array.isArray(value) && value.length && value.every(name => typeof name === 'string' && name.trim()))
       ? value
       : fail('auto or a list of output names such as [DP-1, HDMI-1]')),
@@ -141,12 +142,12 @@ const SECTIONS = {
     allow_upscale: field(boolean, { kind: 'boolean', help: 'Show media smaller than the monitor' }),
     span: field(boolean, { kind: 'boolean', help: 'One wallpaper over every monitor, playing only items about as wide as the monitors together (backdrop span)' }),
     schedule: field(value => {
-      if (!Array.isArray(value)) fail('a list of { time: HH:MM-HH:MM, filter, tag, query, keywords }');
+      if (!Array.isArray(value)) fail('a list of { time: HH:MM-HH:MM, filter, tag, query, keywords, where }');
       for (const [index, rule] of value.entries()) {
         if (!isObject(rule)) fail(`rules that are mappings (rule ${index + 1})`);
         if (!timeRange(rule.time)) fail(`a time such as 21:00-06:00 in each rule (rule ${index + 1}: ${JSON.stringify(rule.time)})`);
-        const unknown = Object.keys(rule).filter(key => !['time', 'filter', 'tag', 'query', 'keywords'].includes(key));
-        if (unknown.length) fail(`only time, filter, tag, query and keywords in a rule (rule ${index + 1}: ${unknown.join(', ')})`);
+        const unknown = Object.keys(rule).filter(key => !['time', 'filter', ...FILTER_FIELDS].includes(key));
+        if (unknown.length) fail(`only time, filter, tag, query, keywords and where in a rule (rule ${index + 1}: ${unknown.join(', ')})`);
         if (rule.filter !== undefined && rule.filter !== null) {
           try {
             parseFilterText(rule.filter);
@@ -154,14 +155,19 @@ const SECTIONS = {
             fail(`a filter of ${error.message} (rule ${index + 1}: ${JSON.stringify(rule.filter)})`);
           }
         }
-        const filters = ['tag', 'query', 'keywords'].map(key => rule[key]).filter(item => item !== undefined && item !== null);
-        if (!filters.length && (rule.filter === undefined || rule.filter === null)) fail(`a filter, tag, query or keywords in each rule (rule ${index + 1})`);
+        const filters = FILTER_FIELDS.map(key => rule[key]).filter(item => item !== undefined && item !== null);
+        if (!filters.length && (rule.filter === undefined || rule.filter === null)) fail(`a filter, tag, query, keywords or where in each rule (rule ${index + 1})`);
         if (filters.some(item => ![item].flat().length || [item].flat().some(word => typeof word !== 'string' || !word.trim()))) {
-          fail(`tag, query and keywords as text or lists of text (rule ${index + 1})`);
+          fail(`tag, query, keywords and where as text or lists of text (rule ${index + 1})`);
+        }
+        try {
+          [rule.where ?? []].flat().forEach(parseWhere);
+        } catch (error) {
+          fail(`conditions that are some (rule ${index + 1}: ${error.message})`);
         }
       }
       return value;
-    }, { kind: 'list', help: 'Playlist filters by time of day, as YAML: - { time: 21:00-06:00, filter: \'tag:dark\' }, the filter as tag:, query: and keywords: terms (or tag, query and keywords keys, as backdrop playlist takes them); the first rule whose time holds now applies, over backdrop playlist\'s filter' }),
+    }, { kind: 'list', help: 'Playlist filters by time of day, as YAML: - { time: 21:00-06:00, filter: \'tag:dark\' }, the filter as tag:, query:, keywords: and where: terms (or keys of those names, as backdrop playlist takes them); the first rule whose time holds now applies, over backdrop playlist\'s filter' }),
     rating_weights: field(value => {
       if (value === null) return value;
       if (!isObject(value) || !Object.keys(value).length) fail('null, or a mapping of new, 1, 2 and 3 to times per cycle ({ new: 1, 1: 1, 2: 2, 3: 3 })');

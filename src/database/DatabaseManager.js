@@ -2,10 +2,12 @@ import { DatabaseSync } from 'node:sqlite';
 import path from 'path';
 import fs from 'fs-extra';
 import { randomBytes } from 'crypto';
+import { colorShare } from '../library/colors.js';
+import { whereSql } from '../library/where.js';
 import { LOOK_PREFIX, looksOf } from '../library/measure.js';
 import { tagsFor } from '../library/tags.js';
 
-export const SCHEMA_VERSION = 20;
+export const SCHEMA_VERSION = 21;
 export const IMPORT_STATUSES = ['imported', 'duplicate', 'too_small', 'unsupported', 'failed'];
 export const MEDIA_KINDS = ['image', 'video', 'gif'];
 export const MEDIA_STATUSES = ['new', 'kept', 'skipped'];
@@ -248,6 +250,10 @@ const MIGRATIONS = [`
   // How symmetric each item is; NULL for one measured before, which is measured again (withoutMeasure)
   const columns = database.db.prepare('PRAGMA table_info(measures)').all().map(column => column.name);
   if (!columns.includes('symmetry')) database.db.exec('ALTER TABLE measures ADD COLUMN symmetry REAL');
+}, database => {
+  // How much of each item every color covers, a JSON object (src/library/colors.js); NULL for one measured before, as above
+  const columns = database.db.prepare('PRAGMA table_info(measures)').all().map(column => column.name);
+  if (!columns.includes('shares')) database.db.exec('ALTER TABLE measures ADD COLUMN shares TEXT');
 }];
 
 // The item an entry of the sync log names on every machine: SOURCE:SOURCE_ID, or sha256:HASH for a local import (its
@@ -332,6 +338,7 @@ export class DatabaseManager {
       this.db.exec('PRAGMA busy_timeout = 5000');
       // lower() for every script: SQLite's folds ASCII only, so a filter for 'Ünïcode' missed 'ünïcode'
       this.db.function('fold', { deterministic: true }, value => (value === null || value === undefined ? value : String(value).toLowerCase()));
+      this.db.function('color_share', { deterministic: true }, (shares, colors) => colorShare(shares === null ? null : JSON.parse(shares), colors));
       if (dbPath !== ':memory:') {
         this.db.exec('PRAGMA journal_mode = WAL');
       }
@@ -605,7 +612,8 @@ export class DatabaseManager {
   }
 
   // The WHERE conditions for findMedia's filters: kind, status and source (a value or list), minWidth, minHeight,
-  // downloaded, excludeLocal, tags, queries, keywords, minRating and orientation
+  // downloaded, excludeLocal, tags, queries, keywords, where (src/library/where.js), minRating and
+  // orientation
   mediaConditions(filters) {
     const conditions = [];
     const params = [];
@@ -637,6 +645,11 @@ export class DatabaseManager {
       conditions.push(`EXISTS (SELECT 1 FROM search_results sr JOIN searches s ON s.id = sr.search_id
         WHERE sr.media_id = m.id AND fold(s.query) IN (${filters.queries.map(() => 'fold(?)').join(', ')}))`);
       params.push(...filters.queries);
+    }
+    for (const text of filters.where ?? []) {
+      const condition = whereSql(text);
+      conditions.push(condition.sql);
+      params.push(...condition.params);
     }
     for (const keyword of filters.keywords ?? []) {
       conditions.push(`(instr(fold(COALESCE(m.original_name, '')), fold(?)) > 0
@@ -1010,26 +1023,38 @@ export class DatabaseManager {
 
   // An item's numbers (measure.js), with what they come to as its look: tags
   setMeasure(mediaId, item, sha256 = null) {
-    const { brightness, contrast, dark, color, detail, symmetry = null, motion = null, jerk = null, colors = [] } = item;
+    const { brightness, contrast, dark, color, detail, symmetry = null, motion = null, jerk = null, colors = [], shares = null } = item;
     this.transaction(() => {
-      this.db.prepare(`INSERT OR REPLACE INTO measures (media_id, brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors, sha256)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(mediaId, brightness, contrast, dark, color, detail, symmetry, motion, jerk, JSON.stringify(colors), sha256 ?? null);
+      this.db.prepare(`INSERT OR REPLACE INTO measures (media_id, brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors, shares, sha256)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(mediaId, brightness, contrast, dark, color, detail, symmetry, motion, jerk, JSON.stringify(colors), shares ? JSON.stringify(shares) : null, sha256 ?? null);
       this.db.prepare("DELETE FROM media_tags WHERE media_id = ? AND origin = 'look'").run(mediaId);
       const insert = this.db.prepare("INSERT INTO media_tags (media_id, tag, origin) VALUES (?, ?, 'look')");
       for (const look of looksOf({ ...item, motion })) insert.run(mediaId, `${LOOK_PREFIX}${look}`);
     });
   }
 
-  // { brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors }, or null when not measured
-  getMeasure(mediaId) {
-    const row = this.db.prepare('SELECT brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors FROM measures WHERE media_id = ?').get(mediaId);
-    return row ? { ...row, colors: JSON.parse(row.colors) } : null;
+  // How the measured items that can play are spread over each measure: { name: its value at every twentieth of them, least first }
+  measureSpread(names) {
+    const values = Object.fromEntries(names.map(name => [name, []]));
+    for (const row of this.db.prepare(`SELECT f.* FROM measures f JOIN media m ON m.id = f.media_id WHERE m.path IS NOT NULL AND m.status != 'skipped'`).all()) {
+      for (const name of names) if (row[name] !== null) values[name].push(row[name]);
+    }
+    return Object.fromEntries(names.filter(name => values[name].length).map(name => {
+      const sorted = values[name].sort((a, b) => a - b);
+      return [name, Array.from({ length: 21 }, (_, step) => sorted[Math.round((sorted.length - 1) * step / 20)])];
+    }));
   }
 
-  // Items with a file and no numbers of it, or not all (symmetry came later), skipped ones left out
+  // { brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors, shares }, or null when not measured
+  getMeasure(mediaId) {
+    const row = this.db.prepare('SELECT brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors, shares FROM measures WHERE media_id = ?').get(mediaId);
+    return row ? { ...row, colors: JSON.parse(row.colors), shares: row.shares === null ? null : JSON.parse(row.shares) } : null;
+  }
+
+  // Items with a file and no numbers of it, or not all (symmetry and shares came later), skipped ones left out
   withoutMeasure() {
     return this.db.prepare(`SELECT m.* FROM media m LEFT JOIN measures f ON f.media_id = m.id AND f.sha256 IS m.sha256
-      WHERE m.path IS NOT NULL AND m.status != 'skipped' AND f.symmetry IS NULL ORDER BY m.id`).all().map(parseMedia);
+      WHERE m.path IS NOT NULL AND m.status != 'skipped' AND (f.symmetry IS NULL OR f.shares IS NULL) ORDER BY m.id`).all().map(parseMedia);
   }
 
   // Items with a file and no fingerprint of it, skipped ones left out

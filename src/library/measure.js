@@ -1,4 +1,5 @@
 import { decode, hex } from '../visualizer/palette.js';
+import { countCell, sharesOf } from './colors.js';
 
 // What each item looks like in numbers, measured once: how light, colorful and detailed it is and how it moves. They say
 // the same as milkglass's analysis of projectM's presets (its src/analysis.cpp), so a wallpaper and a shader can be compared.
@@ -18,9 +19,9 @@ const NEAR_COLOR = 90;
 const TIMEOUT_MS = 60_000;
 
 // Brightness, contrast, dark (the share that is), color (after Hasler and Süsstrunk) and detail of one frame, its
-// colors added to bins; and its symmetry, left to right, against how alike it is to itself moved aside: an even picture is not
+// colors added to bins and, by the share each has, to cells; and its symmetry, left to right, against how alike it is to itself moved aside: an even picture is not
 // symmetric for being even
-function look(pixels, at, bins) {
+function look(pixels, at, bins, cells) {
   const count = WIDTH * HEIGHT;
   const lumas = new Float64Array(count);
   let light = 0;
@@ -41,6 +42,7 @@ function look(pixels, at, bins) {
     const [x, y] = [index % WIDTH, Math.floor(index / WIDTH)];
     mirrored += Math.abs(lumas[index] - lumas[y * WIDTH + WIDTH - 1 - x]);
     shifted += Math.abs(lumas[index] - lumas[(y + HEIGHT / 3) % HEIGHT * WIDTH + (x + WIDTH / 3) % WIDTH]);
+    countCell(cells, r, g, b);
     const top = Math.max(r, g, b);
     if (top < DARK) {
       dark++;
@@ -94,6 +96,7 @@ const rounded = value => Math.round(value * 10_000) / 10_000;
 export function measureFrames(reads, { fps = null, moving = false } = {}) {
   const size = WIDTH * HEIGHT * 3;
   const bins = new Map();
+  const cells = new Map();
   const looks = [];
   const moves = [];
   const jerks = [];
@@ -101,7 +104,7 @@ export function measureFrames(reads, { fps = null, moving = false } = {}) {
     const frames = Math.floor(pixels.length / size);
     if (!frames) continue;
     // The first frame says what the others do: eight take a third of a second
-    looks.push(look(pixels, 0, bins));
+    looks.push(look(pixels, 0, bins, cells));
     const steps = Array.from({ length: frames - 1 }, (_, index) => change(pixels, index * size, (index + 1) * size));
     moves.push(...steps);
     jerks.push(...steps.slice(1).map((step, index) => Math.abs(step - steps[index])));
@@ -113,12 +116,14 @@ export function measureFrames(reads, { fps = null, moving = false } = {}) {
     motion: moving ? rounded(motion * (fps || MOTION_FPS) / MOTION_FPS) : null,
     // How unevenly it moves, against how much
     jerk: moving ? rounded(motion > 0 && jerks.length ? mean(jerks) / motion : 0) : null,
-    colors: mainColors(bins)
+    colors: mainColors(bins),
+    // How much of it each color covers (colors.js)
+    shares: sharesOf(cells)
   };
 }
 
-// An item's numbers, { brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors }; motion and jerk are null for an
-// image. Rejects when ffmpeg cannot decode it. signal: ends ffmpeg.
+// An item's numbers, { brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors, shares }; motion and
+// jerk are null for an image. Rejects when ffmpeg cannot decode it. signal: ends ffmpeg.
 export async function measure(media, { exec = decode, signal } = {}) {
   const moving = media.kind !== 'image';
   const filter = `scale=${WIDTH}:${HEIGHT}:flags=area,format=rgb24`;

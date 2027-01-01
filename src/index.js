@@ -154,6 +154,7 @@ class BackdropApp {
     const jsonOption = ['--json', 'Print JSON on stdout and other messages on stderr; see docs/specs/json.md'];
     const queryOption = ['--query <QUERY...>', 'Only items a search with any of these exact queries found; quote each query'];
     const tagOption = ['--tag <TAG...>', 'Only items with all of these tags, as shown under each item'];
+    const whereOption = ['--where <CONDITION...>', 'Only items that look so, as "brightness<0.3" or "dark blue>30%" (backdrop playlist --help)'];
     const keywordsOption = ['--keywords <WORD...>', 'Match all words against searches, tags or filenames'];
     const imageDurationOption = ['--image-duration <TIME>', 'Show each image this long, as 90, 90s or 5m, until --clear or a daemon restart'];
     const videoDurationOption = ['--video-duration <TIME>', 'Play each video about this long, until --clear or a daemon restart; 0 loops forever'];
@@ -262,7 +263,7 @@ class BackdropApp {
       .option(...monitorOption)
       .option(...randomOption)
       .option(...noRandomOption)
-      .option(...queryOption).option(...tagOption).option(...keywordsOption)
+      .option(...queryOption).option(...tagOption).option(...keywordsOption).option(...whereOption)
       .option(...imageDurationOption).option(...videoDurationOption)
       .option('--clear', 'Drop the filters, order and durations earlier next or menu commands left in effect')
       .option(...lineOption).option(...jsonOption)
@@ -338,7 +339,7 @@ class BackdropApp {
       .option(...monitorOption)
       .option('--style <STYLE>', 'panel: buttons and a preview; minimal: a list (panel, minimal; default: menu.style)')
       .option(...randomOption).option(...noRandomOption)
-      .option(...queryOption).option(...tagOption).option(...keywordsOption)
+      .option(...queryOption).option(...tagOption).option(...keywordsOption).option(...whereOption)
       .option(...imageDurationOption).option(...videoDurationOption)
       // The menu stays open until q or Escape since 2.18.0; the old flag is still accepted
       .addOption(new Option('--stay').hideHelp())
@@ -368,11 +369,17 @@ class BackdropApp {
       .action(this.action((prefix, options) => tags.run(prefix, options)));
 
     program.command('playlist')
-      .description('Play only the items matching tags or searches, until cleared; without options show the filter')
-      .option(...tagOption).option(...queryOption).option(...keywordsOption)
+      .description('Play only the items matching a filter or a saved playlist, until cleared; without options show both')
+      .argument('[name]', 'A saved playlist')
+      .option(...tagOption).option(...queryOption).option(...keywordsOption).option(...whereOption)
+      .option('--min-rating <RATING>', 'Only items rated at least this, 1 to 3')
+      .option('--kind <KIND>', 'Switch to this mode as well (video, image)')
+      .option('--save <NAME>', 'Save these filters, or the one in force, as a playlist, without playing it')
+      .option('--replace', 'With --save, replace the playlist of that name')
+      .option('--remove <NAME>', 'Delete a saved playlist')
       .option('--clear', 'Drop the filter and play everything eligible again')
       .option(...jsonOption)
-      .action(this.action(options => display.playlist(options)));
+      .action(this.action((name, options) => display.playlist(name, options)));
 
     program.command('keep')
       .description('Keep the current item with a rating from 1 to 3')
@@ -426,7 +433,7 @@ class BackdropApp {
         .option('--no-local', 'Exclude local imports')
         .option('--source <NAME>', 'Only this source')
         .option('--status <STATUS>', 'Only items with this status (new, kept, skipped)')
-        .option(...queryOption).option(...tagOption).option(...keywordsOption)
+        .option(...queryOption).option(...tagOption).option(...keywordsOption).option(...whereOption)
         .option('--playlist <FILE>', 'Write the matching files that exist as an M3U playlist')
         .option('--interactive', 'Browse and rate the listed media')
         .option(...lineOption).option(...jsonOption)

@@ -2,6 +2,7 @@ import path from 'path';
 import { FileLock } from '../utils/fileLock.js';
 import { daemonLockPath } from '../display/runtimeFiles.js';
 import { OffloadService } from './OffloadService.js';
+import { PlaylistService } from './PlaylistService.js';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { HANGS_TO_DROP, chosenPreset, chosenVisualizer, readState } from '../display/state.js';
@@ -11,8 +12,9 @@ import { sendControl } from '../display/control.js';
 import { DisplayControl } from '../display/DisplayControl.js';
 import { readNextFilters, resolveNextFilters } from '../display/nextFilters.js';
 import {
-  getMode, getChosenMode, getModeHold, displayMode, randomOrder, countPlaylistMatches, describePlaylistFilter, getPlaylistFilter, playlistMatch, getScheduled
+  getMode, getChosenMode, getModeHold, displayMode, randomOrder, countPlaylistMatches, describePlaylistFilter, getPlaylistFilter, playlistMatch, getScheduled, setMode
 } from '../display/Playlist.js';
+import { FILTER_FIELDS } from '../library/filterText.js';
 import { matchFilters, matchingMedia } from '../library/match.js';
 import { SPAN, setSpan, spanArea, spanSetting } from '../display/span.js';
 import { displayPath, formatDecoder } from '../utils/output.js';
@@ -52,6 +54,8 @@ export class DisplayService {
     this.control = control ?? new DisplayControl({ config, database });
     // The workers here and what this daemon sends where (`backdrop offload`); status shows it
     this.offload = offload ?? new OffloadService({ config, database });
+    // The named playlists (display.wallpapers)
+    this.playlists = new PlaylistService({ config, database, logger });
     this.kill = kill;
     this.spawnProcess = spawnProcess;
     this.exec = exec;
@@ -460,7 +464,7 @@ export class DisplayService {
     const smoothing = state?.smoothing ?? null;
     const info = await readWebInfo(this.runtimeDir);
     const web = info ? { pid: info.pid, port: info.port } : null;
-    // The playlist filter (`backdrop playlist`): { query, tag, keywords }, or null
+    // The playlist filter (`backdrop playlist`): { name, query, tag, keywords, where, stars }, or null
     const playlist = getPlaylistFilter(this.database);
     // display.schedule's rule in force: { filter, time }, or null
     const schedule = getScheduled(this.database);
@@ -474,7 +478,7 @@ export class DisplayService {
     return this.control.current(options.monitor);
   }
 
-  // Plays the next item. --query, --tag and --keywords jump to a matching item instead, the playlist itself staying as
+  // Plays the next item. --query, --tag, --keywords and --where jump to a matching item instead, the playlist itself staying as
   // it was; filters, order and durations given here stay in effect until next --clear or a daemon restart.
   // Returns { playing, options }, options being the ones in effect.
   async next(options = {}) {
@@ -551,18 +555,25 @@ export class DisplayService {
     return { mode, held, counts, running: Boolean(running), playing };
   }
 
-  // The playlist filter (`backdrop playlist`): with --query/--tag/--keywords sets it, with clear drops it, and with
-  // neither only reports it. A query no search used, or a filter that matches no displayable item at all, is refused
+  // The playlist filter (`backdrop playlist`): with query, tag, keywords, where or stars sets it, with name sets a saved
+  // one's (PlaylistService), with clear drops it, and with none only reports it. kind, given or the saved one's, switches the mode as well. A query no search used, or a filter that matches no displayable item at all, is refused
   // before anything changes. Returns { filter, changed, running, monitors: { name: { count, fallback } } }; monitors
   // are reloaded only on a change, and without one hold what each would play (count, fallback) now.
   async playlist(options = {}) {
-    const given = ['query', 'tag', 'keywords'].some(key => options[key]?.length);
-    if (given && options.clear) throw new Error('Give filters or --clear, not both');
-    if (given) {
-      matchFilters(this.database, options);
-      const filter = { query: options.query, tag: options.tag, keywords: options.keywords };
-      if (!countPlaylistMatches(this.database, filter)) throw new Error(`No item to show matches ${describePlaylistFilter(filter)}`);
-      return { ...(await this.control.playlist(filter)), changed: true };
+    const { name, kind, stars } = options;
+    const given = FILTER_FIELDS.some(key => options[key]?.length) || Boolean(stars || kind);
+    if ((given || name) && options.clear) throw new Error('Give filters or --clear, not both');
+    if (given && name) throw new Error('Give the name of a playlist or filters, not both');
+    if (given || name) {
+      const named = name ? this.playlists.require(name) : null;
+      if (given) matchFilters(this.database, options);
+      const own = named ? named.filter && { name, ...named.filter } : Object.fromEntries([...FILTER_FIELDS, 'stars'].filter(key => options[key]).map(key => [key, options[key]]));
+      const filter = own && Object.keys(own).length ? own : null;
+      const mode = named?.mode ?? kind ?? null;
+      if (!countPlaylistMatches(this.database, filter, mode)) throw new Error(`No ${mode ?? 'item'} to show matches${filter ? ` ${describePlaylistFilter(filter)}` : ''}`);
+      // Before the playlists are loaded, which then hold the new mode's items
+      if (mode && mode !== getChosenMode(this.database)) setMode(this.database, mode);
+      return { ...(await this.control.playlist(filter)), ...(mode ? { mode } : {}), changed: true };
     }
     if (options.clear) return { ...(await this.control.playlist(null)), changed: true };
     const state = await this.control.state({ required: false });

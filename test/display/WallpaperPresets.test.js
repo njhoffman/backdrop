@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import { WallpaperPresets } from '../../src/display/daemon/WallpaperPresets.js';
-import { getMode, getWallpaperPreset, setMode } from '../../src/display/Playlist.js';
+import { getPlaylistFilter, setPlaylistFilter, getMode, getWallpaperPreset, setMode } from '../../src/display/Playlist.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
 import { notifications } from '../helpers/setup.js';
 
@@ -53,6 +53,23 @@ describe('WallpaperPresets', () => {
     await presets.follow('gone');
     expect(daemon.wallpaperPreset).to.equal(null);
     expect(notifications.at(-1).at(-1)).to.include('No wallpaper preset named "gone"');
+  });
+
+  it('keeps the playlist picked by name as the config has it, and without the name once it is gone', async () => {
+    daemon.schedule = { reload: async () => { calls.push('reload'); } };
+    const presets = new WallpaperPresets(daemon);
+    setPlaylistFilter(db, { tag: ['rain'] });
+    await presets.followPlaylist();
+    expect([getPlaylistFilter(db), calls]).to.deep.equal([{ tag: ['rain'] }, []]);
+    daemon.config.set('display.wallpapers', { mine: { where: ['dark blue>30%'], stars: 2 } });
+    setPlaylistFilter(db, { name: 'mine', tag: ['rain'] });
+    await presets.followPlaylist();
+    expect([getPlaylistFilter(db), calls]).to.deep.equal([{ name: 'mine', where: ['dark blue>30%'], stars: 2 }, ['reload']]);
+    await presets.followPlaylist();
+    expect(calls).to.deep.equal(['reload']);
+    daemon.config.set('display.wallpapers', {});
+    await presets.followPlaylist();
+    expect([getPlaylistFilter(db), calls]).to.deep.equal([{ where: ['dark blue>30%'], stars: 2 }, ['reload']]);
   });
 
   it('gives a monitor with its own visualizer preset that preset\'s wallpaper, loading only the monitors it changes', async () => {

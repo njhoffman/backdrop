@@ -80,7 +80,7 @@ export class InfoLabel {
     this.mode = mode;
     if (mode === 'off' || daemon.stopping) return this.clear();
     if (this.held) return;
-    this.presets ??= await this.gallery(await this.glavaVersion()).catch(() => []);
+    await this.loadGallery();
     const monitors = daemon.visualizers.active ? [...daemon.monitors.values()].filter(monitor => !daemon.monitorsOff?.has(monitor.name)) : [];
     for (const name of [...this.said.keys()].filter(name => !monitors.some(monitor => monitor.name === name))) await this.drop(name);
     for (const monitor of monitors) {
@@ -183,14 +183,31 @@ export class InfoLabel {
     if (this.shown.get(name) === label) await this.windows.update(label.monitor, image);
   }
 
-  linesOn(name) {
-    const { config, visualizers } = this.daemon;
+  // GLava's gallery presets, read once: the looks are named by them
+  async loadGallery() {
+    this.presets ??= await this.gallery(await this.glavaVersion()).catch(() => []);
+  }
+
+  // The look a monitor shows, as the looks' functions take it: its preset with its changes and the styles in force
+  optionsOn(name) {
+    const { visualizers } = this.daemon;
     const own = visualizers.settings?.monitorPresets?.[name];
     const styles = visualizers.styles ? { styles: visualizers.styles } : {};
-    const options = own ? { preset: own, live: monitorLive(visualizers.live, name) ?? {}, ...styles } : { preset: visualizers.settings?.preset ?? null, live: mainLive(visualizers.live) ?? {}, ...styles };
+    return own ? { preset: own, live: monitorLive(visualizers.live, name) ?? {}, ...styles } : { preset: visualizers.settings?.preset ?? null, live: mainLive(visualizers.live) ?? {}, ...styles };
+  }
+
+  // The names of the GLava looks there, for the preset panel; a gallery that could not be read names none
+  glavaOn(name) {
+    if (!this.daemon.visualizers.active || !this.presets) return [];
+    return selectedLooks(this.daemon.config.get().visualizer, this.optionsOn(name), { gallery: this.presets, named: this.presets.length > 0 }).visualizers;
+  }
+
+  linesOn(name) {
+    const { config, visualizers } = this.daemon;
+    const options = this.optionsOn(name);
     const section = config.get().visualizer;
     const veil = veilName(section, options);
-    const looks = lookLines(selectedLooks(section, options, { gallery: this.presets }));
+    const looks = lookLines(selectedLooks(section, options, { gallery: this.presets ?? [], named: Boolean(this.presets?.length) }));
     const rating = readRatings(this.daemon.database)[options.preset];
     // Under the preset, which comes first
     if (rating !== undefined) looks.splice(1, 0, ['rating', `${rating} of 3`]);

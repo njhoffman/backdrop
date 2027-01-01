@@ -78,7 +78,7 @@ describe('CompletionCommand', () => {
     it('lists saved queries newest first, once per spelling, and tags most used first', () => {
       expect(command.values('queries')).to.deep.equal(['forest', 'night sky', 'Ocean']);
       expect(command.values('tags')).to.deep.equal(['sea', 'blue', 'dark sky']);
-      expect(() => command.values('moods')).to.throw('Unknown completion values: moods (available: queries, tags, query-counts, tag-counts, monitors, monitor-sizes, presets, preset-details, topics)');
+      expect(() => command.values('moods')).to.throw('Unknown completion values: moods (available: queries, tags, query-counts, tag-counts, monitors, monitor-sizes, presets, preset-details, playlists, conditions, topics)');
     });
 
     it('lists the running daemon\'s monitors, without its overlays, and none without a daemon', async () => {

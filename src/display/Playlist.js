@@ -2,7 +2,7 @@ import { checkSetting } from '../config/schema.js';
 import { spanFits } from './span.js';
 import { loadMedia } from './prescale.js';
 import { entryPath, playUrl } from './bounce.js';
-import { parseFilterText } from '../library/filterText.js';
+import { FILTER_FIELDS, parseFilterText } from '../library/filterText.js';
 
 // GIFs are animated, so they play in video mode
 export const MODE_KINDS = {
@@ -94,11 +94,11 @@ export function setScheduleFilter(database, scheduled, pid = process.pid) {
   database.setSetting(SCHEDULE_FILTER, scheduled ? { ...scheduled, pid } : null);
 }
 
-// A schedule rule's filter as the playlist filter takes it: { query, tag, keywords } as lists, or null
+// A schedule rule's filter as the playlist filter takes it: { query, tag, keywords, where } as lists, or null
 export function scheduleFilter(rule) {
   if (!rule) return null;
   const list = value => (value === undefined || value === null ? [] : [value].flat().map(String));
-  // filter: 'tag:dark query:"ocean waves"' adds to the tag, query and keywords keys; the config check refused a bad one
+  // filter: 'tag:dark query:"ocean waves"' adds to the keys of the same names; the config check refused a bad one
   let text = {};
   try {
     text = rule.filter ? parseFilterText(rule.filter) : {};
@@ -158,34 +158,42 @@ export function otherMode(mode) {
   return mode === 'video' ? 'image' : 'video';
 }
 
-// The playlist filter (`backdrop playlist`): { query, tag, keywords } as the options give them, kept in the database until
-// cleared, so it outlasts the daemon like the chosen mode. Queries match a saved search exactly (any of them), tags
-// and keywords must all match, as in the lists. null when none is set.
+// The playlist filter (`backdrop playlist`): { query, tag, keywords, where } as the options give them, kept in the database until
+// cleared, so it outlasts the daemon like the chosen mode. Queries match a saved search exactly (any of them), tags,
+// keywords and conditions must all match, as in the lists; stars is the least latest rating (1-3) an item needs, and name
+// the wallpaper preset it is of, for one picked by name. null when none is set.
 export const PLAYLIST_FILTER = 'playlist_filter';
-const FILTER_KEYS = ['query', 'tag', 'keywords'];
-// A wallpaper preset's filter also takes stars: the least latest rating (0-3) an item needs
+const FILTER_KEYS = FILTER_FIELDS;
 
 export function getPlaylistFilter(database) {
   const stored = database.getSetting(PLAYLIST_FILTER, null);
   if (!stored || typeof stored !== 'object') return null;
-  const filter = Object.fromEntries(FILTER_KEYS.filter(key => Array.isArray(stored[key]) && stored[key].length).map(key => [key, stored[key]]));
-  return Object.keys(filter).length ? filter : null;
+  return keptFilter(stored);
+}
+
+// A filter with only what counts, or null when nothing of it does: a name alone filters nothing
+function keptFilter(filter) {
+  const kept = Object.fromEntries(FILTER_KEYS.filter(key => Array.isArray(filter?.[key]) && filter[key].length).map(key => [key, filter[key]]));
+  if (Number.isInteger(filter?.stars) && filter.stars > 0) kept.stars = filter.stars;
+  if (!Object.keys(kept).length) return null;
+  return filter.name ? { name: filter.name, ...kept } : kept;
 }
 
 export function setPlaylistFilter(database, filter) {
-  const kept = filter ? Object.fromEntries(FILTER_KEYS.filter(key => filter[key]?.length).map(key => [key, filter[key]])) : {};
-  database.setSetting(PLAYLIST_FILTER, Object.keys(kept).length ? kept : null);
+  database.setSetting(PLAYLIST_FILTER, keptFilter(filter));
 }
 
-// The filter in a few words: tags ocean, night · query "sea" · words blue
+// The filter in a few words: tags ocean, night · query "sea" · words blue, after its name when it has one
 export function describePlaylistFilter(filter) {
   if (!filter) return null;
-  return [
+  const words = [
     filter.tag?.length && `tags ${filter.tag.join(', ')}`,
     filter.query?.length && `query ${filter.query.map(query => `"${query}"`).join(', ')}`,
     filter.keywords?.length && `words ${filter.keywords.join(', ')}`,
+    filter.where?.length && filter.where.join(', '),
     Number.isInteger(filter.stars) && filter.stars > 0 && `${filter.stars}+ stars`
   ].filter(Boolean).join(' · ');
+  return filter.name ? `"${filter.name}": ${words}` : words;
 }
 
 // The playlist filter as findMedia filters
@@ -194,6 +202,7 @@ function findFilters(filter) {
     ...(filter?.query?.length ? { queries: filter.query } : {}),
     ...(filter?.tag?.length ? { tags: filter.tag } : {}),
     ...(filter?.keywords?.length ? { keywords: filter.keywords } : {}),
+    ...(filter?.where?.length ? { where: filter.where } : {}),
     ...(Number.isInteger(filter?.stars) && filter.stars > 0 ? { minRating: filter.stars } : {})
   };
 }
@@ -227,9 +236,9 @@ export function eligibleMedia(database, mode, monitor, options = {}) {
   return playlistMatch(database, mode, monitor, options).media;
 }
 
-// How many displayable items of any kind and size a filter matches, to refuse one that matches nothing at all
-export function countPlaylistMatches(database, filter) {
-  return database.findMedia({ ...findFilters(filter), status: DISPLAY_STATUSES, downloaded: true }).length;
+// How many displayable items of any size a filter matches, of a mode's kinds or any, to refuse one that matches nothing at all
+export function countPlaylistMatches(database, filter, mode = null) {
+  return database.countMedia({ ...findFilters(filter), ...(mode ? { kind: MODE_KINDS[mode] } : {}), status: DISPLAY_STATUSES, downloaded: true });
 }
 
 export function shuffle(items, random = Math.random) {

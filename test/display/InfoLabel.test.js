@@ -6,7 +6,7 @@ import { InfoLabel } from '../../src/display/daemon/InfoLabel.js';
 import { LabelWindows, labelImage, labelSizes, renderLabel, shuffleIcon, textArguments } from '../../src/display/labelWindow.js';
 import { veilName } from '../../src/visualizer/selectedLooks.js';
 import { lyricLookChanges, lyricLooks } from '../../src/visualizer/lyricLooks.js';
-import { lookInstances } from '../../src/visualizer/settings.js';
+import { instanceLook, lookInstances } from '../../src/visualizer/settings.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
 import { canRun } from '../helpers/require.js';
 
@@ -68,6 +68,24 @@ describe('InfoLabel', () => {
     daemon.visualizers.active = false;
     await label.update();
     expect(said()).to.deep.equal([['hide', 'DP-1', false]]);
+  });
+
+  it('names each GLava look by the gallery\'s name, else by its module, for the preset panel too', async () => {
+    daemon.config.set('display.info_label', 'always');
+    daemon.visualizers.settings = { preset: 'ring', monitorPresets: {} };
+    expect(label.glavaOn('DP-1'), 'before the gallery is read').to.deep.equal([]);
+    const gallery = [{ name: 'radial-sparks', module: 'radial', options: { center: 'sparks' }, palette: null }, { name: 'radial-plain', module: 'radial', options: { width: 9 }, palette: null }];
+    label.gallery = async () => gallery;
+    await label.update();
+    expect(said()[0]).to.deep.equal(['lines', 'preset ring', 'visualizer radial-plain (changed)']);
+    expect(label.glavaOn('DP-1')).to.deep.equal(['radial-plain (changed)']);
+    const section = daemon.config.get().visualizer;
+    gallery.push({ name: 'radial-mine', module: 'radial', options: instanceLook(section, { preset: 'ring', live: {} }, 'ring').settings, palette: null });
+    expect(label.glavaOn('DP-1')).to.deep.equal(['radial-mine']);
+    daemon.visualizers.settings = { preset: 'bars', monitorPresets: {} };
+    expect(label.glavaOn('DP-1'), 'none of its module').to.deep.equal(['bars (changed)']);
+    daemon.visualizers.active = false;
+    expect(label.glavaOn('DP-1')).to.deep.equal([]);
   });
 
   it('says the preset\'s rating, what changes by itself there, and with the numbers how long until then', async () => {

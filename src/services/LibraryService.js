@@ -1,7 +1,10 @@
 import { LOOK_PREFIX } from '../library/measure.js';
 import { contrastFor, MODE_KINDS } from '../display/Playlist.js';
 import { parseBounce, parseDim, parseSpeed } from '../display/DisplayControl.js';
+import { COLOR_WORDS, mainShares } from '../library/colors.js';
 import { matchFilters } from '../library/match.js';
+import { looksOf } from '../library/measure.js';
+import { MEASURES } from '../library/where.js';
 import { mediaJson } from '../utils/mediaView.js';
 import { notifyCommand } from '../utils/notify.js';
 import { dimFloor } from '../display/state.js';
@@ -23,6 +26,16 @@ const MAX_PER_PAGE = 100;
 const HISTORY_LIMIT = 60;
 const HISTORY_MAX = 500;
 
+function analysisOf(measured) {
+  if (!measured) return null;
+  return {
+    bars: Object.entries(MEASURES).filter(([name]) => Number.isFinite(measured[name]))
+      .map(([name, { most, about }]) => ({ name, about, value: measured[name], fill: Math.max(0, Math.min(1, measured[name] / most)) })),
+    looks: looksOf(measured),
+    shares: measured.shares ? mainShares(measured.shares) : []
+  };
+}
+
 export class LibraryService {
   constructor({ config, database, logger, control, rating }) {
     this.config = config;
@@ -34,14 +47,14 @@ export class LibraryService {
 
   // One page of downloaded items: { total, page, per_page, items } with items as mediaJson. kind is all, video (with
   // GIFs) or image; status is shown (new and kept, the default), new, kept, skipped or all; min_rating 1-3; query, tag
-  // and keywords as the list commands take them (an unknown query is an error naming the closest); sort is newest
+  // keywords and where as the list commands take them (an unknown query is an error naming the closest); sort is newest
   // (the default), oldest, largest, rating (highest first), played (last played first, by backdrop history's plays) or cost (most CPU first).
-  list({ kind = 'all', status = 'shown', min_rating: minRating, query, tag, keywords, sort = 'newest', page = 1, per_page: perPage = PER_PAGE } = {}) {
+  list({ kind = 'all', status = 'shown', min_rating: minRating, query, tag, keywords, where, sort = 'newest', page = 1, per_page: perPage = PER_PAGE } = {}) {
     const choose = (table, value, name) => {
       if (!Object.hasOwn(table, value)) throw new Error(`Unknown ${name}: ${value} (use ${Object.keys(table).join(', ')})`);
       return table[value];
     };
-    const filters = { downloaded: true, ...matchFilters(this.database, { query, tag, keywords }) };
+    const filters = { downloaded: true, ...matchFilters(this.database, { query, tag, keywords, where }) };
     const kinds = choose(LIBRARY_KINDS, kind, 'kind');
     const statuses = choose(LIBRARY_STATUSES, status, 'status');
     if (kinds) filters.kind = kinds;
@@ -74,13 +87,19 @@ export class LibraryService {
     };
   }
 
-  // What the filters offer: the most common tags and every saved search's query
+  // What the filters offer: the most common tags, every saved search's query, each measure with how the library is spread over it
+  // (a value per twentieth of the items), and the color words with their group and swatch
   facets() {
-    return { tags: [...this.database.getTagCounts(60, { looks: false }), ...this.database.getTagCounts(null, { prefix: LOOK_PREFIX })], queries: this.database.getSearchQueries() };
+    return { tags: [...this.database.getTagCounts(60, { looks: false }), ...this.database.getTagCounts(null, { prefix: LOOK_PREFIX })], queries: this.database.getSearchQueries(),
+      measures: Object.entries(this.database.measureSpread(Object.keys(MEASURES))).map(([name, spread]) => ({ name, about: MEASURES[name].about, spread })),
+      colors: Object.entries(COLOR_WORDS).map(([name, { group, about, swatch = null }]) => ({ name, group, about, swatch })) };
   }
 
+  // One item, with what its details draw of its measure: { bars: [{ name, about, value, fill }], looks, shares: [{ name, share, swatch }] }
+  // (fill 0 to 1, the share of the bar; analysis is null for one not measured)
   item(id) {
-    return mediaJson(this.database, this.require(id), undefined, { config: this.config.get() });
+    const item = mediaJson(this.database, this.require(id), undefined, { config: this.config.get() });
+    return { ...item, analysis: analysisOf(item.measured) };
   }
 
   require(id) {

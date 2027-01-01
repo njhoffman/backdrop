@@ -128,7 +128,9 @@ backdrop tags cl                              # Tags starting with cl
 backdrop tags look:                           # What the items look like: dark, bright, calm and so on
 backdrop tags --kind video --limit 0          # Every tag of the videos
 backdrop playlist --tag clouds                # Play only items tagged clouds
-backdrop playlist                             # Show the filter
+backdrop playlist --where "dark blue + dark green>30%" --save "deep forest"  # Save a playlist of pictures a third dark blue and green
+backdrop playlist "deep forest"               # Play it
+backdrop playlist                             # Show the filter and the saved playlists
 backdrop playlist --clear                     # Play everything eligible again
 backdrop keep 3                               # Rate the item under the pointer 3
 backdrop keep 2 --next                        # Rate it 2, then play the next item
@@ -257,8 +259,21 @@ under each item and filter lists with `--tag`; `--keywords` matches them too. `b
 many items carry each, and `backdrop playlist --tag ocean` keeps the wallpaper to matching items until `--clear`;
 a monitor the filter leaves nothing for (too small, or the wrong mode) plays everything and says so.
 
+Every item is measured as it comes in, and `--where` filters by that: by a measure (`brightness`, `contrast`, `dark`, `color`,
+`detail`, `symmetry`, and for videos `motion` and `jerk`) or by how much of the picture a color covers:
+
+```bash
+backdrop playlist --where "dark blue + dark green>30%" "motion<0.005" --save "deep forest"
+backdrop playlist "deep forest"     # play it; later downloads that match join it
+backdrop next --where "pastel" "brightness>0.5"
+```
+
+Colors combine a tone (`dark`, `jewel`, `muted`, `earth`, `pastel`, `neon`) with a hue (`red`, `orange`, `yellow`, `lime`, `green`,
+`teal`, `blue`, `violet`, `pink`, `brown`, `warm`, `cool`) and add up with `+`; `black`, `gray` and `white` stand alone. The web Library page has sliders
+and color buttons for the same, saves playlists, and shows each item's numbers.
+
 `--query`, `--tag` and `--keywords` work the same on `pending`, `download` (and `--upgrade`), the lists and
-`next`. `--query` takes one or more saved search queries, each quoted, and matches them exactly apart from
+`next` (`--where` on the lists and `next`, since only downloaded items are measured). `--query` takes one or more saved search queries, each quoted, and matches them exactly apart from
 case; an item any of them found qualifies. `--tag` and `--keywords` require every word. A query no search
 used is an error that names the closest saved queries. `next` with filters moves one matching entry of the
 current playlist up to play next (any still ahead in this pass by default, or the next in playlist order with

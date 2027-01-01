@@ -1,3 +1,6 @@
+import { COLOR_WORDS } from '../library/colors.js';
+import { MEASURES } from '../library/where.js';
+import { PlaylistService } from '../services/PlaylistService.js';
 import { SHELLS } from './actions.js';
 import fs from 'fs';
 import { SourceRegistry } from '../sources/SourceRegistry.js';
@@ -119,6 +122,8 @@ export class CompletionCommand {
     if (kind === 'monitor-sizes') return this.monitors({ sizes: true });
     if (kind === 'presets') return this.presets();
     if (kind === 'preset-details') return this.presets({ details: true });
+    if (kind === 'playlists') return new PlaylistService({ config: this.config, database: this.database }).list().map(item => item.name);
+    if (kind === 'conditions') return [...Object.keys(MEASURES).flatMap(name => [`${name}<`, `${name}>`]), ...Object.keys(COLOR_WORDS).filter(name => !MEASURES[name])];
     // The values with a help page, each with its summary: WORD<TAB>SUMMARY, the summary empty when a switch or
     // operand offers the word without one (the tests)
     if (kind === 'topics') {
@@ -126,7 +131,7 @@ export class CompletionCommand {
       return topicWords(program).map(word => `${word}\t${missing.has(word) ? '' : helpTopic(program, word).summary ?? ''}`);
     }
     const sql = COMPLETION_SQL[kind];
-    if (!sql) throw new Error(`Unknown completion values: ${kind} (available: ${[...Object.keys(COMPLETION_SQL), 'monitors', 'monitor-sizes', 'presets', 'preset-details', 'topics'].join(', ')})`);
+    if (!sql) throw new Error(`Unknown completion values: ${kind} (available: ${[...Object.keys(COMPLETION_SQL), 'monitors', 'monitor-sizes', 'presets', 'preset-details', 'playlists', 'conditions', 'topics'].join(', ')})`);
     return this.database.db.prepare(sql).all().map(row => Object.values(row)[0]);
   }
 
@@ -277,6 +282,17 @@ _backdrop_presets() {
   _describe -t presets 'visualizer preset' presets
 }
 
+_backdrop_playlists() {
+  local -a playlists=(\${(f)"$(backdrop complete-values playlists 2>/dev/null)"})
+  compadd -X 'saved playlist' -a playlists
+}
+
+# Measures to compare (brightness<0.3) and colors (dark blue>30%), the number left to type
+_backdrop_conditions() {
+  local -a conditions=(\${(f)"$(backdrop complete-values conditions 2>/dev/null)"})
+  compadd -X 'condition' -S '' -a conditions
+}
+
 _backdrop_tags() {
   local -a tags=(\${(f)"$(_backdrop_library_values tags)"})
   _describe -t tags tag tags
@@ -422,6 +438,8 @@ _backdrop_library_values() {
 _backdrop_queries() { _backdrop_library_values queries; }
 _backdrop_tags() { _backdrop_library_values tags; }
 _backdrop_presets() { backdrop complete-values presets 2>/dev/null; }
+_backdrop_playlists() { backdrop complete-values playlists 2>/dev/null; }
+_backdrop_conditions() { backdrop complete-values conditions 2>/dev/null; }
 
 ${built.map(({ body }) => body).join('\n\n')}
 

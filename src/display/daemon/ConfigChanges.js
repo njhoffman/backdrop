@@ -201,7 +201,10 @@ export class ConfigChanges {
         }
       }
     }
-    if (kinds.has('wallpapers')) await this.daemon.wallpaperPresets?.apply();
+    if (kinds.has('wallpapers')) {
+      await this.daemon.wallpaperPresets?.apply();
+      await this.daemon.wallpaperPresets?.followPlaylist();
+    }
     if (kinds.has('schedule')) await this.daemon.schedule?.apply();
     if (kinds.has('bounce')) await this.daemon.bounce.reconfigure();
     if (kinds.has('smooth')) await this.daemon.smoothing.reconfigure();

@@ -1,7 +1,9 @@
 import { forceLasts } from './EncodesCommand.js';
 import { busyWith, readState } from '../display/state.js';
 import { readNextFilters } from '../display/nextFilters.js';
-import { getMode, getChosenMode, displayMode, describePlaylistFilter, getPlaylistFilter, getModeHold, getWallpaperPreset, playlistMatch, getScheduled } from '../display/Playlist.js';
+import { MODES, getMode, getChosenMode, displayMode, describePlaylistFilter, getPlaylistFilter, getModeHold, getWallpaperPreset, playlistMatch, getScheduled } from '../display/Playlist.js';
+import { FILTER_FIELDS } from '../library/filterText.js';
+import { positiveInteger } from '../library/quality.js';
 import { DisplayService } from '../services/DisplayService.js';
 import { offloadRows as describeOffload, printRows } from './OffloadCommand.js';
 import { readWebInfo, webAddress } from '../web/info.js';
@@ -406,12 +408,13 @@ export class DisplayCommand {
   }
 
   // Filters and order next keeps using, e.g. 'random, query "clouds", tags sky'
-  describeNextFilters({ random, query, tag, keywords, image_duration: image, video_duration: video }) {
+  describeNextFilters({ random, query, tag, keywords, where, image_duration: image, video_duration: video }) {
     const parts = [];
     if (random !== undefined) parts.push(random ? 'random' : 'in order');
     if (query?.length) parts.push(`query ${query.map(text => `"${text}"`).join(', ')}`);
     if (tag?.length) parts.push(`tags ${tag.join(', ')}`);
     if (keywords?.length) parts.push(`words ${keywords.join(', ')}`);
+    if (where?.length) parts.push(where.join(', '));
     if (image !== undefined) parts.push(`images ${formatSetting(image)}`);
     if (video !== undefined) parts.push(`videos ${formatSetting(video)}`);
     return parts.join(', ');
@@ -460,7 +463,7 @@ export class DisplayCommand {
     if (bounceState(media, this.config.get()) === 'reversing') out.field('info', fmt.yellow('bounces once its reversed copy is made'));
   }
 
-  // --query, --tag and --keywords jump to a matching item instead; the playlist itself stays as it was
+  // --query, --tag, --keywords and --where jump to a matching item instead; the playlist itself stays as it was
   // Filters and order given here stay in effect until next --clear or a daemon restart
   async next(options = {}) {
     const { playing, options: resolved } = await this.service.next(options);
@@ -505,15 +508,37 @@ export class DisplayCommand {
     say('Web', web);
   }
 
-  // `backdrop playlist`: sets the playlist filter with --query/--tag/--keywords, drops it with --clear, and shows it
-  // with neither; each monitor's count, and a warning for one the filter leaves empty (it plays everything)
-  async playlist(options = {}) {
-    const { filter, changed, running, monitors } = await this.service.playlist(options);
-    if (wantsJson(options)) {
-      out.json({ filter, monitors });
+  // `backdrop playlist`: sets the playlist filter with a saved playlist's name or --query/--tag/--keywords/--where/--min-rating/--kind,
+  // drops it with --clear, and shows it and the saved ones with neither; each monitor's count, and a warning for one the
+  // filter leaves empty (it plays everything). --save keeps the filters given, or the one in force, by a name, without playing
+  // them; --remove drops a saved one.
+  async playlist(name, { save, remove, replace = false, minRating, ...options } = {}) {
+    const { playlists } = this.service;
+    if (minRating !== undefined) options.stars = positiveInteger(minRating, 'Minimum rating', 3);
+    if (options.kind !== undefined && !MODES.includes(options.kind)) throw new Error(`--kind accepts ${MODES.join(' or ')}`);
+    if (save !== undefined || remove !== undefined) {
+      if (name || options.clear || (save !== undefined && remove !== undefined)) throw new Error('Give --save or --remove alone, with filters to save');
+      if (remove !== undefined) {
+        await playlists.remove(remove);
+        if (wantsJson(options)) out.json({ playlists: playlists.list() });
+        else out.success(`Removed the playlist "${remove}"`);
+        return;
+      }
+      const given = Object.fromEntries([...FILTER_FIELDS, 'stars', 'kind'].filter(key => options[key] !== undefined).map(key => [key, options[key]]));
+      const { name: _name, ...inForce } = getPlaylistFilter(this.database) ?? {};
+      const saved = await playlists.save(save, Object.keys(given).length ? given : inForce, { replace });
+      if (wantsJson(options)) out.json({ playlists: playlists.list() });
+      else out.success(`Saved "${saved.name}": ${[saved.mode && `${saved.mode}s`, describePlaylistFilter(saved.filter)].filter(Boolean).join(' · ')} (backdrop playlist "${saved.name}" plays it)`);
       return;
     }
-    out.row('Playlist', filter ? describePlaylistFilter(filter) : fmt.dim(changed ? 'everything (filter cleared)' : 'everything (no filter)'));
+    const { filter, mode, changed, running, monitors } = await this.service.playlist({ ...options, ...(name ? { name } : {}) });
+    const saved = playlists?.list() ?? [];
+    if (wantsJson(options)) {
+      out.json({ filter, monitors, playlists: saved });
+      return;
+    }
+    out.row('Playlist', filter ? describePlaylistFilter(filter) : fmt.dim(mode ? `every ${mode}` : changed ? 'everything (filter cleared)' : 'everything (no filter)'));
+    if (!changed && saved.length) out.row('Saved', saved.map(item => `${item.name} ${fmt.dim(`(${item.count})`)}`).join(', '));
     const scheduled = getScheduled(this.database);
     if (scheduled) out.detail(`display.schedule plays ${describePlaylistFilter(scheduled.filter)} until ${scheduled.time.split('-')[1]}, in place of this`);
     if (!running) {

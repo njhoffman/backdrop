@@ -3,21 +3,22 @@ import { nextFiltersPath } from './runtimeFiles.js';
 import { readState } from './state.js';
 import { nextFiltersLockPath } from './runtimeFiles.js';
 import { sendControl } from './control.js';
+import { FILTER_FIELDS } from '../library/filterText.js';
 import { FileLock } from '../utils/fileLock.js';
 
 // How long a command waits for another one updating the stored filters
 const LOCK_TIMEOUT_MS = 5_000;
 
-// --query/--tag/--keywords, --random/--no-random and --image-duration/--video-duration given to next or
+// --query/--tag/--keywords/--where, --random/--no-random and --image-duration/--video-duration given to next or
 // menu stay in effect until next --clear or the daemon restarts: the filters and order for every later
 // next and the advances after keep and skip, the durations for every item the daemon loads. They live in
 // the runtime dir tagged with the daemon's pid, so a file a crashed daemon left behind is ignored; the
 // daemon is told when the durations change, since it applies them itself.
-const FILTER_KEYS = ['query', 'tag', 'keywords'];
+const FILTER_KEYS = FILTER_FIELDS;
 // Stored key and command-line option of each duration
 const DURATIONS = { image_duration: 'imageDuration', video_duration: 'videoDuration' };
 
-// The stored { query, tag, keywords, random, image_duration, video_duration } for the running daemon, or
+// The stored { query, tag, keywords, where, random, image_duration, video_duration } for the running daemon, or
 // {} when none apply
 export async function readNextFilters(runtimeDir) {
   const state = await readState(runtimeDir);

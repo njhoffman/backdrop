@@ -1,4 +1,4 @@
-import { setWallpaperPreset } from '../Playlist.js';
+import { getPlaylistFilter, setPlaylistFilter, setWallpaperPreset } from '../Playlist.js';
 import { resolveWallpaper } from '../wallpapers.js';
 import { notifyError } from '../../utils/notify.js';
 
@@ -62,6 +62,19 @@ export class WallpaperPresets {
     }
     await daemon.applyDurations();
     await daemon.writeState();
+  }
+
+  // The playlist the user picked by name (`backdrop playlist NAME`) follows what the config says under that name, at start
+  // and when display.wallpapers changes; one no longer there stays as it was, without the name
+  async followPlaylist() {
+    const { daemon } = this;
+    const { name, ...filter } = getPlaylistFilter(daemon.database) ?? {};
+    if (!name) return;
+    const look = resolveWallpaper(daemon.config.get().display, name);
+    const now = look && !look.streams ? look.filter : null;
+    if (now && JSON.stringify(now) === JSON.stringify(filter)) return;
+    setPlaylistFilter(daemon.database, now ? { name, ...now } : look ? null : filter);
+    if (now || look) await daemon.schedule.reload();
   }
 
   // On stop: the user's own choices are what a later CLI run sees

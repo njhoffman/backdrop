@@ -196,6 +196,19 @@ describe('MenuCommand', () => {
     expect(shown.at(-1).status[1]).to.equal('playlist  <b>everything</b>  (t, r there for history)');
   });
 
+  it('offers the saved playlists before the tags, and plays one by its name', async () => {
+    db.addMedia({ kind: 'video', source: 'local', source_id: 2, path: '/m/2.mp4', original_name: 'ocean.mp4', width: 3840, height: 2160 });
+    display.playlists = { list: () => [{ name: 'sea', kind: 'video', saved: true, active: false, count: 7 }, { name: 'all videos', kind: 'video', saved: false, active: false, count: 9 }] };
+    display.playlist = sinon.stub().resolves({ monitors: { 'DP-1': { count: 1, fallback: true } } });
+    picks = [{ key: 't' }, 'sea', { key: 't' }, 'ocean', { key: 'q' }];
+    await command.open();
+    const menu = shown.find(each => each.prompt === 'playlist');
+    expect(menu.entries.map(entry => entry.caption ?? entry.label)).to.deep.equal(['everything', 'sea  7', 'ocean  2', 'waves  1']);
+    expect(menu.entries[1].about).to.equal('plays your playlist of 7 videos');
+    expect(display.playlist.args.map(([options]) => options)).to.deep.equal([{ name: 'sea' }, { tag: ['ocean'] }]);
+    expect(notifications.some(each => each.at(-1).includes('Nothing of sea fits DP-1'))).to.equal(true);
+  });
+
   it('sets the playlist to several checked tags on the fork from nh.51, the ones in force checked, everything dropping them', async () => {
     for (const [id, name] of [[2, 'ocean night.mp4'], [3, 'ocean.mp4'], [4, 'forest night.mp4']]) {
       db.addMedia({ kind: 'video', source: 'local', source_id: id, path: `/m/${id}.mp4`, original_name: name, width: 3840, height: 2160 });

@@ -154,7 +154,7 @@ const ICONS = {
   // Arrows both ways: forwards to the end, then backwards (U+F0EC, Font Awesome's exchange)
   bounce: '\u{f0ec}',
   // Font Awesome's tag and its list
-  tag: '\u{f02b}', everything: '\u{f03a}',
+  tag: '\u{f02b}', everything: '\u{f03a}', playlist: '\u{f0cb}',
   // Font Awesome's history (clock turning back)
   history: '\u{f1da}'
 };
@@ -1061,7 +1061,7 @@ export function panelView(extraArgs = [], spawnProcess = spawn, theme = PANEL_TH
 
 // A rofi menu over the playback and rating commands for the monitor under the pointer (or --monitor).
 // It stays open after each action until q, or Escape on the main menu; Escape in a submenu goes back.
-// --random/--no-random and --query/--tag/--keywords are stored like next's (see nextFilters.js), apply to
+// --random/--no-random and --query/--tag/--keywords/--where are stored like next's (see nextFilters.js), apply to
 // next and to the advance after skip, and are shown beside the item's details. With i3 the menu
 // shows an empty workspace (menu.workspace) while open, so the wallpaper is in full view.
 // An action's result is the menu's next state ({ quit }, { monitor }), so a service's own result is dropped, except
@@ -1342,6 +1342,7 @@ export class MenuCommand {
     if (filters.query?.length) lines.push(field('query', filters.query.map(query => `"${query}"`).join(', ')));
     if (filters.tag?.length) lines.push(field('tags', filters.tag.join(', ')));
     if (filters.keywords?.length) lines.push(field('words', filters.keywords.join(', ')));
+    if (filters.where?.length) lines.push(field('looks', filters.where.join(', ')));
     if (filters.image_duration !== undefined) lines.push(field('images', formatSetting(filters.image_duration)));
     if (filters.video_duration !== undefined) lines.push(field('videos', formatSetting(filters.video_duration)));
     lines.push(`${field('visualizer', 'menu')}  (${VISUALIZER_KEY})${this.fork ? `  ${field('details', 'Shift+I')}` : ''}`);
@@ -1693,17 +1694,20 @@ export class MenuCommand {
   // The playlist (`backdrop playlist`): everything, or the most used tags of the items that can play, each with its
   // count; a pick sets it and goes back to the main menu. On the rofi fork from nh.51 (view.multi) several tags can be
   // checked (Shift+Return), the ones in force checked from the start, and Enter plays the items with all of them;
-  // elsewhere a pick is one tag. A filter set elsewhere with a query or words shows in the message, and picking tags
+  // elsewhere a pick is one tag. The saved playlists come first, each picked alone. A filter set elsewhere with a query or words shows in the message, and picking tags
   // replaces it. A monitor the tags leave empty plays everything, which a notification says.
   async playlistMenu(monitor) {
     const filter = getPlaylistFilter(this.database);
     const multi = Boolean(this.current?.show?.multi);
     // The tags in force, when tags are all the filter holds: what a pick that changes nothing would be
-    const inForce = filter && !filter.query && !filter.keywords && filter.tag?.length ? filter.tag : [];
+    const inForce = filter && Object.keys(filter).length === 1 && filter.tag?.length ? filter.tag : [];
+    const saved = (this.display.playlists?.list() ?? []).filter(item => item.saved);
     const tags = [...this.database.getTagCounts(PLAYLIST_TAGS, { statuses: DISPLAY_STATUSES, looks: false }), ...this.database.getTagCounts(null, { statuses: DISPLAY_STATUSES, prefix: LOOK_PREFIX })];
     const plays = tag => inForce.includes(tag) && (multi || inForce.length === 1);
     const entries = [
       { icon: ICONS.everything, label: 'everything', active: !filter, about: escapeMarkup(!filter ? 'playing now: every item that fits the monitors' : 'plays every item again, dropping the filter') },
+      ...saved.map(({ name, kind, count, active }) => ({ icon: ICONS.playlist, label: name, caption: `${name}  ${count}`, active,
+        about: escapeMarkup(`${active ? 'playing now: ' : 'plays '}your playlist of ${count} ${kind ?? 'item'}${count === 1 ? '' : 's'}`) })),
       ...tags.map(({ tag, count }) => ({ icon: ICONS.tag, label: tag, caption: `${tag}  ${count}`, active: plays(tag), checked: inForce.includes(tag),
         about: escapeMarkup(`${plays(tag) ? 'playing now: ' : 'plays only '}the ${count} item${count === 1 ? '' : 's'} tagged ${tag}${multi ? '; Shift+Return checks it with others' : ''}`) }))
     ];
@@ -1716,8 +1720,16 @@ export class MenuCommand {
     if (picked.key === HISTORY_KEY) return this.historyMenu(monitor);
     const indexes = picked.checked ?? (Number.isInteger(picked) ? [picked] : []);
     if (!indexes.length) return {};
+    // A saved playlist among the checked ones goes alone
+    const playlist = saved[indexes.find(index => index >= 1 && index <= saved.length) - 1];
+    if (playlist) {
+      if (playlist.active && (!playlist.kind || playlist.kind === getChosenMode(this.database))) return {};
+      const { monitors } = await this.display.playlist({ name: playlist.name });
+      const empty = Object.entries(monitors).filter(([, monitor]) => monitor.fallback).map(([name]) => name);
+      return empty.length ? { warnings: [`Nothing of ${playlist.name} fits ${empty.join(', ')}, which play everything`] } : {};
+    }
     // everything among the checked ones drops the filter
-    const chosen = indexes.includes(0) ? [] : [...new Set(indexes.map(index => tags[index - 1]?.tag).filter(Boolean))];
+    const chosen = indexes.includes(0) ? [] : [...new Set(indexes.map(index => tags[index - 1 - saved.length]?.tag).filter(Boolean))];
     if (!chosen.length) {
       if (!filter) return {};
       await this.display.playlist({ clear: true });

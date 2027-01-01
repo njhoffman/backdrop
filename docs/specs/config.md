@@ -47,8 +47,8 @@ library:
                            #   0 for any length. Imports are not checked
 
 display:
-  wallpapers: {}           # wallpaper presets, which a visualizer preset names with wallpaper: <name>:
-                           #   name: { kind: video|image, stars: 0-3, tag, query, keywords, image_duration, video_duration }
+  wallpapers: {}           # wallpaper presets, the saved playlists of backdrop playlist NAME, which a visualizer preset names with wallpaper: <name>:
+                           #   name: { kind: video|image, stars: 0-3, tag, query, keywords, where, image_duration, video_duration }
                            #   or name: { streams: [url or { url, title, speed }], shuffle, video_duration }
   monitors: auto           # auto (xrandr) or a list of output names
   image_duration: 300      # seconds per image in a slideshow
@@ -104,7 +104,7 @@ display:
   rating_weights: null     # { new: 1, 1: 1, 2: 2, 3: 3 }: times each shuffle cycle holds an item, by rating, spread
                            #   apart; null for once each
   schedule: []             # playlist filters by time of day: - { time: 21:00-06:00, filter: 'tag:dark' }, the filter as
-                           #   tag:, query: and keywords: terms or keys; the first rule whose time it is goes over
+                           #   tag:, query:, keywords: and where: terms or keys; the first rule whose time it is goes over
                            #   `backdrop playlist`'s filter
   order: random            # how next with filters picks a match: random (any still ahead this pass) or shuffle
                            #   (the next in playlist order); --random / --no-random override it per command.

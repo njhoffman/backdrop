@@ -11,18 +11,21 @@ import { silentLogger } from '../helpers/fakes.js';
 import { hasCommand } from '../helpers/require.js';
 
 const frame = color => Buffer.from(Array.from({ length: WIDTH * HEIGHT }, (_, index) => (typeof color === 'function' ? color(index % WIDTH, Math.floor(index / WIDTH)) : color)).flat());
-const NUMBERS = { brightness: 0.4, contrast: 0.3, dark: 0.1, color: 0.2, detail: 0.05, symmetry: 0.2, motion: 0.004, jerk: 0.1, colors: ['#336699'] };
+const NUMBERS = { brightness: 0.4, contrast: 0.3, dark: 0.1, color: 0.2, detail: 0.05, symmetry: 0.2, motion: 0.004, jerk: 0.1, colors: ['#336699'], shares: { 'blue.3.2': 1 } };
 
 describe('how an item looks', () => {
   it('is told in numbers: light, color, detail and the main colors', () => {
     const blue = measureFrames([frame([0, 0, 255])]);
     expect(blue).to.deep.include({ contrast: 0, dark: 0, detail: 0, motion: null, jerk: null, colors: ['#0000ff'] });
+    expect(blue.shares).to.deep.equal({ 'blue.1.4': 1 });
     expect(blue.brightness).to.be.closeTo(0.114, 0.001);
     expect(measureFrames([frame([128, 128, 128])])).to.deep.include({ color: 0, brightness: 0.502, colors: ['#808080'] });
     expect(measureFrames([frame([5, 5, 5])])).to.deep.include({ dark: 1, colors: [] });
     const halves = measureFrames([frame(x => (x < WIDTH / 2 ? [255, 0, 0] : [0, 255, 0]))]);
     expect(halves.colors).to.have.members(['#ff0000', '#00ff00']);
     expect(halves.color).to.be.above(0.9);
+    expect(Object.values(halves.shares)).to.deep.equal([0.5, 0.5]);
+    expect(Object.keys(halves.shares).map(cell => cell.split('.')[0])).to.have.members(['red', 'green']);
     expect(measureFrames([frame((x, y) => ((x + y) % 2 ? [255, 255, 255] : [0, 0, 0]))]).detail).to.be.above(1);
     const symmetry = color => measureFrames([frame(color)]).symmetry;
     const white = on => (on ? [255, 255, 255] : [0, 0, 0]);
@@ -106,13 +109,29 @@ describe('how an item looks', () => {
       expect(db.withoutMeasure()).to.have.length(1);
     });
 
-    it('is measured again when it was before symmetry was', async () => {
+    it('is measured again when it was before symmetry or the shares were', async () => {
       db.setMeasure(media.id, NUMBERS, media.sha256);
       db.db.exec('UPDATE measures SET symmetry = NULL');
       expect(db.getMeasure(media.id)).to.deep.equal({ ...NUMBERS, symmetry: null });
       expect(db.withoutMeasure().map(item => item.id)).to.deep.equal([media.id]);
       await storeMeasure(db, media, { make: async () => NUMBERS });
       expect(db.withoutMeasure()).to.deep.equal([]);
+      db.db.exec('UPDATE measures SET shares = NULL');
+      expect(db.getMeasure(media.id)).to.deep.equal({ ...NUMBERS, shares: null });
+      expect(db.withoutMeasure()).to.have.length(1);
+    });
+
+    it('is found by its numbers and colors, and not before it is measured', () => {
+      const found = (...where) => db.countMedia({ where });
+      expect(found('brightness>=0')).to.equal(0);
+      db.setMeasure(media.id, { ...NUMBERS, motion: null, shares: { 'blue.1.2': 0.3, 'green.1.1': 0.15, 'none.3.0': 0.55 } }, media.sha256);
+      expect(['brightness<0.5', 'brightness<0.4', 'brightness<=0.4', 'brightness=0.3..0.4', 'contrast>30%', 'contrast>=30%'].map(text => found(text))).to.deep.equal([1, 0, 1, 1, 0, 1]);
+      expect(['dark blue>30%', 'dark blue>=30%', 'dark blue + dark green>40%', 'dark blue + blue>40%', 'blue', 'green', 'gray=50%..60%'].map(text => found(text))).to.deep.equal([0, 1, 1, 0, 1, 0, 1]);
+      expect([found('motion<1'), found('motion>=0')], 'an image does not move').to.deep.equal([0, 0]);
+      expect([found('blue', 'brightness<0.5'), found('blue', 'brightness>0.5')]).to.deep.equal([1, 0]);
+      expect(db.measureSpread(['brightness', 'motion'])).to.deep.equal({ brightness: Array(21).fill(0.4) });
+      db.db.exec('UPDATE measures SET shares = NULL');
+      expect(found('pink<50%')).to.equal(0);
     });
 
     it('is measured by the daemon while the machine has room, a failure once', async () => {

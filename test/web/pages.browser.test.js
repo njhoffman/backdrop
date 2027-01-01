@@ -167,12 +167,16 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
       status: sinon.stub().resolves(status),
       durations: sinon.stub().resolves({ image: { seconds: 300, set: false }, video: { seconds: 600, set: false } }),
       next: sinon.stub().resolves({ playing: { monitor, path: '/m/ocean.mp4', media: db.getMedia(id), rating: null } }),
-      playlist: sinon.stub().resolves({ filter: null, monitors: { 'DP-1': { count: 1, fallback: false } } })
+      playlist: sinon.stub().resolves({ filter: null, monitors: { 'DP-1': { count: 1, fallback: false } } }),
+      playlists: { list: sinon.stub().returns([{ name: 'sea', kind: 'video', stars: 2, where: ['blue>30%'], saved: true, active: false, count: 1 }]), save: sinon.stub().resolves() }
     };
     library = {
       list: sinon.stub().returns({ total: 1, page: 1, pages: 1, per_page: 48, items: [item] }),
-      facets: sinon.stub().returns({ tags: [{ tag: 'ocean', count: 1 }], queries: [] }),
-      item: sinon.stub().returns(item),
+      facets: sinon.stub().returns({ tags: [{ tag: 'ocean', count: 1 }], queries: [],
+        measures: [{ name: 'brightness', about: 'Light', spread: Array.from({ length: 21 }, (_, step) => step / 20) }],
+        colors: [{ name: 'dark', group: 'tone', about: 'Dark', swatch: null }, { name: 'blue', group: 'hue', about: 'Blues', swatch: '#3478d8' }, { name: 'green', group: 'hue', about: 'Greens', swatch: '#35a852' }] }),
+      item: sinon.stub().returns({ ...item, measured: { colors: ['#203040'] },
+        analysis: { bars: [{ name: 'brightness', about: 'Light', value: 0.41234, fill: 0.41 }], looks: ['dark'], shares: [{ name: 'blue', share: 0.63, swatch: '#3478d8' }] } }),
       history: sinon.stub().returns({ plays: [{ id: 7, monitor: 'DP-1', started_at: new Date().toISOString(), seconds: 75, item }] }),
       rate: sinon.stub().resolves({ item: { ...item, status: 'kept', rating: { value: 2 } }, warnings: [] })
     };
@@ -552,9 +556,37 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     await page.click('#play-these');
     await page.waitForFunction(() => document.querySelector('.toast')?.textContent.startsWith('Playlist set'));
     expect(display.playlist.lastCall.args[0]).to.deep.equal({ tag: ['ocean', 'night'] });
-    // The details dialog takes the rating keys
+    // Conditions: put together from colors, with a slider and typed, each a chip and in the address
+    await page.click('#looks summary');
+    for (const word of ['dark', 'blue', 'green']) await page.click(`#color-picker [data-word="${word}"]`);
+    await page.click('#add-color');
+    await page.focus('.measure .most');
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction(() => document.querySelectorAll('#conditions button').length === 2);
+    const conditions = ['dark blue + dark green>=30%', 'brightness<=0.95'];
+    await page.waitForFunction(() => new URLSearchParams(location.search).getAll('where').length === 2);
+    expect(new URL(page.url()).searchParams.getAll('where')).to.deep.equal(conditions);
+    expect(library.list.lastCall.args[0].where).to.deep.equal(conditions);
+    expect(await page.textContent('.measure output')).to.equal('to 0.95');
+    await page.fill('#playlists input[name="name"]', 'mine');
+    await page.press('#playlists input[name="name"]', 'Enter');
+    await page.waitForFunction(() => document.querySelector('.toast')?.textContent.startsWith('Saved "mine"'));
+    expect(display.playlists.save.lastCall.args).to.deep.equal(['mine', { tag: ['ocean', 'night'], where: conditions }, { replace: false }]);
+    // A saved one picked puts its filters in the form
+    await page.selectOption('#playlists select', 'sea');
+    await page.waitForFunction(() => document.querySelectorAll('#conditions button').length === 1);
+    expect(await page.inputValue('select[name="min_rating"]')).to.equal('2');
+    await page.click('#play-saved');
+    await page.waitForFunction(() => document.querySelector('.toast')?.textContent === 'Playing "sea"');
+    expect(display.playlist.lastCall.args[0]).to.deep.equal({ name: 'sea' });
+    await page.click('#conditions button');
+    await page.waitForFunction(() => document.querySelector('#conditions').hidden);
+    // The details dialog shows the analysis and takes the rating keys
     await page.click('.tile');
     await page.waitForSelector('#details[open]');
+    await page.waitForSelector('.analysis-bars meter');
+    expect(await page.textContent('.analysis-bars')).to.equal('brightness0.412');
+    expect(await page.textContent('.shares')).to.equal('blue 63%mainlooks dark');
     await page.waitForFunction(() => !document.querySelector('#details.busy'));
     await page.keyboard.press('2');
     await page.waitForFunction(() => document.querySelector('.toast')?.textContent.endsWith('kept 2/3'));

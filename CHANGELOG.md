@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.152.0] - 2027-01-01
+
+### Added
+
+- The web Library page shows what each item was measured as: how much of it each color covers, its main colors and looks, and a bar for brightness,
+  contrast, dark, color, detail, symmetry, motion and jerk.
+- Filters by those values: sliders and color buttons on the Library page, and `--where` for `playlist`, `next`, `menu` and the lists, as
+  `--where "brightness<0.3"` or `--where "dark blue + dark green>30%"`. Colors are hues (`blue`, `teal`), tones (`dark`, `pastel`, `neon`, `jewel`, `muted`, `earth`)
+  or both, by the share of the picture they cover. The schedule's rules and wallpaper presets take `where` too.
+- Saved playlists: `backdrop playlist --save "deep forest"` keeps a filter under a name, and `backdrop playlist "deep forest"`, the menu's playlist page and
+  the Library page play it; what is downloaded later and matches joins it. They are the config's `display.wallpapers`, so a visualizer preset can name one.
+- `backdrop playlist` takes `--min-rating` and `--kind`.
+- The info label always names the GLava look, by the gallery preset it comes closest to (`halo-nova (changed)`) when it is none exactly, and the panel of `I` names it too.
+
+### Changed
+
+- Every item is measured once more for its colors, in the background over the next hours, or at once with `backdrop rescan`.
+
 ## [3.151.1] - 2027-01-01
 
 ### Fixed

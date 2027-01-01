@@ -43,10 +43,12 @@ function render(next, { all = false } = {}) {
     const parts = [
       filter.tag?.length && `tags ${filter.tag.join(', ')}`,
       filter.query?.length && `query ${filter.query.map(query => `"${query}"`).join(', ')}`,
-      filter.keywords?.length && `words ${filter.keywords.join(', ')}`
+      filter.keywords?.length && `words ${filter.keywords.join(', ')}`,
+      filter.where?.length && filter.where.join(', '),
+      filter.stars && `${filter.stars}+ stars`
     ].filter(Boolean);
     const empty = status.monitors.filter(monitor => monitor.playlist_fallback).map(monitor => monitor.name);
-    $('#playlist').textContent = `${parts.join(' · ')}${empty.length ? ` (nothing matches on ${empty.join(', ')}, which play everything)` : ''}`;
+    $('#playlist').textContent = `${filter.name ? `"${filter.name}": ` : ''}${parts.join(' · ')}${empty.length ? ` (nothing matches on ${empty.join(', ')}, which play everything)` : ''}`;
   }
   $('#wallpaper').checked = Boolean(daemon.wallpaper);
   $('#visualizer').checked = Boolean(daemon.visualizer);

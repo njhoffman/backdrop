@@ -30,7 +30,7 @@ A library item, as printed by every command below.
 | `status` | `"new"`, `"kept"` or `"skipped"` | |
 | `rating` | object or null | `{ value, orientation, at }`: 0 (skip) to 3, the orientation of the monitor it was given on, and the time as ISO UTC (`2026-12-12T10:00:00Z`) |
 | `tags` | string[] | derived from the file name, page and description, then what it looks like (`look:dark`) |
-| `measured` | object or null | `{ brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors }`, null until measured: brightness is 0 to 1, `dark` the share that is, `motion` and `jerk` are null for images, `colors` up to four main ones as `#rrggbb` |
+| `measured` | object or null | `{ brightness, contrast, dark, color, detail, symmetry, motion, jerk, colors, shares }`, null until measured: brightness is 0 to 1, `dark` the share that is, `motion` and `jerk` are null for images, `colors` up to four main ones as `#rrggbb`, `shares` how much of the picture each color cell covers (`src/library/colors.js`), null for one measured before 3.152.0 |
 | `queries` | string[] | searches that found the item |
 | `playback` | object or null | `{ cpu_percent, seconds, decoder }`: mpv's average CPU (percent of one core) over the seconds sampled, and the last decoder (`vaapi` and the like, or `software`); fields are null until sampled |
 | `author`, `page_url` | string or null | attribution |
@@ -43,7 +43,7 @@ A library item, as printed by every command below.
 | `current` | `{ monitor: { name, width, height }, item }`; `item` is null when nothing from the library plays |
 | `next`, `prev`, `skip`, `go-next`, `keep --next` | the same, for the item the monitor now plays |
 | `keep` (without `--next`) | `{ item }`: the rated item with its new rating |
-| `playlist` | `{ filter, monitors }`: `filter` is the playlist filter `{ query, tag, keywords }` (each a list, only those set) or null; `monitors` maps each monitor's name to `{ count, fallback }`, the items its playlist holds and whether the filter matched nothing it can show, so it plays every eligible item; `{}` while the daemon is stopped |
+| `playlist` | `{ filter, monitors, playlists }`: `filter` is the playlist filter `{ name, query, tag, keywords, where, stars }` (lists, the name of a saved one and the least rating, only those set) or null; `playlists` the saved and built-in ones as `{ name, kind, stars, tag, query, keywords, where, saved, active, count }` (alone with `--save` and `--remove`); `monitors` maps each monitor's name to `{ count, fallback }`, the items its playlist holds and whether the filter matched nothing it can show, so it plays every eligible item; `{}` while the daemon is stopped |
 | `tags` | `{ tags: [{ tag, count }], more }`, most used first; `more` is true when `--limit` left some out |
 | `mode` | `{ mode, monitor, item }`; `monitor` and `item` are null when the daemon is not running; `held` is added with the mode shown while the system load holds your choice back |
 | `span` | `{ chosen, spanning, wide, mode, monitors, running }`: whether span is chosen, its area `{ x, y, width, height, monitors, minWidth, socket }` while one wallpaper spans the monitors (else null; `minWidth` the least width an item needs, `socket` the span's mpv socket), how many items in `mode` are wide enough, and the monitors' names; `status`'s `daemon.span` is that area too |

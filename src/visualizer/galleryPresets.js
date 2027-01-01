@@ -242,6 +242,25 @@ export function presetOf(look, presets) {
   return best?.preset ?? null;
 }
 
+// What makes a look larger, denser or another color but not another look
+const SIZES = [...ARRANGEMENT, 'width', 'gap', 'bars', 'outline', 'spread', 'gradient', 'direction', 'color', 'colors', 'outline_color', 'ring_amplify'];
+
+// The preset a look comes closest to, by what sets looks apart (not SIZES) and its palette, then by everything; null
+// when none is of its module
+export function nearestPreset(look, presets) {
+  const settings = look.settings ?? {};
+  let best = null;
+  for (const preset of presets) {
+    if (preset.module !== look.module) continue;
+    const differing = [...new Set([...Object.keys(settings), ...Object.keys(preset.options)])]
+      .filter(name => JSON.stringify(settings[name] ?? null) !== JSON.stringify(preset.options[name] ?? null));
+    const apart = differing.filter(name => !SIZES.includes(name)).length + (preset.palette && !samePalette(look.palette, preset.palette) ? 1 : 0);
+    const distance = apart * 100 + differing.length;
+    if (!best || distance < best.distance) best = { preset, distance };
+  }
+  return best?.preset ?? null;
+}
+
 // The presets as a field for the web page, in styleFields' form
 export function presetFields(look, presets) {
   if (!presets.length || !MODULES.includes(look.module)) return [];

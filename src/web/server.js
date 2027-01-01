@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { cachedThumbnail, thumbnailFor } from '../library/thumbnail.js';
 import { presetShot } from '../visualizer/PresetShots.js';
+import { FILTER_FIELDS } from '../library/filterText.js';
 import { mediaJson, playingJson } from '../utils/mediaView.js';
 import { refusal } from './auth.js';
 import { EventHub } from './events.js';
@@ -225,11 +226,10 @@ export class WebServer {
         await this.hub.add(response);
         return { streamed: true };
       }],
-      // With the library's filters: { query, tag, keywords } (lists of strings) and random, kept for later nexts as
+      // With the library's filters: { query, tag, keywords, where } (lists of strings) and random, kept for later nexts as
       // `next --tag ...` keeps them
       monitorAction('next', async (monitor, body) => {
-        const filters = {};
-        for (const key of ['query', 'tag', 'keywords']) if (body[key] !== undefined) filters[key] = this.strings(body[key], key);
+        const filters = this.filters(body);
         if (body.random !== undefined) filters.random = Boolean(body.random);
         return { ...changed, ...this.playing((await this.display.next({ monitor, ...filters })).playing) };
       }),
@@ -282,15 +282,26 @@ export class WebServer {
         const result = await this.display.mode(this.text(mode, 'mode'), { monitor });
         return { ...changed, mode: result.mode, held: result.held ?? null };
       }],
-      // The playlist filter (`backdrop playlist`): { tag, query, keywords } (lists of strings) sets it, { clear: true }
-      // drops it; answers { filter, monitors: { name: { count, fallback } } }
+      // The playlist filter (`backdrop playlist`): { tag, query, keywords, where } (lists of strings), min_rating and kind set it,
+      // { name } plays a saved one, { clear: true } drops it; answers { filter, monitors: { name: { count, fallback } } }
       ['POST', /^\/api\/playlist$/, async request => {
         const body = await this.body(request);
-        const options = body.clear === true ? { clear: true } : {};
-        for (const key of ['query', 'tag', 'keywords']) if (body[key] !== undefined) options[key] = this.strings(body[key], key);
-        if (!options.clear && !['query', 'tag', 'keywords'].some(key => options[key]?.length)) throw new HttpError(400, 'Give a tag, query or keywords, or clear');
+        const options = body.clear === true ? { clear: true } : body.name !== undefined ? { name: this.text(body.name, 'name') } : this.lookFilters(body);
+        if (!Object.values(options).some(value => (Array.isArray(value) ? value.length : value))) throw new HttpError(400, 'Give filters, the name of a saved playlist, or clear');
         const { filter, monitors } = await this.display.playlist(options);
         return { ...changed, filter, monitors };
+      }],
+      // The saved playlists (PlaylistService): every one; POST keeps filters, as above, under name ({ replace } over one
+      // there is); DELETE drops one. Both answer with the list.
+      ['GET', /^\/api\/playlists$/, () => ({ playlists: this.display.playlists.list() })],
+      ['POST', /^\/api\/playlists\/([^/]+)$/, async (request, match) => {
+        const body = await this.body(request);
+        await this.display.playlists.save(decodeURIComponent(match[1]), this.lookFilters(body), { replace: body.replace === true });
+        return { ...changed, playlists: this.display.playlists.list() };
+      }],
+      ['DELETE', /^\/api\/playlists\/([^/]+)$/, async (request, match) => {
+        await this.display.playlists.remove(decodeURIComponent(match[1]));
+        return { ...changed, playlists: this.display.playlists.list() };
       }],
       ['POST', /^\/api\/daemon$/, async request => {
         const { running } = await this.body(request);
@@ -355,6 +366,25 @@ export class WebServer {
     if (on.length) await this.display.start(Object.fromEntries(on.map(part => [part, true])));
     if (off.length) await this.display.stop(Object.fromEntries(off.map(part => [part, true])));
     return { status: await this.display.status() };
+  }
+
+  // The filter's lists in a body, those it has
+  filters(body) {
+    return Object.fromEntries(FILTER_FIELDS.filter(key => body[key] !== undefined).map(key => [key, this.strings(body[key], key)]));
+  }
+
+  // Those with a playlist's least rating and kind
+  lookFilters(body) {
+    const filters = this.filters(body);
+    if (body.min_rating) {
+      if (![1, 2, 3].includes(Number(body.min_rating))) throw new HttpError(400, 'min_rating must be 1, 2 or 3');
+      filters.stars = Number(body.min_rating);
+    }
+    if (body.kind) {
+      if (!['video', 'image'].includes(body.kind)) throw new HttpError(400, 'kind must be video or image');
+      filters.kind = body.kind;
+    }
+    return filters;
   }
 
   strings(value, name) {
@@ -497,7 +527,7 @@ export async function fetchPreview(url) {
   return bytes;
 }
 
-// GET /api/media's query string as LibraryService.list takes it: query and tag repeat; keywords is space-separated
+// GET /api/media's query string as LibraryService.list takes it: query, tag and where repeat; keywords is space-separated
 function listOptions(params) {
   const options = {};
   for (const key of ['kind', 'status', 'min_rating', 'sort', 'page', 'per_page']) {
@@ -505,10 +535,12 @@ function listOptions(params) {
   }
   const query = params.getAll('query').filter(Boolean);
   const tag = params.getAll('tag').filter(Boolean);
+  const where = params.getAll('where').filter(Boolean);
   const keywords = (params.get('keywords') ?? '').split(/\s+/).filter(Boolean);
   if (query.length) options.query = query;
   if (tag.length) options.tag = tag;
   if (keywords.length) options.keywords = keywords;
+  if (where.length) options.where = where;
   return options;
 }
 

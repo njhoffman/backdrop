@@ -1,3 +1,4 @@
+import { MEASURES } from '../../library/where.js';
 import { LabelWindows } from '../labelWindow.js';
 import { looksOf } from '../../library/measure.js';
 import { describeMedia } from '../../utils/output.js';
@@ -5,7 +6,7 @@ import { KeysPanel } from './KeysPanel.js';
 
 // The measures of a projectM preset, and of a wallpaper, that have a bar, each with the value that fills it: as far as most presets go, as in
 // milkglass-gallery. The strongest go beyond
-const BARS = { brightness: 1, contrast: 1, dark: 1, color: 1.2, detail: 0.15, symmetry: 1, motion: 0.2, jerk: 1, reaction: 1 };
+const BARS = { ...Object.fromEntries(Object.entries(MEASURES).map(([name, { most }]) => [name, most])), reaction: 1 };
 const TITLE_LENGTH = 48;
 
 const short = name => (name.length > TITLE_LENGTH ? `${name.slice(0, TITLE_LENGTH - 1).trimEnd()}…` : name);
@@ -59,18 +60,25 @@ export class PresetPanel extends KeysPanel {
     this.said = null;
   }
 
-  // What shows on a monitor that something is known of: { projectm } or { media }, or null
+  // What shows on a monitor that something is known of: { projectm }, { media } or { glava } alone, or null
   about(name) {
     const { visualizers } = this.daemon;
     const projectm = visualizers.active ? visualizers.projectmOn(name) : null;
     const media = this.daemon.screenOn?.(name)?.media;
-    return projectm ? { projectm } : media ? { media } : null;
+    return projectm ? { projectm } : media ? { media } : this.glavaOn(name).length ? { glava: true } : null;
+  }
+
+  glavaOn(name) {
+    return this.daemon.infoLabel?.glavaOn?.(name) ?? [];
   }
 
   lines(name) {
     const { database } = this.daemon;
-    const { projectm = null, media } = this.about(name) ?? {};
-    return media ? wallpaperLines({ media, rating: database.getLatestRating(media.id)?.rating, measure: database.getMeasure(media.id) }) : presetLines(projectm);
+    const { projectm = null, media, glava = false } = this.about(name) ?? {};
+    const names = this.glavaOn(name);
+    if (glava) return [['title', names.join(', ')]];
+    const [title, ...rest] = media ? wallpaperLines({ media, rating: database.getLatestRating(media.id)?.rating, measure: database.getMeasure(media.id) }) : presetLines(projectm);
+    return [title, ...(names.length ? [['fact', 'glava', names.join(', ')]] : []), ...rest];
   }
 
   image(monitor) {
@@ -78,6 +86,8 @@ export class PresetPanel extends KeysPanel {
   }
 
   async show(monitor) {
+    // Not read yet with the label off
+    await this.daemon.infoLabel?.loadGallery?.();
     const said = this.saying(monitor);
     await super.show(monitor);
     this.said = said;

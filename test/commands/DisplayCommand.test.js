@@ -545,22 +545,39 @@ describe('DisplayCommand', () => {
         state: async () => ({ monitors }),
         playlist: async filter => ({ filter, running: true, monitors: { 'DP-1': { count: 0, fallback: true }, 'DP-2': { count: 1, fallback: false } } })
       };
-      await command.playlist({ tag: ['ocean'] });
+      await command.playlist(undefined, { tag: ['ocean'] });
       expect(lines).to.deep.equal(['Playlist: tags ocean', '  DP-1: nothing matches here; playing all 0 eligible items', '  DP-2: 1 items']);
       lines.length = 0;
-      await command.playlist({ clear: true });
+      await command.playlist(undefined, { clear: true });
       expect(lines[0]).to.equal('Playlist: everything (filter cleared)');
       lines.length = 0;
-      await command.playlist({ json: true });
-      expect(JSON.parse(lines.join(''))).to.deep.equal({ filter: null, monitors: { 'DP-1': { count: 1, fallback: false }, 'DP-2': { count: 1, fallback: false } } });
+      await command.playlist(undefined, { json: true });
+      expect(JSON.parse(lines.join(''))).to.deep.include({ filter: null, monitors: { 'DP-1': { count: 1, fallback: false }, 'DP-2': { count: 1, fallback: false } } });
     });
 
     it('says the next start plays it while the daemon is stopped', async () => {
       addVideo(1, 3840, 2160, { original_name: 'ocean.mp4' });
       await fs.remove(statePath(dir));
-      await command.playlist({ tag: ['ocean'] });
+      await command.playlist(undefined, { tag: ['ocean'] });
       expect(lines.join('\n')).to.include('Playlist: tags ocean').and.include('its next start plays this playlist');
       expect(db.getSetting('playlist_filter')).to.deep.equal({ tag: ['ocean'] });
+    });
+
+    it('saves the filters given or in force by a name, and removes one', async () => {
+      const playlists = { save: sinon.stub().callsFake(async (name, { kind = null, ...filter }) => ({ name, mode: kind, filter })), remove: sinon.stub().resolves(), list: () => [{ name: 'sea', count: 3 }] };
+      command.service.playlists = playlists;
+      await command.playlist(undefined, { save: 'sea', where: ['blue>30%'], minRating: '2', kind: 'video' });
+      expect(playlists.save.lastCall.args).to.deep.equal(['sea', { where: ['blue>30%'], stars: 2, kind: 'video' }, { replace: false }]);
+      expect(lines).to.deep.equal(['Saved "sea": videos · blue>30% · 2+ stars (backdrop playlist "sea" plays it)']);
+      db.setSetting('playlist_filter', { name: 'old', tag: ['ocean'] });
+      await command.playlist(undefined, { save: 'sea', replace: true });
+      expect(playlists.save.lastCall.args).to.deep.equal(['sea', { tag: ['ocean'] }, { replace: true }]);
+      await command.playlist(undefined, { remove: 'sea' });
+      expect(playlists.remove.args).to.deep.equal([['sea']]);
+      const refused = async (...args) => command.playlist(...args).then(() => null, error => error.message);
+      expect(await refused('sea', { save: 'x' })).to.include('alone');
+      expect(await refused(undefined, { kind: 'gif' })).to.include('--kind accepts');
+      expect(await refused(undefined, { minRating: '9' })).to.include('Minimum rating');
     });
   });
 

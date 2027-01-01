@@ -1,12 +1,15 @@
 // Wallpaper presets (display.wallpapers, 2026-12-04): named looks for the wallpaper that visualizer presets name with
 // `wallpaper: <name>` (visualizer/settings.js). Each is { kind: video|image, stars: the least latest rating (0-3),
-// tag, query, keywords (as `backdrop playlist` takes them), image_duration, video_duration }, every key optional: a
+// tag, query, keywords, where (as `backdrop playlist` takes them), image_duration, video_duration }, every key optional: a
 // kind left out keeps the chosen mode, no filter plays everything eligible, a duration left out keeps the one in force.
 // Or streams in place of library media: { streams: [link or { url, title, speed }], shuffle (default true),
 // video_duration }, played as video through mpv (yt-dlp for YouTube and the like); the library plays instead where
 // the mode is image (the load's hold).
+// One without streams is also a playlist to pick by its name (`backdrop playlist NAME`, services/PlaylistService.js).
 // The daemon lays the one in force over the user's own mode, playlist filter and durations (daemon/WallpaperPresets.js).
 import { seconds } from '../config/schema.js';
+import { FILTER_FIELDS } from '../library/filterText.js';
+import { parseWhere } from '../library/where.js';
 
 export const BUILTIN_WALLPAPERS = {
   'all videos': { kind: 'video' },
@@ -17,7 +20,7 @@ export const BUILTIN_WALLPAPERS = {
 };
 
 export const WALLPAPER_KINDS = ['video', 'image'];
-const KEYS = ['kind', 'stars', 'tag', 'query', 'keywords', 'image_duration', 'video_duration', 'streams', 'shuffle'];
+const KEYS = ['kind', 'stars', ...FILTER_FIELDS, 'image_duration', 'video_duration', 'streams', 'shuffle'];
 // A stream: a link mpv plays (through yt-dlp for YouTube and similar sites), as a string or { url, title, speed }
 const STREAM_KEYS = ['url', 'title', 'speed'];
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -30,11 +33,16 @@ export function wallpaperProblem(look) {
   if (unknown) return `has ${unknown}, not one of ${KEYS.join(', ')}`;
   if (look.kind !== undefined && !WALLPAPER_KINDS.includes(look.kind)) return 'kind must be video or image';
   if (look.stars !== undefined && !(Number.isInteger(look.stars) && look.stars >= 0 && look.stars <= 3)) return 'stars must be 0 to 3';
-  for (const key of ['tag', 'query', 'keywords']) {
+  for (const key of FILTER_FIELDS) {
     const value = words(look[key]);
     if (value !== undefined && !(Array.isArray(value) && value.length && value.every(item => typeof item === 'string' && item.trim()))) {
       return `${key} must be a word or a list of them`;
     }
+  }
+  try {
+    (words(look.where) ?? []).forEach(parseWhere);
+  } catch (error) {
+    return `where: ${error.message}`;
   }
   if (look.streams !== undefined) {
     if (!Array.isArray(look.streams) || !look.streams.length) return 'streams must be a list of links';
@@ -44,7 +52,7 @@ export function wallpaperProblem(look) {
       if (problem) return `streams[${index}] ${problem}`;
     }
     if (look.kind === 'image') return 'streams play as video, not with kind: image';
-    if (['stars', 'tag', 'query', 'keywords'].some(key => look[key] !== undefined)) return 'streams take no library filter (stars, tag, query, keywords)';
+    if (['stars', ...FILTER_FIELDS].some(key => look[key] !== undefined)) return `streams take no library filter (stars, ${FILTER_FIELDS.join(', ')})`;
   }
   if (look.shuffle !== undefined && typeof look.shuffle !== 'boolean') return 'shuffle must be true or false';
   for (const key of ['image_duration', 'video_duration']) {
@@ -79,7 +87,7 @@ export function resolveWallpaper(display, name) {
   const look = wallpapersOf(display)[name];
   if (!isObject(look)) return null;
   const filter = Object.fromEntries([
-    ...['tag', 'query', 'keywords'].filter(key => look[key] !== undefined).map(key => [key, words(look[key])]),
+    ...FILTER_FIELDS.filter(key => look[key] !== undefined).map(key => [key, words(look[key])]),
     ...(look.stars ? [['stars', look.stars]] : [])
   ]);
   const streams = Array.isArray(look.streams)

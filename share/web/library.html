@@ -48,9 +48,45 @@
         <select id="next-monitor" name="next-monitor" aria-label="Monitor"></select>
       </div>
       <div class="field">
-        <button type="button" id="play-these" title="Make the tag, search and words the playlist on every monitor until cleared (as backdrop playlist does); kind, status and rating do not count">Play these as the playlist</button>
+        <button type="button" id="play-these" title="Make these filters the playlist on every monitor until cleared (as backdrop playlist does); a kind switches the mode, the status does not count">Play these as the playlist</button>
       </div>
     </form>
+
+    <section class="panel looks-panel" aria-label="Looks, colors and playlists">
+      <ul id="conditions" class="chips" aria-label="Conditions in force" hidden></ul>
+      <details id="looks">
+        <summary>Looks and colors</summary>
+        <div id="measures" class="measures"></div>
+        <fieldset class="colors" id="color-picker">
+          <legend>Color</legend>
+          <div class="chips" id="tones" role="group" aria-label="Tones"></div>
+          <div class="chips" id="hues" role="group" aria-label="Colors"></div>
+          <label>Covers at least <input type="range" id="color-share" min="5" max="95" step="5" value="30"> <output id="color-share-value">30%</output></label>
+          <button type="button" id="add-color" disabled>Pick a tone or a color</button>
+        </fieldset>
+        <form id="typed-condition" class="field" autocomplete="off">
+          <label class="field"><span class="label">Or type one</span>
+            <input name="condition" size="28" placeholder="dark blue + dark green&gt;30%">
+          </label>
+          <button>Add</button>
+        </form>
+      </details>
+      <form id="playlists" class="controls" autocomplete="off">
+        <label class="field"><span class="label">Saved playlist</span>
+          <select name="playlist"><option value="">None</option></select>
+        </label>
+        <div class="field">
+          <button type="button" id="play-saved" disabled>Play it</button>
+          <button type="button" id="remove-saved" class="danger" disabled>Delete</button>
+        </div>
+        <div class="field">
+          <label class="field"><span class="label">Save these filters as</span>
+            <input name="name" size="18" maxlength="60" placeholder="deep forest">
+          </label>
+          <button>Save</button>
+        </div>
+      </form>
+    </section>
 
     <div class="pager">
       <span id="count" class="muted" aria-live="polite"></span>
@@ -81,6 +117,11 @@
     <p class="details-rating"></p>
     <p class="details-tags muted"></p>
     <p class="details-credit"></p>
+    <section class="analysis" aria-label="Analysis">
+      <div class="analysis-shares"></div>
+      <dl class="analysis-bars"></dl>
+      <p class="analysis-none muted" hidden>Not measured yet; the daemon does it in the background, or backdrop rescan at once</p>
+    </section>
     <div class="actions" role="group" aria-label="Rating">
       <button type="button" data-rating="1" title="Keep, rated 1 (1)" aria-keyshortcuts="1">★1</button>
       <button type="button" data-rating="2" title="Keep, rated 2 (2)" aria-keyshortcuts="2">★2</button>

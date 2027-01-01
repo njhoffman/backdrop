@@ -22,6 +22,11 @@ export function valueSpecs(sources = SOURCE_NAMES) {
     // Values may hold spaces, so bash takes them one per line
     '--query': { helper: 'queries', lines: true },
     '--tag': { helper: 'tags', lines: true },
+    '--where': { helper: 'conditions', lines: true },
+    'playlist:name': { helper: 'playlists', lines: true },
+    'playlist:--save': { helper: 'playlists', lines: true },
+    'playlist:--remove': { helper: 'playlists', lines: true },
+    'playlist:--kind': words('playlist:--kind'),
     '--source': { words: sources },
     'list-images:--source': { words: [...sources, 'local'] },
     'list-videos:--source': { words: [...sources, 'local'] },

@@ -183,8 +183,17 @@ describe('WebServer', () => {
     expect(await (await post('/api/playlist', { tag: ['ocean', ' night '] })).json()).to.deep.equal({ filter: { tag: ['ocean', 'night'] }, monitors: { 'DP-1': { count: 2, fallback: false } } });
     expect(await (await post('/api/playlist', { clear: true })).json()).to.deep.include({ filter: null });
     expect(display.playlist.args.map(([options]) => options)).to.deep.equal([{ tag: ['ocean', 'night'] }, { clear: true }]);
-    expect(await (await post('/api/playlist', {})).json()).to.deep.equal({ error: 'Give a tag, query or keywords, or clear' });
+    expect(await (await post('/api/playlist', {})).json()).to.deep.equal({ error: 'Give filters, the name of a saved playlist, or clear' });
     expect((await post('/api/playlist', { tag: 'ocean' })).status).to.equal(400);
+    await post('/api/playlist', { where: ['blue>30%'], min_rating: 2, kind: 'video' });
+    expect(display.playlist.lastCall.args).to.deep.equal([{ where: ['blue>30%'], stars: 2, kind: 'video' }]);
+    await post('/api/playlist', { name: 'deep forest' });
+    expect(display.playlist.lastCall.args).to.deep.equal([{ name: 'deep forest' }]);
+    expect((await post('/api/playlist', { kind: 'gif' })).status).to.equal(400);
+    display.playlists = { list: () => [{ name: 'deep forest' }], save: sinon.stub().resolves(), remove: sinon.stub().rejects(Object.assign(new Error('built in'), { status: 409 })) };
+    expect(await (await post('/api/playlists/deep%20forest', { where: ['green'], replace: true })).json()).to.deep.equal({ playlists: [{ name: 'deep forest' }] });
+    expect(display.playlists.save.args).to.deep.equal([['deep forest', { where: ['green'] }, { replace: true }]]);
+    expect((await fetch(`${base}/api/playlists/all%20videos`, { method: 'DELETE', headers: signed })).status).to.equal(409);
   });
 
   it('turns parts on and off, starting the daemon for parts turned on', async () => {

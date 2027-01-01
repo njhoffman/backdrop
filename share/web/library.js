@@ -1,6 +1,7 @@
 // The Library page (docs/specs/web.md): a page of library items with the list commands' filters, and a dialog to
 // rate, adjust or play one. Filters, sort and page live in the address (?kind=video&tag=ocean&page=2), so a view
 // can be bookmarked and the back button works.
+import { bindLooks, drawAnalysis, looks } from './looks.js';
 import { $, act, formatTime, get, keepFocus, onKeys, patch, post, request, stars, toast, watchState, withToken } from './common.js';
 
 const FIELDS = ['kind', 'status', 'min_rating', 'tag', 'query', 'keywords', 'sort'];
@@ -24,6 +25,7 @@ function filtersFromForm() {
     const value = form.elements[name].value.trim();
     if (value && value !== DEFAULTS[name]) filters[name] = value;
   }
+  if (looks.where.length) filters.where = [...looks.where];
   return filters;
 }
 
@@ -31,14 +33,16 @@ function formFromAddress() {
   const params = new URLSearchParams(location.search);
   const form = $('#filters');
   for (const name of FIELDS) form.elements[name].value = params.get(name) ?? DEFAULTS[name] ?? '';
+  looks.set(params.getAll('where'));
   page = Number(params.get('page')) || 1;
 }
 
-// Several tags, separated by commas or spaces, must all match
+// Several tags, separated by commas or spaces, must all match, and every condition
 function apiQuery(filters, number) {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(filters)) {
     if (name === 'tag') for (const tag of value.split(/[,\s]+/).filter(Boolean)) params.append('tag', tag);
+    else if (name === 'where') for (const condition of value) params.append('where', condition);
     else params.set(name, value);
   }
   params.set('page', String(number));
@@ -46,7 +50,9 @@ function apiQuery(filters, number) {
 }
 
 function remember(filters) {
-  const params = new URLSearchParams(filters);
+  const { where = [], ...rest } = filters;
+  const params = new URLSearchParams(rest);
+  for (const condition of where) params.append('where', condition);
   if (page > 1) params.set('page', String(page));
   const search = params.toString() ? `?${params}` : '';
   if (search !== location.search) history.pushState(null, '', `${location.pathname}${search}`);
@@ -136,6 +142,7 @@ function renderDetails(item) {
       credit.append(link);
     }
   }
+  drawAnalysis(dialog.querySelector('.analysis'), item);
   for (const button of dialog.querySelectorAll('[data-rating]')) {
     button.setAttribute('aria-pressed', String(Boolean(item.rating) && item.rating.value === Number(button.dataset.rating)));
   }
@@ -222,15 +229,19 @@ function bindDetails() {
   });
 }
 
-// The tag, search and words filters as the API takes them, or null (with a toast) when none is set
-function matchBody() {
+// The filters as the API takes them, or null (with a toast) when none is set; whole: with the kind and the rating, which a
+// playlist takes and next does not
+function matchBody({ whole = false } = {}) {
   const filters = filtersFromForm();
   const body = {};
   if (filters.tag) body.tag = filters.tag.split(/[,\s]+/).filter(Boolean);
   if (filters.query) body.query = [filters.query];
   if (filters.keywords) body.keywords = filters.keywords.split(/\s+/).filter(Boolean);
+  if (filters.where) body.where = filters.where;
+  if (whole && filters.min_rating) body.min_rating = Number(filters.min_rating);
+  if (whole && filters.kind) body.kind = filters.kind;
   if (Object.keys(body).length) return body;
-  toast('Set a tag, search or words first', true);
+  toast(whole ? 'Set a filter first' : 'Set a tag, search, words or condition first', true);
   return null;
 }
 
@@ -248,13 +259,8 @@ function bindFilters() {
   $('#next-page').addEventListener('click', () => load({ to: Math.min(pages, (loading ?? page) + 1) }));
   window.addEventListener('popstate', () => { formFromAddress(); load({ push: false }); });
   $('#play-these').addEventListener('click', () => {
-    const body = matchBody();
-    if (!body) return;
-    act(async () => {
-      const { monitors } = await post('/api/playlist', body);
-      const empty = Object.entries(monitors).filter(([, monitor]) => monitor.fallback).map(([name]) => name);
-      toast(`Playlist set${empty.length ? `; nothing matches on ${empty.join(', ')}, which play everything` : ''}`);
-    });
+    const body = matchBody({ whole: true });
+    if (body) act(() => playPlaylist(body, 'Playlist set'));
   });
   $('#next-matching').addEventListener('click', () => {
     const body = matchBody();
@@ -267,6 +273,78 @@ function bindFilters() {
   });
 }
 
+async function playPlaylist(body, done) {
+  const { monitors: counts } = await post('/api/playlist', body);
+  const empty = Object.entries(counts).filter(([, monitor]) => monitor.fallback).map(([name]) => name);
+  toast(`${done}${empty.length ? `; nothing matches on ${empty.join(', ')}, which play everything` : ''}`);
+  await loadPlaylists();
+}
+
+// The saved playlists, by name
+let playlists = new Map();
+
+function drawPlaylists(list, chosen = $('#playlists').elements.playlist.value) {
+  playlists = new Map(list.map(item => [item.name, item]));
+  const select = $('#playlists').elements.playlist;
+  const options = items => items.map(item => new Option(`${item.name} (${item.count})${item.active ? ' - playing' : ''}`, item.name));
+  const builtIn = document.createElement('optgroup');
+  builtIn.label = 'Built in';
+  builtIn.append(...options(list.filter(item => !item.saved)));
+  select.replaceChildren(new Option('None', ''), ...options(list.filter(item => item.saved)), builtIn);
+  select.value = playlists.has(chosen) ? chosen : '';
+  onPlaylist();
+}
+
+function onPlaylist() {
+  const item = playlists.get($('#playlists').elements.playlist.value);
+  $('#play-saved').disabled = !item;
+  $('#remove-saved').disabled = !item?.saved;
+}
+
+async function loadPlaylists() {
+  drawPlaylists((await get('/api/playlists')).playlists);
+}
+
+function bindPlaylists() {
+  const form = $('#playlists');
+  // One picked shows its items: its filters become the page's
+  form.elements.playlist.addEventListener('change', () => {
+    onPlaylist();
+    const item = playlists.get(form.elements.playlist.value);
+    const fields = $('#filters').elements;
+    const values = { kind: item?.kind ?? 'all', min_rating: item?.stars ? String(item.stars) : '', tag: item?.tag?.join(' ') ?? '', query: item?.query?.[0] ?? '', keywords: item?.keywords?.join(' ') ?? '', status: 'shown' };
+    for (const [name, value] of Object.entries(values)) fields[name].value = value;
+    looks.set(item?.where ?? []);
+    if (item) form.elements.name.value = item.saved ? item.name : '';
+    load({ to: 1 });
+  });
+  $('#play-saved').addEventListener('click', () => {
+    const name = form.elements.playlist.value;
+    act(() => playPlaylist({ name }, `Playing "${name}"`));
+  });
+  $('#remove-saved').addEventListener('click', () => {
+    const name = form.elements.playlist.value;
+    if (!confirm(`Delete the playlist "${name}"? Its items stay.`)) return;
+    act(async () => {
+      drawPlaylists((await request('DELETE', `/api/playlists/${encodeURIComponent(name)}`)).playlists, '');
+      toast(`Deleted the playlist "${name}"`);
+    });
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const name = form.elements.name.value.trim();
+    if (!name) return toast('Give the playlist a name', true);
+    const body = matchBody({ whole: true });
+    if (!body) return;
+    const there = playlists.get(name)?.saved;
+    if (there && !confirm(`Replace the playlist "${name}" with these filters?`)) return;
+    act(async () => {
+      drawPlaylists((await post(`/api/playlists/${encodeURIComponent(name)}`, { ...body, replace: Boolean(there) })).playlists, name);
+      toast(`Saved "${name}"; what you download later and matches joins it`);
+    });
+  });
+}
+
 async function loadFacets() {
   const facets = await act(() => get('/api/media/facets'));
   if (!facets) return;
@@ -275,6 +353,7 @@ async function loadFacets() {
   const chosen = new URLSearchParams(location.search).get('query') ?? '';
   select.append(...facets.queries.map(query => new Option(query, query)));
   select.value = chosen;
+  looks.offer(facets);
 }
 
 function onState({ status, settings }) {
@@ -323,10 +402,12 @@ function bindKeys() {
   });
 }
 
+bindLooks(() => load({ to: 1 }));
 formFromAddress();
 bindFilters();
+bindPlaylists();
 bindDetails();
 bindKeys();
 watchState(onState);
-await loadFacets();
+await Promise.all([loadFacets(), act(loadPlaylists)]);
 await load({ push: false });

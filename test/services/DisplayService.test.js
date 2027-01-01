@@ -506,7 +506,7 @@ describe('DisplayService', () => {
         playlist: sinon.stub().callsFake(async filter => ({ filter, running: true, monitors: { 'DP-1': { count: 1, fallback: false } } })),
         state: async () => ({ monitors: [monitor], dropped: [] })
       };
-      expect(await service.playlist({ tag: ['ocean', 'night'] })).to.deep.include({ changed: true, filter: { query: undefined, tag: ['ocean', 'night'], keywords: undefined } });
+      expect(await service.playlist({ tag: ['ocean', 'night'] })).to.deep.include({ changed: true, filter: { tag: ['ocean', 'night'] } });
       expect(await service.playlist({ clear: true })).to.deep.include({ changed: true, filter: null });
       // With neither, what is stored, and what each monitor would play
       db.setSetting('playlist_filter', { tag: ['forest'] });
@@ -515,6 +515,26 @@ describe('DisplayService', () => {
       db.addMedia({ kind: 'image', source: 'local', source_id: 3, width: 1920, height: 1080, path: '/m/3', original_name: 'desert.jpg' });
       db.setSetting('mode', 'image');
       expect((await service.playlist({})).monitors).to.deep.equal({ 'DP-1': { count: 1, fallback: true } });
+      expect(service.control.playlist.callCount).to.equal(2);
+    });
+
+    it('plays a saved playlist by its name, switching to its kind, and refuses one that matches nothing', async () => {
+      add(1, 'ocean.mp4');
+      const service = make();
+      service.control = { playlist: sinon.stub().callsFake(async filter => ({ filter, running: false, monitors: {} })), state: async () => null };
+      service.config.set('display.wallpapers', { sea: { kind: 'video', tag: 'ocean' }, sand: { tag: ['desert'] }, tv: { streams: ['https://example.com/a'] } });
+      db.setSetting('mode', 'image');
+      expect(await service.playlist({ name: 'sea' })).to.deep.include({ filter: { name: 'sea', tag: ['ocean'] }, mode: 'video', changed: true });
+      expect(db.getSetting('mode')).to.equal('video');
+      // A kind alone is every item of it
+      expect(await service.playlist({ name: 'all videos' })).to.deep.include({ filter: null, mode: 'video' });
+      const refused = async options => service.playlist(options).then(() => null, error => error.message);
+      expect(await refused({ name: 'sand' })).to.equal('No item to show matches "sand": tags desert');
+      expect(await refused({ name: 'all images' })).to.equal('No image to show matches');
+      expect(await refused({ name: 'tv' })).to.include('plays streams');
+      expect(await refused({ name: 'none' })).to.include('No playlist named "none" (sea, sand, all videos');
+      expect(await refused({ name: 'sea', tag: ['ocean'] })).to.include('not both');
+      expect(db.getSetting('mode')).to.equal('video');
       expect(service.control.playlist.callCount).to.equal(2);
     });
 

@@ -527,6 +527,7 @@ export class Daemon {
     if (this.encodesPaused) this.logger.info('Encodes paused (backdrop offload resume)');
     await this.bounce.begin().catch(error => this.logger.warn('Failed to clear old bounce work', { error: error.message }));
     // Before the wallpapers, so the first load follows display.schedule
+    await this.wallpaperPresets.followPlaylist().catch(error => this.logger.warn('Failed to follow the saved playlist', { error: error.message }));
     await this.schedule.apply().catch(error => this.logger.warn('Failed to follow display.schedule', { error: error.message }));
 
     try {

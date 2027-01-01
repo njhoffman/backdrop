@@ -75,14 +75,22 @@ IPC socket) would break a wallpaper.
   video is read at three points from the keyframe before each (1.5 to 3 s of CPU). Imports and downloads measure new items, `rescan` the rest at once,
   and the daemon (`daemon/Measuring.js`) one every 15 s while the 1-minute load per CPU is under 0.5. What the numbers come to (`LOOKS`) are
   tags with origin `look` (`look:dark`, `bright`, `gray`, `colorful`, `plain`, `busy`, `calm`, `lively`, `jerky`), so every tag filter takes them:
-  `next --tag look:dark`, the playlist, the lists, the menu, the web page and wallpaper presets. Keywords and the stats' top tags leave them out.
-- **Playlist filter:** `backdrop playlist --tag/--query/--keywords` narrows every monitor's playlist to the matching
+  `next --tag look:dark`, the playlist, the lists, the menu, the web page and wallpaper presets.
+  **Conditions** (`src/library/where.js`: `--where`, `where` in the wallpaper presets and the schedule) filter by the numbers themselves
+  (`brightness<0.3`, `motion=0.002..0.01`) and by how much of the picture a color covers (`dark blue + dark green>30%`). Colors are told in
+  OKLCH (`src/library/colors.js`), where one lightness looks as light in every hue: each pixel falls into a cell by hue, lightness and chroma, the cells'
+  shares are kept (schema v21), and a word (`blue`, `dark`, `pastel`) is a set of cells, so words can change without measuring again. Keywords and the stats' top tags leave them out.
+- **Playlist filter:** `backdrop playlist --tag/--query/--keywords/--where/--min-rating` narrows every monitor's playlist to the matching
   items (tags and keywords all match, queries any, as in the lists), stored in the database (`playlist_filter`) until
   `--clear`. It applies inside `eligibleMedia` (`playlistMatch`), so loads, syncs after a rating and reshuffles all
   follow it; a filter matching no playable item at all is refused. Where it leaves a monitor nothing for its mode and
   size, that monitor plays every eligible item, and the daemon notifies once (`notePlaylistFallback`); `status`, the
   menu's status and the web Now page show the filter. The menu's `t` makes one of the 20 most used tags the filter, or
-  clears it; the web Library page's "Play these as the playlist" sets its tag, search and words, and the Now page clears it. `next --tag` then jumps within the filtered playlist.
+  clears it; the web Library page's "Play these as the playlist" sets its filters (a kind switches the mode), and the Now page clears it. `next --tag` then jumps within the filtered playlist.
+- **Saved playlists** (`src/services/PlaylistService.js`, 2027-01-01): `backdrop playlist --save NAME` keeps filters as a wallpaper preset in
+  `display.wallpapers`, so a visualizer preset can name them too; `backdrop playlist NAME`, the menu's `t` and the web Library page play one. They are
+  filters, not lists: a download that matches joins. The filter in force carries the `name`, and the daemon follows a change of that preset in the config
+  (`WallpaperPresets.followPlaylist`). Its durations count only under a visualizer preset. Ones of streams are not playlists.
 - **Playlist:** shuffled eligible media (status `new` or `kept`, downloaded, at least the monitor's size), loaded
   with one `loadfile` per item (since 2.42.0; before, an `<output>.m3u` and `loadlist`), so each oversized image
   carries its own prescale. The item last shown in the mode on that monitor goes first, so

@@ -214,6 +214,9 @@ Requires Node.js 22.22.2+, 24.15+ or 26+ (`@inquirer/prompts` 10; the built-in `
   into `findMedia` filters for `pending`, `download`, the lists and `next`.
 - **Looks** (`src/library/measure.js`, `daemon/Measuring.js`, v19 `measures`) - each item's brightness, color, detail and motion, and the `look:` tags they come to (origin
   `look` in `media_tags`, kept by `refreshTags`); the limits in `LOOKS` were set on a real library.
+- **Conditions and saved playlists** (`src/library/where.js`, `colors.js`, `src/services/PlaylistService.js`) - a filter is lists under `FILTER_FIELDS` (`filterText.js`: tag, query,
+  keywords, where), which every place taking filters loops over: add a field there. A `where` text becomes SQL in `whereSql` (`color_share` is a function of the database);
+  a color word is a set of OKLCH cells of `measures.shares`: changing `HUES`, `LIGHT` or `CHROMA` needs every item measured again, a word does not. Saved playlists are `display.wallpapers`.
 - **Evening out** (`src/display/evening.js`, `display.even_out`) - `Dims.applyLevel` sets mpv's `gamma` and `saturation` from an item's measure, `VisualizerManager.applyLevel`
   milkglass's `even` (0.14; before that `level`); `WallpaperColors.shownSample` gives the sample as it then shows, so a veil fits it.
   sleeve's covers: `src/visualizer/coverLevel.js` (each look's curve was measured in sleeve's page: a new look in `SLEEVE_COVERS` needs its row there), `daemon/CoverLevels.js`,

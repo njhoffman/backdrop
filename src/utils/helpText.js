@@ -305,11 +305,21 @@ light, colorful, detailed and moving they are, which gives them tags such as loo
     seeAlso: ['backdrop playlist', 'backdrop next']
   },
   playlist: {
-    summary: 'Play only the items matching tags or searches',
-    description: `Until --clear; a monitor the filter leaves empty plays everything. Without switches, shows the filter.`,
+    summary: 'Play only the items matching a filter, or a saved playlist',
+    description: `Until --clear; a monitor the filter leaves empty plays everything. Without switches, shows the filter and the
+saved playlists, which are filters too: what is downloaded later and matches joins them.
+CONDITION compares a measure of the item, or how much of the picture a color covers, with a number (0.3 or 30%):
+NAME<N, <=, >, >=, or NAME=N..N for a range. The measures: brightness, contrast, dark, color, detail, symmetry, and for
+videos motion and jerk. The colors, which combine (dark blue) and add up (dark blue + dark green): red, orange, yellow,
+lime, green, teal, blue, violet, pink, brown, warm, cool, black, gray, white, dark, jewel, muted, earth, pastel and
+neon; without a number, at least 20%.`,
+    usage: ['backdrop playlist [NAME]', 'backdrop playlist [filters] [--save=NAME [--replace]]', 'backdrop playlist --clear | --remove=NAME'],
+    arguments: [['NAME', 'A saved playlist (display.wallpapers in the config)']],
     examples: [
       ['backdrop playlist --tag clouds', 'Play only items tagged clouds'],
-      ['backdrop playlist', 'Show the filter'],
+      ['backdrop playlist --where "dark blue + dark green>30%" --save "deep forest"', 'Save a playlist of pictures a third dark blue and green'],
+      ['backdrop playlist "deep forest"', 'Play it'],
+      ['backdrop playlist', 'Show the filter and the saved playlists'],
       ['backdrop playlist --clear', 'Play everything eligible again']
     ],
     seeAlso: ['backdrop tags', 'backdrop next']
@@ -633,6 +643,7 @@ export const VALUE_HELP = {
   '--status': { new: 'Not rated yet', kept: 'Kept with a rating of 1 to 3', skipped: 'Skipped into the trash' },
   '--rated': { landscape: 'Kept items wider than tall', portrait: 'Kept items taller than wide', any: 'Kept items of any shape' },
   '--min-rating': { 1: 'Rated 1 or more', 2: 'Rated 2 or more', 3: 'Rated 3, the highest' },
+  'playlist:--kind': { video: 'Videos and GIFs', image: 'Images' },
   'tags:--kind': { video: 'Tags of videos and GIFs', image: 'Tags of images' },
   'keep:rating': { 1: 'Keep it, rated 1 (the default)', 2: 'Keep it, rated 2', 3: 'Keep it, rated 3, the highest' },
   'speed:value': {

@@ -292,6 +292,10 @@ describe('VisualizerKeys', () => {
       expect(lines[3]).to.deep.equal(['fact', 'looks', 'dark, colorful']);
       expect(lines.slice(4).map(line => line.slice(0, 2).join(' '))).to.deep.equal(['swatches colors', 'bar brightness', 'bar contrast', 'bar dark', 'bar color', 'bar detail', 'bar symmetry']);
       expect(lines.find(line => line[1] === 'color').slice(2)).to.deep.equal([0.5, '0.6']);
+      // With the GLava look's name, which shows alone where there is no wallpaper
+      daemon.infoLabel = { glavaOn: () => ['halo-nova'] };
+      expect(preset.lines('DP-2')[1]).to.deep.equal(['fact', 'glava', 'halo-nova']);
+      expect([preset.about('DP-1'), preset.lines('DP-1')]).to.deep.equal([{ glava: true }, [['title', 'halo-nova']]]);
     });
 
     it('says what is known, and only that', () => {
