@@ -3286,7 +3286,10 @@ describe('Daemon', () => {
       });
 
       daemon.screens.get('DP-1').client.emit('property-change', { event: 'property-change', name: 'contrast', data: -100 });
-      await new Promise(resolve => setTimeout(resolve, 20));
+      // Written on its own time, longer on a busy machine
+      for (let tries = 0; tries < 75 && (await readState(tempDir)).monitors[0].overlays[0].colors.background === '#c80000'; tries++) {
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
       // Dimmed all the way the red shows as black; the main colors are the wallpaper's own
       expect((await readState(tempDir)).monitors[0].overlays[0].colors).to.deep.equal({
         background: '#000000', main: [{ color: '#c80000', share: 1 }]

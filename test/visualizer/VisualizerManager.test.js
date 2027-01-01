@@ -3863,6 +3863,23 @@ describe('VisualizerManager', () => {
     });
   });
 
+  it('leaves the sleeve pages running beside a GLava that starts again on the relay\'s source', async () => {
+    config.set('visualizer.instances', [{ name: 'bars' }, { name: 'lyrics', engine: 'sleeve' }]);
+    await manager.configure();
+    await manager.sync();
+    await tick();
+    const pages = () => [...manager.entries.values()].filter(entry => entry.instance.name === 'lyrics').map(entry => entry.child);
+    const bars = () => [...manager.entries.values()].filter(entry => entry.instance.name === 'bars').map(entry => entry.child);
+    const [page, bar] = [pages(), bars()];
+    await manager.setRelaySource('backdrop_relay.monitor');
+    await tick();
+    expect(manager.settings.source).to.equal('backdrop_relay.monitor');
+    expect(pages()).to.deep.equal(page);
+    expect(bars()).to.have.length(bar.length);
+    expect(bars()[0]).to.not.equal(bar[0]);
+    await manager.stop();
+  });
+
   it('reads the audio relay in place of source: auto, restarting GLava but not a look without it', async () => {
     await manager.configure();
     await manager.sync();

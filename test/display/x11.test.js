@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import { EventEmitter } from 'events';
-import { configureX11Timeout, X11 } from '../../src/display/x11.js';
+import net from 'net';
+import { configureX11Timeout, connect, X11 } from '../../src/display/x11.js';
 
 // An X client over a fake tree: { id: { children, mark, name, geometry } }, where an id missing from it has vanished
 function fakeClient(tree, rootChildren, atom = 99) {
@@ -62,6 +63,32 @@ describe('X11 overlays', () => {
 
   it('finds none when no program ever made the mark', async () => {
     expect(await new X11(fakeClient({}, [50], 0), 1).overlays()).to.deep.equal([]);
+  });
+});
+
+describe('X11 connect', () => {
+  it('rejects when the server refuses the connection, which raises nothing elsewhere', async () => {
+    // An X server with its most clients reached: status 0, the reason's length, then the reason
+    const reason = 'Maximum number of clients reached';
+    const server = net.createServer(socket => {
+      socket.on('error', () => {});
+      socket.once('data', () => socket.end(Buffer.concat([Buffer.from([0, reason.length, 11, 0, 0, 0, 9, 0]), Buffer.from(reason.padEnd(36, '\0'))])));
+    });
+    // Displays over TCP are at port 6000 + N
+    const number = await new Promise((resolve, reject) => {
+      const attempt = at => server.once('error', error => (at > 480 ? reject(error) : attempt(at + 1))).listen(6000 + at, '127.0.0.1', () => resolve(at));
+      attempt(440);
+    });
+    const before = process.env.DISPLAY;
+    process.env.DISPLAY = `127.0.0.1:${number}`;
+    try {
+      const error = await connect().then(() => null, failure => failure);
+      expect(error?.message).to.include(reason);
+    } finally {
+      if (before === undefined) delete process.env.DISPLAY;
+      else process.env.DISPLAY = before;
+      await new Promise(resolve => server.close(resolve));
+    }
   });
 });
 

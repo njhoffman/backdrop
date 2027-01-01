@@ -12,6 +12,8 @@ import { sleeveCommand } from './sleeveVersion.js';
 // How long an instance must keep running to count as working: GLava fails on a bad shader within a second
 const RUN_MS = 2000;
 const STOP_GRACE_MS = 1000;
+// How many run together: all at once took every connection the X server gives (256), the daemon's too
+const AT_ONCE = 16;
 // Lines of output kept from an instance that exits, to show why
 const OUTPUT_LINES = 8;
 // How long glava --check may take to compile a module offscreen before it counts as failed
@@ -31,7 +33,7 @@ async function onPath(name) {
 }
 
 // Starts every instance of the visualizer section and of each preset (none first, then each by name) as a
-// 1x1 window for RUN_MS, all at once, and reports which exit early. With the glava fork's --check (1.13.0) a GLava
+// 1x1 window for RUN_MS, AT_ONCE at a time, and reports which exit early. With the glava fork's --check (1.13.0) a GLava
 // instance instead compiles offscreen and exits, 0 when it compiles, and that is its result; no window is shown. GLava reports a bad raw define or shader
 // only by exiting with code 1, which in the daemon looks like five quick restarts and then nothing. Returns
 // [{ preset, instance, ok, code, signal, output, error }]; error is a section or preset that does not check
@@ -41,7 +43,7 @@ export async function checkVisualizer(section, {
   spawn = spawnProcess, create = createVisualizer, kill = process.kill, runMs = RUN_MS, stopGrace = STOP_GRACE_MS,
   tmpRoot = os.tmpdir(), hasSleeve = () => onPath(sleeveCommand(section)), hasProjectm = async command => (command ? onPath(command) : await onPath('milkglass') || onPath('projectMSDL')),
   signals = process, die = signal => process.kill(process.pid, signal),
-  glavaVersion = () => readGlavaVersion(execText), checkMs = CHECK_MS
+  glavaVersion = () => readGlavaVersion(execText), checkMs = CHECK_MS, atOnce = AT_ONCE
 } = {}) {
   const version = await glavaVersion();
   // Whether any of them draws with a projectM (its own projectm.command, else either by name) that is not installed
@@ -52,10 +54,13 @@ export async function checkVisualizer(section, {
   const targets = [null, ...Object.keys(presetsOf(section))];
   const root = await fs.mkdtemp(path.join(tmpRoot, 'bd-vcheck-'));
   const runs = [];
+  const batch = [];
   const results = [];
   // They run detached, so a check killed midway would leave them all running
   const handlers = ['SIGINT', 'SIGTERM'].map(signal => [signal, () => {
     for (const { child } of runs) {
+      // One checked and ended before, whose number may be another program's by now
+      if ((child.exitCode ?? null) !== null || (child.signalCode ?? null) !== null) continue;
       try {
         kill(-child.pid, 'SIGTERM');
       } catch {
@@ -129,16 +134,27 @@ export async function checkVisualizer(section, {
               }
             })();
           }
-          runs.push({ child, exited, result, checking: Boolean(checking), adapter });
+          const run = { child, exited, result, checking: Boolean(checking), adapter };
+          runs.push(run);
+          batch.push(run);
         } catch (error) {
           result.ok = false;
           result.error = error.message;
         }
+        if (batch.length >= atOnce) await finish(batch.splice(0));
       }
     }
+    await finish(batch);
+  } finally {
+    for (const [name, handler] of handlers) signals.off(name, handler);
+    await fs.remove(root);
+  }
+  return results;
 
-    if (runs.some(run => !run.checking)) await sleep(runMs);
-    await Promise.all(runs.map(async ({ child, exited, result, checking, adapter }) => {
+  // Waits for the batch's results and ends what still runs
+  async function finish(started) {
+    if (started.some(run => !run.checking)) await sleep(runMs);
+    await Promise.all(started.map(async ({ child, exited, result, checking, adapter }) => {
       // glava 1.17.0's status 2: it rejects its settings, which its output lines say how
       const configError = code => (adapter.exitIsConfigError?.(code) ? { error: `GLava rejects its settings (exit ${code})` } : {});
       // glava --check: its exit status, once it has compiled
@@ -166,11 +182,7 @@ export async function checkVisualizer(section, {
       killGroup('SIGTERM');
       if (!await settlesWithin(exited, stopGrace)) killGroup('SIGKILL');
     }));
-  } finally {
-    for (const [name, handler] of handlers) signals.off(name, handler);
-    await fs.remove(root);
   }
-  return results;
 }
 
 // Whether a compositor runs on $DISPLAY, or null when X cannot be reached

@@ -57,6 +57,8 @@ export class AudioRelay {
     const { spawn, exec, logger } = this.daemon;
     this.peer = peer ?? null;
     this.since = Date.now();
+    // A stop() while this waits ends it: what it would start then, nothing would stop
+    const run = this.run = {};
     if (!this.enabled) {
       await this.write();
       return;
@@ -67,11 +69,14 @@ export class AudioRelay {
       onSinkMade: () => (this.relaying && !this.daemon.stopping ? this.daemon.enqueue(() => this.daemon.visualizers.reload()) : undefined),
       onChange: () => this.healthChanged() });
     await this.pipe.release();
+    if (this.run !== run) return;
     this.watcher = this.musicWatcher({
       players, grace: grace * 1000, spawn, exec, logger,
       onChange: snapshot => this.onLocal(snapshot)
     });
-    this.local = await this.watcher.start();
+    const local = await this.watcher.start();
+    if (this.run !== run) return;
+    this.local = local;
     this.link = this.peerLink({ host: peer, command, spawn, logger, onState: snapshot => this.onPeer(snapshot) });
     this.link.start();
     logger.info('Audio relay watching', { peer, players });
@@ -80,6 +85,7 @@ export class AudioRelay {
 
   async stop() {
     this.ending = true;
+    this.run = null;
     // A decision still queued finds no watcher and changes nothing
     const { watcher, link } = this;
     this.watcher = null;
@@ -108,6 +114,8 @@ export class AudioRelay {
     this.ending = true;
     // Back to the sleeved here before stop() forgets where the pages are
     if (this.sleevedRoute) await this.useSleeved(null);
+    // Before the sink it reads goes, and again should a decision on its way have set it meanwhile
+    if (wasClient) await this.useSource(null);
     await this.stop();
     if (wasClient) await this.useSource(null);
     if (!this.daemon.stopping) await this.begin();
@@ -149,13 +157,14 @@ export class AudioRelay {
     }
     const sink = role === 'client' ? this.remote?.sink : null;
     if (sink !== this.relaying) {
+      // The visualizer changes source only when it starts or stops relaying, not when the server's sink moves: after the
+      // relay's sink is there, and before it goes, so that it never reads one there is none of
+      const changes = Boolean(sink) !== Boolean(this.relaying);
+      if (changes && !sink) await this.useSource(null);
       if (sink) await this.pipe.start(sink);
       else await this.pipe.stop();
-      // The visualizer changes source only when it starts or stops relaying, not when the server's sink moves
-      if (Boolean(sink) !== Boolean(this.relaying)) {
-        await this.useSource(sink ? `${RELAY_SINK}.monitor` : null);
-        await this.followLyrics(Boolean(sink));
-      }
+      if (changes && sink) await this.useSource(`${RELAY_SINK}.monitor`);
+      if (changes) await this.followLyrics(Boolean(sink));
       this.relaying = sink;
     }
     await this.write();

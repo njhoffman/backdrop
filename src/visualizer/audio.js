@@ -2,6 +2,8 @@ import readline from 'readline';
 
 const RECHECK_DELAY_MS = 100;
 const RESTART_DELAY_MS = 2000;
+// pactl subscribe has connected by then
+const SETTLE_DELAY_MS = 1000;
 
 // Whether the visualizer's audio source is playing, for visualizer.only_while_playing. Follows the sound
 // server through `pactl subscribe` (PulseAudio, or PipeWire's pulse server) and checks the output's state on
@@ -12,9 +14,9 @@ const RESTART_DELAY_MS = 2000;
 export class AudioWatcher {
   constructor({
     source = 'auto', grace = 10_000, spawn, exec, logger, onChange, onSink = () => {},
-    restartDelay = RESTART_DELAY_MS, recheckDelay = RECHECK_DELAY_MS
+    restartDelay = RESTART_DELAY_MS, recheckDelay = RECHECK_DELAY_MS, settleDelay = SETTLE_DELAY_MS
   }) {
-    Object.assign(this, { source, grace, spawn, exec, logger, onChange, onSink, restartDelay, recheckDelay });
+    Object.assign(this, { source, grace, spawn, exec, logger, onChange, onSink, restartDelay, recheckDelay, settleDelay });
     this.sink = null;
     this.playing = null;
     this.child = null;
@@ -36,6 +38,7 @@ export class AudioWatcher {
     clearTimeout(this.silenceTimer);
     clearTimeout(this.recheckTimer);
     clearTimeout(this.listenTimer);
+    clearTimeout(this.settleTimer);
     this.child?.kill('SIGTERM');
   }
 
@@ -56,6 +59,9 @@ export class AudioWatcher {
       if (!this.stopped) this.listenTimer = setTimeout(() => this.listen({ again: true }), this.restartDelay);
     });
     if (again) this.recheck();
+    // What changes between a check and pactl being connected makes no event: looked at once more when it surely is
+    clearTimeout(this.settleTimer);
+    this.settleTimer = setTimeout(() => this.recheck(), this.settleDelay);
   }
 
   // Events come in bursts, so the state is read once they settle

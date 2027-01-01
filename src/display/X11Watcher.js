@@ -1,5 +1,4 @@
-import x11 from 'x11';
-import { bounded, OVERLAY_PROPERTY } from './x11.js';
+import { bounded, connect as connectX11, OVERLAY_PROPERTY } from './x11.js';
 
 // One long-lived X connection that tells the visualizer manager when its stacking may need doing again, so
 // it need not be asked (`backdrop restack`) or wait and look (the settle recheck):
@@ -23,12 +22,6 @@ function call(client, request, ...args) {
   return bounded(new Promise((resolve, reject) => {
     client[request](...args, (error, result) => (error ? reject(error) : resolve(result)));
   }), request, () => client.terminate?.());
-}
-
-function connectX11() {
-  return bounded(new Promise((resolve, reject) => {
-    x11.createClient((error, display) => (error ? reject(error) : resolve(display)));
-  }), 'connect');
 }
 
 const watchSettings = { connect: connectX11 };

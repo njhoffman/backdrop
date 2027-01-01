@@ -3,10 +3,15 @@ import { expect } from 'chai';
 import { EventEmitter } from 'events';
 import fs from 'fs-extra';
 import os from 'os';
-import { checkVisualizer, compositorRuns } from '../../src/visualizer/check.js';
+import { checkVisualizer as check, compositorRuns } from '../../src/visualizer/check.js';
 import { FakeChild } from '../helpers/fakes.js';
 
-describe('visualizer check', () => {
+// All at once, since these children never end before their grace is over
+const checkVisualizer = (section, options) => check(section, { atOnce: Infinity, ...options });
+
+describe('visualizer check', function () {
+  // Most prepare every built-in preset, which a busy machine takes over two seconds for
+  this.timeout(15_000);
   let spawned, prepared, kills, written;
   // Children that exit at once with code 1 when their args include "broken", and print a line first
   const spawn = (file, args, options) => {
@@ -98,6 +103,26 @@ describe('visualizer check', () => {
     // Each target prepares in its own directory, so instances of the same name do not share one
     expect(new Set(prepared.map(([, dir]) => dir)).size).to.equal(25);
     expect(kills.filter(([, signal]) => signal === 'SIGTERM')).to.have.length(28);
+  });
+
+  it('runs a few instances at a time, so a config of many presets leaves the X server connections', async () => {
+    let running = 0;
+    let most = 0;
+    const counted = (...args) => {
+      const child = spawn(...args);
+      most = Math.max(most, ++running);
+      child.on('exit', () => { running--; });
+      return child;
+    };
+    const ending = (pid, signal) => {
+      kill(pid, signal);
+      const { child } = spawned.find(item => item.child.pid === -pid);
+      if (child.exitCode === null) child.exit(0);
+    };
+    const results = await checkVisualizer({ enabled: true }, { spawn: counted, create, kill: ending, hasSleeve: async () => false, runMs: 5, stopGrace: 20, atOnce: 4, glavaVersion: async () => '1.33.0' });
+    expect(results.filter(result => result.ok)).to.have.length(28);
+    expect(spawned).to.have.length(28);
+    expect(most).to.equal(4);
   });
 
   it('checks each preset of the config although a monitor is given another of them', async () => {

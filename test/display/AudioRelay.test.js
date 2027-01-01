@@ -26,7 +26,8 @@ describe('AudioRelay', () => {
       config, runtimeDir, logger: silentLogger, spawn() {}, exec: async () => '', stopping: false,
       enqueue: task => Promise.resolve().then(task),
       visualizers: {
-        setRelaySource: async source => { sources.push(source); },
+        // The same source again is nothing to the manager
+        setRelaySource: async source => { if (source !== (sources.at(-1) ?? null)) sources.push(source); },
         setSleevedRoute: async route => { routes.push(route); }
       },
       autoPreset: { setSleevedRoute: route => sockets.push(route) }
@@ -176,6 +177,31 @@ describe('AudioRelay', () => {
     expect(sources).to.be.empty;
     await relay.onPeer(null);
     expect(status()).to.include({ role: 'local', reachable: false });
+  });
+
+  it('gives the visualizer its own source back before the relay\'s sink goes', async () => {
+    await make().begin();
+    await link.options.onState(PLAYING);
+    const order = [];
+    pipe.stop = async () => order.push('sink gone');
+    daemon.visualizers.setRelaySource = async source => order.push(source);
+    await link.options.onState(QUIET);
+    expect(order).to.deep.equal([null, 'sink gone']);
+    await relay.stop();
+  });
+
+  it('starts no link to the peer when stopped while it begins', async () => {
+    watcher = link = undefined;
+    make();
+    let release;
+    pipe.release = () => new Promise(resolve => { release = resolve; });
+    const beginning = relay.begin();
+    await relay.stop();
+    release();
+    await beginning;
+    expect(watcher).to.equal(undefined);
+    expect(link).to.equal(undefined);
+    expect(fs.existsSync(audioPath(runtimeDir))).to.equal(false);
   });
 
   it('stops relaying and removes audio.json on stop, ignoring changes after', async () => {

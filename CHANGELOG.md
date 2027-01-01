@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.133.1] - 2026-12-31
+
+### Changed
+
+- `visualizer check` runs 16 looks at a time and so takes about a minute with every preset. All at once they took every
+  connection the X server has, and programs started meanwhile failed.
+
+### Fixed
+
+- The daemon no longer ends when the X server refuses it a connection; it tries again later.
+- When this machine starts or stops playing another's music, the lyrics page beside a GLava stays up rather than starting twice,
+  and the visualizer leaves the relay's sink before it goes, which logged "Audio source not found".
+- Stopping the daemon just as it starts the relay leaves no ssh behind.
+- Music that starts in the moment the visualizer begins to listen for it is noticed.
+- A saved lyrics look can be picked with the arrows to be replaced, once confirmed; it said the look exists.
+
 ## [3.133.0] - 2026-12-31
 
 ### Added

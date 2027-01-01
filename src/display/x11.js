@@ -60,7 +60,10 @@ export function closeClient(client) {
 
 export function connect() {
   return bounded(new Promise((resolve, reject) => {
-    x11.createClient((error, result) => (error ? reject(error) : resolve(result)));
+    const client = x11.createClient((error, result) => (error ? reject(error) : resolve(result)));
+    // A server that refuses the connection (its most clients reached) says so here alone, never to the callback, and
+    // with no listener it would end the daemon
+    client.on('error', reject);
   }), 'connect');
 }
 

@@ -1001,7 +1001,7 @@ export class VisualizerManager {
   }
 
   // Reads the relay's sink monitor (null: the section's own source again). GLava and projectM instances restart on
-  // their new source; a look without them (sleeve reads no audio) only moves the audio watch.
+  // their new source, the sleeve pages beside them go on; a look without them (sleeve reads no audio) only moves the audio watch.
   async setRelaySource(source) {
     if (source === this.relaySource) return;
     this.relaySource = source;
@@ -1013,7 +1013,7 @@ export class VisualizerManager {
       await this.watchAudio();
       return;
     }
-    await this.reload();
+    await this.switchLook();
   }
 
   // Moves sleeve's pages to another sleeved (the audio relay's server, through SleevedTunnel) or back here (null):
@@ -1125,7 +1125,12 @@ export class VisualizerManager {
   keptBy(next) {
     const now = this.settings;
     if (!(this.prepared && this.enabled && now)) return new Set();
-    const alone = (settings, name) => ({ ...settings, instances: settings.instances.filter(instance => instance.name === name) });
+    // sleeve reads no sound, so another source is nothing to it
+    const alone = (settings, name) => {
+      const instances = settings.instances.filter(instance => instance.name === name);
+      const hears = instances.some(instance => SOURCE_ENGINES.includes(instance.engine ?? settings.engine));
+      return { ...settings, instances, source: hears ? settings.source : null };
+    };
     const names = next.instances.map(instance => instance.name).filter(name => now.instances.some(instance => instance.name === name));
     return new Set(names.filter(name => {
       const entries = [...this.entries.values()].filter(entry => entry.instance.name === name);

@@ -1524,6 +1524,18 @@ describe('MenuCommand', () => {
       await open({ sleeveVersion: async () => '0.110.2', sleeveDefaults: async () => null }).open({ page: 'visualizer' });
       expect(YAML.parse(await fs.readFile(configFile, 'utf8')).visualizer.lyric_looks.dusk).to.be.an('object');
       expect(requests).to.deep.equal([{ reload_config: true }, { visualizer_set: { instance: name, clear: 'lyrics' } }]);
+      // Picked with the arrows from the entries for a name typed, a saved look is replaced once that is confirmed
+      const menu = open({ sleeveVersion: async () => '0.110.2', sleeveDefaults: async () => null });
+      menu.current = { show: { typing: true } };
+      menu.typePresetName = async () => ({ text: 'dusk', picked: false });
+      const replaced = sinon.stub(menu.visualizer, 'saveLyricLook').resolves();
+      const confirm = sinon.stub(menu, 'show').resolves(1);
+      expect(await menu.saveLyricLook(name, {}, null)).to.deep.equal({});
+      expect(replaced.called).to.equal(false);
+      expect(confirm.firstCall.args[0].message).to.equal('A look named dusk exists');
+      confirm.resolves(0);
+      await menu.saveLyricLook(name, {}, null);
+      expect(replaced.firstCall.args[3]).to.deep.equal({ replace: true });
     });
 
     it('sets autogain and the sound as the instance\'s, showing autogain\'s pace while it is on', async () => {

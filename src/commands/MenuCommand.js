@@ -2607,7 +2607,11 @@ export class MenuCommand {
       : await this.ask('save look', escapeMarkup('Pick a look to replace, or type a new name (letters, digits, - and _)'), saved);
     if (answer === null) return {};
     const { text: name, picked } = typeof answer === 'string' ? { text: answer, picked: saved.includes(answer) } : answer;
-    await this.visualizer.saveLyricLook(name, options, instance, { replace: picked });
+    if (!picked && saved.includes(name)) {
+      const stays = await this.confirmReplace(name, 'save look', 'look');
+      if (stays) return stays;
+    }
+    await this.visualizer.saveLyricLook(name, options, instance, { replace: picked || saved.includes(name) });
     return {};
   }
 
@@ -3294,12 +3298,19 @@ export class MenuCommand {
     const { text: name, picked } = typeof answer === 'string' ? { text: answer, picked: false } : answer;
     if (!PRESET_NAME.test(name)) throw new Error(`A preset name is letters, digits, - and _, not "${name}"`);
     if (!picked && await this.visualizer.presetExists(name)) {
-      const choice = await this.show({ prompt: 'replace?', title: crumbs('save preset', name), message: escapeMarkup(`A preset named ${name} exists`),
-        columns: 2, entries: [{ icon: VISUALIZER_ICONS.save, label: 'replace', about: escapeMarkup(`writes the look over ${name}`) },
-          { icon: VISUALIZER_ICONS.reset, label: 'keep it', about: escapeMarkup(`leaves ${name} as it is`) }], keys: [QUIT_KEY] });
-      if (choice !== 0) return choice?.key === QUIT_KEY ? { quit: true } : {};
+      const stays = await this.confirmReplace(name, 'save preset', 'preset');
+      if (stays) return stays;
     }
     await this.visualizer.savePreset(name, { replace: true, monitor: options.monitor ?? null });
     return {};
+  }
+
+  // Asks before writing over a saved name: null to go on, else what the menu that asked returns
+  async confirmReplace(name, crumb, noun) {
+    const choice = await this.show({ prompt: 'replace?', title: crumbs(crumb, name), message: escapeMarkup(`A ${noun} named ${name} exists`),
+      columns: 2, entries: [{ icon: VISUALIZER_ICONS.save, label: 'replace', about: escapeMarkup(`writes the look over ${name}`) },
+        { icon: VISUALIZER_ICONS.reset, label: 'keep it', about: escapeMarkup(`leaves ${name} as it is`) }], keys: [QUIT_KEY] });
+    if (choice === 0) return null;
+    return choice?.key === QUIT_KEY ? { quit: true } : {};
   }
 }

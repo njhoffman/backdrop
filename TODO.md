@@ -361,7 +361,7 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 - [x] **Each random gallery pick stalls the daemon.** (p2) [perf] (added 2026-12-31) (done 2026-12-31 22:51) It parses every GLava preset again, about 0.8 s of blocked work in the queue. Keep them by version and folder date.
 - [x] **The automatic preset ignores a changed monitor layout.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) `reconcileMonitors` never calls `autoPreset.decide`, and a changed primary alone is not noticed.
 - [ ] **After one monitor's GLava restarts, changes can miss the other.** (p3) [bug] (added 2026-12-31) One adapter serves both, but `started`, `held` and `sentLive` describe only the last process started. Not seen on a real GLava.
-- [ ] **Sound that starts while the audio watcher starts can be missed.** (p3) [risk] (added 2026-12-31) The state is read before `pactl subscribe` runs, and checked again only after a reconnect.
+- [x] **Sound that starts while the audio watcher starts can be missed.** (p3) [risk] (added 2026-12-31) (done 2026-12-31 23:45) The state is read before `pactl subscribe` runs, and checked again only after a reconnect.
 
 ## 10. Web interface
 
@@ -508,10 +508,10 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [x] **A laptop suspended during an offloaded encode loses that item.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) The worker ends after 90 s without a heartbeat and says nothing, so the client counts it as the item's failure rather than queueing it again.
 - [ ] **Sync holds its lock through the downloads.** (p3) [improvement] (added 2026-12-31) Up to 15 minutes in which ratings do not go out and the other machine's sync fails. Download under a lock of its own.
 - [x] **A stalled download makes sync wait a day for the item.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) "Download stalled" has no error code, so it does not count as a lost connection.
-- [ ] **A relay change starts the lyrics page twice.** (p3) [perf] (added 2026-12-31) `setRelaySource` reloads everything, sleeve included, then `setSleevedRoute` starts the pages again.
-- [ ] **The relay's sink goes before the visualizer leaves it.** (p3) [bug] (added 2026-12-31) 17 false "Audio source not found" warnings; a hidden visualizer may show for a moment. Switch the source first.
+- [x] **A relay change starts the lyrics page twice.** (p3) [perf] (added 2026-12-31) (done 2026-12-31 23:45) `setRelaySource` reloads everything, sleeve included, then `setSleevedRoute` starts the pages again.
+- [x] **The relay's sink goes before the visualizer leaves it.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:45) 17 false "Audio source not found" warnings; a hidden visualizer may show for a moment. Switch the source first.
 - [ ] **An unreachable machine is logged at every retry.** (p3) [improvement] (added 2026-12-31) About 1,300 lines a day from `PeerLink`, 288 from sync. Warn once, and when it changes.
-- [ ] **Stopping the daemon while the relay starts can leave ssh running.** (p3) [risk] (added 2026-12-31) `begin()` checks nothing after its awaits, so a `stop()` in between misses the link it then makes. Narrow, not reproduced.
+- [x] **Stopping the daemon while the relay starts can leave ssh running.** (p3) [risk] (added 2026-12-31) (done 2026-12-31 23:45) `begin()` checks nothing after its awaits, so a `stop()` in between misses the link it then makes. Narrow, not reproduced.
 
 ## Visualizer menu and galleries
 
@@ -537,7 +537,7 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [x] **Shift+I opens a details window in the menu.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 18:29) Aligned and colored: the preset or gallery look highlighted, else what plays on the monitor; `v` shows or hides settings at their defaults.
 - [x] **Deleting a preset a rule or monitor uses breaks the visualizer.** (p1) [bug] (added 2026-12-31) (done 2026-12-31 22:51) `deletePreset` checks only the preset in force. One named by `auto.rules`, `monitor_presets` or `preset_elsewhere` makes the section invalid: saves are refused, and the next start has no visualizer. Refuse, naming what uses it.
 - [x] **wallpaper on does nothing on a monitor that is off.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 22:51) The menu's `n` sends `start --wallpaper`, which returns at once as the wallpaper counts as on. Turn that monitor on, or say why it is held.
-- [ ] **Picking a saved lyrics look to replace fails.** (p3) [bug] (added 2026-12-31) Chosen with the arrows it counts as typed, and the save throws "exists". Confirm as `savePreset` does.
+- [x] **Picking a saved lyrics look to replace fails.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:45) Chosen with the arrows it counts as typed, and the save throws "exists". Confirm as `savePreset` does.
 
 ## 13. Deep scan (2026-12-12, second pass)
 
