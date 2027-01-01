@@ -140,6 +140,11 @@ IPC socket) would break a wallpaper.
   it shows. The veil and the colors picked from the wallpaper are worked out from its sample at that level (`levelSample`, which matches what mpv draws).
   projectM presets are evened out by milkglass itself (`even`, 0.14), which looks at what it draws four times a second: a preset's analysis, of made-up music, can
   be far from what a song makes of it. An older one (0.13) gets `level` by the `numbers` of its `preset` event, as drawn when not analyzed. A stream is left as it is.
+  The cover or artist's picture a sleeve page draws is evened out by `coverLevel.js`: each look (`SLEEVE_COVERS`) goes toward what it shows of a middling cover
+  (0.35), not toward one brightness for all, so the looks stay apart. What a look shows of a cover this bright was measured in sleeve's page over nine covers
+  (2027-01-01: `sharp` went from 0.05-0.66 to 0.06-0.28), and is set through `--art-dim`, `--art-opacity` and `--swirl-brightness`, which sleeve fades with the
+  cover. The looks of two sharp copies (`collage`, `duotone`, `sharp-tinted`) are even by themselves and left alone. `daemon/CoverLevels.js` knows how bright the
+  song's cover is (sleeve's `cover` message, or the sample taken for the automatic preset) and samples the artist's picture, which sleeved keeps for the song.
 - **Night dim:** `display.night_dim` (`{ time: 22:00-06:00, dim: 30 }`, null by default) is one more dim in
   `Dims.shownDim`'s maximum with the item's and the music dim; `Dims.scheduleNight` keeps a timer for its next start or
   end, which fades every wallpaper to its dim (`applyDims`), and a saved change sets it again.

@@ -1,4 +1,5 @@
 import { DEFAULT_VEIL, LYRIC_ROLES, scaleVeil, veilKind, veilStrength, wallpaperLyrics } from './palette.js';
+import { coverLevel } from './coverLevel.js';
 import { versionAtLeast } from './SleeveVisualizer.js';
 
 // How long `sleeve ctl display` may take before it is given up: past sleeve's own limits (from 0.93.0, 10 s for the
@@ -33,6 +34,8 @@ export function styleChange(from, to) {
 const STILL_BACKGROUND = '#0a0f1a';
 // A background that draws a picture: the cover, or the artist's in its place (sleeve 0.110.0)
 export const isPicture = background => typeof background === 'string' && /^(?:cover|artist)(?:@|$)/.test(background);
+// The picture a page draws: its window's background, else the one behind its lyrics, which takes the window's settings; null for none
+export const pictureOf = sleeve => [sleeve?.background, sleeve?.lyricsBackground].find(isPicture) ?? null;
 export function stillBackground(background) {
   const blend = /^(?:cover|artist)@(.+)$/.exec(background ?? '');
   if (blend) return `${STILL_BACKGROUND}${Math.round(Number(blend[1]) * 255).toString(16).padStart(2, '0')}`;
@@ -51,7 +54,43 @@ export class SleevePages {
   // An instance's sleeve settings as they should show now
   shownLook(sleeve, entry) {
     const shown = this.shownBackground(sleeve, entry);
-    return wallpaperLyrics(sleeve) ? { ...shown, style: this.lyricStyle(sleeve.style, entry) } : shown;
+    entry.coverLevel = this.levelOf(sleeve);
+    if (!wallpaperLyrics(sleeve) && !Object.keys(entry.coverLevel).length) return shown;
+    return { ...shown, style: { ...this.lyricStyle(sleeve.style, entry), ...entry.coverLevel } };
+  }
+
+  // The style that evens out a page's cover for the song playing (coverLevel.js); empty without one
+  levelOf(sleeve) {
+    const picture = pictureOf(sleeve);
+    const percent = this.manager.evenOut();
+    if (!picture || !(percent > 0)) return {};
+    return coverLevel(sleeve, this.manager.coverBrightness({ artist: picture.startsWith('artist') }), percent);
+  }
+
+  // The look for a change of a running page's settings: style is what changed of its own (styleChange), to which the
+  // cover's level is added, and what the last level set and this one does not goes back to the page's own
+  changedLook(sleeve, style, entry) {
+    const before = entry.coverLevel ?? {};
+    const shown = this.shownLook(sleeve, entry);
+    const level = { ...this.ownStyle(sleeve, before), ...entry.coverLevel };
+    const own = style && this.lyricStyle(style, entry);
+    return { ...shown, style: Object.keys(level).length ? { ...own, ...level } : own };
+  }
+
+  // A page's own values of a level's names; empty: sleeve's own
+  ownStyle(sleeve, level) {
+    return Object.fromEntries(Object.keys(level).map(name => [name, sleeve.style?.[name] ?? '']));
+  }
+
+  // Works out a running page's cover level again, for a new song or another strength. sleeve fades it with the cover
+  relevel(entry) {
+    const { sleeve } = entry.instance;
+    const before = entry.coverLevel ?? {};
+    const level = this.levelOf(sleeve);
+    if (JSON.stringify(level) === JSON.stringify(before)) return;
+    entry.coverLevel = level;
+    this.manager.logger.info('Visualizer cover level', { monitor: entry.monitor.name, instance: entry.instance.name, level });
+    this.display(entry, { look: { style: { ...this.ownStyle(sleeve, before), ...level } } });
   }
 
   shownBackground(sleeve, entry) {
@@ -139,8 +178,10 @@ export class SleevePages {
     // Lyric colors from the wallpaper are not in the start options (they are not known by name there)
     const colored = wallpaperLyrics(instance.sleeve);
     if (colored) this.relyric(entry, { send: false });
+    const levelled = Object.keys(this.levelOf(instance.sleeve)).length > 0;
+    entry.coverLevel = {};
     entry.shown = this.manager.sleeveShownFor(instance);
-    this.display(entry, { reset: true, ...(entry.shown ? {} : { visible: false }), ...(covered || colored ? { look: this.shownLook(instance.sleeve, entry) } : {}) });
+    this.display(entry, { reset: true, ...(entry.shown ? {} : { visible: false }), ...(covered || colored || levelled ? { look: this.shownLook(instance.sleeve, entry) } : {}) });
   }
 
   // Tells a running sleeve page about a change. In the background and best effort: without sleeved there is

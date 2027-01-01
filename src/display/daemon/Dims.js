@@ -71,7 +71,7 @@ export class Dims {
     await daemon.writeState();
   }
 
-  // How far wallpapers and projectM presets are evened out (display.even_out), 0 to 100
+  // How far wallpapers, projectM presets and sleeve's covers are evened out (display.even_out), 0 to 100
   get evenOut() {
     return this.daemon.config.get().display?.even_out ?? 0;
   }

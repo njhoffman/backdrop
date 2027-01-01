@@ -11,7 +11,7 @@ import { DEFAULT_VEIL, scaleVeil, turnHue, veilKind, veilStrength, wallpaperLyri
 import { presetAnalysis, presetInfo } from './presetInfo.js';
 import { projectmPresetPath, REDEALS } from './ProjectmVisualizer.js';
 import { SleevedWatcher } from './sleeved.js';
-import { SleevePages, changedLook, droppedLook, lostStartOption, styleChange } from './SleevePages.js';
+import { SleevePages, changedLook, droppedLook, lostStartOption, pictureOf, styleChange } from './SleevePages.js';
 import { withoutText } from './lyricText.js';
 import { deepMerge, defaultPipe, fileLook, layoutFor, liveTarget, lookInstances, lookOf, lookOfInstance, lookOn, presetsOf, resolveGeometry, visualizerSettings } from './settings.js';
 import { notifyLoad, notifyMode } from '../utils/notify.js';
@@ -224,7 +224,7 @@ export class VisualizerManager {
     audioWatcher = options => new AudioWatcher(options),
     restartDelay = 1000, giveUpRetry = GIVE_UP_RETRY_MS, stopGrace = 2000, softwareDelay = SOFTWARE_DELAY_MS, windowAttempts = WINDOW_ATTEMPTS, windowDelay = WINDOW_DELAY_MS,
     settleDelay = SETTLE_MS, now = Date.now, create = createVisualizer,
-    colorsFor = () => null, veilFor = () => null, lyricColorsFor = () => null, pipeGap = PIPE_GAP_MS, onMusicDim = () => {}, evenOut = () => 0, onOverlays = () => {},
+    colorsFor = () => null, veilFor = () => null, lyricColorsFor = () => null, pipeGap = PIPE_GAP_MS, onMusicDim = () => {}, evenOut = () => 0, coverBrightness = () => null, onCoverLevels = () => {}, onOverlays = () => {},
     sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onState = () => {}, onWallpaperPreset = () => {}, onCoverColors = () => {}, onSongs = () => {}, onPreset = () => {}, onSoftware = () => {}, beforeShot = () => {}, afterShot = () => {}, cycleStep = CYCLE_STEP_MS, pulseSeconds = PULSE_SECONDS,
     channelSources = options => new ChannelSources(options), presetShots = options => new PresetShots(options),
     windowWatcher = options => new X11Watcher(options), watchDebounce = WATCH_DEBOUNCE_MS, fadeStep = FADE_STEP_MS,
@@ -238,7 +238,7 @@ export class VisualizerManager {
     this.helloWaiters = [];
     Object.assign(this, {
       config, logger, monitors, screens, spawn, kill, exec, x11, audioWatcher,
-      restartDelay, giveUpRetry, stopGrace, softwareDelay, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, lyricColorsFor, pipeGap, onMusicDim, evenOut, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset, onCoverColors,
+      restartDelay, giveUpRetry, stopGrace, softwareDelay, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, lyricColorsFor, pipeGap, onMusicDim, evenOut, coverBrightness, onCoverLevels, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset, onCoverColors,
       onSongs, onPreset, onSoftware, beforeShot, afterShot, cycleStep, pulseSeconds, onState
     });
     // The one-speaker remap sources for instances with channel: left or right, and whether any were made
@@ -414,6 +414,13 @@ export class VisualizerManager {
     return (this.settings?.instances ?? []).some(instance => instance.palette?.source === 'cover' && monitors.some(monitor => this.wanted(instance, monitor)));
   }
 
+  // Whether a wanted page draws the cover or the artist's picture, to be evened out (display.even_out)
+  get wantsCoverLevels() {
+    if (!this.active || !(this.evenOut() > 0)) return false;
+    const monitors = [...this.monitors.values()];
+    return (this.settings?.instances ?? []).some(instance => pictureOf(instance.sleeve) && monitors.some(monitor => this.wanted(instance, monitor)));
+  }
+
   // Whether a wanted GLava instance pulses on a new song (palette.song_pulse) while the visualizer is on, for the daemon
   // to follow songs
   get wantsSongs() {
@@ -473,12 +480,17 @@ export class VisualizerManager {
     return true;
   }
 
-  // Tells the daemon when hidesWallpaper, wallpaperPreset, wantsCoverColors or wantsSongs changed
+  // Tells the daemon when hidesWallpaper, wallpaperPreset, wantsCoverColors, wantsCoverLevels or wantsSongs changed
   noteWallpaper() {
     const cover = this.wantsCoverColors;
     if (cover !== (this.reportedCover ?? false)) {
       this.reportedCover = cover;
       this.onCoverColors(cover);
+    }
+    const levels = this.wantsCoverLevels;
+    if (levels !== (this.reportedLevels ?? false)) {
+      this.reportedLevels = levels;
+      this.onCoverLevels(levels);
     }
     const songs = this.wantsSongs;
     if (songs !== (this.reportedSongs ?? false)) {
@@ -635,6 +647,13 @@ export class VisualizerManager {
 
   applyLevels() {
     for (const entry of this.entries.values()) this.applyLevel(entry);
+    this.noteWallpaper();
+    this.relevelCovers();
+  }
+
+  // The covers of sleeve's pages, for a new song or another strength
+  relevelCovers() {
+    for (const entry of this.sleeve.sleeveEntries) if (this.current(entry)) this.sleeve.relevel(entry);
   }
 
   // Sends each running GLava that takes it live (1.39) the frame rate it should run at, when that changed: the load
@@ -990,7 +1009,7 @@ export class VisualizerManager {
         // start options, then the whole look and the page hidden again if it was
         if (entry.replaced || lostStartOption(entry.startedLook, instance.sleeve)) this.sleeve.replace(entry);
         else if (reset) this.display(entry, { reset: true, look: this.shownLook(instance.sleeve, entry), ...(entry.shown === false ? { visible: false } : {}) });
-        else this.display(entry, { look: { ...this.shownLook(instance.sleeve, entry), style: style && this.sleeve.lyricStyle(style, entry) } });
+        else this.display(entry, { look: this.sleeve.changedLook(instance.sleeve, style, entry) });
       }
       const told = entry.adapter.takesCommands && this.current(entry) ? entry.adapter.changeLines(entry.instance, instance) : [];
       if (told.length) this.sendCommands(entry, told);
@@ -2000,6 +2019,13 @@ export class VisualizerManager {
     return this.overlaysOn(name).length > 0 || (this.settings?.instances ?? []).some(instance => (['wallpaper', 'cover'].includes(instance.palette?.source) || veilStrength(instance.sleeve?.background) !== null
       || wallpaperLyrics(instance.sleeve)
       || veilStrength(instance.background) !== null) && this.wanted(instance, monitor));
+  }
+
+  // Whether an instance on the monitor draws a veil worked out from the wallpaper
+  wantsVeil(name) {
+    const monitor = this.monitors.get(name);
+    if (!monitor || !this.active) return false;
+    return (this.settings?.instances ?? []).some(instance => (veilStrength(instance.sleeve?.background) !== null || veilStrength(instance.background) !== null) && this.wanted(instance, monitor));
   }
 
   // Running instances of a monitor, in the section's order

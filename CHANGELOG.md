@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.144.0] - 2027-01-01
+
+### Added
+
+- Evening out (`display.even_out`, `backdrop visualizer even`) takes the covers and artist pictures behind lyrics too: a white cover is darkened and a dark one
+  brightened with each song, toward what its look shows of a middling cover. The `collage`, `collage-tinted`, `sharp-tinted` and `duotone` covers stay as they are.
+- The veils that follow the wallpaper's brightness follow a video as it plays, not only its start: every 10 s, while the machine is not busy.
+
 ## [3.143.1] - 2027-01-01
 
 ### Changed

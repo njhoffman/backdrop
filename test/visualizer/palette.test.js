@@ -64,9 +64,11 @@ describe('visualizer palette', () => {
       expect(calls[0].slice(0, 4)).to.deep.equal(['nice', '-n', '19', 'ffmpeg']);
       expect(calls[0]).to.include.members(['-ss', '0.5', '/m/a.mp4', 'crop=3840:2160:0:0,scale=96:54', 'rgb24']);
 
+      await sampleMedia({ kind: 'video', path: '/m/a.mp4', width: 3840, height: 2160, duration: 30 }, monitor, { exec, at: 15 });
+      expect(calls.at(-1).join(' ')).to.include('-skip_frame nokey -noaccurate_seek -ss 15 -i /m/a.mp4 -frames:v 1 -fps_mode passthrough -copyts');
       await sampleMedia({ kind: 'image', path: '/m/b.jpg', width: 4000, height: 3000 }, monitor, { exec });
-      expect(calls[1]).to.not.include('-ss');
-      expect(calls[1]).to.include('crop=4000:2250:0:375,scale=96:54');
+      expect(calls[2]).to.not.include('-ss');
+      expect(calls[2]).to.include('crop=4000:2250:0:375,scale=96:54');
     });
 
     it('rejects a short decode', async () => {

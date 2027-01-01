@@ -111,8 +111,10 @@ export class WallpaperColors {
       this.sampleScreen(monitor.name);
       return null;
     }
-    const pixels = stripPixels(this.shownSample(monitor, cached), this.areaOf(monitor), geometry);
-    const area = lyricsArea ? stripPixels(this.shownSample(monitor, cached), this.areaOf(monitor), resolveArea(lyricsArea, geometry)) : pixels;
+    // A playing video's frame by now (VeilFrames), else the sample of its load
+    const sample = levelSample(cached.frame ?? cached.sample, this.screenOn(monitor.name)?.level);
+    const pixels = stripPixels(sample, this.areaOf(monitor), geometry);
+    const area = lyricsArea ? stripPixels(sample, this.areaOf(monitor), resolveArea(lyricsArea, geometry)) : pixels;
     return veilBackground(pixels, this.shownDim(monitor, cached), area, VEIL_KINDS[kind] ?? {});
   }
 

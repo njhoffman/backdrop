@@ -68,11 +68,13 @@ import { InfoLabel } from './daemon/InfoLabel.js';
 import { VisualizerKeys } from './daemon/VisualizerKeys.js';
 import { Randomizer } from './daemon/Randomizer.js';
 import { Styles } from './daemon/Styles.js';
+import { CoverLevels } from './daemon/CoverLevels.js';
 import { Measuring } from './daemon/Measuring.js';
 import { AutoPreset } from './daemon/AutoPreset.js';
 import { NowPlaying } from './daemon/NowPlaying.js';
 import { ControlRequests } from './daemon/ControlRequests.js';
 import { ConfigChanges } from './daemon/ConfigChanges.js';
+import { VeilFrames } from './daemon/VeilFrames.js';
 import { WallpaperColors } from './daemon/WallpaperColors.js';
 import { Health } from './daemon/Health.js';
 import { DIM_FADE_MS, Dims } from './daemon/Dims.js';
@@ -237,7 +239,7 @@ export class Daemon {
     },
     watch = watchFiles, configSettle = CONFIG_SETTLE_MS, importSettle = IMPORT_SETTLE_MS,
     readStart = processStart, reap = runtimeDir => reapOrphans(runtimeDir, { kill, logger }),
-    samplePalette = (media, monitor) => sampleMedia(media, monitor),
+    samplePalette = (media, monitor, options) => sampleMedia(media, monitor, options),
     // Bytes of GPU memory an mpv holds (src/display/gpu.js), null when unknown
     gpuMemory = pid => readGpuMemory(pid),
     // A cached copy's video stream (probeVideo in src/library/reverse.js), for the start's check of the copies
@@ -256,6 +258,8 @@ export class Daemon {
     randomizerOptions = {},
     stylesOptions = {},
     measuringOptions = {},
+    coverLevelsOptions = {},
+    veilFramesOptions = {},
     infoLabelOptions = {},
     keysOptions = {},
     monitorFallback = MONITOR_FALLBACK_MS,
@@ -380,6 +384,8 @@ export class Daemon {
     this.nowPlaying.subscribe(kind => (kind === 'cover' ? this.songPulse() : undefined));
     this.autoPreset = new AutoPreset(this, { nowPlaying: this.nowPlaying });
     this.measuring = new Measuring(this, measuringOptions);
+    this.coverLevels = new CoverLevels(this, coverLevelsOptions);
+    this.veilFrames = new VeilFrames(this, veilFramesOptions);
     this.styles = new Styles(this, stylesOptions);
     this.randomizer = new Randomizer(this, randomizerOptions);
     this.infoLabel = new InfoLabel(this, infoLabelOptions);
@@ -396,6 +402,9 @@ export class Daemon {
       lyricColorsFor: (monitor, geometry, lyricsArea, veil) => this.wallpaperColors.lyricColorsFor(monitor, geometry, lyricsArea, veil),
       onMusicDim: () => this.applyDims(),
       evenOut: () => this.dims.evenOut,
+      coverBrightness: picture => this.coverLevels.brightnessOf(picture),
+      // A page's cover is evened out (display.even_out), or none any more: follow sleeved for how bright each song's is
+      onCoverLevels: wanted => (wanted ? this.nowPlaying.use('levels') : this.nowPlaying.release('levels')),
       enqueue: fn => this.enqueue(fn),
       sleevedWatcher: followSleeved,
       onOverlays: name => this.onOverlays(name),
@@ -554,6 +563,7 @@ export class Daemon {
     this.enqueue(() => this.autoPreset.decide());
     this.randomizer.begin();
     this.measuring.begin();
+    this.veilFrames.begin();
     this.keys.begin();
     this.dims.scheduleNight();
     if (this.config.warnings?.length) this.logger.warn('Unknown config keys', { warnings: this.config.warnings });

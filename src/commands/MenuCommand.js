@@ -1790,7 +1790,7 @@ export class MenuCommand {
     }
   }
 
-  // How far wallpapers and projectM presets are evened out (display.even_out), kept as the info label is
+  // How far wallpapers, projectM presets and sleeve's covers are evened out (display.even_out), kept as the info label is
   evenEntry() {
     const percent = this.config.get().display?.even_out ?? 0;
     const step = async delta => {
@@ -1801,7 +1801,7 @@ export class MenuCommand {
       return {};
     };
     return { icon: VISUALIZER_ICONS.even, label: 'even out', detail: evenWords(percent), key: EVEN_KEY, active: percent > 0,
-      ...setting(evenWords(percent), 'takes every wallpaper and projectM preset toward the same brightness and color, this far; a veil goes over that. Shift+H and Shift+L step it'),
+      ...setting(evenWords(percent), 'takes every wallpaper and projectM preset toward the same brightness and color, and every cover toward what its look shows of a middling one, this far; a veil goes over that. Shift+H and Shift+L step it'),
       step, run: () => step(1) };
   }
 

@@ -62,6 +62,23 @@ describe('NowPlaying', () => {
     expect(heard.filter(kind => kind === 'music')).to.have.length(1);
   });
 
+  it('knows how bright the cover is from either, and where the artist\'s picture is from sleeve 0.110', async () => {
+    const now = make();
+    now.use('levels');
+    const { onMessage, onHello } = watchers[0].options;
+    onHello('0.109.0', 'tok');
+    await onMessage({ type: 'cover', key: '1', colors: { background: '#ffffff', main: [{ color: '#ffffff', share: 1 }] } });
+    await onMessage(song('spotify:1', null));
+    expect(sampled).to.deep.equal([]);
+    expect(now.coverBrightness).to.be.closeTo(1, 0.001);
+    expect(now.artistUrl()).to.equal(null);
+    onHello('0.118.0', 'tok');
+    expect(now.artistUrl()).to.match(/^http:\/\/127\.0\.0\.1:\d+\/art\/artist\?key=1&kind=background&token=tok$/);
+    now.coverWait = 1;
+    await onMessage(song('spotify:2', null));
+    expect(now.coverBrightness).to.be.closeTo(0.26, 0.01);
+  });
+
   it('has no cover for a song without one, or when sampling fails, and hears nothing while nobody uses it', async () => {
     const now = make({ sampleArt: async () => { throw new Error('404'); } });
     await now.lyricsMessage('spotify:1', true);

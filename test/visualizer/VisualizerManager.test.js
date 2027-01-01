@@ -1769,6 +1769,44 @@ describe('VisualizerManager', () => {
       await manager.stop();
     });
 
+    it('evens out the cover with each song, and gives the page its own dim back when that is off', async () => {
+      config.set('visualizer.sleeve', { background: 'cover', cover: 'sharp' });
+      let percent = 100;
+      let brightness = null;
+      const wanted = [];
+      const manager = sleeveManager({ evenOut: () => percent, coverBrightness: ({ artist }) => (artist ? 0.06 : brightness), onCoverLevels: on => wanted.push(on),
+        exec: async (file, args) => {
+          if (file === 'xdotool' && windows.has(args[2])) return `${windows.get(args[2])}\n`;
+          if (args[0] === 'ctl') { ctl.push(args.slice(2)); return ''; }
+          if (args[0] === '--version') return '0.118.0\n';
+          throw new Error('exit 1');
+        } });
+      await manager.configure();
+      await manager.sync();
+      expect(wanted).to.deep.equal([true]);
+      const entry = manager.entries.values().next().value;
+      const sent = async () => { await entry.displaying; return ctl.at(-1); };
+      brightness = 0.85;
+      manager.relevelCovers();
+      const dim = entry.coverLevel['--art-dim'];
+      expect(Number(dim)).to.be.above(0.5);
+      expect((await sent()).join(' ')).to.include(`--art-dim=${dim}`);
+      const count = ctl.length;
+      manager.relevelCovers();
+      await sent();
+      expect(ctl).to.have.length(count);
+      // A page sleeved forgot gets it too, and so does a change of the look
+      expect(manager.shownLook(entry.instance.sleeve, entry).style['--art-dim']).to.equal(dim);
+      expect(manager.sleeve.changedLook(entry.instance.sleeve, undefined, entry).style).to.deep.equal({ '--art-dim': dim });
+      // The picture of the artist is as bright as it is
+      expect(manager.sleeve.changedLook({ ...entry.instance.sleeve, background: 'artist' }, undefined, entry).style).to.deep.equal({ '--art-dim': '0' });
+      percent = 0;
+      manager.applyLevels();
+      expect((await sent()).join(' ')).to.include('--art-dim=0.25');
+      expect(wanted).to.deep.equal([true, false]);
+      await manager.stop();
+    });
+
     it('hands a veil only to sleeve, since GLava takes its environment there', async () => {
       config.set('visualizer.instances', [
         { name: 'lyrics', engine: 'sleeve', sleeve: { background: 'auto' } },

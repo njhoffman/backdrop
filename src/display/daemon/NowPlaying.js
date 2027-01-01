@@ -8,6 +8,16 @@ import { SleevedWatcher, hasLyrics, hasWordTimes } from '../../visualizer/sleeve
 const LOCAL_SLEEVED = `http://127.0.0.1:${SLEEVED_PORT}/`;
 // The first sleeve whose sleeved sends a cover's colors (the `cover` message)
 const COVER_COLORS_VERSION = [0, 58];
+// The first that serves the artist's picture
+const ARTIST_VERSION = [0, 110];
+
+// The average brightness in sleeve's colors of a cover, whose background is its average color; null without one
+function backgroundBrightness(colors) {
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(colors?.background ?? '');
+  if (!match) return null;
+  const [red, green, blue] = match.slice(1).map(part => parseInt(part, 16) / 255);
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
 // How long a new song waits for sleeve's colors of its cover before sampling it here: a sleeve page has them well
 // under a second after the song changes, and none comes while no page is open
 export const COVER_WAIT_MS = 1000;
@@ -73,6 +83,8 @@ export class NowPlaying {
     // (autoRules.imageStats, only from a sample here), or null without them
     this.coverColors = null;
     this.cover = null;
+    // How bright it is on average, 0 to 1, from either; null without one
+    this.coverBrightness = null;
   }
 
   get running() {
@@ -205,7 +217,7 @@ export class NowPlaying {
     const clusters = sleeveClusters(message.colors);
     if (typeof message.key !== 'string' || !clusters) return;
     const before = this.sleeveCover;
-    this.sleeveCover = { key: message.key, clusters };
+    this.sleeveCover = { key: message.key, clusters, brightness: backgroundBrightness(message.colors) };
     // Other colors for the same song: its cover came late or changed (sleeve 0.99.0)
     const changed = before?.key === message.key && JSON.stringify(before.clusters) !== JSON.stringify(clusters);
     if (this.coverWaiter?.key === message.key) {
@@ -224,7 +236,10 @@ export class NowPlaying {
     if (!this.running || (this.coverColors && !changed) || !this.track || this.trackKeyOf(this.track) !== track) return;
     const key = this.track;
     if (this.users.has('auto')) await this.sampleHere(key);
-    else this.coverColors = clusters;
+    else {
+      this.coverColors = clusters;
+      this.coverBrightness = this.sleeveCover?.brightness ?? null;
+    }
     if (!this.coverColors || key !== this.track) return;
     this.daemon.logger.info('Late cover colors', { song: key });
     await this.tell('cover');
@@ -269,6 +284,7 @@ export class NowPlaying {
   async sampleTheCover(key) {
     this.coverColors = null;
     this.cover = null;
+    this.coverBrightness = null;
     // Only a sleeve page sends the cover's colors: with none here (GLava taking the cover's colors) no wait for them,
     // which misses a page open in a browser tab
     if (!this.users.has('auto') && this.runsSleevePage() && versionAtLeast(this.sleevedVersion, COVER_COLORS_VERSION)) {
@@ -276,10 +292,19 @@ export class NowPlaying {
       if (key !== this.track) return;
       if (clusters) {
         this.coverColors = clusters;
+        this.coverBrightness = this.sleeveCover?.brightness ?? null;
         return;
       }
     }
     await this.sampleHere(key);
+  }
+
+  // Where sleeved serves the picture of the song's artist that its pages show (sleeve 0.110.0), or null
+  artistUrl() {
+    const track = this.track && this.trackKeyOf(this.track);
+    const base = this.route ? this.route.url : LOCAL_SLEEVED;
+    if (!track || !base || !versionAtLeast(this.sleevedVersion, ARTIST_VERSION)) return null;
+    return `${base}art/artist?key=${encodeURIComponent(track)}&kind=background${this.sleevedToken ? `&token=${encodeURIComponent(this.sleevedToken)}` : ''}`;
   }
 
   runsSleevePage() {
@@ -293,6 +318,7 @@ export class NowPlaying {
       const buffer = url ? await this.sampleArt(url) : null;
       if (!buffer) return;
       this.cover = imageStats(buffer);
+      this.coverBrightness = this.cover?.brightness ?? null;
       const pixels = [];
       for (let offset = 0; offset + 2 < buffer.length; offset += 3) pixels.push([buffer[offset], buffer[offset + 1], buffer[offset + 2]]);
       this.coverColors = mainColors(pixels);

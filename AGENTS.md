@@ -216,6 +216,8 @@ Requires Node.js 22.22.2+, 24.15+ or 26+ (`@inquirer/prompts` 10; the built-in `
   `look` in `media_tags`, kept by `refreshTags`); the limits in `LOOKS` were set on a real library.
 - **Evening out** (`src/display/evening.js`, `display.even_out`) - `Dims.applyLevel` sets mpv's `gamma` and `saturation` from an item's measure, `VisualizerManager.applyLevel`
   milkglass's `even` (0.14; before that `level`); `WallpaperColors.shownSample` gives the sample as it then shows, so a veil fits it.
+  sleeve's covers: `src/visualizer/coverLevel.js` (each look's curve was measured in sleeve's page: a new look in `SLEEVE_COVERS` needs its row there), `daemon/CoverLevels.js`,
+  `SleevePages.relevel`. `daemon/VeilFrames.js` has the worked-out veils follow a video as it plays (`cached.frame`, which only `veilFor` reads).
 - **Near duplicates** (`src/library/similar.js`) - a fingerprint per item (`fingerprints`, v18) made at import, download
   and `rescan`; `similarPairs` compares them for `doctor`. Copies are found at any size, encoding or centered crop to a
   common shape; `NEAR` was measured on a real library, so measure again before changing the hash.

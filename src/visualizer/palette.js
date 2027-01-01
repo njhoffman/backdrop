@@ -35,14 +35,18 @@ export function decode(file, args, { timeout = DECODE_TIMEOUT_MS, signal } = {})
 }
 
 // What a monitor shows of a media item, as SAMPLE_WIDTH-wide RGB: { width, height, pixels, dim }. Videos
-// are sampled a second in (or halfway through short clips), like their thumbnails.
-export async function sampleMedia(media, monitor, { exec = decode } = {}) {
+// are sampled a second in (or halfway through short clips), like their thumbnails; with at, at the last keyframe before that
+// many seconds, which decodes one frame however far in it is
+// (0.6 s of CPU for 4K H.264, 5 to 8 without -skip_frame).
+export async function sampleMedia(media, monitor, { exec = decode, at = null } = {}) {
   const region = visibleRegion(media, monitor);
   const width = SAMPLE_WIDTH;
   const height = Math.max(1, Math.round(width * monitor.height / monitor.width));
-  const seek = media.kind === 'image' ? [] : ['-ss', String(Math.min(1, (media.duration || 2) / 2))];
+  const seek = media.kind === 'image' ? [] : at !== null ? ['-skip_frame', 'nokey', '-noaccurate_seek', '-ss', String(at)] : ['-ss', String(Math.min(1, (media.duration || 2) / 2))];
   const pixels = await exec('nice', [
     '-n', '19', 'ffmpeg', '-v', 'error', ...seek, '-i', media.path, '-frames:v', '1',
+    // That keyframe lies before the time asked for, and would be dropped for it
+    ...(at !== null ? ['-fps_mode', 'passthrough', '-copyts'] : []),
     '-vf', `crop=${region.width}:${region.height}:${region.x}:${region.y},scale=${width}:${height}`,
     '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'
   ]);
