@@ -83,6 +83,20 @@ describe('InfoLabel', () => {
     await label.update();
     await label.update();
     expect(warn.callCount).to.equal(1);
+    // Drawn once X is back, with nothing changed meanwhile
+    label.windows.show = async monitor => calls.push(['show', monitor.name]);
+    said();
+    await label.update();
+    expect(said().filter(([kind]) => kind === 'show')).to.have.length(2);
+  });
+
+  it('shows the label again when its connection to X went', async () => {
+    daemon.config.set('display.info_label', 'always');
+    await label.update();
+    said();
+    label.windows.onLost();
+    await label.updating;
+    expect(said().filter(([kind]) => kind === 'show')).to.deep.equal([['show', 'DP-1'], ['show', 'DP-2']]);
   });
 
   describe('with the numbers', () => {
@@ -114,7 +128,7 @@ describe('InfoLabel', () => {
       expect(lines()).to.deep.equal([['preset lyrics', 'fps 60 lyrics', 'cpu 50%']]);
       rates = new Map();
       await clock.tickAsync(3000);
-      expect(lines()).to.deep.equal([['preset lyrics', 'fps still', 'cpu 50%']]);
+      expect(lines()).to.deep.equal([['preset lyrics', 'fps 0', 'cpu 50%']]);
       daemon.config.set('display.info_label', 'off');
       await label.update();
       said();
@@ -204,15 +218,27 @@ describe('InfoLabel', () => {
       const wide = await renderLabel([['preset', 'ring'], ['fps', '60 lyrics, 30 wallpaper and more']], monitor);
       await windows.update(monitor, wide);
       const after = run('xwininfo', '-id', String(id));
+      const ids = windows.x.client.display.rsrc_id;
+      for (let time = 0; time < 5; time++) await windows.update(monitor, time % 2 ? image : wide);
+      await windows.show(monitor, wide);
+      await windows.show(monitor, wide);
+      const taken = windows.x.client.display.rsrc_id - ids;
+      let lost = 0;
+      windows.onLost = () => { lost++; };
+      windows.x.client.terminate();
+      for (let time = 0; time < 50 && !lost; time++) await new Promise(resolve => setTimeout(resolve, 20));
+      await windows.show(monitor, wide);
       await windows.hide('V', { fade: true });
       const left = run('xwininfo', '-root', '-tree').includes('backdrop info label');
-      console.log(JSON.stringify({ info, after, wide: wide.width, mark, left, open: Boolean(windows.x), right: image.width + image.margin, bottom: image.height + image.margin }));`;
-    const { stdout } = await exec('xvfb-run', ['-a', '-s', '-screen 0 1280x720x24', process.execPath, '--input-type=module', '-e', script], { timeout: 25000 });
+      console.log(JSON.stringify({ info, after, taken, lost, wide: wide.width, mark, left, open: Boolean(windows.x), right: image.width + image.margin, bottom: image.height + image.margin }));`;
+    const { stdout } = await exec('xvfb-run', ['-a', '-s', '-screen 0 1280x720x24 -noreset', process.execPath, '--input-type=module', '-e', script], { timeout: 25000 });
     const result = JSON.parse(stdout);
     expect(result.info).to.include('IsViewable').and.to.match(new RegExp(`Absolute upper-left X: +${1280 - result.right}\\n`)).and.to.match(new RegExp(`Absolute upper-left Y: +${720 - result.bottom}\\n`));
     expect(result.after).to.include(`Width: ${result.wide}\n`).and.to.include(`Absolute upper-left X:  ${1280 - result.wide - (result.right - Number(/Width: (\d+)/.exec(result.info)[1]))}\n`);
     expect(result.mark).to.include('"above"');
-    expect(result).to.include({ left: false, open: false });
+    // The ids are used again: one more for the window that shows while the old one still does
+    expect(result.taken).to.be.at.most(1);
+    expect(result).to.include({ left: false, open: false, lost: 1 });
   });
 
   it('fails clearly when ffmpeg cannot draw', async () => {

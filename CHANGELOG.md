@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.128.1] - 2026-12-31
+
+### Fixed
+
+- The info label comes back after a lost connection to the X server or a failed draw, and keeps working however long the
+  daemon runs.
+
 ## [3.128.0] - 2026-12-31
 
 ### Added

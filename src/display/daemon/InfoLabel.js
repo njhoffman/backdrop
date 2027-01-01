@@ -26,6 +26,12 @@ export class InfoLabel {
     this.shown = new Map();
     this.numbers = { fps: new Map(), cpu: null, gpu: null };
     this.ticking = null;
+    // The labels' windows went with their connection to X: shown again
+    windows.onLost = () => {
+      for (const name of this.shown.keys()) this.said.delete(name);
+      this.shown.clear();
+      this.update();
+    };
     // What each monitor's label says, shown or not, and the timers that take it away
     this.said = new Map();
     this.timers = new Map();
@@ -66,10 +72,14 @@ export class InfoLabel {
       const first = !this.said.has(monitor.name) && !switched;
       if (said === this.said.get(monitor.name) && !switched) continue;
       if (!lines.length) await this.drop(monitor.name);
-      this.said.set(monitor.name, said);
-      if (!lines.length || (mode === 'change' && first)) continue;
+      if (!lines.length || (mode === 'change' && first)) {
+        this.said.set(monitor.name, said);
+        continue;
+      }
       const image = await this.render([...lines, ...(stats ? this.statsOn(monitor.name) : [])], monitor);
       await this.windows.show(monitor, image);
+      // Only now: one that failed is tried again
+      this.said.set(monitor.name, said);
       this.shown.set(monitor.name, { monitor, lines, width: image.width });
       await daemon.visualizers.restack?.(monitor.name, { scan: true });
       clearTimeout(this.timers.get(monitor.name));
@@ -131,7 +141,7 @@ export class InfoLabel {
     const { fps, cpu, gpu } = this.numbers;
     const layers = this.layersOn(name).filter(layer => fps.get(layer.window));
     const percent = value => (value === null ? '…' : `${value}%`);
-    return [['fps', layers.map(layer => `${fps.get(layer.window)} ${layer.name}`).join('  ') || (this.measured ? 'still' : '…')],
+    return [['fps', layers.map(layer => `${fps.get(layer.window)} ${layer.name}`).join('  ') || (this.measured ? '0' : '…')],
       ['cpu', percent(cpu)], ...(gpu === null && this.measured ? [] : [['gpu', percent(gpu)]])];
   }
 

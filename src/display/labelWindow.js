@@ -125,6 +125,8 @@ const FADE_MS = 500;
 export class LabelWindows {
   constructor({ sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
     this.sleep = sleep;
+    // Called when the connection goes, and every window with it, without close
+    this.onLost = () => {};
     this.x = null;
     this.windows = new Map();
     // The size of each window, by its id
@@ -146,7 +148,9 @@ export class LabelWindows {
       const x = new X11(client, screen.root);
       await x.check('the label\'s colormap');
       client.on('end', () => {
-        if (this.x === x) Object.assign(this, { x: null, windows: new Map(), sizes: new Map() });
+        if (this.x !== x) return;
+        Object.assign(this, { x: null, windows: new Map(), sizes: new Map() });
+        this.onLost();
       });
       Object.assign(this, { x, root: screen.root, visual, colormap, shape, atom });
     } catch (error) {
@@ -155,7 +159,8 @@ export class LabelWindows {
     }
   }
 
-  // The picture is the window's background, so the server draws it again by itself whenever it must
+  // The picture is the window's background, so the server draws it again by itself whenever it must. Answers the ids it
+  // used, for release once the server has taken the requests: a client has a fixed number, and a label lasts for weeks
   paint(id, { width, height, data }) {
     const { client } = this.x;
     const pixmap = client.AllocID();
@@ -166,6 +171,11 @@ export class LabelWindows {
     client.ChangeWindowAttributes(id, { backgroundPixmap: pixmap });
     client.FreeGC(gc);
     client.FreePixmap(pixmap);
+    return [gc, pixmap];
+  }
+
+  release(client, ids) {
+    for (const id of ids) client.ReleaseID(id);
   }
 
   // Another picture in the window a monitor has, which keeps its place among the others; nothing without one
@@ -174,7 +184,7 @@ export class LabelWindows {
     if (!id || !this.x) return;
     const { client } = this.x;
     const { width, height, margin } = image;
-    this.paint(id, image);
+    const used = this.paint(id, image);
     const size = `${width}x${height}`;
     if (this.sizes.get(id) !== size) {
       client.ConfigureWindow(id, { x: monitor.x + monitor.width - width - margin, y: monitor.y + monitor.height - height - margin, width, height });
@@ -182,6 +192,7 @@ export class LabelWindows {
     }
     client.ClearArea(id, 0, 0, 0, 0, 0);
     await this.x.check('drawing the label again');
+    this.release(client, used);
   }
 
   // Shows a picture at the bottom right of a monitor, in place of the one there
@@ -194,7 +205,7 @@ export class LabelWindows {
     const place = { x: monitor.x + monitor.width - width - margin, y: monitor.y + monitor.height - height - margin };
     client.CreateWindow(id, this.root, place.x, place.y, width, height, 0, DEPTH, WINDOW.inputOutput, this.visual,
       { colormap: this.colormap, borderPixel: 0, backgroundPixel: 0, overrideRedirect: 1 });
-    this.paint(id, image);
+    const used = this.paint(id, image);
     client.ChangeProperty(WINDOW.replace, id, WINDOW.wmName, WINDOW.string, 8, 'backdrop info label');
     client.ChangeProperty(WINDOW.replace, id, this.atom, WINDOW.string, 8, 'above');
     // No clicks: they go to what is under it
@@ -205,6 +216,7 @@ export class LabelWindows {
     client.MapWindow(id);
     if (old) client.DestroyWindow(old);
     await this.x.check('showing the label');
+    this.release(client, [...used, ...(old ? [old] : [])]);
     this.windows.set(monitor.name, id);
     this.sizes.delete(old);
     this.sizes.set(id, `${width}x${height}`);
