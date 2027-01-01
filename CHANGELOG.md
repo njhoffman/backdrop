@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.129.0] - 2026-12-31
+
+### Added
+
+- The info label also shows how full the graphics card's memory is (NVIDIA and AMD cards).
+
+### Changed
+
+- The info label's first line is the processor, the graphics card and its memory, marked with icons (words without a Nerd
+  Font installed). Each frame rate has a line of its own, the numbers aligned and the names dimmed.
+
 ## [3.128.1] - 2026-12-31
 
 ### Fixed

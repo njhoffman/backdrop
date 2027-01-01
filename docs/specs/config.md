@@ -111,7 +111,7 @@ display:
   info_label: off          # names the preset, visualizer gallery look and lyrics look selected at the bottom right of
                            # each monitor: off, change (for info_label_seconds whenever one changes) or always
   info_label_seconds: 8    # 1 to 600
-  info_label_stats: true   # under the looks: frames a second the wallpaper and visualizers draw, and the CPU and GPU in use
+  info_label_stats: true   # also CPU, GPU and GPU memory in use, and the frames a second the wallpaper and visualizers draw
   notify: commands         # notify-send on media changes: commands (navigation commands), all (every load
                            #   by the daemon, including automatic advances) or off
   notify_actions: true     # Keep and Skip buttons on the notification for what plays, rating it on that monitor

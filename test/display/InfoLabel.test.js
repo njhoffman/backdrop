@@ -3,7 +3,7 @@ import sinon from 'sinon';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { InfoLabel } from '../../src/display/daemon/InfoLabel.js';
-import { labelImage, labelSizes, renderLabel, textArguments } from '../../src/display/labelWindow.js';
+import { findIconFont, labelImage, labelSizes, renderLabel, textArguments } from '../../src/display/labelWindow.js';
 import { lyricLookChanges, lyricLooks } from '../../src/visualizer/lyricLooks.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
 import { canRun } from '../helpers/require.js';
@@ -24,7 +24,7 @@ describe('InfoLabel', () => {
     };
     label = new InfoLabel(daemon, {
       windows: { show: async monitor => calls.push(['show', monitor.name]), hide: async (name, { fade = false } = {}) => calls.push(['hide', name, fade]), close: async () => calls.push(['close']) },
-      render: async lines => { calls.push(['lines', ...lines.map(line => line.join(' '))]); return {}; }, glavaVersion: async () => '1.49.1', gallery: async () => []
+      render: async lines => { calls.push(['lines', ...lines.map(line => line.map(part => (part && typeof part === 'object' ? Object.entries(part).flat().join(' ') : part)).join(' '))]); return {}; }, glavaVersion: async () => '1.49.1', gallery: async () => []
     });
   });
   afterEach(() => {
@@ -109,7 +109,7 @@ describe('InfoLabel', () => {
       daemon.monitors.delete('DP-2');
       daemon.screenOn = () => ({ window: 1 });
       daemon.visualizers.entries = new Map([['a', { window: 2, monitor: MONITORS[0], instance: { name: 'lyrics@DP-1' } }], ['b', { window: 3, monitor: MONITORS[1], instance: { name: 'main' } }]]);
-      usage = { cpu: 12, gpu: 40 };
+      usage = { cpu: 12, gpu: 40, memory: 44 };
       rates = new Map([[1, 30], [2, 60]]);
       label.usage = { read: async () => ({ ...usage }) };
       label.frames = async windows => { calls.push(['frames', ...windows]); return rates; };
@@ -118,17 +118,17 @@ describe('InfoLabel', () => {
 
     it('says what each window draws and how busy the machine is, anew every few seconds in the same window', async () => {
       await label.update();
-      expect(lines()).to.deep.equal([['preset lyrics', 'fps …', 'cpu …', 'gpu …']]);
+      expect(lines()).to.deep.equal([['usage cpu … gpu … memory …', 'preset lyrics', 'fps … ']]);
       await clock.tickAsync(0);
-      expect(said()).to.deep.equal([['frames', 1, 2], ['lines', 'preset lyrics', 'fps 30 wallpaper  60 lyrics', 'cpu 12%', 'gpu 40%'], ['update', 'DP-1']]);
+      expect(said()).to.deep.equal([['frames', 1, 2], ['lines', 'usage cpu 12% gpu 40% memory 44%', 'preset lyrics', 'fps 30 wallpaper', ' 60 lyrics'], ['update', 'DP-1']]);
       // A still picture under a page; no card that can tell
       rates = new Map([[1, 0], [2, 60]]);
-      usage = { cpu: 50, gpu: null };
+      usage = { cpu: 50, gpu: null, memory: null };
       await clock.tickAsync(3000);
-      expect(lines()).to.deep.equal([['preset lyrics', 'fps 60 lyrics', 'cpu 50%']]);
+      expect(lines()).to.deep.equal([['usage cpu 50%', 'preset lyrics', 'fps 60 lyrics']]);
       rates = new Map();
       await clock.tickAsync(3000);
-      expect(lines()).to.deep.equal([['preset lyrics', 'fps 0', 'cpu 50%']]);
+      expect(lines()).to.deep.equal([['usage cpu 50%', 'preset lyrics', 'fps 0 ']]);
       daemon.config.set('display.info_label', 'off');
       await label.update();
       said();
@@ -170,12 +170,12 @@ describe('InfoLabel', () => {
     });
   });
 
-  it('draws only the lines not drawn before, no narrower than asked', async () => {
+  it('draws only the pieces not drawn before, no narrower than asked', async () => {
     const asked = [];
     const draw = async args => {
       const graph = args[args.indexOf('-i') + 1];
       const [, width, height] = /s=(\d+)x(\d+)/.exec(graph).map(Number);
-      asked.push(graph.match(/drawtext/g).length / 2);
+      asked.push(graph.match(/drawtext=/g).length);
       const rgba = Buffer.alloc(width * height * 4);
       for (let y = 0; y < height; y++) rgba.fill(255, (y * width + 99) * 4, (y * width + 100) * 4);
       return rgba;
@@ -184,13 +184,48 @@ describe('InfoLabel', () => {
     const first = await renderLabel([['preset', 'ring'], ['cpu', '4%']], MONITORS[0], { draw, drawn });
     const again = await renderLabel([['preset', 'ring'], ['cpu', '5%']], MONITORS[0], { draw, drawn, minWidth: 400 });
     const back = await renderLabel([['preset', 'ring'], ['cpu', '4%']], MONITORS[0], { draw, drawn });
-    expect(asked).to.deep.equal([2, 1]);
-    expect([first.width, again.width]).to.deep.equal([100 + 2 * labelSizes(MONITORS[0]).pad, 400]);
+    expect(asked).to.deep.equal([4, 1]);
+    const { column, pad } = labelSizes(MONITORS[0]);
+    expect([first.width, again.width]).to.deep.equal([column + 100 + 2 * pad, 400]);
     expect(back.data.equals(first.data)).to.equal(true);
   });
 
+  it('marks the figures with icons of a Nerd Font, in words without one, and ends the frame rates in one column', async () => {
+    const sizes = labelSizes(MONITORS[0]);
+    // Every piece drawn as a block 10 wide, in a shade of its own
+    const graphs = [];
+    const draw = async args => {
+      const graph = args[args.indexOf('-i') + 1];
+      graphs.push(graph);
+      const [, width, height] = /s=(\d+)x(\d+)/.exec(graph).map(Number);
+      const rgba = Buffer.alloc(width * height * 4);
+      for (let y = 0; y < height; y++) rgba.fill(255, y * width * 4, (y * width + (/text='100'/.test(graph) && y < sizes.line ? 30 : 10)) * 4);
+      return rgba;
+    };
+    const usage = ['usage', { cpu: '5%', memory: '44%' }];
+    await renderLabel([usage], MONITORS[0], { draw, drawn: new Map(), icons: async () => '/fonts/Nerd.ttf' });
+    await renderLabel([usage], MONITORS[0], { draw, drawn: new Map(), icons: async () => null });
+    expect(graphs[0]).to.include("fontfile='/fonts/Nerd.ttf'").and.to.include("text='\u{f4bc}'").and.to.not.include("text='cpu'");
+    expect(graphs[1]).to.include("text='cpu'").and.to.include("text='memory'").and.to.not.include('fontfile');
+    const rates = await renderLabel([[null, '100', ''], [null, '9', '']], MONITORS[0], { draw, drawn: new Map() });
+    // The text's pixels are white, the backing's are not
+    const ends = [0, 1].map(row => {
+      const y = sizes.pad + row * sizes.line + 1;
+      const white = [...Array(rates.width).keys()].filter(x => rates.data[(y * rates.width + x) * 4] === 255);
+      return [white.length, sizes.pad + sizes.number - white[0]];
+    });
+    expect(ends[0][1]).to.equal(30);
+    expect(ends[1][1]).to.equal(10);
+  });
+
+  it('finds the icon font, and no font that only stands in for it', async () => {
+    expect(await findIconFont(async () => 'FiraCode Nerd Font|/f/Fira.ttf')).to.equal('/f/Fira.ttf');
+    expect(await findIconFont(async () => 'AR PL UKai HK|/f/ukai.ttc')).to.equal(null);
+    expect(await findIconFont(async () => { throw new Error('no fc-match'); })).to.equal(null);
+  });
+
   it('keeps a name from ending its filter, and cuts the picture to the text on a rounded backing', () => {
-    const { args } = textArguments([['preset', "a:b',c\\%{n}"]], labelSizes(MONITORS[0]));
+    const { args } = textArguments([{ text: "a:b',c\\%{n}", color: '0xffffff' }], labelSizes(MONITORS[0]));
     const graph = args[args.indexOf('-i') + 1];
     expect(graph).to.include("text='a\\:b’,c/%{n}'").and.to.include('expansion=none');
     const rgba = Buffer.alloc(10 * 2 * 4);
@@ -215,7 +250,7 @@ describe('InfoLabel', () => {
       const id = await windows.show(monitor, image);
       const info = run('xwininfo', '-id', String(id));
       const mark = run('xprop', '-id', String(id), '_BACKDROP_OVERLAY');
-      const wide = await renderLabel([['preset', 'ring'], ['fps', '60 lyrics, 30 wallpaper and more']], monitor);
+      const wide = await renderLabel([['preset', 'ring'], ['lyrics', 'a look with quite a long name of its own']], monitor);
       await windows.update(monitor, wide);
       const after = run('xwininfo', '-id', String(id));
       const ids = windows.x.client.display.rsrc_id;

@@ -15,6 +15,9 @@ export function parseCpuTimes(text) {
   return { busy, total: busy + idle + wait };
 }
 
+// A percentage from two numbers, null without a whole
+const share = (part, whole) => (whole > 0 && part >= 0 ? Math.min(100, Math.round(part / whole * 100)) : null);
+
 // The share of the time between two readings that was busy, in whole percent; null when none went by
 export function busyPercent(before, after) {
   const total = after.total - before.total;
@@ -23,7 +26,8 @@ export function busyPercent(before, after) {
 
 // How busy the processor and graphics card are, each reading covering the time since the one before. The card is the one
 // the screen starts on (boot_vga): a laptop's other one stays asleep. amdgpu reports a percentage, nvidia through
-// nvidia-smi; i915 only how long the card slept (RC6), so there it is the share of the time it was awake.
+// nvidia-smi; i915 only how long the card slept (RC6), so there it is the share of the time it was awake,
+// and it has no memory of its own.
 export class Usage {
   constructor({ readFile = file => fs.readFile(file, 'utf8'), readDir = dir => fs.readdir(dir), readLink = file => fs.readlink(file), now = () => performance.now(), exec } = {}) {
     Object.assign(this, { readFile, readDir, readLink, now });
@@ -34,10 +38,10 @@ export class Usage {
     this.slept = null;
   }
 
-  // { cpu, gpu } in percent, null for one that is not known (yet)
+  // { cpu, gpu, memory } in percent, memory the card's own in use; null for one that is not known (yet)
   async read() {
-    const [cpu, gpu] = await Promise.all([this.readCpu().catch(() => null), this.readGpu().catch(() => null)]);
-    return { cpu, gpu };
+    const [cpu, card] = await Promise.all([this.readCpu().catch(() => null), this.readGpu().catch(() => null)]);
+    return { cpu, gpu: card?.gpu ?? null, memory: card?.memory ?? null };
   }
 
   async readCpu() {
@@ -64,15 +68,20 @@ export class Usage {
     const { card } = this;
     if (!card) return null;
     const percent = text => (/^\s*\d+/.test(text) ? Math.min(100, Number.parseInt(text, 10)) : null);
-    if (card.driver === 'amdgpu') return percent(await this.readFile(path.join(card.device, 'gpu_busy_percent')));
+    if (card.driver === 'amdgpu') {
+      const [busy, used, total] = await Promise.all(['gpu_busy_percent', 'mem_info_vram_used', 'mem_info_vram_total']
+        .map(name => this.readFile(path.join(card.device, name)).catch(() => '')));
+      return { gpu: percent(busy), memory: share(Number.parseInt(used, 10), Number.parseInt(total, 10)) };
+    }
     if (card.driver === 'nvidia') {
-      return percent(await this.exec('nvidia-smi', ['-i', card.slot, '--query-gpu=utilization.gpu', '--format=csv,noheader,nounits']));
+      const [busy, used, total] = (await this.exec('nvidia-smi', ['-i', card.slot, '--query-gpu=utilization.gpu,memory.used,memory.total', '--format=csv,noheader,nounits'])).split(',');
+      return { gpu: percent(busy), memory: share(Number.parseInt(used, 10), Number.parseInt(total, 10)) };
     }
     if (card.driver !== 'i915') return null;
     const slept = { ms: Number(await this.readFile(path.join(DRM, card.name, 'gt/gt0/rc6_residency_ms'))), at: this.now() };
     const before = this.slept;
     this.slept = slept;
-    return before && busyPercent({ busy: before.at - before.ms, total: before.at }, { busy: slept.at - slept.ms, total: slept.at });
+    return before && { gpu: busyPercent({ busy: before.at - before.ms, total: before.at }, { busy: slept.at - slept.ms, total: slept.at }) };
   }
 }
 

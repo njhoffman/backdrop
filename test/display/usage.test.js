@@ -27,15 +27,15 @@ describe('usage', () => {
     expect(busyPercent({ busy: 30, total: 100 }, { busy: 80, total: 200 })).to.equal(50);
     expect(busyPercent({ busy: 30, total: 100 }, { busy: 30, total: 100 })).to.equal(null);
     const usage = machine({ '/proc/stat': ['cpu 10 0 0 90 0 0 0 0', 'cpu 35 0 0 165 0 0 0 0'] }, {});
-    expect(await usage.read()).to.deep.equal({ cpu: null, gpu: null });
-    expect(await usage.read()).to.deep.equal({ cpu: 25, gpu: null });
+    expect(await usage.read()).to.deep.equal({ cpu: null, gpu: null, memory: null });
+    expect(await usage.read()).to.deep.equal({ cpu: 25, gpu: null, memory: null });
   });
 
   it('asks the card the screen starts on, by its driver, and leaves the other asleep', async () => {
     const at = card => `/sys/class/drm/${card}/device`;
     const links = { [`${at('card0')}/driver`]: '../nvidia', [at('card0')]: '../../0000:01:00.0', [`${at('card1')}/driver`]: '../i915', [at('card1')]: '../../0000:00:02.0' };
     const asked = [];
-    const smi = async (file, args) => { asked.push([file, ...args]); return '42\n'; };
+    const smi = async (file, args) => { asked.push([file, ...args]); return '42, 1024, 4096\n'; };
     const sleep = '/sys/class/drm/card1/gt/gt0/rc6_residency_ms';
     let time = 1000;
     const laptop = machine({ [`${at('card1')}/boot_vga`]: '1', [sleep]: ['500\n', '1250\n'] }, links, { exec: smi, now: () => time });
@@ -43,11 +43,12 @@ describe('usage', () => {
     time = 2000;
     expect((await laptop.read()).gpu, 'awake 250 of 1000 ms').to.equal(25);
     expect(asked).to.deep.equal([]);
-    expect((await machine({ [`${at('card0')}/boot_vga`]: '1' }, links, { exec: smi }).read()).gpu).to.equal(42);
+    expect((await machine({ [`${at('card0')}/boot_vga`]: '1' }, links, { exec: smi }).read())).to.deep.equal({ cpu: null, gpu: 42, memory: 25 });
     expect(asked[0]).to.include.members(['nvidia-smi', '0000:01:00.0']);
-    expect((await machine({ [`${at('card0')}/boot_vga`]: '1' }, links, { exec: async () => '[N/A]' }).read()).gpu).to.equal(null);
+    expect((await machine({ [`${at('card0')}/boot_vga`]: '1' }, links, { exec: async () => '[N/A], [N/A], [N/A]' }).read())).to.deep.equal({ cpu: null, gpu: null, memory: null });
     links[`${at('card0')}/driver`] = '../amdgpu';
-    expect((await machine({ [`${at('card0')}/boot_vga`]: '1', [`${at('card0')}/gpu_busy_percent`]: '7\n' }, links).read()).gpu).to.equal(7);
+    expect((await machine({ [`${at('card0')}/boot_vga`]: '1', [`${at('card0')}/gpu_busy_percent`]: '7\n' }, links).read())).to.deep.equal({ cpu: null, gpu: 7, memory: null });
+    expect((await machine({ [`${at('card0')}/boot_vga`]: '1', [`${at('card0')}/gpu_busy_percent`]: '7\n', [`${at('card0')}/mem_info_vram_used`]: '300\n', [`${at('card0')}/mem_info_vram_total`]: '400\n' }, links).read()).memory).to.equal(75);
   });
 
   it('counts the frames a window draws on a real X server, none for a still one, and leaves out one that is gone', async function () {

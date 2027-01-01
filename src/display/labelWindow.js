@@ -1,12 +1,16 @@
 import { execFile } from 'node:child_process';
 import { bounded, connect, closeClient, OVERLAY_PROPERTY, X11 } from './x11.js';
 
-// The info label's drawing (src/display/daemon/InfoLabel.js): lines of text drawn by ffmpeg, cut to their size on a dark
+// The info label's drawing (src/display/daemon/InfoLabel.js): pieces of text drawn by ffmpeg, set out in lines on a dark
 // rounded backing, and shown in a window of backdrop's own, one per monitor. The window is marked as an overlay, so the
 // daemon stacks it right above the visualizers and below every other window, and takes no clicks.
 
-const KIND_COLOR = '0x9aa4b2';
-const NAME_COLORS = { preset: '0xffd166', visualizer: '0x5ff4ff', lyrics: '0xff8fd8', fps: '0x9ee6a0', cpu: '0x9ee6a0', gpu: '0x9ee6a0' };
+const DIM_COLOR = '0x9aa4b2';
+const NOTE_COLOR = '0x727d8c';
+const NUMBER_COLOR = '0x9ee6a0';
+const NAME_COLORS = { preset: '0xffd166', visualizer: '0x5ff4ff', lyrics: '0xff8fd8' };
+// What the machine's figures are marked with: a glyph of a Nerd Font, or the word without one installed
+const ICONS = { cpu: '\u{f4bc}', gpu: '\u{f08ae}', memory: '\u{f061a}' };
 const BACKING = { red: 10, green: 13, blue: 18, alpha: 0.62 };
 const RENDER_TIMEOUT_MS = 15_000;
 const BYTES = 4;
@@ -14,21 +18,53 @@ const BYTES = 4;
 // The sizes for a monitor: text that reads the same on any height (20 px on 1440)
 export function labelSizes(monitor) {
   const font = Math.max(12, Math.round(monitor.height / 72));
-  return { font, line: Math.round(font * 1.5), pad: Math.round(font * 0.75), radius: Math.round(font * 0.6), margin: Math.round(font * 1.2), column: Math.round(font * 5.4) };
+  return { font, line: Math.round(font * 1.5), pad: Math.round(font * 0.75), radius: Math.round(font * 0.6), margin: Math.round(font * 1.2), column: Math.round(font * 5.4),
+    // Where the numbers of the frame rates end, how far apart two pieces stand, and the room for a figure after its icon
+    number: Math.round(font * 6.6), gap: Math.round(font * 0.5), figure: Math.round(font * 3.4) };
 }
 
 // A drawtext value as its filter takes it: no quote can end it, and a colon ends no option
 const filterText = text => `'${String(text).replace(/[\0-\x1f]/g, ' ').replace(/\\/g, '/').replace(/'/g, '’').replace(/:/g, '\\:')}'`;
 
-// ffmpeg's arguments to draw lines ([kind, name]) as raw RGBA, white space and all, on a transparent canvas
-export function textArguments(lines, sizes) {
-  const canvas = { width: sizes.font * 60, height: sizes.line * lines.length };
-  const draw = (text, x, row, color) => `drawtext=expansion=none:font=Sans:fontsize=${sizes.font}:fontcolor=${color}:x=${x}:y=${row * sizes.line}+(${sizes.line}-${sizes.font})/2-${Math.round(sizes.font / 6)}:y_align=font:text=${filterText(text)}`;
-  const filters = lines.flatMap(([kind, name], row) => [draw(kind, 0, row, KIND_COLOR), draw(name, sizes.column, row, NAME_COLORS[kind] ?? '0xffffff')]);
+// ffmpeg's arguments to draw pieces of text ({ text, color, font }, font a file or none for Sans), one under another, as raw
+// RGBA on a transparent canvas
+export function textArguments(pieces, sizes) {
+  const canvas = { width: sizes.font * 60, height: sizes.line * pieces.length };
+  // A glyph of an icon font is centered by its own height, text by its font's
+  const filters = pieces.map(({ text, color, font }, row) => `drawtext=expansion=none:${font
+    ? `fontfile=${filterText(font)}:fontsize=${Math.round(sizes.font * 1.15)}:y=${row * sizes.line}+(${sizes.line}-text_h)/2`
+    : `font=Sans:fontsize=${sizes.font}:y=${row * sizes.line}+(${sizes.line}-${sizes.font})/2-${Math.round(sizes.font / 6)}:y_align=font`}:fontcolor=${color}:x=0:text=${filterText(text)}`);
   return {
     ...canvas,
     args: ['-v', 'error', '-f', 'lavfi', '-i', `color=c=black@0:s=${canvas.width}x${canvas.height},format=rgba,${filters.join(',')}`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-']
   };
+}
+
+// The file of an installed Nerd Font with the icons, or null
+export const findIconFont = (run = (file, args) => new Promise((resolve, reject) => {
+  execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+})) => run('fc-match', ['-f', '%{family}|%{file}', `:charset=${ICONS.gpu.codePointAt(0).toString(16)}`])
+  // fc-match always names a font, whether or not it has the glyph
+  .then(text => (/Nerd Font|\bNF\b/.test(text.split('|')[0]) ? text.split('|')[1]?.trim() || null : null), () => null);
+let iconFont;
+
+// The pieces each line is made of, each with the x it starts at (or, for right, ends at) or null to follow the one before:
+// [kind, name] a look's; ['fps', number, name] a frame rate, its number ending where the others' do and the name dimmed (kind
+// null under the first); ['usage', { cpu, gpu, memory }] the machine's figures after their icons, each in a room of its own
+function piecesOf(line, sizes, font) {
+  const [kind, value, note] = line;
+  if (kind === 'usage') {
+    let x = 0;
+    return Object.entries(value).flatMap(([name, figure]) => {
+      const mark = font ? { text: ICONS[name], color: DIM_COLOR, font, x } : { text: name, color: DIM_COLOR, x };
+      const at = x + (font ? Math.round(sizes.font * 1.6) : Math.round(sizes.font * (name.length * 0.62 + 0.5)));
+      x = at + sizes.figure;
+      return [mark, { text: figure, color: NUMBER_COLOR, x: at }];
+    });
+  }
+  const label = kind ? [{ text: kind, color: DIM_COLOR, x: 0 }] : [];
+  if (note === undefined) return [...label, { text: value, color: NAME_COLORS[kind] ?? NUMBER_COLOR, x: sizes.column }];
+  return [...label, { text: value, color: NUMBER_COLOR, x: sizes.number, right: true }, { text: note, color: NOTE_COLOR, x: sizes.number + sizes.gap }];
 }
 
 const drawWithFfmpeg = args => new Promise((resolve, reject) => {
@@ -72,13 +108,13 @@ export function labelImage(rgba, canvas, { pad, radius }, minWidth = 0) {
   return { width, height, data };
 }
 
-// Lines drawn before, cut to their text, the one used longest ago first: the numbers come round again every few seconds,
+// Pieces drawn before, cut to their text, the one used longest ago first: the numbers come round again every few seconds,
 // and starting ffmpeg for each would cost more than all the measuring
-const drawnLines = new Map();
-const DRAWN_LINES = 400;
+const drawnPieces = new Map();
+const DRAWN_PIECES = 400;
 
-// A drawn line's pixels up to its last column with anything in it
-function cutLine(rgba, width, height) {
+// A drawn piece's pixels up to its last column with anything in it
+function cutPiece(rgba, width, height) {
   let last = 0;
   for (let y = 0; y < height; y++) {
     for (let x = width - 1; x > last; x--) {
@@ -90,29 +126,30 @@ function cutLine(rgba, width, height) {
   return { width: last + 1, data };
 }
 
-export async function renderLabel(lines, monitor, { draw = drawWithFfmpeg, minWidth = 0, drawn = drawnLines } = {}) {
+// The label's picture from its lines (piecesOf)
+export async function renderLabel(lines, monitor, { draw = drawWithFfmpeg, minWidth = 0, drawn = drawnPieces, icons = findIconFont } = {}) {
   const sizes = labelSizes(monitor);
-  const keyOf = line => JSON.stringify([sizes.font, ...line]);
-  const missing = [...new Map(lines.filter(line => !drawn.has(keyOf(line))).map(line => [keyOf(line), line])).values()];
-  const made = new Map();
+  if (icons === findIconFont) iconFont ??= findIconFont();
+  const font = lines.some(([kind]) => kind === 'usage') ? await (icons === findIconFont ? iconFont : icons()) : null;
+  const pieces = lines.flatMap((line, row) => piecesOf(line, sizes, font).map(piece => ({ ...piece, row, key: JSON.stringify([sizes.font, piece.color, piece.font, piece.text]) })));
+  const missing = [...new Map(pieces.filter(piece => !drawn.has(piece.key)).map(piece => [piece.key, piece])).values()];
   if (missing.length) {
     const { args, width } = textArguments(missing, sizes);
     const rgba = await draw(args);
-    missing.forEach((line, row) => made.set(keyOf(line), cutLine(rgba.subarray(row * sizes.line * width * BYTES), width, sizes.line)));
+    missing.forEach((piece, row) => drawn.set(piece.key, cutPiece(rgba.subarray(row * sizes.line * width * BYTES), width, sizes.line)));
   }
-  const rows = lines.map(line => {
-    const key = keyOf(line);
-    const row = made.get(key) ?? drawn.get(key);
-    drawn.delete(key);
-    drawn.set(key, row);
-    return row;
+  const placed = pieces.map(piece => {
+    const picture = drawn.get(piece.key);
+    drawn.delete(piece.key);
+    drawn.set(piece.key, picture);
+    return { picture, row: piece.row, x: Math.max(0, piece.right ? piece.x - picture.width : piece.x) };
   });
-  while (drawn.size > DRAWN_LINES) drawn.delete(drawn.keys().next().value);
-  const canvas = { width: Math.max(...rows.map(row => row.width)), height: sizes.line * lines.length };
+  while (drawn.size > DRAWN_PIECES) drawn.delete(drawn.keys().next().value);
+  const canvas = { width: Math.max(...placed.map(({ picture, x }) => x + picture.width)), height: sizes.line * lines.length };
   const text = Buffer.alloc(canvas.width * canvas.height * BYTES);
-  rows.forEach((row, index) => {
-    for (let y = 0; y < sizes.line; y++) row.data.copy(text, (index * sizes.line + y) * canvas.width * BYTES, y * row.width * BYTES, (y + 1) * row.width * BYTES);
-  });
+  for (const { picture, row, x } of placed) {
+    for (let y = 0; y < sizes.line; y++) picture.data.copy(text, ((row * sizes.line + y) * canvas.width + x) * BYTES, y * picture.width * BYTES, (y + 1) * picture.width * BYTES);
+  }
   return { ...labelImage(text, canvas, sizes, minWidth), margin: sizes.margin };
 }
 

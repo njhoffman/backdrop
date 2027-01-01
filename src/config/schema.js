@@ -173,7 +173,7 @@ const SECTIONS = {
     order: field(oneOf(ORDERS), { kind: 'choice', choices: ORDERS, help: 'How next with filters picks a match: random (any still ahead) or shuffle (the next in order)' }),
     info_label: field(oneOf(LABEL_MODES), { kind: 'choice', choices: LABEL_MODES, help: 'A label at the bottom right naming the preset, visualizer gallery look and lyrics look selected: off, on each change, or always' }),
     info_label_seconds: field(integer(1, 600), { kind: 'integer', min: 1, max: 600, help: 'How long the info label stays after a change, in seconds' }),
-    info_label_stats: field(boolean, { kind: 'boolean', help: 'Frame rates and how busy the processor and graphics card are, on the info label' }),
+    info_label_stats: field(boolean, { kind: 'boolean', help: 'Frame rates and how busy the processor, graphics card and its memory are, on the info label' }),
     notify_actions: field(boolean, { kind: 'boolean', help: 'Keep and Skip buttons on the notification for what plays, rating it on that monitor' }),
     notify: field(oneOf(NOTIFY_MODES), { kind: 'choice', choices: NOTIFY_MODES, help: 'Desktop notifications: on commands, on every load, or off' }),
     xwinwrap_args: field(strings, { readOnly: true, kind: 'strings', help: 'xwinwrap arguments, one per line; -g geometry is added per monitor' }),

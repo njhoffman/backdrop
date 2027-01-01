@@ -16,15 +16,15 @@ const installedGlava = () => readGlavaVersion((file, args) => new Promise((resol
 // The label at the bottom right of each monitor naming the looks selected (display.info_label), for a Daemon (passed
 // in): the backdrop preset, each visualizer's gallery look and the lyrics look, a line each; no label when none is.
 // change shows it for display.info_label_seconds whenever one of them changes, always keeps it there. The daemon calls
-// update after each write of its state, which is when a look may have changed. Under the looks (display.info_label_stats)
-// are the frames a second the wallpaper and each visualizer there draw, and how busy the processor and graphics card are,
-// taken only while a label shows.
+// update after each write of its state, which is when a look may have changed. With display.info_label_stats
+// the first line is how busy the processor and graphics card are and how full the card's memory is, and under the looks are
+// the frames a second the wallpaper and each visualizer there draw, a line each, taken only while a label shows.
 export class InfoLabel {
   constructor(daemon, { windows = new LabelWindows(), render = renderLabel, glavaVersion = installedGlava, gallery = readPresets, usage = new Usage(), frames = countFrames } = {}) {
     Object.assign(this, { daemon, windows, render, glavaVersion, gallery, usage, frames });
     // The labels that show: each monitor's { monitor, lines, width }, and the numbers last taken
     this.shown = new Map();
-    this.numbers = { fps: new Map(), cpu: null, gpu: null };
+    this.numbers = { fps: new Map(), cpu: null, gpu: null, memory: null };
     this.ticking = null;
     // The labels' windows went with their connection to X: shown again
     windows.onLost = () => {
@@ -76,7 +76,7 @@ export class InfoLabel {
         this.said.set(monitor.name, said);
         continue;
       }
-      const image = await this.render([...lines, ...(stats ? this.statsOn(monitor.name) : [])], monitor);
+      const image = await this.render(stats ? this.withNumbers(monitor.name, lines) : lines, monitor);
       await this.windows.show(monitor, image);
       // Only now: one that failed is tried again
       this.said.set(monitor.name, said);
@@ -136,19 +136,21 @@ export class InfoLabel {
     return { fps, ...await this.usage.read() };
   }
 
-  // The numbers as lines; what stands still is left out of the frame rates
-  statsOn(name) {
-    const { fps, cpu, gpu } = this.numbers;
-    const layers = this.layersOn(name).filter(layer => fps.get(layer.window));
-    const percent = value => (value === null ? '…' : `${value}%`);
-    return [['fps', layers.map(layer => `${fps.get(layer.window)} ${layer.name}`).join('  ') || (this.measured ? '0' : '…')],
-      ['cpu', percent(cpu)], ...(gpu === null && this.measured ? [] : [['gpu', percent(gpu)]])];
+  // The looks' lines with the numbers around them (renderLabel); a figure that cannot be had is left out, and so is what
+  // stands still
+  withNumbers(name, lines) {
+    const { fps, ...figures } = this.numbers;
+    const known = Object.entries(figures).filter(([, value]) => value !== null || !this.measured);
+    const rates = this.layersOn(name).filter(layer => fps.get(layer.window)).map(layer => [String(fps.get(layer.window)), layer.name]);
+    if (!rates.length) rates.push([this.measured ? '0' : '…', '']);
+    return [...(known.length ? [['usage', Object.fromEntries(known.map(([key, value]) => [key, value === null ? '…' : `${value}%`]))]] : []),
+      ...lines, ...rates.map(([rate, layer], index) => [index ? null : 'fps', rate, layer])];
   }
 
   async refresh(numbers) {
     this.numbers = numbers;
     for (const [name, label] of this.shown) {
-      const image = await this.render([...label.lines, ...this.statsOn(name)], label.monitor, { minWidth: label.width });
+      const image = await this.render(this.withNumbers(name, label.lines), label.monitor, { minWidth: label.width });
       label.width = image.width;
       if (this.shown.get(name) === label) await this.windows.update(label.monitor, image);
     }
