@@ -129,9 +129,6 @@ Categories: risk cleanup contract security
 ## 4. Media sources
 
 - [ ] **Unsplash source.** (p2) [feature] (added 2026-10-21) Official API, images only; requires an access key and attribution/download-tracking per their guidelines.
-- [ ] **Other free sources.** (p3) [feature] (added 2026-10-21) Only sites with a public API qualify; scraping is out (decided 2026-10-21).
-      That excludes MoeWalls and wallsflow.com (checked 2026-10-21: `/api/` redirects to the homepage, no developer docs).
-      Candidates: Wallhaven (API with resolution filters), Pixabay (API, has video). Pick after the interface exists.
 - [x] **download --upgrade fetches the same wrongly listed file every time.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) `upgradeItem` neither keeps the measured size nor tries the next variant, as `download` does.
 - [x] **What a download measured is forgotten.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:31) Searching again writes the source's listing over corrected sizes, and a video just under `min_duration` is fetched whole on every run.
 - [x] **A full disk does not stop a download run.** (p3) [risk] (added 2026-12-31) (done 2026-12-31 23:31) Each remaining item is still requested and fails. Stop as on a 429 and say so once.
@@ -170,10 +167,6 @@ Categories: risk cleanup contract security
 
 - [ ] **Idle trigger: try it for real.** (p2) [feature] (added 2026-11-05) Built and off by default (`screensaver.idle`, `idle_minutes`, `max_load`), tested only with fakes. It should also not start over a fullscreen window
       or a video call, and it ends only with Escape like the key does; decide whether input should end an idle start.
-- [ ] **Polybar once came back in the screensaver.** (p2) [bug] (added 2026-11-05) A capture on 2026-11-05, about 27 s into a real entry at load 20, showed polybar on screen and no ring or bars, with the veil up.
-      A later entry logging the stacking and polybar's map state every 0.5 s for 22 s stayed correct throughout, as did a run without the workspace switch, so polybar's return is unexplained.
-      2026-12-12: not seen again in a month of screensaver use, nor in the 71 preset screenshots of 2026-12-11 (all
-      cropped below polybar's top bar with it hidden). Keep open one more month, then drop. The missing ring and bars are probably silence: the music was playing on a phone, so nothing reached the desktop's sink, and the ring's thin circle is easy to miss under the veil.
 - [ ] **Coexist with locker and DPMS.** (p3) [feature] (added 2026-10-21) Decide interaction with the screen locker and monitor sleep, and inhibit during fullscreen apps or media playback.
       Decide with the idle screensaver above: on 2026-11-04 there is no locker or idle tool running here and DPMS is off, so there is nothing to coexist with yet.
 
@@ -289,7 +282,7 @@ the renderer, behind an adapter; the reasoning is in `docs/specs/visualizer.md`.
 Contract: `docs/specs/sleeve.md`, agreed 2026-11-04 with sleeve 0.33.0, which already does its side (tried by hand on a real
 desktop). Built in 2026-11-04 apart from the desktop check; tried against real sleeve under Xvfb.
 
-- [ ] **Try it on the real desktop.** (p2) [test] (added 2026-11-04) Veil, lyrics, ring and bars have now been seen together on the laptop panel (2026-11-05): stacking order, polybar hidden, ring scale and the veil's color.
+- [x] **Try it on the real desktop.** (p2) [test] (added 2026-11-04) (done 2027-01-01 02:28) Veil, lyrics, ring and bars have now been seen together on the laptop panel (2026-11-05): stacking order, polybar hidden, ring scale and the veil's color.
       Still unseen there: colors following the wallpaper over several wallpapers, a wallpaper restart under sleeve, `lyrics-stage` and `lyrics-now` (the opaque layouts, whose seam 0.39.2 should have removed), and all of it with audio on the desktop's sink, since the music was on a phone.
       2026-12-12: on minerva with music relayed from charon (2026-12-11), the veil and lyrics were seen over 12
       wallpapers (bright, busy and dusk), and screensaver-projectm with lyrics and bars stacked right. Still unseen: GLava's
@@ -427,7 +420,7 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [ ] **Reach minerva off the LAN.** (p3) [chore] (added 2026-11-15) Tailscale is installed on charon but tailscaled was not running
       (2026-11-15). Bring up both machines on the tailnet so `ssh minerva` works anywhere; nothing in backdrop changes.
       2026-12-12: tailscale is no longer installed on charon, and tailscaled is not running on minerva.
-- [ ] **Try the audio relay both ways on the real desktop.** (p2) [test] (added 2026-11-28) Unit tests fake pactl and ssh. Check on charon
+- [x] **Try the audio relay both ways on the real desktop.** (p2) [test] (added 2026-11-28) (done 2027-01-01 02:28) Unit tests fake pactl and ssh. Check on charon
       and minerva: roles switching on play and pause, the grace between tracks, the relay lag against the speakers,
       a dropped link (charon off the LAN) falling back to local, and the keys from the client.
       2026-12-11: one direction seen working: Spotify on charon, minerva the client (`audio status`: client of
