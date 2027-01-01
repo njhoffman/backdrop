@@ -238,6 +238,10 @@ Categories: risk cleanup contract security
       `X11Watcher.js`), and CI cannot catch a break, so run stacking, placement and hotplug locally. For
       prompts, check its Node range still has 22.13 and Ctrl-C still throws `ExitPromptError`, which `ask()`
       matches by name; add a test running the real package in a pty. Changelogs not read yet.
+- [ ] **The installed zsh completion stays old after some releases.** (p3) [bug] (added 2026-12-31) `zsh-complete
+  generate` (in `~/.shell`) makes it again only when `src/index.js` has another mtime or size, and 3.123.0 changed the
+  completion without touching that file. Fix: `just install` touches it, or `zsh-complete` takes its
+  `zsh-complete-watch` line in a `//` comment too and `index.js` names `package.json`.
 - [ ] **@inquirer/prompts 10 needs a newer Node.** (p3) [chore] (added 2026-12-31) 9.0 and later ask for Node 22.22.2, 24.15
   or 26; backdrop supports 22.13 on, so it stays on 8.8.2. Take it when the minimum in `package.json` goes up (README and
   AGENTS name it too); `test/utils/prompts.test.js` runs the real package, Ctrl-C included.
