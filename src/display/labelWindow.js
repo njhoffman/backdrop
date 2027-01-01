@@ -20,7 +20,9 @@ export function labelSizes(monitor) {
   const font = Math.max(12, Math.round(monitor.height / 72));
   return { font, line: Math.round(font * 1.5), pad: Math.round(font * 0.75), radius: Math.round(font * 0.6), margin: Math.round(font * 1.2), column: Math.round(font * 5.4),
     // Where the numbers of the frame rates end, how far apart two pieces stand, and the room for a figure after its icon
-    number: Math.round(font * 6.6), gap: Math.round(font * 0.5), figure: Math.round(font * 3.4) };
+    number: Math.round(font * 6.6), gap: Math.round(font * 0.5), figure: Math.round(font * 3.4),
+    // A digit's width in Sans, the same for every one
+    digit: Math.round(font * 0.572) };
 }
 
 // A drawtext value as its filter takes it: no quote can end it, and a colon ends no option
@@ -48,8 +50,8 @@ export const findIconFont = (run = (file, args) => new Promise((resolve, reject)
   .then(text => (/Nerd Font|\bNF\b/.test(text.split('|')[0]) ? text.split('|')[1]?.trim() || null : null), () => null);
 let iconFont;
 
-// The pieces each line is made of, each with the x it starts at (or, for right, ends at) or null to follow the one before:
-// [kind, name] a look's; ['fps', number, name] a frame rate, its number ending where the others' do and the name dimmed (kind
+// The pieces each line is made of, each with the x it starts at:
+// [kind, name] a look's; ['fps', number, name] a frame rate, its digits under the others' and the name dimmed (kind
 // null under the first); ['usage', { cpu, gpu, memory }] the machine's figures after their icons, each in a room of its own
 function piecesOf(line, sizes, font) {
   const [kind, value, note] = line;
@@ -64,7 +66,7 @@ function piecesOf(line, sizes, font) {
   }
   const label = kind ? [{ text: kind, color: DIM_COLOR, x: 0 }] : [];
   if (note === undefined) return [...label, { text: value, color: NAME_COLORS[kind] ?? NUMBER_COLOR, x: sizes.column }];
-  return [...label, { text: value, color: NUMBER_COLOR, x: sizes.number, right: true }, { text: note, color: NOTE_COLOR, x: sizes.number + sizes.gap }];
+  return [...label, { text: value, color: NUMBER_COLOR, x: sizes.number - value.length * sizes.digit }, { text: note, color: NOTE_COLOR, x: sizes.number + sizes.gap }];
 }
 
 const drawWithFfmpeg = args => new Promise((resolve, reject) => {
@@ -142,7 +144,7 @@ export async function renderLabel(lines, monitor, { draw = drawWithFfmpeg, minWi
     const picture = drawn.get(piece.key);
     drawn.delete(piece.key);
     drawn.set(piece.key, picture);
-    return { picture, row: piece.row, x: Math.max(0, piece.right ? piece.x - picture.width : piece.x) };
+    return { picture, row: piece.row, x: piece.x };
   });
   while (drawn.size > DRAWN_PIECES) drawn.delete(drawn.keys().next().value);
   const canvas = { width: Math.max(...placed.map(({ picture, x }) => x + picture.width)), height: sizes.line * lines.length };

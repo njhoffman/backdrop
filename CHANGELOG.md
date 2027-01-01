@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.129.1] - 2026-12-31
+
+### Fixed
+
+- The info label's frame rates line up digit for digit, also when one ends in a 1.
+
 ## [3.129.0] - 2026-12-31
 
 ### Added

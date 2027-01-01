@@ -190,7 +190,7 @@ describe('InfoLabel', () => {
     expect(back.data.equals(first.data)).to.equal(true);
   });
 
-  it('marks the figures with icons of a Nerd Font, in words without one, and ends the frame rates in one column', async () => {
+  it('marks the figures with icons of a Nerd Font, in words without one, and sets the digits of the frame rates under each other', async () => {
     const sizes = labelSizes(MONITORS[0]);
     // Every piece drawn as a block 10 wide, in a shade of its own
     const graphs = [];
@@ -208,14 +208,13 @@ describe('InfoLabel', () => {
     expect(graphs[0]).to.include("fontfile='/fonts/Nerd.ttf'").and.to.include("text='\u{f4bc}'").and.to.not.include("text='cpu'");
     expect(graphs[1]).to.include("text='cpu'").and.to.include("text='memory'").and.to.not.include('fontfile');
     const rates = await renderLabel([[null, '100', ''], [null, '9', '']], MONITORS[0], { draw, drawn: new Map() });
-    // The text's pixels are white, the backing's are not
-    const ends = [0, 1].map(row => {
+    // A narrow last digit (a 1) moves nothing: each starts by its count of digits. The text's pixels are white
+    const starts = [0, 1].map(row => {
       const y = sizes.pad + row * sizes.line + 1;
       const white = [...Array(rates.width).keys()].filter(x => rates.data[(y * rates.width + x) * 4] === 255);
-      return [white.length, sizes.pad + sizes.number - white[0]];
+      return sizes.pad + sizes.number - white[0];
     });
-    expect(ends[0][1]).to.equal(30);
-    expect(ends[1][1]).to.equal(10);
+    expect(starts).to.deep.equal([3 * sizes.digit, sizes.digit]);
   });
 
   it('finds the icon font, and no font that only stands in for it', async () => {
