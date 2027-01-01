@@ -795,7 +795,8 @@ function sleeveBackground(key, value) {
   const veil = veilStrength(value);
   const known = value === 'transparent' || value === 'cover' || value === 'artist' || (veil !== null && veil <= 1) || (typeof value === 'string' && /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value));
   if (!known && !(blend && Number(blend[1]) <= 1)) fail(key, `transparent, a veil from the wallpaper (${VEIL_NAMES}, with a strength such as auto@0.5), #rrggbb, #rrggbbaa, cover, cover@0.6, artist or artist@0.6`, value);
-  return value;
+  // The veils a page worked out itself before 3.160.0: display.veil is in the background, under every window
+  return veil === null ? value : 'transparent';
 }
 
 // A GLava instance's window background (glava 1.17.1's --pipe=background): transparent, a color, or a veil worked

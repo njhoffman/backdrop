@@ -147,7 +147,7 @@ describe('VisualizerCommand', () => {
 
     await state({ enabled: true, error: null, generation: 4 });
     expect(await fails()).to.include('The daemon did not reload the visualizer');
-    expect(await command().run('restart').catch(error => error.message)).to.equal('Unknown action restart; use reload, preset, check, auto, prefer, random, rate, label, even, shots, projectm, import, try');
+    expect(await command().run('restart').catch(error => error.message)).to.equal('Unknown action restart; use reload, preset, check, auto, prefer, random, rate, label, veil, shots, projectm, import, try');
   });
 
   it('refuses a switch or a name the action does not take, before doing anything', async () => {
@@ -504,14 +504,15 @@ describe('VisualizerCommand', () => {
       expect(await refused('label', 'loud')).to.equal('label takes off, change, always, not loud');
     });
 
-    it('even: shows the setting and writes it to the config file', async () => {
+    it('veil: shows the setting and writes it to the config file', async () => {
       const written = sinon.stub(config, 'setInFile').resolves();
-      await build().run('even');
-      expect(lines.at(-1)).to.equal('Evening out off');
-      await build().run('even', '60');
-      expect(lines.at(-1)).to.equal('Evening out 60%');
-      expect(written.calledOnceWith(['display', 'even_out'], 60)).to.equal(true);
-      expect(await refused('even', '101')).to.equal('even takes 0 (off) to 100, not 101');
+      config.set('display.veil', 'medium');
+      await build().run('veil');
+      expect(lines.at(-1)).to.equal('Veil medium');
+      await build().run('veil', 'strong');
+      expect(lines.at(-1)).to.equal('Veil strong');
+      expect(written.calledOnceWith(['display', 'veil'], 'strong')).to.equal(true);
+      expect(await refused('veil', 'dark')).to.equal('veil takes off, light, medium, strong, not dark');
     });
 
     it('shots: says what it will take, each result, and fails when some are missing', async () => {

@@ -217,10 +217,10 @@ Requires Node.js 22.22.2+, 24.15+ or 26+ (`@inquirer/prompts` 10; the built-in `
 - **Conditions and saved playlists** (`src/library/where.js`, `colors.js`, `src/services/PlaylistService.js`) - a filter is lists under `FILTER_FIELDS` (`filterText.js`: tag, query,
   keywords, where), which every place taking filters loops over: add a field there. A `where` text becomes SQL in `whereSql` (`color_share` is a function of the database);
   a color word is a set of OKLCH cells of `measures.shares`: changing `HUES`, `LIGHT` or `CHROMA` needs every item measured again, a word does not. Saved playlists are `display.wallpapers`.
-- **Evening out** (`src/display/evening.js`, `display.even_out`) - `Dims.applyLevel` sets mpv's `gamma` and `saturation` from an item's measure, `VisualizerManager.applyLevel`
-  milkglass's `even` (0.14; before that `level`); `WallpaperColors.shownSample` gives the sample as it then shows, so a veil fits it.
-  sleeve's covers: `src/visualizer/coverLevel.js` (each look's curve was measured in sleeve's page: a new look in `SLEEVE_COVERS` needs its row there), `daemon/CoverLevels.js`,
-  `SleevePages.relevel`. `daemon/VeilFrames.js` has the worked-out veils follow a video as it plays (`cached.frame`, which only `veilFor` reads).
+- **Veil** (`src/display/veil.js`, `display.veil`) - darkens a bright background in the background itself, never as a window: `Dims.veilDim` in mpv's `contrast`,
+  `coverLevel.js` (each look's curve was measured in sleeve's page: a new look in `SLEEVE_COVERS` needs its row there) with `daemon/CoverLevels.js` and `SleevePages.relevel`
+  in `--art-dim`, and `ProjectmVisualizer.levelLine` in milkglass's `level`. `daemon/VeilFrames.js` has it follow a video as it plays (`cached.frame`).
+  Colors picked from the wallpaper (`colorsFor`) are worked out for how it then shows (`shownDim`).
 - **Near duplicates** (`src/library/similar.js`) - a fingerprint per item (`fingerprints`, v18) made at import, download
   and `rescan`; `similarPairs` compares them for `doctor`. Copies are found at any size, encoding or centered crop to a
   common shape; `NEAR` was measured on a real library, so measure again before changing the hash.

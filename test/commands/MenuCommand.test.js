@@ -1306,8 +1306,8 @@ describe('MenuCommand', () => {
       expect(new Set(main.entries.map(entry => entry.icon)).size).to.equal(main.entries.length);
       expect(customize).to.include({ prompt: 'customize', title: 'visualizer  ›  customize  ›  none' });
       // Slots: the one GLava instance is visualizer 1, the rest are empty
-      expect(captions(customize)).to.deep.equal(['wallpaper', 'auto follows', 'veil', 'lyrics', 'projectM', 'visualizer 1', 'visualizer 2', 'visualizer 3', 'visualizer 4', 'even out']);
-      expect(customize.entries.map(entry => entry.detail)).to.deep.equal(['my playlist', 'wallpaper', 'disabled', 'disabled', 'disabled', 'bars · bottom', 'disabled', 'disabled', 'disabled', 'off']);
+      expect(captions(customize)).to.deep.equal(['wallpaper', 'auto follows', 'background', 'lyrics', 'projectM', 'visualizer 1', 'visualizer 2', 'visualizer 3', 'visualizer 4', 'veil']);
+      expect(customize.entries.map(entry => entry.detail)).to.deep.equal(['my playlist', 'wallpaper', 'disabled', 'disabled', 'disabled', 'bars · bottom', 'disabled', 'disabled', 'disabled', 'medium']);
       expect(customize.entries.map(entry => entry.key)).to.deep.equal(['w', 'f', 'v', 'y', 'p', '1', '2', '3', '4', 'e']);
       expect(customize.status).to.deep.equal(['preset  <b>none</b>']);
       expect(shown.map(menu => menu.prompt)).to.deep.equal(['backdrop', 'visualizer', 'customize', 'visualizer', 'backdrop']);
@@ -1943,11 +1943,11 @@ describe('MenuCommand', () => {
       expect(shown.at(-1).prompt).to.equal('visualizer');
     });
 
-    it('steps how far the backgrounds are evened out, from customize', async () => {
-      picks = ['customize ▸', 'even out', null, null];
+    it('steps how far bright backgrounds are darkened, from customize', async () => {
+      picks = ['customize ▸', 'veil', null, null];
       await open().open({ page: 'visualizer' });
-      expect(YAML.parse(await fs.readFile(configFile, 'utf8')).display.even_out).to.equal(25);
-      expect(entryOf(shown.at(-2), 'even out')).to.include({ detail: '25%', active: true });
+      expect(YAML.parse(await fs.readFile(configFile, 'utf8')).display.veil).to.equal('strong');
+      expect(entryOf(shown.at(-2), 'veil')).to.include({ detail: 'strong', active: true });
     });
 
     it('gives one monitor its own preset with the target row, marks who has what, and goes back on Escape', async () => {
@@ -2674,7 +2674,7 @@ describe('MenuCommand', () => {
       }
 
       for (const [name, look] of Object.entries(LOOKS)) {
-        for (const slot of ['veil', 'lyrics', 'projectM', 'visualizer 1', 'visualizer 2']) {
+        for (const slot of ['background', 'lyrics', 'projectM', 'visualizer 1', 'visualizer 2']) {
           it(`${name}: ${slot}`, async () => {
             // Enabled first where it was empty, so its settings show too
             const seen = await walkSlot(look, slot);
@@ -2692,8 +2692,8 @@ describe('MenuCommand', () => {
               }
             }
             // An empty slot turned on shows its own settings, not another slot's
-            if (seen.buttons[0] === 'enable' && slot !== 'veil') expect(seen.buttons.length, slot).to.be.above(2);
-            expect(requests.length, slot).to.be.at.least(slot === 'veil' ? 9 : 30);
+            if (seen.buttons[0] === 'enable' && slot !== 'background') expect(seen.buttons.length, slot).to.be.above(2);
+            expect(requests.length, slot).to.be.at.least(slot === 'background' ? 9 : 30);
             // Every button and choice says what it does
             for (const menu of shown.filter(item => item.entries)) {
               // h j k l move through the menu, so no button or menu key takes one
@@ -2752,20 +2752,19 @@ describe('MenuCommand', () => {
     it('switches the veil and the lyrics within one sleeve page, hiding it only when both are off', async () => {
       vis.instances = ['page'];
       config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { background: 'cover', now: 'full', lyrics_area: '33%x100%+0+0' } }]);
-      picks = ['customize ▸', 'veil ▸', 'neutral shade', 'disabled', null, 'lyrics ▸', 'disable', 'enable', null, null, null];
+      picks = ['customize ▸', 'background ▸', 'dark', 'wallpaper', null, 'lyrics ▸', 'disable', 'enable', null, null, null];
       await open().open({ page: 'visualizer' });
       const customize = shown.find(menu => menu.prompt === 'customize');
       expect(customize.entries.slice(2, 4).map(entry => entry.detail)).to.deep.equal(['cover', 'panel full']);
-      const veil = shown.find(menu => menu.prompt === 'veil');
-      expect(veil.entries.map(entry => entry.label)).to.deep.equal(['strength ▸', 'disabled', 'follows brightness', 'muting', 'neutral shade', 'rich tint',
-        'complement tint', 'adaptive', 'deep shade', 'gentle shade', 'light shade', 'dark', 'black', 'cover blurred', 'cover flow', 'cover swirl', 'cover sharp',
+      const veil = shown.find(menu => menu.prompt === 'background');
+      expect(veil.entries.map(entry => entry.label)).to.deep.equal(['strength ▸', 'wallpaper', 'light shade', 'dark', 'black', 'cover blurred', 'cover flow', 'cover swirl', 'cover sharp',
         'cover slow-swirl', 'cover sunamu', 'cover sunamu-tinted', 'cover soft', 'cover soft-tinted', 'cover offset', 'cover vivid', 'cover sharp-tinted',
         'cover collage', 'cover collage-tinted', 'cover duotone', 'cover focus-pull', 'cover focus-trade', 'cover sharp-over-soft', 'cover sharp-in-haze', 'cover sharp-in-shadow', 'cover bokeh', 'cover focus-rim', 'cover focus-lens', 'cover focus-sweep', 'cover develop', 'artist blurred', 'artist sharp', 'artist swirl', 'artist flow']);
       expect(veil.entries.find(entry => entry.active)).to.equal(undefined);
       // The artist's pictures need sleeve 0.110.0; this one is older
       expect(veil.entries.find(entry => entry.label === 'artist sharp')).to.include({ disabled: true });
       expect(requests).to.deep.equal([
-        { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { background: 'neutral', cover: null } } } },
+        { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { background: '#000000b3', cover: null } } } },
         // The lyrics are on: the page stays, see-through
         { visualizer_set: { instance: 'page', changes: { sleeve: { background: 'transparent' } } } },
         // The veil is off: the page hides with the lyrics
@@ -2777,16 +2776,16 @@ describe('MenuCommand', () => {
         'weights and fades 700', 'direction vertical', 'song fade normal', 'background none', 'background opacity 1', 'background edge hard', 'background corners square', 'backing plain', 'part opacity all 1']);
     });
 
-    it('steps the veil\'s strength, and keeps it when another worked-out veil or cover is picked', async () => {
+    it('steps the background\'s strength, and keeps it when another cover is picked', async () => {
       vis.instances = ['page'];
-      config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { background: 'rich@0.5', now: 'full', lyrics_area: '33%x100%+0+0' } }]);
-      picks = ['customize ▸', 'veil ▸', { stepOn: 'strength ▸', step: 1 }, 'cover swirl', 'black', 'strength ▸', '0.2', null, null, null, null];
+      config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { background: 'cover@0.5', cover: 'sharp', now: 'full', lyrics_area: '33%x100%+0+0' } }]);
+      picks = ['customize ▸', 'background ▸', { stepOn: 'strength ▸', step: 1 }, 'cover swirl', 'black', 'strength ▸', '0.2', null, null, null, null];
       await open({ fork: true }).open({ page: 'visualizer' });
-      const veil = shown.find(menu => menu.prompt === 'veil');
-      expect(veil.entries.find(entry => entry.active).label).to.equal('rich tint');
+      const veil = shown.find(menu => menu.prompt === 'background');
+      expect(veil.entries.find(entry => entry.active).label).to.equal('cover sharp');
       expect(veil.entries[0].detail ?? veil.entries[0].caption).to.include('0.5');
       expect(requests).to.deep.equal([
-        { visualizer_set: { instance: 'page', changes: { sleeve: { background: 'rich@0.6' } } } },
+        { visualizer_set: { instance: 'page', changes: { sleeve: { background: 'cover@0.6' } } } },
         { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { background: 'cover@0.6', cover: 'swirl' } } } },
         // A fixed shade is its own alpha, which the strength then sets
         { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { background: '#000000e6', cover: null } } } },
@@ -3020,7 +3019,7 @@ describe('MenuCommand', () => {
     });
 
     it('adds a sleeve page for the veil alone when the preset has none', async () => {
-      picks = ['customize ▸', 'veil ▸', 'dark', null, null, null];
+      picks = ['customize ▸', 'background ▸', 'dark', null, null, null];
       await open().open({ page: 'visualizer' });
       expect(requests).to.have.length(1);
       const { instance, changes } = requests[0].visualizer_set;

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.160.0] - 2027-01-01
+
+### Added
+
+- `display.veil` (`off`, `light`, `medium` by default, `strong`) keeps bright backgrounds from getting in the way of what lies over them: a wallpaper, an album cover, a picture of the artist or a
+  projectM preset is darkened as far as its brightness needs, and a dark one shows as it is. It is in the background itself, under every lyric and visualizer, and follows a video as it plays.
+  Set it with `backdrop visualizer veil LEVEL`, in the menu under customize (`veil`), or on the Config page. The info label says how much darker it makes the wallpaper.
+
+### Changed
+
+- The menu's veil slot is now `background`: the wallpaper, a fixed shade, or the cover or artist in any of their looks.
+
+### Removed
+
+- `display.even_out` and `backdrop visualizer even`, which `display.veil` takes the place of. Delete the key from your config.
+- The veils a lyrics page worked out from the wallpaper (`background: auto`, `muted`, `neutral`, `rich` and the others). A preset naming one goes on working, with the wallpaper under `display.veil`.
+
 ## [3.159.1] - 2027-01-01
 
 ### Fixed

@@ -1,8 +1,8 @@
 import { imageStats } from '../../visualizer/autoRules.js';
 import { sampleCover } from '../../visualizer/palette.js';
 
-// How bright the playing song's cover and its artist's picture are, for a Daemon (passed in), so that sleeve's pages can
-// even them out (src/visualizer/coverLevel.js). The cover's comes with its colors (NowPlaying); the artist's is sampled here,
+// How bright the playing song's cover and its artist's picture are, for a Daemon (passed in), so that the veil can
+// darken them (src/visualizer/coverLevel.js). The cover's comes with its colors (NowPlaying); the artist's is sampled here,
 // once a song, when a page shows it.
 export class CoverLevels {
   constructor(daemon, { samplePicture = sampleCover } = {}) {

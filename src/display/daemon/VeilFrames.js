@@ -48,7 +48,7 @@ export class VeilFrames {
     const { daemon } = this;
     const { media, client, monitor } = screen;
     const names = daemon.shownOn(screen).filter(name => daemon.visualizers.wantsVeil?.(name));
-    if (media?.kind !== 'video' || !client || !(media.duration > VEIL_FRAME_SECONDS) || !names.length) return;
+    if (media?.kind !== 'video' || !client || !(media.duration > VEIL_FRAME_SECONDS) || (!names.length && (daemon.dims?.veil ?? 'off') === 'off')) return;
     const cached = daemon.wallpaperColors.sampleOn(monitor.name);
     if (cached?.mediaId !== media.id) return;
     const position = await client.getProperty('time-pos').catch(() => null);
@@ -71,6 +71,7 @@ export class VeilFrames {
     if (!frame || screen.media?.id !== media.id || daemon.stopping) return;
     if (frameChange(frame, cached.frame ?? cached.sample) < VEIL_FRAME_CHANGE) return;
     cached.frame = frame;
+    await daemon.dims?.reveil(screen);
     for (const name of names) await daemon.visualizers.recolor?.(name);
   }
 }

@@ -254,11 +254,11 @@ the window: `33%x100%+0+0` is the left third, `67%x100%+33%+0` the rest. The def
 - `cover` is the blurred treatment a window shows, not the plain picture, and follows the user's `--art-*` settings in their `style.css`,
   `--art-animation: sleeve-art-flow` and its `--flow-*` included, unless a `--style` (since 0.46.0) sets them for this page.
 - Without `--background`, the window is transparent under `--managed`, so nothing changes for an existing instance.
-- The window's background is flat over the whole window, whatever `--lyrics-area` is. So a band of veil behind a row of lyrics is a page that is a
-  band (`lyrics-ticker`: `placement` across the bottom, `background: auto`), which also has its veil and text colors worked out from the
+- The window's background is flat over the whole window, whatever `--lyrics-area` is. So a band of shade behind a row of lyrics is a page that is a
+  band (`lyrics-ticker`: `placement` across the bottom, a color as its `background`), which also has its text colors worked out from the
   wallpaper under the band alone. In a page filling the monitor, `lyrics_background` with a color makes the band.
-- backdrop's `background: auto` stays on backdrop's side: it works out a veil from the wallpaper (`veilBackground` in `palette.js`) and only ever sends
-  `#rrggbbaa`, with `#0a0f1a99` until it knows the wallpaper. `auto@0.5` is that veil with its alpha times 0.5 (any factor up to 1), for a look with no text to read over it. sleeve gets a new one over `sleeve ctl display` for most new wallpapers, so changing it has to stay cheap.
+- backdrop's old `background: auto` (a veil it worked out from the wallpaper) is see-through since 3.160.0: `display.veil` darkens the wallpaper, the cover or the
+  picture itself. Of a cover it sends `--art-dim` over `sleeve ctl display`, with a song or a change of the setting.
 
 ### Style
 
@@ -454,7 +454,7 @@ visualizer:
       engine: sleeve
       opacity: 1
       placement: {anchor: fill}
-      sleeve: {lyrics_area: 33%x100%+0+0, background: '#10203099'}   # or auto: a veil worked out from each wallpaper
+      sleeve: {lyrics_area: 33%x100%+0+0, background: '#10203099'}
     - name: bars
       module: bars
       placement: {anchor: bottom, width: 100%, height: 25%}

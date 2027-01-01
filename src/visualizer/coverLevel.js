@@ -1,8 +1,8 @@
-import { EVEN_BRIGHTNESS } from '../display/evening.js';
+import { veilShare } from '../display/veil.js';
 import { SLEEVE_COVERS } from './settings.js';
 
-// Evening out a sleeve page's cover (display.even_out): every song's cover, or artist's picture, taken toward what its look
-// shows of a middling one, so that looks stay apart while a white cover no longer glares and a black one is no hole.
+// The veil over a sleeve page's cover (display.veil): the black over a song's cover, or an artist's picture, that takes what its
+// look shows of it down to the veil's limit. A dark one shows as the look has it.
 
 // What each look shows, as the average brightness of the window, of covers this bright: measured in sleeve 0.118.0's page on
 // 2027-01-01 over three pictures, for the copies turning at several moments. Not in proportion: the copies are
@@ -33,20 +33,17 @@ const SHOWN = {
 };
 // The brightness of sleeve's own color under a cover that is not opaque (--bg)
 const BASE = 0.07;
-// How dark and how bright it may go: the black over the cover, and how many times brighter than its look has it
+// The most black over the cover
 const MOST_DIM = 0.85;
-const MOST_LIFT = 3;
-// --swirl-brightness's own limit
-const MOST_BRIGHT = 2;
 // Closer than this to what is wanted is left alone
 const NEAR = 0.05;
 // The blends where a copy's brightness counts twice: each darkens by the other
 const SQUARED = ['multiply', 'overlay'];
 
-// Two sharp copies blended by exclusion show a white cover about as dark as a black one: nothing to even out
+// Two sharp copies blended by exclusion show a white cover about as dark as a black one: nothing to darken
 const EVEN_ALREADY = ['sharp-tinted', 'collage', 'collage-tinted', 'duotone'];
 
-export const COVER_LEVEL_NAMES = ['--art-dim', '--art-opacity', '--swirl-brightness'];
+export const COVER_LEVEL_NAMES = ['--art-dim'];
 
 const number = (value, fallback) => (Number.isFinite(Number.parseFloat(value)) ? Number.parseFloat(value) : fallback);
 const rounded = value => String(Math.round(value * 100) / 100);
@@ -78,9 +75,9 @@ function between(values, brightness) {
 const laid = (drawn, { dim, opacity }) => (drawn * opacity + BASE * (1 - opacity)) * (1 - dim);
 
 // The style a page's cover takes for a picture this bright (0 to 1): the names of COVER_LEVEL_NAMES that change, and none when
-// it is close already, nothing is known of it, or even_out is off. percent: even_out
-export function coverLevel(sleeve, brightness, percent = 0) {
-  if (!(percent > 0) || !Number.isFinite(brightness)) return {};
+// it is close already, nothing is known of it, or the veil is off or lets it through. veil: its level
+export function coverLevel(sleeve, brightness, veil = 'off') {
+  if (!Number.isFinite(brightness)) return {};
   const look = coverLook(sleeve);
   if (EVEN_ALREADY.includes(look)) return {};
   const own = SLEEVE_COVERS[look];
@@ -97,23 +94,6 @@ export function coverLevel(sleeve, brightness, percent = 0) {
   };
   const drawn = drawnOf(brightness);
   const shown = laid(drawn, has);
-  const wanted = shown + (laid(drawnOf(EVEN_BRIGHTNESS), has) - shown) * percent / 100;
-  if (!(shown > 0) || Math.abs(wanted / shown - 1) < NEAR) return {};
-  if (wanted < shown) return { '--art-dim': rounded(Math.max(has.dim, Math.min(MOST_DIM, 1 - (1 - has.dim) * wanted / shown))) };
-  // Brighter: first less black over it, then more of the cover, then each copy brighter
-  let left = Math.min(MOST_LIFT, wanted / shown);
-  const level = {};
-  const light = Math.min(1, (1 - has.dim) * left);
-  if (light > 1 - has.dim) {
-    level['--art-dim'] = rounded(1 - light);
-    left /= light / (1 - has.dim);
-  }
-  if (left > 1 + NEAR && drawn > BASE && has.opacity < 1) {
-    const before = laid(drawn, { dim: 0, opacity: has.opacity });
-    const opacity = Math.min(1, (before * left - BASE) / (drawn - BASE));
-    level['--art-opacity'] = rounded(opacity);
-    left /= laid(drawn, { dim: 0, opacity }) / before;
-  }
-  if (left > 1 + NEAR && turning && has.bright < MOST_BRIGHT) level['--swirl-brightness'] = rounded(Math.min(MOST_BRIGHT, has.bright * left ** (1 / power)));
-  return level;
+  const share = veilShare(shown, veil);
+  return share > 1 - NEAR ? {} : { '--art-dim': rounded(Math.max(has.dim, Math.min(MOST_DIM, 1 - (1 - has.dim) * share))) };
 }

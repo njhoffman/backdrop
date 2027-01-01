@@ -37,7 +37,7 @@ describe('visualizer slots', () => {
     const byName = Object.fromEntries(settings.instances.map(item => [item.name, item]));
     expect(byName.lyrics.engine).to.equal('sleeve');
     expect(byName.lyrics.layout.rect).to.equal(null);
-    expect(byName.lyrics.sleeve).to.include({ background: 'auto', lyricsArea: 'none' });
+    expect(byName.lyrics.sleeve).to.include({ background: 'transparent', lyricsArea: 'none' });
     expect(byName.projectm.engine).to.equal('projectm');
     expect(byName['visualizer-2'].module).to.equal('radial');
     expect(byName['visualizer-2'].layout.rect.x).to.deep.equal({ percent: 25 });
@@ -57,11 +57,10 @@ describe('visualizer slots', () => {
     }
     expect(regionMap(REGIONS['bottom right'])).to.deep.equal(['░'.repeat(16), '░'.repeat(16), '░'.repeat(8) + '█'.repeat(8), '░'.repeat(8) + '█'.repeat(8)]);
     expect(regionAbout(REGIONS['right strip'])).to.equal('25% wide, full height, 75% from the left');
-    expect(veilOf(undefined)).to.equal('disabled');
-    expect(veilOf({ background: 'transparent' })).to.equal('disabled');
-    // A veil whatever its strength; a fixed shade by its alpha
-    expect(veilOf({ background: 'auto@0.5' })).to.equal('follows brightness');
-    expect(veilOf({ background: 'rich@0.3' })).to.equal('rich tint');
+    expect(veilOf(undefined)).to.equal('wallpaper');
+    expect(veilOf({ background: 'transparent' })).to.equal('wallpaper');
+    // The veils a page once worked out itself are see-through now; a fixed shade goes by its alpha
+    for (const background of ['auto@0.5', 'rich@0.3', 'muted']) expect(veilOf({ background })).to.equal('wallpaper');
     expect(veilOf({ background: 'cover@0.5', cover: 'soft-tinted' })).to.equal('cover soft-tinted');
     expect(veilOf({ background: '#000000e6' })).to.equal('black');
     expect(veilOf({ background: '#00000011' })).to.equal('#00000011');
@@ -75,9 +74,9 @@ describe('visualizer slots', () => {
   it('says a slot shows when its instance does, and for sleeve when its own part is on', () => {
     const [veil, lyrics, , first] = slotsOf([{ name: 's', engine: 'sleeve' }, { name: 'g', engine: 'glava' }]);
     const page = background => ({ visible: true, sleeve: { background, lyrics_area: 'none' } });
-    expect(slotOn(veil, page('auto'))).to.equal(true);
+    expect(slotOn(veil, page('#000000b3'))).to.equal(true);
     expect(slotOn(veil, page('transparent'))).to.equal(false);
-    expect(slotOn(lyrics, page('auto'))).to.equal(false);
+    expect(slotOn(lyrics, page('#000000b3'))).to.equal(false);
     expect(slotOn(lyrics, { visible: true, sleeve: {} })).to.equal(true);
     expect(slotOn(first, { visible: false })).to.equal(false);
     expect(slotOn(slotsOf([])[3], null)).to.equal(false);

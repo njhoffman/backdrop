@@ -367,7 +367,7 @@ export class ConfigManager {
         image_motion: 'none',
         image_motion_zoom: 0.15,
         night_dim: null,
-        even_out: 0,
+        veil: 'medium',
         video_loop: 'loop',
         bounce_cache_gb: 10,
         bounce_idle_load: null,

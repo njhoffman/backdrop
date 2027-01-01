@@ -29,7 +29,7 @@ import { rateLook, ratingsOf } from '../visualizer/lookRatings.js';
 import { RATINGS, pickRated, ratePreset, readRatings } from '../visualizer/presetRatings.js';
 import { RANDOM_FROM, RANDOM_FROM_WORDS, RANDOM_CHOICES, randomModeOf, randomModes, randomName, randomThing, randomWords } from '../visualizer/random.js';
 import { lyricLookChanges, lyricLookOf, lyricLooks } from '../visualizer/lyricLooks.js';
-import { evenWords } from '../display/evening.js';
+import { VEIL_LEVELS } from '../display/veil.js';
 import { detailEntries, lookSections, mediaSections } from './details.js';
 import { PERIOD_MODES, fixedPalette, paletteModes, readStyles, styleChanges, styleOf } from '../visualizer/paletteStyles.js';
 import { presetChanges, presetOf, readPresets } from '../visualizer/galleryPresets.js';
@@ -172,8 +172,7 @@ const VISUALIZER_KEY = 'z';
 // o opens the web interface's Now playing page: the running `backdrop web`'s, or a new one started for it
 const WEB_KEY = 'o';
 // Steps how far the backgrounds are evened out, in customize
-const EVEN_KEY = 'e';
-const EVEN_STEPS = [0, 25, 50, 75, 100];
+const DARKEN_KEY = 'e';
 // Between the presets that are a visualizer only and the ones with lyrics
 const KIND_KEY = 't';
 // The list of the lyrics presets' layouts
@@ -306,7 +305,7 @@ const MONITOR_WORDS = { primary: 'primary monitor', secondary: 'secondary monito
 
 // What each customize slot holds, for its details
 const SLOT_ABOUT = {
-  veil: "sleeve's page behind the visualizer: a tint from the wallpaper, or the song's cover, blurred, moving or sharp",
+  veil: "what is behind everything: the wallpaper, a shade over it, the song's cover or a picture of the artist, each in several looks",
   lyrics: "the song's synced lyrics and the song panel (title, artist, cover, progress), from sleeve",
   projectm: "projectM's MilkDrop presets, changing as they go"
 };
@@ -314,15 +313,7 @@ const GLAVA_ABOUT = 'a GLava visualizer: bars, graph, radial, circle, wave, vu, 
 
 // The veils, for their details
 const VEIL_ABOUT = {
-  disabled: 'no veil: the wallpaper shows through as it is',
-  'follows brightness': 'a veil as dark or light as the wallpaper needs for the visualizer to stand out',
-  muting: 'a neutral veil over a vivid wallpaper, a tint of its hue over a muted one',
-  'neutral shade': 'a gray shade, as strong as the wallpaper\'s brightness needs, with none of its hue',
-  'rich tint': 'a deeper, more colorful tint of the wallpaper\'s hue, as strong as its brightness needs',
-  'complement tint': 'a tint of the hue opposite the wallpaper\'s, which calms its colors',
-  adaptive: 'the wallpaper\'s hue over a dark wallpaper, going neutral as it gets brighter, its strength following',
-  'deep shade': 'darker than follows brightness throughout, for busy or bright wallpapers',
-  'gentle shade': 'lighter than follows brightness, keeping more of the wallpaper',
+  wallpaper: 'the wallpaper as it is, under the veil set in customize',
   'light shade': 'a fixed light black shade', dark: 'a fixed dark shade', black: 'nearly black',
   'cover blurred': "the song's cover, blurred, filling the monitor",
   'cover sharp': "the song's cover itself, sharp and still",
@@ -1858,18 +1849,17 @@ export class MenuCommand {
     }
   }
 
-  // How far wallpapers, projectM presets and sleeve's covers are evened out (display.even_out), kept in the config file, which the daemon follows
-  evenEntry() {
-    const percent = this.config.get().display?.even_out ?? 0;
+  // How bright the background may get (display.veil), kept in the config file, which the daemon follows
+  darkenEntry() {
+    const level = this.config.get().display?.veil ?? 'off';
     const step = async delta => {
-      const at = EVEN_STEPS.findIndex(value => value >= percent);
-      const next = EVEN_STEPS[(at + delta + EVEN_STEPS.length) % EVEN_STEPS.length];
-      await this.config.setInFile(['display', 'even_out'], next);
-      this.config.set('display.even_out', next);
+      const next = VEIL_LEVELS[(VEIL_LEVELS.indexOf(level) + delta + VEIL_LEVELS.length) % VEIL_LEVELS.length];
+      await this.config.setInFile(['display', 'veil'], next);
+      this.config.set('display.veil', next);
       return {};
     };
-    return { icon: VISUALIZER_ICONS.even, label: 'even out', detail: evenWords(percent), key: EVEN_KEY, active: percent > 0,
-      ...setting(evenWords(percent), 'takes every wallpaper and projectM preset toward the same brightness and color, and every cover toward what its look shows of a middling one, this far; a veil goes over that. Shift+H and Shift+L step it'),
+    return { icon: VISUALIZER_ICONS.even, label: 'veil', detail: level, key: DARKEN_KEY, active: level !== 'off',
+      ...setting(level, 'how far a bright background is darkened, whether a wallpaper, a cover, an artist or projectM; a dark one shows as it is, and lyrics and visualizers are never under it. Shift+H and Shift+L step it: off, light, medium, strong'),
       step, run: () => step(1) };
   }
 
@@ -1997,7 +1987,7 @@ export class MenuCommand {
           about: escapeMarkup(`${item.visible ? `shown, ${item.module}` : 'hidden'}: an instance no slot holds; Enter opens its own settings`),
           run: () => this.instanceMenu(monitor, item.name)
         })),
-        this.evenEntry()
+        this.darkenEntry()
       ];
       const item = await this.describe(monitor);
       const picked = await this.show({ prompt: 'customize', title: crumbs('customize', this.customKeyed ? `${options.preset} on ${this.customTarget}` : options.preset ?? 'none'), message: item.message, preview: item.preview,
@@ -2065,17 +2055,17 @@ export class MenuCommand {
     }
   }
 
-  // The veil's choices: each a sleeve background, applied at once; disabled leaves the page see-through, and hides it
+  // The background's choices: each a sleeve background, applied at once; the wallpaper leaves the page see-through, and hides it
   // when the lyrics are off too
   // A strength entry comes first while a veil shows: its opacity, kept when another veil worked out from the wallpaper or
   // another cover is picked
   veilEntries({ slot, look, instances }) {
-    const current = look && look.visible !== false ? veilOf(look.sleeve) : 'disabled';
+    const current = look && look.visible !== false ? veilOf(look.sleeve) : 'wallpaper';
     const lyricsOn = Boolean(look) && look.sleeve?.lyrics_area !== 'none';
-    const strength = current === 'disabled' ? null : strengthOf(look.sleeve?.background);
+    const strength = current === 'wallpaper' ? null : strengthOf(look.sleeve?.background);
     const strengthEntry = strength === null ? [] : [{
       icon: VISUALIZER_ICONS.opacity, label: 'strength ▸', caption: 'strength', detail: String(strength), key: 's',
-      ...setting(strength, 'how strongly the veil shows, 0.05 to 1 (its opacity, apart from the page\'s). Shift+H and Shift+L step it by 0.1'),
+      ...setting(strength, 'how strongly it shows over the wallpaper, 0.05 to 1 (its opacity, apart from the page\'s). Shift+H and Shift+L step it by 0.1'),
       step: delta => this.changeVisualizer(slot.instance, { sleeve: { background: withStrength(look.sleeve.background, stepValue(delta > 0 ? '+0.1' : '-0.1', strength, { min: 0.05, max: 1 })) } }),
       run: () => this.visualizerStep(slot.instance, 'strength', OPACITIES, now => strengthOf(now.sleeve?.background) ?? 1,
         (value, now, nowLook) => ({ sleeve: { background: withStrength(nowLook.sleeve.background, stepValue(value, now, { min: 0.05, max: 1 })) } }))
@@ -2087,11 +2077,11 @@ export class MenuCommand {
     const needsArtist = label => label.startsWith('artist ') && !versionAtLeast(this.sleeveVersion, ARTIST_SINCE)
       ? `needs sleeve ${ARTIST_SINCE.join('.')}.0 or later${this.sleeveVersion ? ` (found ${this.sleeveVersion})` : ''}` : null;
     return [...strengthEntry, ...Object.entries(VEILS).map(([key, value]) => [key, keep(value)]).map(([label, sleeve]) => ({
-      icon: VISUALIZER_ICONS.veil, label, active: label === current, key: label === 'disabled' ? 'e' : undefined,
+      icon: VISUALIZER_ICONS.veil, label, active: label === current, key: label === 'wallpaper' ? 'e' : undefined,
       ...(needsArtist(label) ? { disabled: true } : {}),
       about: escapeMarkup(needsArtist(label) ?? `${label === current ? 'in force: ' : ''}${VEIL_ABOUT[label] ?? `sleeve's ${label} background behind the visualizer`}`),
       run: () => {
-        if (label === 'disabled') return look ? this.changeVisualizer(slot.instance, { sleeve, ...(lyricsOn ? {} : { visible: false }) }) : {};
+        if (label === 'wallpaper') return look ? this.changeVisualizer(slot.instance, { sleeve, ...(lyricsOn ? {} : { visible: false }) }) : {};
         if (!slot.instance) return this.changeVisualizer(slotName(slot, instances), deepMergeSleeve(slotInstance(slot, { what: 'veil' }), sleeve));
         return this.changeVisualizer(slot.instance, { visible: true, sleeve });
       }
@@ -2112,7 +2102,7 @@ export class MenuCommand {
   // Turns a slot off by hiding its instance; the lyrics leave sleeve's page to the veil while one shows
   disableSlot({ slot, look }) {
     if (slot.slot !== 'lyrics') return this.changeVisualizer(slot.instance, { visible: false });
-    const veilOn = veilOf(look.sleeve) !== 'disabled';
+    const veilOn = veilOf(look.sleeve) !== 'wallpaper';
     return this.changeVisualizer(slot.instance, { sleeve: { lyrics_area: 'none', now: 'lyrics' }, ...(veilOn ? {} : { visible: false }) });
   }
 

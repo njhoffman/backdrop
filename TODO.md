@@ -276,7 +276,9 @@ Categories: risk cleanup contract security ux robustness
 
 ## 9. Music visualizer
 
-- [~] **One veil over whatever is the background.** (p2) [feature] (added 2027-01-01) `display.veil`: off, light, medium or strong, each the most the bright end of the background may
+- [ ] **Tints for the veil.** (p3) [feature] (added 2027-01-01) `display.veil` darkens alone. A tint over whatever is the background needs each of them to draw it: mpv has live shader
+      parameters only with `--vo=gpu-next`, sleeve and milkglass would need a setting.
+- [x] **One veil over whatever is the background.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 12:13) `display.veil`: off, light, medium or strong, each the most the bright end of the background may
       show, so a bright one is subdued and a dark one comes through as it is, with a few tints. Worked out from the wallpaper, cover, artist picture or projectM preset showing and applied inside
       it (mpv, sleeve's cover, milkglass), so lyrics and visualizers are never under it. Takes the place of `display.even_out` and of sleeve's worked-out backgrounds (`VEIL_KINDS`).
 - [ ] **The background as a choice of its own.** (p2) [feature] (added 2027-01-01) Wallpaper, each cover look, each artist look and projectM in one list (now split between the veil menu, `wallpaper: false` and

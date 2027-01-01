@@ -401,9 +401,9 @@ export class Daemon {
       veilFor: (monitor, geometry, lyricsArea, kind) => this.wallpaperColors.veilFor(monitor, geometry, lyricsArea, kind),
       lyricColorsFor: (monitor, geometry, lyricsArea, veil) => this.wallpaperColors.lyricColorsFor(monitor, geometry, lyricsArea, veil),
       onMusicDim: () => this.applyDims(),
-      evenOut: () => this.dims.evenOut,
+      veil: () => this.dims.veil,
       coverBrightness: picture => this.coverLevels.brightnessOf(picture),
-      // A page's cover is evened out (display.even_out), or none any more: follow sleeved for how bright each song's is
+      // A page draws a cover the veil goes over (display.veil), or none any more: follow sleeved for how bright each song's is
       onCoverLevels: wanted => (wanted ? this.nowPlaying.use('levels') : this.nowPlaying.release('levels')),
       enqueue: fn => this.enqueue(fn),
       sleevedWatcher: followSleeved,
@@ -1394,7 +1394,6 @@ export class Daemon {
     this.wallpaperFade.loaded(screen).catch(error => this.logger.warn('Wallpaper fade failed', { monitor: screen.monitor.name, error: error.message }));
     try {
       await screen.client.setProperty('contrast', contrastFor(this.shownDim(media, screen.monitor.name)));
-      await this.dims.applyLevel(screen, { fade: false });
     } catch (error) {
       this.logger.warn('Failed to set contrast', { monitor: screen.monitor.name, error: error.message });
     }
@@ -1424,7 +1423,7 @@ export class Daemon {
     }
     await this.notify(screen, media);
     if (stale()) return;
-    for (const name of this.shownOn(screen)) if (this.visualizers.wantsWallpaperColors?.(name)) this.sampleScreen(name);
+    for (const name of this.shownOn(screen)) if (this.dims.veil !== 'off' || this.visualizers.wantsWallpaperColors?.(name)) this.sampleScreen(name);
     // Sampled and picked again in the background, so a load never waits on it
     this.autoPreset.wallpaperLoaded(screen.monitor.name).catch(error => this.logger.warn('Automatic preset failed', { error: error.message }));
     this.prefetchThumbnails(screen, media);
@@ -1495,7 +1494,6 @@ export class Daemon {
     this.wallpaperFade.loaded(screen).catch(error => this.logger.warn('Wallpaper fade failed', { monitor: screen.monitor.name, error: error.message }));
     try {
       await screen.client.setProperty('contrast', contrastFor(this.shownDim(null, screen.monitor.name)));
-      await this.dims.applyLevel(screen, { fade: false });
       await screen.client.setProperty('speed', stream.speed);
       if (this.wallpaperPresetOn(screen.monitor.name)?.shuffle !== false) screen.entryId = await reshuffleOnWrap(screen.client, screen.entryId);
       const position = await screen.client.getProperty('time-pos').catch(() => 0);
@@ -1507,7 +1505,7 @@ export class Daemon {
       this.logger.warn('Failed to set up a stream', { monitor: screen.monitor.name, url: stream.url, error: error.message });
     }
     this.logger.info('Playing stream', { monitor: screen.monitor.name, url: stream.url, title: stream.title });
-    for (const name of this.shownOn(screen)) if (this.visualizers.wantsWallpaperColors?.(name)) this.sampleScreen(name);
+    for (const name of this.shownOn(screen)) if (this.dims.veil !== 'off' || this.visualizers.wantsWallpaperColors?.(name)) this.sampleScreen(name);
     this.autoPreset.wallpaperLoaded(screen.monitor.name).catch(error => this.logger.warn('Automatic preset failed', { error: error.message }));
   }
 

@@ -201,19 +201,25 @@ describe('InfoLabel', () => {
     expect(await width(['random', 'styles every song', undefined, 'shuffle'])).to.equal(plain);
   });
 
-  it('names the veil by its name in the menu, with its strength below full, and none for a look without one', async () => {
-    const veil = (preset, live = {}) => veilName(daemon.config.get().visualizer, { preset, live });
-    expect(veil('lyrics')).to.equal(null);
-    expect(veil('bars')).to.equal(null);
-    expect(veil('lyrics-veil')).to.equal('follows brightness');
-    expect(veil('lyrics', { lyrics: { sleeve: { background: 'muted@0.6' } } })).to.equal('muting 60%');
-    expect(veil('lyrics', { lyrics: { sleeve: { background: '#000000b3' } } }), 'a shade named for its strength').to.equal('dark');
-    expect(veil('lyrics', { lyrics: { visible: false, sleeve: { background: 'muted' } } }), 'hidden').to.equal(null);
+  it('names the background by its name in the menu, with its strength below full, and how far the veil darkens the wallpaper', async () => {
+    const background = (preset, live = {}) => veilName(daemon.config.get().visualizer, { preset, live });
+    expect(background('lyrics')).to.equal(null);
+    expect(background('bars')).to.equal(null);
+    expect(background('lyrics-veil')).to.equal(null);
+    const page = sleeve => ({ lyrics: { sleeve } });
+    expect(background('lyrics', page({ background: 'cover@0.6', cover: 'swirl' }))).to.equal('cover swirl 60%');
+    expect(background('lyrics', page({ background: '#000000b3' })), 'a shade named for its strength').to.equal('dark');
+    expect(background('lyrics', { lyrics: { visible: false, sleeve: { background: 'cover' } } }), 'hidden').to.equal(null);
     daemon.config.set('display.info_label', 'always');
     daemon.monitors.delete('DP-2');
     daemon.visualizers.settings.preset = 'lyrics-veil';
+    daemon.dims = { veil: 'medium', veilDim: () => 32 };
     await label.update();
-    expect(said()[0]).to.deep.equal(['lines', 'preset lyrics-veil', 'veil follows brightness']);
+    expect(said()[0]).to.deep.equal(['lines', 'preset lyrics-veil', 'veil medium, 32% darker']);
+    // Of a cover it is the page's to know
+    daemon.visualizers.live = page({ background: 'cover', cover: 'swirl' });
+    await label.update();
+    expect(said()[0]).to.deep.equal(['lines', 'preset lyrics-veil *', 'background cover swirl']);
   });
 
   it('steps aside for a screenshot, goes with the daemon, and survives a failing X', async () => {

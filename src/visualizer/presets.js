@@ -7,7 +7,7 @@ const CYCLE_COLORS = { source: 'cycle', cycle: '90s' };
 // The veil looks' lyrics, in the left third under a strip holding a now-playing card (cover, title, artist,
 // album, seek bar), so the two never overlap
 const VEIL_LYRICS = {
-  now: 'full', now_position: 'top-left', now_area: '33%x18%+0+0', lyrics_area: '33%x82%+0+18%', background: 'auto', style: { '--now-scale': '1.8' }
+  now: 'full', now_position: 'top-left', now_area: '33%x18%+0+0', lyrics_area: '33%x82%+0+18%', background: 'transparent', style: { '--now-scale': '1.8' }
 };
 // The now-playing panel at a size for a large screen (sleeve 0.49.0's --now-scale; an older sleeve draws it at its own,
 // laptop-sized one): minimal, a line with artist and title, or full, a card with the cover, title, artist, album and seek
@@ -24,12 +24,12 @@ const SIDE_RECTS = { bars: { x: '33%', y: '75%', width: '67%', height: '25%' }, 
 const CYCLE_BARS = { colors: ['#000000', '#33aacc'] };
 // The veil looks' instances: the wallpaper darkened under a see-through layer tinted from it, solid lyrics on it,
 // a ring beside them with bars below it. With cycle, the ring and bars turn through the hues together.
-// The looks for a song without lyrics: the wallpaper under a lighter veil (tinted from it, as auto works out), bars
+// The looks for a song without lyrics: the wallpaper, bars
 // across the width and a ring for each speaker; the screensaver's, and radials for the automatic preset
 function radials() {
   return [
     // No lyrics (sleeve 0.54.0), as cover-radials: a song with them drew them across the left ring (preset screenshot, 2026-12-11)
-    { name: 'lyrics', engine: 'sleeve', opacity: 1, palette: WALLPAPER_COLORS, placement: { anchor: 'fill' }, sleeve: { ...VEIL_LYRICS, background: 'auto@0.5', lyrics_area: 'none' } },
+    { name: 'lyrics', engine: 'sleeve', opacity: 1, palette: WALLPAPER_COLORS, placement: { anchor: 'fill' }, sleeve: { ...VEIL_LYRICS, background: 'transparent', lyrics_area: 'none' } },
     { name: 'bars', module: 'bars', palette: CYCLE_COLORS, rect: { x: 0, y: '75%', width: '100%', height: '25%' }, bars: CYCLE_BARS },
     { name: 'ring-left', module: 'radial', channel: 'left', palette: CYCLE_COLORS, rect: { x: 0, y: '11%', width: '50%', height: '64%' }, radial: VEIL_RING },
     { name: 'ring-right', module: 'radial', channel: 'right', palette: CYCLE_COLORS, rect: { x: '50%', y: '11%', width: '50%', height: '64%' }, radial: VEIL_RING }
@@ -116,7 +116,7 @@ const PRESETS = {
   },
   // Full screen without lyrics, for the automatic preset: the wallpaper's look, and the cover's
   radials: {
-    description: 'A ring for each speaker over bars along the bottom, on a light veil; for songs without lyrics',
+    description: 'A ring for each speaker over bars along the bottom; for songs without lyrics',
     instances: radials()
   },
   // A radial ring in the middle of the screen
@@ -458,18 +458,18 @@ const PRESETS = {
       { name: 'bars', module: 'bars', rect: SIDE_RECTS.bars }
     ]
   },
-  // The song in one row across the bottom (sleeve 0.97.0). The veil is the page's flat window background, so a row
+  // The song in one row across the bottom (sleeve 0.97.0). The page is see-through, and a row
   // gets a band of it by the page being a band: worked out from the wallpaper under the band alone, as its text colors are
   'lyrics-ticker': {
     description: 'The lyrics in one moving row along the bottom',
     details: ['Needs sleeve 0.97.0; an older one shows its lines under each other in the band.', 'Seen on a 1440p test display over sleeve\'s demo song, 2026-12-10: the word sung holds in the middle, the next line and a half to its right; 16% tall left the row with more band than it fills.'],
     instances: [
-      { name: 'lyrics', engine: 'sleeve', opacity: 1, palette: WALLPAPER_COLORS, placement: { anchor: 'bottom', width: '100%', height: '12%' }, sleeve: { now: 'lyrics', lyrics_direction: 'horizontal', lyrics_align: 'center', background: 'auto' } }
+      { name: 'lyrics', engine: 'sleeve', opacity: 1, palette: WALLPAPER_COLORS, placement: { anchor: 'bottom', width: '100%', height: '12%' }, sleeve: { now: 'lyrics', lyrics_direction: 'horizontal', lyrics_align: 'center', background: 'transparent' } }
     ]
   },
   // The wallpaper darkened under a see-through layer tinted from it, solid lyrics on it, a ring beside them with bars below it
   'lyrics-veil': {
-    description: 'A tinted veil; the song over its lyrics on the left, a ring and bars on the right',
+    description: 'The song over its lyrics on the left, a ring and bars on the right',
     details: [
       'Panel tuned by screenshot on 1440p (2026-11-28): the card in a strip 18% tall above the lyrics at scale 1.8; in the 11% strip it had been tiny. The screensaver\'s veil looks share it.'
     ],
@@ -489,7 +489,7 @@ const PRESETS = {
   // The screensaver's own (screensaver.preset): the wallpaper under a veil, lyrics, a ring and bars, the ring and
   // bars blue to start with and turning through the hues together
   screensaver: {
-    description: 'The lyrics veil with a ring and bars that turn through the colors',
+    description: 'The song and its lyrics with a ring and bars that turn through the colors',
     wallpaper: '3 star videos',
     instances: veil({ cycle: true })
   },
@@ -499,7 +499,7 @@ const PRESETS = {
   // turning colors with the bars as the screensaver's own preset does. With no text to read, the veil is half as
   // strong, darkening the wallpaper somewhat
   'screensaver-instrumental': {
-    description: 'A lighter veil, a ring for each speaker and bars along the bottom; for songs without lyrics',
+    description: 'A ring for each speaker and bars along the bottom; for songs without lyrics',
     wallpaper: '3 star videos',
     instances: radials()
   },
@@ -610,10 +610,10 @@ const PRESETS = {
     }, WALLPAPER_COLORS)
   },
   'artist-portrait': {
-    description: 'A large portrait over the song on the left, lyrics on the right, on a veil over the wallpaper',
+    description: 'A large portrait over the song on the left, lyrics on the right',
     details: [ARTIST_NOTE],
     instances: page({
-      lyrics_area: '60%x100%+40%+0', background: 'auto', ...styled(nowPanel('card', 'center-left', 3, '40%x100%+0+0'), { '--now-margin': '96px', '--now-art': 'artist', '--now-cover-radius': '24px' })
+      lyrics_area: '60%x100%+40%+0', background: 'transparent', ...styled(nowPanel('card', 'center-left', 3, '40%x100%+0+0'), { '--now-margin': '96px', '--now-art': 'artist', '--now-cover-radius': '24px' })
     }, WALLPAPER_COLORS)
   },
   'artist-medallion': {
@@ -627,9 +627,9 @@ const PRESETS = {
     }, WALLPAPER_COLORS)
   },
   'artist-ring': {
-    description: 'A round portrait in a ring that moves with the music, lyrics below, on a veil over the wallpaper',
+    description: 'A round portrait in a ring that moves with the music, lyrics below',
     details: [ARTIST_NOTE, 'The song is not named: its title would stand under the ring.'],
-    instances: portraitRing({ lyrics_area: '70%x36%+15%+64%', lyrics_align: 'center', background: 'auto' })
+    instances: portraitRing({ lyrics_area: '70%x36%+15%+64%', lyrics_align: 'center', background: 'transparent' })
   },
   'artist-ghost': {
     description: 'The artist faintly over the wallpaper, lyrics in the middle, a song strip along the top, bars along the bottom',
@@ -656,7 +656,7 @@ const PRESETS = {
     description: 'A round portrait over the song between a ring for each speaker, bars along the bottom; for songs without lyrics',
     details: [ARTIST_NOTE],
     instances: radials().map(instance => {
-      if (instance.engine === 'sleeve') return { ...instance, sleeve: { background: 'auto@0.5', lyrics_area: 'none', ...styled(nowPanel('card', 'center', 2, '30%x75%+35%+0'), { '--now-art': 'artist', '--now-cover-radius': '50%' }) } };
+      if (instance.engine === 'sleeve') return { ...instance, sleeve: { background: 'transparent', lyrics_area: 'none', ...styled(nowPanel('card', 'center', 2, '30%x75%+35%+0'), { '--now-art': 'artist', '--now-cover-radius': '50%' }) } };
       return { ...instance, palette: WALLPAPER_COLORS, ...(instance.channel ? { rect: { ...instance.rect, width: '36%', ...(instance.channel === 'right' ? { x: '64%' } : {}) } } : {}) };
     })
   },
@@ -909,10 +909,10 @@ const PRESETS = {
     })
   },
   'lyrics-depth': {
-    description: 'Every line but the one being sung small and out of focus, on a veil',
+    description: 'Every line but the one being sung small and out of focus',
     details: ['Needs sleeve 0.100.0 or later.'],
     instances: page({
-      ...MIDDLE, background: 'auto', ...styled(STRIP, { '--lyrics-scale': '1.2', '--lyrics-rest-scale': '0.82', '--lyrics-rest-blur': '3px', '--lyrics-past-opacity': '0.5', '--lyrics-coming-opacity': '0.8' })
+      ...MIDDLE, background: 'transparent', ...styled(STRIP, { '--lyrics-scale': '1.2', '--lyrics-rest-scale': '0.82', '--lyrics-rest-blur': '3px', '--lyrics-past-opacity': '0.5', '--lyrics-coming-opacity': '0.8' })
     }, WALLPAPER_COLORS)
   },
   'lyrics-crawl': {
@@ -936,10 +936,10 @@ const PRESETS = {
     })
   },
   'lyrics-typed': {
-    description: 'The words typed letter by letter as they are sung, on a veil',
+    description: 'The words typed letter by letter as they are sung',
     details: ['Needs sleeve 0.101.0 or later.'],
     instances: page({
-      ...MIDDLE, lyrics_align: 'left', background: 'auto', lyrics_word_ease: 'steps', lyrics_word_effects: 'type', ...styled(STRIP, { '--lyrics-font': 'ui-monospace, monospace' })
+      ...MIDDLE, lyrics_align: 'left', background: 'transparent', lyrics_word_ease: 'steps', lyrics_word_effects: 'type', ...styled(STRIP, { '--lyrics-font': 'ui-monospace, monospace' })
     }, WALLPAPER_COLORS)
   },
   'lyrics-focus': {
@@ -997,8 +997,8 @@ const PRESETS = {
     instances: page({ now: 'lyrics', lyrics_area: '80%x30%+10%+66%', lyrics_align: 'center', background: 'transparent', style: { '--lyrics-anchor': '50%' } }, WALLPAPER_COLORS)
   },
   'lyrics-strip-top': {
-    description: 'The song on a strip along the top, its lyrics centered below, on a veil over the wallpaper',
-    instances: page({ lyrics_area: '60%x84%+20%+16%', lyrics_align: 'center', background: 'auto', ...nowPanel('strip', 'top-center', 3) }, WALLPAPER_COLORS)
+    description: 'The song on a strip along the top, its lyrics centered below',
+    instances: page({ lyrics_area: '60%x84%+20%+16%', lyrics_align: 'center', background: 'transparent', ...nowPanel('strip', 'top-center', 3) }, WALLPAPER_COLORS)
   },
   'lyrics-tall': {
     description: 'A card with the cover over centered lyrics, for a monitor on its side',

@@ -725,8 +725,8 @@ describe('visualizer settings', () => {
         // the instrumental look keeps the card and shows no lyrics
         expect(lyrics('screensaver-instrumental').sleeve.sleeve).to.include({ now: 'full', nowArea: '33%x18%+0+0', lyricsArea: 'none' });
         // With no text to read over it, the instrumental look's veil is half as strong
-        expect(lyrics('screensaver').sleeve.sleeve.background).to.equal('auto');
-        expect(lyrics('screensaver-instrumental').sleeve.sleeve.background).to.equal('auto@0.5');
+        expect(lyrics('screensaver').sleeve.sleeve.background).to.equal('transparent');
+        expect(lyrics('screensaver-instrumental').sleeve.sleeve.background).to.equal('transparent');
         const beside = { name: 'DP-3', x: 0, y: 0, width: 3000, height: 1000 };
         for (const name of sides) {
           const { instances } = lyrics(name);
@@ -778,7 +778,7 @@ describe('visualizer settings', () => {
       it('show a row of lyrics in a band with a veil of its own in lyrics-ticker', () => {
         const { instances, sleeve } = lyrics('lyrics-ticker');
         expect(instances).to.have.length(1);
-        expect(sleeve.sleeve).to.include({ now: 'lyrics', lyricsDirection: 'horizontal', lyricsAlign: 'center', lyricsArea: null, background: 'auto' });
+        expect(sleeve.sleeve).to.include({ now: 'lyrics', lyricsDirection: 'horizontal', lyricsAlign: 'center', lyricsArea: null, background: 'transparent' });
         expect(resolveGeometry({ name: 'DP-3', x: 0, y: 0, width: 2000, height: 1000 }, sleeve.layout)).to.deep.equal({ x: 0, y: 880, width: 2000, height: 120 });
       });
 
@@ -980,7 +980,9 @@ describe('visualizer settings', () => {
 
     it('takes areas in pixels or percent, and every background', () => {
       expect(sleeve({ lyrics_area: '33%x100%+0+0', now_area: '800x600+10+20' })).to.include({ lyricsArea: '33%x100%+0+0', nowArea: '800x600+10+20', mapBelow: null, background: null });
-      for (const background of ['transparent', 'auto', '#102030', '#10203099', 'cover', 'cover@0.6', 'cover@1', 'auto@0.5', 'auto@1']) expect(sleeve({ background }).background).to.equal(background);
+      for (const background of ['transparent', '#102030', '#10203099', 'cover', 'cover@0.6', 'cover@1']) expect(sleeve({ background }).background).to.equal(background);
+      // The veils a page once worked out itself: display.veil is in the background, under every window
+      for (const background of ['auto', 'auto@0.5', 'muted', 'deep@1']) expect(sleeve({ background }).background).to.equal('transparent');
       expect(sleeve({ map_below: false }).mapBelow).to.equal(false);
     });
 

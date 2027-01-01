@@ -14,7 +14,7 @@ import { rateLook, ratedName } from '../visualizer/lookRatings.js';
 import { STYLE_KINDS, readLyricStyles, styleName, stylesNamed } from '../visualizer/styles.js';
 import { pageSleeveVersion, sleeveCommand } from '../visualizer/sleeveVersion.js';
 import { ratingValue, ratingWords, readRatings, stepRated } from '../visualizer/presetRatings.js';
-import { evenWords } from '../display/evening.js';
+import { VEIL_LEVELS } from '../display/veil.js';
 import { LABEL_MODES } from '../config/schema.js';
 import { PRESET_NAME, VisualizerService } from '../services/VisualizerService.js';
 import { SETTLE_S, ShotsService } from '../services/ShotsService.js';
@@ -90,7 +90,7 @@ export class VisualizerCommand {
     if (action === 'import') return this.import(name, options.value, options);
     if (action === 'try') return this.try(name, options);
     if (action === 'label') return this.label(name);
-    if (action === 'even') return this.even(name);
+    if (action === 'veil') return this.veil(name);
     if (action === 'shots') return this.shots(name, options);
     if (action === 'preset') return this.preset(name, options);
     if (action === 'auto') return this.auto(name);
@@ -388,11 +388,11 @@ export class VisualizerCommand {
     out.detail('Back to the look before with `backdrop visualizer try --clear`, which drops every unsaved change');
   }
 
-  // `backdrop visualizer even [PERCENT]`: display.even_out, as label keeps its setting
-  async even(value) {
-    if (value !== undefined && !(/^\d{1,3}$/.test(value) && Number(value) <= 100)) throw new Error(`even takes 0 (off) to 100, not ${value}`);
-    if (value !== undefined) await this.config.setInFile(['display', 'even_out'], Number(value));
-    out.print(`Evening out ${fmt.bold(evenWords(value === undefined ? this.config.get().display.even_out : Number(value)))}`);
+  // `backdrop visualizer veil [LEVEL]`: display.veil, as label keeps its setting
+  async veil(value) {
+    if (value !== undefined && !VEIL_LEVELS.includes(value)) throw new Error(`veil takes ${VEIL_LEVELS.join(', ')}, not ${value}`);
+    if (value !== undefined) await this.config.setInFile(['display', 'veil'], value);
+    out.print(`Veil ${fmt.bold(value ?? this.config.get().display.veil)}`);
   }
 
   // `backdrop visualizer label [VALUE]`: display.info_label, kept in the config file; the daemon follows the file

@@ -206,7 +206,10 @@ export class InfoLabel {
     const { config, visualizers } = this.daemon;
     const options = this.optionsOn(name);
     const section = config.get().visualizer;
-    const veil = veilName(section, options);
+    const background = veilName(section, options);
+    // How far the veil darkens the wallpaper here now (display.veil), when it does
+    const level = this.daemon.dims?.veil ?? 'off';
+    const darker = background?.startsWith('cover') || background?.startsWith('artist') ? 0 : this.daemon.dims?.veilDim(null, name) ?? 0;
     const looks = lookLines(selectedLooks(section, options, { gallery: this.presets ?? [], named: Boolean(this.presets?.length) }));
     const rating = readRatings(this.daemon.database)[options.preset];
     // Under the preset, which comes first
@@ -221,7 +224,7 @@ export class InfoLabel {
     const unsaved = Object.entries(options.live).some(([key, changes]) => !glava.includes(key) && Object.keys(changes ?? {}).length);
     if (unsaved && looks[0]?.[0] === 'preset') looks[0] = ['preset', `${looks[0][1]} *`];
     return [...looks, ...(styled && engines.includes('sleeve') ? [['styles', styled]] : [])].map(line => (marked.includes(line[0]) ? shuffled(line) : line))
-      .concat(veil ? [['veil', veil]] : [], this.showingOn(name), random.map((item, index) => (index ? [null, randomLine(item)] : shuffled(['random', randomLine(item)]))), this.reasonsOn(name));
+      .concat(background ? [['background', background]] : [], darker ? [['veil', `${level}, ${darker}% darker`]] : [], this.showingOn(name), random.map((item, index) => (index ? [null, randomLine(item)] : shuffled(['random', randomLine(item)]))), this.reasonsOn(name));
   }
 
   // The wallpaper showing there, with its rating

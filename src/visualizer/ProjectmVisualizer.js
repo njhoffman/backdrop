@@ -1,4 +1,4 @@
-import { EVEN_BRIGHTNESS, EVEN_COLOR, presetLevel } from '../display/evening.js';
+import { veilShare } from '../display/veil.js';
 import os from 'os';
 import path from 'path';
 
@@ -18,10 +18,8 @@ const SCALE_VERSION = [0, 4, 0];
 const DEAL_VERSION = [0, 6, 0];
 // It deals the presets that were too slow again (retry-slow)
 const RETRY_VERSION = [0, 7, 0];
-// It evens out (level), and says what was measured of a preset
+// It takes a level (level), and says what was measured of a preset
 const LEVEL_VERSION = [0, 13, 0];
-// It evens out by what it draws as it goes (even)
-const EVEN_VERSION = [0, 14, 0];
 // It deals the presets of a playlist (playlist)
 const PLAYLIST_VERSION = [0, 16, 0];
 // Before 0.12 it knew the trait sound by this name, which later ones still take
@@ -70,7 +68,6 @@ export class ProjectmVisualizer {
     this.deals = false;
     this.retries = false;
     this.levels = false;
-    this.evens = false;
     this.plays = false;
     // Under load (VisualizerManager.setLightened)
     this.lowered = false;
@@ -152,13 +149,12 @@ export class ProjectmVisualizer {
     ];
   }
 
-  // The stdin line that evens it out by percent: milkglass does it by what it draws from 0.14, before that by the numbers of
-  // the preset showing; null for one that cannot
-  levelLine(numbers, percent) {
-    if (this.evens) return percent > 0 ? `even ${EVEN_BRIGHTNESS} ${EVEN_COLOR} ${percent / 100}` : 'even off';
+  // The stdin line that darkens a bright preset for the veil (display.veil), by the average brightness milkglass measured of it; one not
+  // measured is as drawn
+  levelLine(numbers, veil) {
     if (!this.levels) return null;
-    const { brightness, saturation } = presetLevel(numbers, percent);
-    return brightness === 1 && saturation === 1 ? 'level off' : `level ${brightness} ${saturation}`;
+    const share = veilShare(numbers?.brightness, veil);
+    return share === 1 ? 'level off' : `level ${share} 1`;
   }
 
   // The stdin lines that move its window
@@ -206,7 +202,6 @@ export class ProjectmVisualizer {
     this.deals = false;
     this.retries = false;
     this.levels = false;
-    this.evens = false;
     this.plays = false;
     const { projectm } = this.instance;
     if (!this.exec || !mayUseMilkglass(projectm)) return;
@@ -219,8 +214,7 @@ export class ProjectmVisualizer {
       this.deals = this.takesCommands && atLeast(version, DEAL_VERSION);
       this.retries = this.takesCommands && atLeast(version, RETRY_VERSION);
       this.levels = this.takesCommands && atLeast(version, LEVEL_VERSION);
-      this.evens = this.takesCommands && atLeast(version, EVEN_VERSION);
-      this.plays = this.takesCommands && atLeast(version, PLAYLIST_VERSION);
+        this.plays = this.takesCommands && atLeast(version, PLAYLIST_VERSION);
     } catch {
       // Not installed
     }

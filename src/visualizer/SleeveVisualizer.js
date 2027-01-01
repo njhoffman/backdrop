@@ -1,7 +1,6 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { run } from '../display/Monitors.js';
-import { DEFAULT_VEIL, scaleVeil, veilStrength } from './palette.js';
 import { SLEEVE_BACKGROUND_STYLE, SLEEVE_LATER_EFFECTS, SLEEVE_NO_LYRICS, SLEEVE_SUNG_STYLE, SLEEVE_TEXT_STYLE, SLEEVE_WORD_STYLE, wordEffectsOf } from './settings.js';
 import { ARTIST_SINCE, HORIZONTAL_SINCE, SLEEVE_STYLE_SINCE } from './slots.js';
 
@@ -208,12 +207,10 @@ export class SleeveVisualizer {
   }
 
   // geometry is absolute in the root window: { x, y, width, height }
-  // veil: what an `auto` background is now at full strength, when known
-  command(monitor, { x, y, width, height }, veil = null) {
+  command(monitor, { x, y, width, height }) {
     const { lyricsAlign, lyricsDirection, lyricsWords, lyricsWordEase, lyricsWordEffects, nowArea, style, noSandbox, lyricsBackground } = this.instance.sleeve;
     const { now, nowPosition, lyricsArea } = this.fitted(this.instance.sleeve);
-    const strength = veilStrength(this.instance.sleeve.background);
-    const background = strength === null ? this.pictureOf(this.instance.sleeve.background) : scaleVeil(veil ?? DEFAULT_VEIL, strength);
+    const background = this.pictureOf(this.instance.sleeve.background);
     const url = this.route()?.url;
     const socket = this.route()?.socket;
     // The shell here takes the switch, whatever version the server's sleeved is

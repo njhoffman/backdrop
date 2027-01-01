@@ -1,4 +1,4 @@
-import { PLAIN, wallpaperLevel } from '../evening.js';
+import { brightEnd, measuredBright, veilDim } from '../veil.js';
 import { contrastFor } from '../Playlist.js';
 import { inTimeRange, minuteOfDay, timeRange, untilNextBoundary } from '../../visualizer/autoRules.js';
 
@@ -16,11 +16,11 @@ export class Dims {
     this.daemon = daemon;
   }
 
-  // The dim an item shows with: its own, visualizer.wallpaper_dim while music plays, or display.night_dim in its hours,
-  // whichever is most. monitor: its name, as one with a preset of its own has that preset's wallpaper_dim
+  // The dim an item shows with: its own, visualizer.wallpaper_dim while music plays, display.night_dim in its hours, or what
+  // the veil takes off a bright one, whichever is most. monitor: its name, as one with a preset of its own has that preset's wallpaper_dim
   shownDim(media, monitor = null) {
     const { musicDims, musicDim } = this.daemon.visualizers;
-    return Math.max(media?.dim ?? 0, musicDims?.[monitor] ?? musicDim ?? 0, this.nightDim());
+    return Math.max(media?.dim ?? 0, musicDims?.[monitor] ?? musicDim ?? 0, this.nightDim(), this.veilDim(media, monitor));
   }
 
   // display.night_dim's dim while its time range holds, else 0
@@ -71,48 +71,39 @@ export class Dims {
     await daemon.writeState();
   }
 
-  // How far wallpapers, projectM presets and sleeve's covers are evened out (display.even_out), 0 to 100
-  get evenOut() {
-    return this.daemon.config.get().display?.even_out ?? 0;
+  // display.veil: off, light, medium or strong (veil.js)
+  get veil() {
+    return this.daemon.config.get().display?.veil ?? 'off';
   }
 
-  // The gamma and saturation an item shows with (evening.js). One not measured yet shows as it is until it has been, which is done now
-  levelFor(screen) {
-    const { media } = screen;
-    if (!media || !(this.evenOut > 0)) return PLAIN;
-    const measured = this.daemon.database.getMeasure(media.id);
-    if (measured) return wallpaperLevel(measured, this.evenOut, media.path ?? '');
-    this.daemon.measuring.now(media).then(stored => (stored && screen.media?.id === media.id ? this.applyLevel(screen) : null))
-      .catch(error => this.daemon.logger.warn('Failed to even out a wallpaper', { monitor: screen.monitor.name, error: error.message }));
-    return PLAIN;
+  // What the veil takes off what a monitor shows: by its sample (a playing video's frame by now, VeilFrames), by the item's
+  // measure until that is taken, and nothing while neither is known
+  veilDim(media, monitor) {
+    if (this.veil === 'off' || !monitor) return 0;
+    const colors = this.daemon.wallpaperColors;
+    const item = media ?? this.daemon.screenOn?.(monitor)?.media ?? null;
+    const key = item?.id ?? colors?.shownKey(monitor) ?? null;
+    const cached = key === null ? null : colors?.sampleOn(monitor);
+    const bright = cached && cached.mediaId === key ? brightEnd(cached.frame ?? cached.sample) : item ? measuredBright(this.daemon.database?.getMeasure?.(item.id)) : null;
+    return veilDim(bright, this.veil);
   }
 
-  // Sets a wallpaper's level, at once for a new item, else over dimFade ms; the visualizers take the colors it then has
-  async applyLevel(screen, { fade = true } = {}) {
-    const from = screen.level ?? PLAIN;
-    const level = this.levelFor(screen);
-    if (!screen.client || this.daemon.stopping || (from.gamma === level.gamma && from.saturation === level.saturation && fade)) return;
-    // Nothing to set, and nothing was: most loads
-    if (from === PLAIN && level === PLAIN) return;
-    screen.level = level;
-    const steps = fade && this.daemon.dimFade > 0 ? DIM_FADE_STEPS : 1;
-    for (let step = 1; step <= steps; step++) {
-      // A later change, or a load, goes on from here
-      if (screen.level !== level || this.daemon.stopping) return;
-      for (const name of ['gamma', 'saturation']) {
-        await screen.client.setProperty(name, step === steps ? level[name] : Math.round(from[name] + (level[name] - from[name]) * step / steps));
-      }
-      if (step < steps) await sleep(this.daemon.dimFade / steps);
-    }
-    if (!fade) return;
+  // Fades a wallpaper to its dim once its sample, or another frame of it, says how bright it is; the visualizers take the
+  // colors it then has. Whether there was anything to change
+  async reveil(screen) {
+    if (this.veil === 'off' || !screen?.client || this.daemon.stopping) return false;
+    const target = contrastFor(this.shownDim(screen.media, screen.monitor.name));
+    if (target === (screen.fade?.target ?? screen.contrast)) return false;
+    await this.fadeContrast(screen, target);
     for (const monitor of screen.monitor.monitors ?? [screen.monitor.name]) await this.daemon.visualizers.recolor?.(monitor);
+    return true;
   }
 
-  // After a change of display.even_out: every wallpaper and every projectM preset
-  async applyLevels() {
-    this.daemon.visualizers.applyLevels?.();
-    await Promise.all([...this.daemon.screens.values()].map(screen => this.applyLevel(screen)
-      .catch(error => this.daemon.logger.warn('Failed to even out a wallpaper', { monitor: screen.monitor.name, error: error.message }))));
+  // After a change of display.veil: every background
+  async applyVeil() {
+    this.daemon.visualizers.applyVeil?.();
+    if (this.veil !== 'off') for (const screen of this.daemon.screens.values()) this.daemon.wallpaperColors.sampleScreen(screen.monitor.name);
+    await this.applyDims();
   }
 
   // Steps a wallpaper's contrast from where mpv has it to target over dimFade ms. A later fade, or a load setting the

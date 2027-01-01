@@ -925,11 +925,11 @@ describe('VisualizerManager', () => {
     await manager.stop();
   });
 
-  it('tells the daemon while an instance takes its colors from the cover, and wants the wallpaper\'s for it and for any veil', async () => {
+  it('tells the daemon while an instance takes its colors from the cover, and wants the wallpaper\'s for it and for a GLava veil', async () => {
     const told = [];
     config.set('visualizer.presets', {
       covered: { instances: [{ name: 'bars', module: 'bars', palette: { source: 'cover' } }] },
-      muting: { instances: [{ name: 'lyrics', engine: 'sleeve', sleeve: { background: 'muted@0.5' } }] }
+      muting: { instances: [{ name: 'bars', module: 'bars', background: 'muted@0.5' }] }
     });
     const manager = makeManager({ onCoverColors: wanted => told.push(wanted) });
     await manager.configure();
@@ -1773,41 +1773,12 @@ describe('VisualizerManager', () => {
       });
     });
 
-    it('works out an auto background from the wallpaper, starting with the default and following each change', async () => {
-      config.set('visualizer.sleeve', { background: 'auto' });
-      let veil = null;
-      const manager = sleeveManager({ veilFor: () => veil });
-      await manager.configure();
-      await manager.sync();
-      expect(manager.wantsWallpaperColors('DP-3')).to.equal(true);
-      expect(spawned[0].args.slice(spawned[0].args.indexOf('--background'), spawned[0].args.indexOf('--background') + 2)).to.deep.equal(['--background', '#0a0f1a99']);
-
-      veil = '#20100a80';
-      await manager.recolor('DP-3');
-      expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--background', '#20100a80']);
-      const sent = ctl.length;
-      await manager.recolor('DP-3');
-      expect(ctl).to.have.length(sent);
-
-      // Nothing known any more, as with the wallpaper off: it stays as it is
-      veil = null;
-      await manager.recolor('DP-3');
-      expect(ctl).to.have.length(sent);
-
-      // Load does not touch it, and a page sleeved forgot gets it back rather than the word auto
-      veil = '#20100a80';
-      await manager.setLightened(true);
-      expect(ctl).to.have.length(sent);
-      expect(manager.shownLook(manager.entries.values().next().value.instance.sleeve, manager.entries.values().next().value).background).to.equal('#20100a80');
-      await manager.stop();
-    });
-
-    it('evens out the cover with each song, and gives the page its own dim back when that is off', async () => {
+    it('darkens a bright cover by the veil with each song, and gives the page its own dim back when that is off', async () => {
       config.set('visualizer.sleeve', { background: 'cover', cover: 'sharp' });
-      let percent = 100;
+      let level = 'strong';
       let brightness = null;
       const wanted = [];
-      const manager = sleeveManager({ evenOut: () => percent, coverBrightness: ({ artist }) => (artist ? 0.06 : brightness), onCoverLevels: on => wanted.push(on),
+      const manager = sleeveManager({ veil: () => level, coverBrightness: ({ artist }) => (artist ? 0.06 : brightness), onCoverLevels: on => wanted.push(on),
         exec: async (file, args) => {
           if (file === 'xdotool' && windows.has(args[2])) return `${windows.get(args[2])}\n`;
           if (args[0] === 'ctl') { ctl.push(args.slice(2)); return ''; }
@@ -1831,37 +1802,13 @@ describe('VisualizerManager', () => {
       // A page sleeved forgot gets it too, and so does a change of the look
       expect(manager.shownLook(entry.instance.sleeve, entry).style['--art-dim']).to.equal(dim);
       expect(manager.sleeve.changedLook(entry.instance.sleeve, undefined, entry).style).to.deep.equal({ '--art-dim': dim });
-      // The picture of the artist is as bright as it is
-      expect(manager.sleeve.changedLook({ ...entry.instance.sleeve, background: 'artist' }, undefined, entry).style).to.deep.equal({ '--art-dim': '0' });
-      percent = 0;
-      manager.applyLevels();
+      // The picture of the artist is a dark one, and comes through
+      expect(manager.sleeve.changedLook({ ...entry.instance.sleeve, background: 'artist' }, undefined, entry).style).to.not.deep.equal({ '--art-dim': dim });
+      manager.relevelCovers();
+      level = 'off';
+      manager.applyVeil();
       expect((await sent()).join(' ')).to.include('--art-dim=0.25');
       expect(wanted).to.deep.equal([true, false]);
-      await manager.stop();
-    });
-
-    it('hands a veil only to sleeve, since GLava takes its environment there', async () => {
-      config.set('visualizer.instances', [
-        { name: 'lyrics', engine: 'sleeve', sleeve: { background: 'auto' } },
-        { name: 'bars', engine: 'glava', module: 'bars' }
-      ]);
-      const extra = {};
-      const manager = makeManager({
-        veilFor: () => '#30201080',
-        create: (settings, instance) => ({
-          instance,
-          prepare: async () => {},
-          title: target => `${target.name}-${instance.name}`,
-          display: () => ({ file: 'true', args: [] }),
-          command: (target, geometry, ...rest) => {
-            extra[instance.name] = rest;
-            return { file: instance.name, args: [] };
-          }
-        })
-      });
-      await manager.configure();
-      await manager.sync();
-      expect(extra).to.deep.equal({ lyrics: ['#30201080'], bars: [] });
       await manager.stop();
     });
 
@@ -2004,34 +1951,23 @@ describe('VisualizerManager', () => {
           expect(states).to.equal(2);
         });
 
-        it('evens out each preset by its numbers, from milkglass 0.13', async () => {
+        it('darkens a bright preset for the veil by its numbers, from milkglass 0.13', async () => {
           version = '0.13.0';
-          let percent = 100;
+          let level = 'medium';
           await start();
-          manager.evenOut = () => percent;
+          manager.veil = () => level;
           sent.length = 0;
           await say({ event: 'preset', file: '/p/a.milk', numbers: { brightness: 0.7, color: 0.5 } });
-          // One not analyzed is as drawn again, and a second such needs no word
-          await say({ event: 'preset', file: '/p/b.milk' });
+          // A dark one, and one not analyzed, are as drawn again, and a second such needs no word
+          await say({ event: 'preset', file: '/p/b.milk', numbers: { brightness: 0.1, color: 0.5 } });
           await say({ event: 'preset', file: '/p/c.milk' });
-          expect(sent).to.deep.equal(['level 0.5 0.5', 'level off']);
+          expect(sent).to.have.lengthOf(2);
+          expect(Number(/^level (0\.\d+) 1$/.exec(sent[0])[1])).to.be.within(0.3, 0.6);
+          expect(sent[1]).to.equal('level off');
           await say({ event: 'preset', file: '/p/a.milk', numbers: { brightness: 0.7, color: 0.5 } });
-          percent = 0;
-          manager.applyLevels();
-          expect(sent.slice(2)).to.deep.equal(['level 0.5 0.5', 'level off']);
-        });
-
-        it('leaves the evening out to milkglass from 0.14, which goes by what it draws', async () => {
-          version = '0.14.0';
-          await start();
-          let percent = 50;
-          manager.evenOut = () => percent;
-          sent.length = 0;
-          await say({ event: 'preset', file: '/p/a.milk', numbers: { brightness: 0.7, color: 0.5 } });
-          await say({ event: 'preset', file: '/p/b.milk' });
-          percent = 0;
-          manager.applyLevels();
-          expect(sent).to.deep.equal(['even 0.35 0.25 0.5', 'even off']);
+          level = 'off';
+          manager.applyVeil();
+          expect(sent.slice(2)).to.deep.equal([sent[0], 'level off']);
         });
 
         it('reports each preset it shows, unless projectm.notify is off', async () => {
@@ -2237,13 +2173,13 @@ describe('VisualizerManager', () => {
       });
     });
 
-    it('sends lyric colors from the wallpaper, worked out through the veil, never the word itself', async () => {
+    it('sends lyric colors from the wallpaper, never the word itself', async () => {
       config.set('visualizer.sleeve', { background: 'auto@0.5', style: { '--lyrics-color': 'wallpaper', '--lyrics-sung-color': 'wallpaper', '--lyrics-scale': '1.2' } });
       let colors = null;
       const asked = [];
       const manager = sleeveManager({
         veilFor: () => '#20100a80',
-        lyricColorsFor: (monitor, geometry, area, veil) => { asked.push(veil); return colors; },
+        lyricColorsFor: (monitor, geometry, area) => { asked.push(area); return colors; },
         exec: async (file, args) => {
           if (args[0] === '--version') return '0.77.0\n';
           if (file === 'xdotool' && windows.has(args[2])) return `${windows.get(args[2])}\n`;
@@ -2262,8 +2198,7 @@ describe('VisualizerManager', () => {
 
       colors = { text: '#e0d4f0', coming: '#c8c0d8', current: '#d8c4f4', sung: '#b08ee8', word: '#c4a4f8' };
       await manager.recolor('DP-3');
-      // Worked out against the veil as shown (auto@0.5 halves its alpha)
-      expect(asked.at(-1)).to.equal('#20100a40');
+      expect(asked).to.have.length.above(0);
       expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--style=--lyrics-color=#e0d4f0', '--style=--lyrics-sung-color=#b08ee8']);
       const sent = ctl.length;
       await manager.recolor('DP-3');
@@ -2271,44 +2206,6 @@ describe('VisualizerManager', () => {
       // A page sleeved forgot is reminded with the colors, not the word
       const entry = manager.entries.values().next().value;
       expect(manager.shownLook(entry.instance.sleeve, entry).style).to.deep.equal({ '--lyrics-color': '#e0d4f0', '--lyrics-sung-color': '#b08ee8', '--lyrics-scale': '1.2' });
-      await manager.stop();
-    });
-
-    it('halves an auto@0.5 veil, from the default on and through each new wallpaper', async () => {
-      config.set('visualizer.sleeve', { background: 'auto@0.5' });
-      let veil = null;
-      const manager = sleeveManager({ veilFor: () => veil });
-      await manager.configure();
-      await manager.sync();
-      expect(spawned[0].args[spawned[0].args.indexOf('--background') + 1]).to.equal('#0a0f1a4d');
-      veil = '#20100a80';
-      await manager.recolor('DP-3');
-      expect(ctl.at(-1)).to.deep.equal(['--instance', 'DP-3-main', '--background', '#20100a40']);
-      const entry = manager.entries.values().next().value;
-      expect(manager.shownLook(entry.instance.sleeve, entry).background).to.equal('#20100a40');
-      await manager.stop();
-    });
-
-    it('starts an auto background with what is known', async () => {
-      config.set('visualizer.sleeve', { background: 'auto' });
-      const manager = sleeveManager({ veilFor: () => '#30201080' });
-      await manager.configure();
-      await manager.sync();
-      expect(spawned[0].args[spawned[0].args.indexOf('--background') + 1]).to.equal('#30201080');
-      await manager.stop();
-    });
-
-    it('works the veil out for its kind, again when a live change turns auto into muted', async () => {
-      config.set('visualizer.sleeve', { background: 'auto' });
-      const asked = [];
-      const manager = sleeveManager({ veilFor: (monitor, geometry, area, kind) => { asked.push(kind); return kind === 'muted' ? '#0d0d0de6' : '#30201080'; } });
-      await manager.configure();
-      await manager.sync();
-      expect(spawned[0].args[spawned[0].args.indexOf('--background') + 1]).to.equal('#30201080');
-      await manager.setLive({ instance: 'main', changes: { sleeve: { background: 'muted' } } });
-      expect(asked[0]).to.equal('auto');
-      expect(asked.slice(1)).to.include('muted').and.not.include('auto');
-      expect(ctl.at(-1)).to.include('#0d0d0de6');
       await manager.stop();
     });
 
@@ -4028,7 +3925,7 @@ describe('VisualizerManager', () => {
     await manager.stop();
   });
 
-  it('moves a page under the visualizers when its veil is turned on live, and back over them without it', async () => {
+  it('moves a page under the visualizers when its background is turned on live, and back over them without it', async () => {
     config.set('visualizer.instances', [{ name: 'bars' }, { name: 'lyrics', engine: 'sleeve' }]);
     windows = new Map([['^backdrop-visualizer-DP-3-bars$', 0x3400002], ['^backdrop-visualizer-DP-3-lyrics$', 0x3800002]]);
     await manager.configure();
@@ -4042,7 +3939,7 @@ describe('VisualizerManager', () => {
     const placed = [];
     const { placeMonitor } = manager;
     manager.placeMonitor = name => { placed.push(name); return placeMonitor.call(manager, name); };
-    await manager.setLive({ instance: 'lyrics', changes: { sleeve: { background: 'muted' } } });
+    await manager.setLive({ instance: 'lyrics', changes: { sleeve: { background: '#000000b3' } } });
     expect(placed).to.deep.equal(['DP-3']);
     expect(await stacked()).to.deep.equal([[0x3800002, 0x1200001], [0x3400002, 0x3800002]]);
     await manager.setLive({ instance: 'lyrics', changes: { sleeve: { background: 'transparent' } } });

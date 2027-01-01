@@ -59,6 +59,7 @@ export function valueSpecs(sources = SOURCE_NAMES) {
         random: words('visualizer:name:random'),
         rate: { words: RATE_VALUES },
         label: words('visualizer:name:label'),
+        veil: words('visualizer:name:veil'),
         projectm: { words: PROJECTM_COMMANDS }
       }
     },

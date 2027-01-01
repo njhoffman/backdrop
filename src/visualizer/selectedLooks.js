@@ -23,8 +23,8 @@ export function lookLines({ preset, visualizers, lyrics }) {
   return [...(preset ? [['preset', preset]] : []), ...visualizers.map(name => ['visualizer', name]), ...(lyrics ? [['lyrics', lyrics]] : [])];
 }
 
-// The veil a look draws over the wallpaper, as the customize menu names it, with its strength when that is not full and the
-// name does not say it: "follows brightness 60%"; null for none
+// What a look has for its background, as the customize menu names it, with its strength when that is not full and the name does
+// not say it: "cover swirl 60%"; null for the wallpaper itself
 export function veilName(section, options) {
   const slot = slotsOf(lookInstances(section, options)).find(item => item.slot === 'veil');
   const look = slot?.instance ? instanceLook(section, options, slot.instance) : null;

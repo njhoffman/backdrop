@@ -457,6 +457,7 @@ screenshot in turn and takes it, so it needs music playing and a monitor with no
       'backdrop visualizer random from [shown | lyrics | visualizer | all]',
       'backdrop visualizer rate VALUE [PRESET | glava:NAME | style:NAME] [-m MONITOR]',
       'backdrop visualizer label [off | change | always]',
+      'backdrop visualizer veil [off | light | medium | strong]',
       'backdrop visualizer shots [NAME | --all] [--settle=SECONDS] [-m MONITOR]',
       'backdrop visualizer projectm [ACTION]',
       'backdrop visualizer import FILE [AS] [--replace]',
@@ -471,7 +472,7 @@ screenshot in turn and takes it, so it needs music playing and a monitor with no
       ['random', 'Another look at once, with every song or every few minutes'],
       ['rate', 'Rate a preset: random picks follow it, and 0 is passed by'],
       ['label', 'Name the looks selected at the bottom right of the screen'],
-      ['even', 'Even out the brightness and color of wallpapers, by 0 to 100'],
+      ['veil', 'How far bright backgrounds are darkened: off to strong'],
       ['shots', 'Take the presets\' screenshots for the menu and the web page'],
       ['projectm', 'Step through and rate the projectM presets'],
       ['import', 'Add a preset file of GLava\'s gallery to the config'],
@@ -674,6 +675,10 @@ export const VALUE_HELP = {
     presets: 'Another of the whole backdrop presets', glava: 'Another of GLava\'s own presets, for each GLava visualizer shown',
     styles: 'Other styles of the lyric text: colors, lettering and words', from: 'Which presets the random ones are of'
   },
+  'visualizer:name:veil': {
+    off: 'Backgrounds show as they are', light: 'Only very bright backgrounds are darkened',
+    medium: 'Bright backgrounds are darkened, dark ones left as they are', strong: 'All but dark backgrounds are darkened'
+  },
   'visualizer:name:label': { off: 'No info label', change: 'The info label for some seconds when a look changes', always: 'The info label stays' },
   'visualizer:name:projectm': {
     next: 'The next projectM preset', previous: 'The projectM preset before', lock: 'Hold the projectM preset shown', unlock: 'Let projectM change presets again',
@@ -700,7 +705,7 @@ export const TOPIC_HELP = {
   3: { summary: 'Rating 3, the highest, for keep, the lists and projectM presets' },
   reset: { summary: 'Back to the default: the speed, dim or bounce of a video, or span' },
   on: { summary: 'Switch on: bounce, span, screensaver, automatic preset, offloading' },
-  off: { summary: 'Switch off: bounce, span, screensaver, random looks, label, offloading' },
+  off: { summary: 'Switch off: bounce, span, screensaver, random looks, label, veil' },
   toggle: { summary: 'The other state: mode, bounce, span, screensaver or automatic preset' },
   video: { summary: 'Videos and GIFs: the mode, or the tags of that kind' },
   image: { summary: 'Images: the mode, or the tags of that kind' },
@@ -708,6 +713,11 @@ export const TOPIC_HELP = {
   landscape: { summary: 'Items wider than tall' },
   portrait: { summary: 'Items taller than wide' },
   status: { summary: 'Show the state: of the screensaver, audio relay, offloading or encodes' },
+  light: { examples: [['backdrop visualizer veil light', 'Darken only very bright backgrounds']] },
+  medium: { summary: 'The middle size or veil: 12 megapixels, or bright backgrounds darkened', examples: [
+    ['backdrop visualizer veil medium', 'Darken bright backgrounds, and leave dark ones as they are'], ['backdrop search forest --min-size medium', 'Results of at least 12 megapixels']
+  ] },
+  strong: { examples: [['backdrop visualizer veil strong', 'Darken all but dark backgrounds']] },
   auto: { summary: 'Let backdrop decide: the visualizer preset, or the audio role' },
   lyrics: { summary: 'Random presets with lyrics', examples: [['backdrop visualizer random from lyrics', 'Random presets are ones with lyrics']] },
   visualizer: { summary: 'Random presets with a visualizer only', examples: [['backdrop visualizer random from visualizer', 'Random presets are ones with a visualizer only']] },

@@ -3245,6 +3245,7 @@ describe('Daemon', () => {
 
     it('samples on demand when an instance asks before the load sampled, and drops a sample a newer load replaced', async () => {
       wants = false;
+      daemon.config.set('display.veil', 'off');
       db.addMedia({ kind: 'image', source: 'local', source_id: 1, path: '/m/a.png', width: 2560, height: 1440 });
       db.addMedia({ kind: 'image', source: 'local', source_id: 2, path: '/m/b.png', width: 2560, height: 1440 });
       await load('/m/a.png');

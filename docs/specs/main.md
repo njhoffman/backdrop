@@ -144,17 +144,17 @@ IPC socket) would break a wallpaper.
   the limits `applyLimits` sets, so a speed change times it again), waiting while mpv is paused, and brings the
   brightness back should nothing load. `next` and `prev` fade out on the CLI's side before they switch
   (`fadeOutBeforeSwitch`); the daemon's own switches (a bounce's, the screensaver's) cut.
-- **Evening out** (`display.even_out`, 0 to 100, off by default; `src/display/evening.js`): each wallpaper goes toward brightness 0.35 and color 0.25
-  by its measured numbers (Looks), as mpv's `gamma`, which `contrast` (the dims) and `brightness` (the fades) leave free, and `saturation`, which mpv has only for
-  YUV pictures (not PNG or GIF). The exponent stays within 0.55 to 2.4, so the extremes come closer without washing out. An item not measured yet is measured when
-  it shows. The veil and the colors picked from the wallpaper are worked out from its sample at that level (`levelSample`, which matches what mpv draws).
-  projectM presets are evened out by milkglass itself (`even`, 0.14), which looks at what it draws four times a second: a preset's analysis, of made-up music, can
-  be far from what a song makes of it. An older one (0.13) gets `level` by the `numbers` of its `preset` event, as drawn when not analyzed. A stream is left as it is.
-  The cover or artist's picture a sleeve page draws is evened out by `coverLevel.js`: each look (`SLEEVE_COVERS`) goes toward what it shows of a middling cover
-  (0.35), not toward one brightness for all, so the looks stay apart. What a look shows of a cover this bright was measured in sleeve's page over nine covers
-  (2027-01-01: `sharp` went from 0.05-0.66 to 0.06-0.28), and is set through `--art-dim`, `--art-opacity` and `--swirl-brightness`, which sleeve fades with the
-  cover. The looks of two sharp copies (`collage`, `duotone`, `sharp-tinted`) are even by themselves and left alone. `daemon/CoverLevels.js` knows how bright the
-  song's cover is (sleeve's `cover` message, or the sample taken for the automatic preset) and samples the artist's picture, which sleeved keeps for the song.
+- **Veil** (`display.veil`: off, light, medium, the default, or strong; `src/display/veil.js`): how bright the background may get, whatever it is. A level is a
+  limit on its bright end, the luma a tenth of it is over (0.62, 0.44, 0.28): a brighter one is darkened in proportion until it is there, as under a black veil, and
+  one within it shows as it is. Each background does that itself, so it lies under every window, lyrics and visualizers included:
+  - a wallpaper by mpv's `contrast`, as one more dim in `Dims.shownDim`'s maximum (the item's, the music's and the night dim are not added to it). By the item's measure as
+    it loads, then by its sample (`Dims.reveil`), and a video by the frame it is at every 10 s (`daemon/VeilFrames.js`). A stream by its sample;
+  - the cover or artist's picture a sleeve page draws by `--art-dim` (`coverLevel.js`), which sleeve fades with the cover: by what each look (`SLEEVE_COVERS`) shows of
+    a cover this bright, measured in sleeve's page (2027-01-01), for the average alone. The looks of two sharp copies (`collage`, `duotone`, `sharp-tinted`) are dark by
+    themselves and left alone. `daemon/CoverLevels.js` knows how bright the song's cover is (sleeve's `cover` message, or the sample taken for the automatic preset) and
+    samples the artist's picture, which sleeved keeps for the song;
+  - a projectM preset by milkglass's `level` (0.13), by the `numbers` of its `preset` event; one not analyzed is as drawn.
+  `backdrop visualizer veil LEVEL` and the customize menu's `veil` set it. It replaced `display.even_out` in 3.160.0, which brightened dark pictures too.
 - **Night dim:** `display.night_dim` (`{ time: 22:00-06:00, dim: 30 }`, null by default) is one more dim in
   `Dims.shownDim`'s maximum with the item's and the music dim; `Dims.scheduleNight` keeps a timer for its next start or
   end, which fades every wallpaper to its dim (`applyDims`), and a saved change sets it again.

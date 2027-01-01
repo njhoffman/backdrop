@@ -60,7 +60,8 @@ display:
   image_motion: none       # a slow pan and zoom over each image as it shows: drift (in or out with a pan, at random),
                            #   zoom-in, zoom-out or none
   image_motion_zoom: 0.15  # how much larger an image gets at its closest (0.15: 1.15 times)
-  even_out: 0              # 0 to 100: how far wallpapers, projectM presets and the covers behind lyrics are evened out in brightness
+  veil: medium             # off, light, medium or strong: how far a bright background is darkened, whether a wallpaper, a cover, a picture of
+                           #   the artist or a projectM preset; a dark one shows as it is. Under every lyric and visualizer
   night_dim: null          # { time: 22:00-06:00, dim: 30 }: dims the wallpaper at least this much in those hours,
                            #   fading in and out at their start and end; null for none
   video_loop: loop         # loop (from the start again) or bounce (backwards to the start, then forwards);

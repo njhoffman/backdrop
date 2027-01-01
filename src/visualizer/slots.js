@@ -1,3 +1,4 @@
+import { veilStrength } from './palette.js';
 import { REGIONS } from './regions.js';
 import { SLEEVE_COVERS } from './settings.js';
 
@@ -12,22 +13,12 @@ export { REGIONS, regionOf } from './regions.js';
 
 export const GLAVA_SLOTS = 4;
 
-// Sleeve's backgrounds as veils, disabled (see-through) first: the sleeve settings each sets. The shades worked out from
-// the wallpaper under them come next (palette.VEIL_KINDS: their tint and strength follow its brightness), then fixed
-// shades, then the cover looks, which draw the album cover behind the page in each of the ways SLEEVE_COVERS has, then
-// a few of them with a wide picture of the artist in the cover's place (sleeve 0.110.0; the cover without one); a fixed
-// look leaves sleeve's own.
+// What a look has for its background, as the sleeve settings of each: the wallpaper itself (a see-through page), fixed shades
+// over it, then the cover looks, which draw the album cover in each of the ways SLEEVE_COVERS has, then a few of them with a
+// wide picture of the artist in the cover's place (sleeve 0.110.0; the cover without one); a shade leaves sleeve's own cover
+// look. How bright any of them may get is display.veil's (src/display/veil.js).
 export const VEILS = {
-  disabled: { background: 'transparent' },
-  'follows brightness': { background: 'auto', cover: null },
-  // Neutral over a vivid wallpaper, the hue tint over a muted one (palette.veilBackground's mute)
-  muting: { background: 'muted', cover: null },
-  'neutral shade': { background: 'neutral', cover: null },
-  'rich tint': { background: 'rich', cover: null },
-  'complement tint': { background: 'complement', cover: null },
-  adaptive: { background: 'adaptive', cover: null },
-  'deep shade': { background: 'deep', cover: null },
-  'gentle shade': { background: 'gentle', cover: null },
+  wallpaper: { background: 'transparent' },
   'light shade': { background: '#00000066', cover: null },
   dark: { background: '#000000b3', cover: null },
   black: { background: '#000000e6', cover: null },
@@ -35,13 +26,12 @@ export const VEILS = {
   ...Object.fromEntries(['blurred', 'sharp', 'swirl', 'flow'].filter(cover => cover in SLEEVE_COVERS).map(cover => [`artist ${cover}`, { background: 'artist', cover }]))
 };
 
-// The veil a sleeve's settings are, by name ('disabled' for none or see-through; 'cover' for the cover in sleeve's own
-// way), or the background itself for one of its own
-// whatever its strength (auto@0.6 is follows brightness, cover@0.5 with the swirl cover swirl); a fixed shade by its color
-// and alpha, since those are what tell them apart
+// The background a sleeve's settings are, by name: 'wallpaper' for none, a see-through one or a veil the page worked out itself before
+// 3.160.0; 'cover' for the cover in sleeve's own way; or the background itself for one of its own. Whatever its strength
+// (cover@0.5 with the swirl cover is cover swirl), but a fixed shade by its color and alpha, which are what tell them apart
 export function veilOf(sleeve = {}) {
   const { background, cover } = sleeve ?? {};
-  if (background === null || background === undefined || background === 'transparent') return 'disabled';
+  if (background === null || background === undefined || background === 'transparent' || veilStrength(background) !== null) return 'wallpaper';
   const base = String(background).replace(/@\d*\.?\d+$/, '');
   if (base === 'cover') return cover ? `cover ${cover}` : 'cover';
   if (base === 'artist') return cover && VEILS[`artist ${cover}`] ? `artist ${cover}` : 'artist';
@@ -61,7 +51,7 @@ export function slotsOf(instances = []) {
   const glava = named.map(name => (own.includes(name) ? name : others.shift() ?? null));
   const sleeve = first('sleeve');
   return [
-    { slot: 'veil', label: 'veil', key: 'v', engine: 'sleeve', instance: sleeve },
+    { slot: 'veil', label: 'background', key: 'v', engine: 'sleeve', instance: sleeve },
     { slot: 'lyrics', label: 'lyrics', key: 'y', engine: 'sleeve', instance: sleeve },
     { slot: 'projectm', label: 'projectM', key: 'p', engine: 'projectm', instance: first('projectm') },
     ...Array.from({ length: GLAVA_SLOTS }, (_, index) => ({
@@ -87,7 +77,7 @@ export function slotInstance(slot, { what = slot.slot } = {}) {
   if (slot.engine === 'sleeve') {
     return {
       engine: 'sleeve', visible: true, opacity: 1, rect: null, placement: { anchor: 'fill' }, palette: { source: 'wallpaper' },
-      sleeve: what === 'veil' ? { background: 'auto', lyrics_area: 'none', now: 'lyrics' } : { background: 'transparent', now: 'minimal', now_position: 'top-left' }
+      sleeve: what === 'veil' ? { background: 'transparent', lyrics_area: 'none', now: 'lyrics' } : { background: 'transparent', now: 'minimal', now_position: 'top-left' }
     };
   }
   if (slot.engine === 'projectm') {
@@ -103,7 +93,7 @@ export function slotInstance(slot, { what = slot.slot } = {}) {
 // Whether the slot shows: its instance is there and shown, and for the sleeve slots their own part is on
 export function slotOn(slot, look) {
   if (!slot.instance || !look || look.visible === false) return false;
-  if (slot.slot === 'veil') return veilOf(look.sleeve) !== 'disabled';
+  if (slot.slot === 'veil') return veilOf(look.sleeve) !== 'wallpaper';
   if (slot.slot === 'lyrics') return look.sleeve?.lyrics_area !== 'none';
   return true;
 }

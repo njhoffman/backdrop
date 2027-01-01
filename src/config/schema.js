@@ -1,5 +1,6 @@
 import { timeRange } from '../visualizer/autoRules.js';
 import { lookProblem } from '../library/looks.js';
+import { VEIL_LEVELS } from '../display/veil.js';
 import { wallpaperProblem } from '../display/wallpapers.js';
 import { SYMBOL_SETS } from '../utils/output.js';
 import { FILTER_FIELDS, parseFilterText } from '../library/filterText.js';
@@ -110,7 +111,7 @@ const SECTIONS = {
     image_motion_zoom: field(value => (typeof value === 'number' && value >= 0.02 && value <= 1 ? value : fail('a number from 0.02 to 1 (0.15: 1.15 times)')), {
       kind: 'number', min: 0.02, max: 1, step: 0.01, help: 'How much larger an image gets at its closest with image_motion (0.15: 1.15 times)'
     }),
-    even_out: field(integer(0, 100), { kind: 'integer', min: 0, max: 100, help: 'How far wallpapers, projectM presets and the covers behind lyrics are taken toward one brightness, in percent; 0 leaves them as they are' }),
+    veil: field(oneOf(VEIL_LEVELS), { kind: 'choice', choices: VEIL_LEVELS, help: 'How bright the background may get, a wallpaper, cover, artist picture or projectM preset: light, medium and strong darken bright ones ever more, and leave dark ones as they are' }),
     night_dim: field(value => {
       if (value === null) return value;
       const ok = value && typeof value === 'object' && !Array.isArray(value) && timeRange(value.time) && Number.isInteger(value.dim) && value.dim >= 0 && value.dim <= 100

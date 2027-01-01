@@ -1,4 +1,4 @@
-import { DEFAULT_VEIL, LYRIC_ROLES, scaleVeil, veilKind, veilStrength, wallpaperLyrics } from './palette.js';
+import { LYRIC_ROLES, wallpaperLyrics } from './palette.js';
 import { coverLevel } from './coverLevel.js';
 import { versionAtLeast } from './SleeveVisualizer.js';
 
@@ -53,18 +53,18 @@ export class SleevePages {
 
   // An instance's sleeve settings as they should show now
   shownLook(sleeve, entry) {
-    const shown = this.shownBackground(sleeve, entry);
+    const shown = this.shownBackground(sleeve);
     entry.coverLevel = this.levelOf(sleeve);
     if (!wallpaperLyrics(sleeve) && !Object.keys(entry.coverLevel).length) return shown;
     return { ...shown, style: { ...this.lyricStyle(sleeve.style, entry), ...entry.coverLevel } };
   }
 
-  // The style that evens out a page's cover for the song playing (coverLevel.js); empty without one
+  // The style that darkens a page's cover for the song playing, as display.veil has it (coverLevel.js); empty without one
   levelOf(sleeve) {
     const picture = pictureOf(sleeve);
-    const percent = this.manager.evenOut();
-    if (!picture || !(percent > 0)) return {};
-    return coverLevel(sleeve, this.manager.coverBrightness({ artist: picture.startsWith('artist') }), percent);
+    const veil = this.manager.veil();
+    if (!picture || veil === 'off') return {};
+    return coverLevel(sleeve, this.manager.coverBrightness({ artist: picture.startsWith('artist') }), veil);
   }
 
   // The look for a change of a running page's settings: style is what changed of its own (styleChange), to which the
@@ -93,12 +93,10 @@ export class SleevePages {
     this.display(entry, { look: { style: { ...this.ownStyle(sleeve, before), ...level } } });
   }
 
-  shownBackground(sleeve, entry) {
-    const strength = veilStrength(sleeve.background);
+  shownBackground(sleeve) {
     const { lightened } = this.manager;
     // A cover behind the lyrics goes still under load as the window's does
     const lyrics = lightened && sleeve.lyricsBackground ? { lyricsBackground: stillBackground(sleeve.lyricsBackground) } : {};
-    if (strength !== null) return { ...sleeve, ...lyrics, background: scaleVeil(entry.veil ?? DEFAULT_VEIL, strength) };
     return lightened ? { ...sleeve, ...lyrics, background: stillBackground(sleeve.background) } : sleeve;
   }
 
@@ -226,31 +224,17 @@ export class SleevePages {
       : [name, value])));
   }
 
-  // Works out a page's `wallpaper` lyric colors again, against its veil; a list of what to wait for, empty when they
+  // Works out a page's `wallpaper` lyric colors again; a list of what to wait for, empty when they
   // stay as they are. send: false only records them, for a caller that sends the look itself
   relyric(entry, { send = true } = {}) {
     const sleeve = entry.instance.sleeve;
     if (!wallpaperLyrics(sleeve)) return [];
-    const veil = veilStrength(sleeve.background) === null ? null : scaleVeil(entry.veil ?? DEFAULT_VEIL, veilStrength(sleeve.background));
-    const colors = this.manager.lyricColorsFor(entry.monitor, entry.geometry, sleeve.lyricsArea, veil);
+    const colors = this.manager.lyricColorsFor(entry.monitor, entry.geometry, sleeve.lyricsArea);
     if (JSON.stringify(colors ?? null) === JSON.stringify(entry.lyricColors ?? null)) return [];
     entry.lyricColors = colors;
     if (!send) return [];
     this.manager.logger.info('Visualizer lyric colors', { monitor: entry.monitor.name, instance: entry.instance.name, colors });
     const style = Object.fromEntries(Object.entries(sleeve.style ?? {}).filter(([name, value]) => value === 'wallpaper' && LYRIC_ROLES[name]));
     return [this.display(entry, { look: { style: this.lyricStyle(style, entry) } })];
-  }
-
-  // Works out a sleeve `auto` background again; a list of what to wait for, empty when it stays as it is
-  reveil(entry) {
-    const strength = veilStrength(entry.instance.sleeve?.background);
-    if (strength === null) return [];
-    const kind = veilKind(entry.instance.sleeve.background);
-    const veil = this.manager.veilFor(entry.monitor, entry.geometry, entry.instance.sleeve.lyricsArea, kind);
-    if (!veil || veil === entry.veil) return [];
-    entry.veil = veil;
-    entry.veilKind = kind;
-    this.manager.logger.info('Visualizer veil', { monitor: entry.monitor.name, instance: entry.instance.name, veil });
-    return [this.display(entry, { look: { background: scaleVeil(veil, strength) } })];
   }
 }

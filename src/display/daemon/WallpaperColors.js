@@ -1,5 +1,4 @@
 import fs from 'fs-extra';
-import { levelDim, levelSample } from '../evening.js';
 import path from 'path';
 import { coverPaletteColors, hex, mainColors, paletteColors, shownAverage, stripPixels, veilBackground, VEIL_KINDS, lyricColors } from '../../visualizer/palette.js';
 import { resolveArea } from '../../visualizer/settings.js';
@@ -42,7 +41,7 @@ export class WallpaperColors {
       this.sampleScreen(monitor.name);
       return null;
     }
-    const sample = { ...this.shownSample(monitor, cached), dim: this.shownDim(monitor, cached) };
+    const sample = { ...cached.sample, dim: this.shownDim(monitor, cached) };
     try {
       return paletteColors(sample, this.areaOf(monitor), geometry, instance);
     } catch (error) {
@@ -56,7 +55,7 @@ export class WallpaperColors {
     const key = this.shownKey(monitor.name);
     const cached = this.sampleOn(monitor.name);
     if (key === null || cached?.mediaId !== key) return null;
-    const pixels = stripPixels(this.shownSample(monitor, cached), this.areaOf(monitor), geometry);
+    const pixels = stripPixels(cached.sample, this.areaOf(monitor), geometry);
     return pixels.length ? shownAverage(pixels, this.shownDim(monitor, cached)) : null;
   }
 
@@ -73,7 +72,7 @@ export class WallpaperColors {
       return null;
     }
     const dim = this.shownDim(monitor, cached);
-    const pixels = stripPixels(this.shownSample(monitor, cached), this.areaOf(monitor), geometry);
+    const pixels = stripPixels(cached.sample, this.areaOf(monitor), geometry);
     if (!pixels.length) return null;
     return {
       background: hex(shownAverage(pixels, dim)),
@@ -88,16 +87,11 @@ export class WallpaperColors {
     return overlay ? lyricColors(overlay, veil) : null;
   }
 
-  // A monitor's sample as it shows, evened out (display.even_out)
-  shownSample(monitor, cached) {
-    return levelSample(cached.sample, this.screenOn(monitor.name)?.level);
-  }
-
-  // The dim mpv shows now (the item's, `backdrop dim` since, or the music dim); the sample's own is the item's
+  // The dim mpv shows now (the item's, `backdrop dim` since, the music dim or the veil); the sample's own is the item's
   // dim when it loaded
   shownDim(monitor, cached) {
     const contrast = this.screenOn(monitor.name)?.contrast;
-    return levelDim(typeof contrast === 'number' ? Math.max(0, -contrast) : cached.sample.dim, this.screenOn(monitor.name)?.level);
+    return typeof contrast === 'number' ? Math.max(0, -contrast) : cached.sample.dim;
   }
 
   // A sleeve `auto` background for a window, from what it covers and most of all what is under its lyrics, or null
@@ -112,7 +106,7 @@ export class WallpaperColors {
       return null;
     }
     // A playing video's frame by now (VeilFrames), else the sample of its load
-    const sample = levelSample(cached.frame ?? cached.sample, this.screenOn(monitor.name)?.level);
+    const sample = cached.frame ?? cached.sample;
     const pixels = stripPixels(sample, this.areaOf(monitor), geometry);
     const area = lyricsArea ? stripPixels(sample, this.areaOf(monitor), resolveArea(lyricsArea, geometry)) : pixels;
     return veilBackground(pixels, this.shownDim(monitor, cached), area, VEIL_KINDS[kind] ?? {});
@@ -166,11 +160,11 @@ export class WallpaperColors {
         // A newer item may have loaded meanwhile; its own sampling recolors
         if (this.shownKey(monitor) !== key || sizeOf(this.screenOn(monitor)?.monitor) !== size) return;
         this.daemon.samples.set(name, { mediaId: key, size, sample });
-        // The fade started, not waited for: the automatic preset waits for the sample in the queue, not the fade
-        for (const shown of screen.monitor?.monitors ?? [name]) {
-          Promise.resolve(this.daemon.visualizers.recolor?.(shown))
-            .catch(error => this.daemon.logger.warn('Visualizer recolor failed', { monitor: shown, error: error.message }));
-        }
+        // Veiled first, which recolors them after; the fades started, not waited for: the automatic preset waits for the sample in
+        // the queue, not for those
+        Promise.resolve(this.daemon.dims?.reveil(screen)).then(async veiled => {
+          if (!veiled) for (const shown of screen.monitor?.monitors ?? [name]) await this.daemon.visualizers.recolor?.(shown);
+        }).catch(error => this.daemon.logger.warn('Visualizer recolor failed', { monitor: name, error: error.message }));
         await this.daemon.writeState();
       } catch (error) {
         if (this.shownKey(monitor) === key) this.failed.set(name, key);

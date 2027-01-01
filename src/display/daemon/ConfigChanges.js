@@ -11,7 +11,7 @@ export const CONFIG_REWATCH_MS = 60_000;
 // restart: mpv's and xwinwrap's arguments are given when they start.
 export const LIVE_SETTINGS = {
   'display.order': 'taken', 'display.rating_weights': 'taken', 'display.notify': 'taken', 'display.notify_actions': 'taken', 'display.info_label': 'label', 'display.info_label_seconds': 'taken', 'display.info_label_stats': 'label', 'display.info_label_wallpaper': 'label', 'display.keys': 'taken', 'display.fade_ms': 'taken',
-  'display.image_motion': 'motion', 'display.image_motion_zoom': 'motion', 'display.night_dim': 'night', 'display.even_out': 'even',
+  'display.image_motion': 'motion', 'display.image_motion_zoom': 'motion', 'display.night_dim': 'night', 'display.veil': 'veil',
   'library.trash_days': 'taken', 'library.backup_days': 'taken', 'library.backup_keep': 'taken', 'library.default_import_rating': 'taken',
   // Read by search and download, not the daemon
   'library.min_duration': 'taken',
@@ -189,7 +189,7 @@ export class ConfigChanges {
     if (kinds.has('durations')) await this.daemon.applyDurations();
     if (kinds.has('motion')) await this.daemon.applyMotion();
     if (kinds.has('label')) await this.daemon.infoLabel.update();
-    if (kinds.has('even')) await this.daemon.dims.applyLevels();
+    if (kinds.has('veil')) await this.daemon.dims.applyVeil();
     if (kinds.has('night')) {
       this.daemon.dims.scheduleNight();
       await this.daemon.applyDims();
