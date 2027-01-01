@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.159.0] - 2027-01-01
+
+### Changed
+
+- Picking a preset for one monitor, in the menu's load preset or with `backdrop visualizer preset NAME -m MONITOR`, turns the random presets of that monitor off,
+  which replaced it within a minute or a song before. The menu says so, and Escape takes both back.
+- Load preset opens on the monitor under the pointer when every monitor has a preset of its own. It opened on all monitors, where a pick then showed nowhere.
+
 ## [3.158.0] - 2027-01-01
 
 ### Added

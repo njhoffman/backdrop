@@ -2331,6 +2331,19 @@ describe('Daemon', () => {
       await daemon.stop();
     });
 
+    it('ends a monitor\'s random presets when a person picks one there, not when a restart gives its preset back', async () => {
+      const daemon = makeDaemon({ visualizers });
+      await daemon.start({ visualizer: true });
+      await control(daemon, { random: { what: 'presets', value: 5, monitor: 'HDMI-1' } });
+      await control(daemon, { random: { what: 'presets', value: 'song', monitor: 'DP-1' } });
+      await control(daemon, { monitor_preset: { monitor: 'HDMI-1', preset: 'ring' } });
+      expect(daemon.randomizer.modes.monitors).to.deep.equal({ 'HDMI-1': 5, 'DP-1': 'song' });
+      await control(daemon, { monitor_preset: { monitor: 'HDMI-1', preset: 'bars', picked: true } });
+      expect(daemon.randomizer.modes.monitors).to.deep.equal({ 'DP-1': 'song' });
+      await daemon.randomizer.set('presets', 'off', 'DP-1');
+      await daemon.stop();
+    });
+
     it('picks the automatic preset again when a reload brings a changed rule, and not otherwise', async () => {
       let rules = [];
       const daemon = makeDaemon({ visualizers, reloadConfig: async () => { config.get().visualizer = { ...config.get().visualizer, auto: { rules } }; } });

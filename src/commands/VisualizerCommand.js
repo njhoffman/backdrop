@@ -219,10 +219,11 @@ export class VisualizerCommand {
     }
     const known = (state.monitors ?? []).map(item => item.name);
     if (!known.includes(monitor)) throw new Error(`No monitor ${monitor}; the daemon shows ${known.join(', ') || 'none'}`);
-    const current = await sendControl(this.runtimeDir, state, { monitor_preset: { monitor, preset: name } }, {
+    const current = await sendControl(this.runtimeDir, state, { monitor_preset: { monitor, preset: name, picked: true } }, {
       kill: this.kill, timeout: this.timeout, logfile: this.config.get().paths.logfile
     });
-    this.report(current, name ? `Preset ${name} on ${monitor}` : `Preset on ${monitor} cleared`);
+    const wasRandom = randomModeOf(randomModes(state.random), 'presets', monitor) !== 'off';
+    this.report(current, `${name ? `Preset ${name} on ${monitor}` : `Preset on ${monitor} cleared`}${wasRandom ? '; random presets are off there' : ''}`);
   }
 
   // `backdrop visualizer auto [on|off|toggle]`: the automatic preset (src/display/daemon/AutoPreset.js) on or off, kept

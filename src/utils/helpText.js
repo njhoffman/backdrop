@@ -443,7 +443,7 @@ neon; without a number, at least 20%.`,
     description: `Live changes to the running daemon's visualizer. A preset switched to stays until the daemon restarts or
 --clear; with -m it shows on that monitor alone, the others keeping theirs, and the screensaver shows its own
 everywhere until it ends. auto picks the preset from the music and the wallpaper (docs/specs/visualizer.md); random
-picks another of the presets (with -m, for that monitor alone), of GLava's presets or of the lyric text's styles, one
+picks another of the presets (with -m, for that monitor alone, until a preset is picked there), of GLava's presets or of the lyric text's styles, one
 of them at a time; random from says which presets. shots shows each preset without a
 screenshot in turn and takes it, so it needs music playing and a monitor with no windows on it, about 35 seconds each.`,
     usage: [

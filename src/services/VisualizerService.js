@@ -289,14 +289,15 @@ export class VisualizerService {
     return preset && preset.visible !== false ? { visualizer: true } : {};
   }
 
-  // Gives a monitor its own preset (null: the one for every monitor there again), checked before the daemon sees it
-  async setMonitorPreset(monitor, name) {
+  // Gives a monitor its own preset (null: the one for every monitor there again), checked before the daemon sees it. Random
+  // presets there end with it, unless picked is false (one dealt at random, or a try taken back)
+  async setMonitorPreset(monitor, name, { picked = true } = {}) {
     await this.refresh();
     const state = await this.state();
     if (name && this.reserved(state).includes(name)) throw new Error(reservedMessage(name));
     const assigned = state.visualizer?.monitorPresets ?? {};
     if (name) visualizerSettings(this.section, { monitorPresets: { ...assigned, [monitor]: name } });
-    return this.send(state, { monitor_preset: { monitor, preset: name }, ...this.turnsOn(state, name) });
+    return this.send(state, { monitor_preset: { monitor, preset: name, ...(picked ? { picked } : {}) }, ...this.turnsOn(state, name) });
   }
 
   // A request for an instance's projectM presets (VisualizerManager.projectm). A rating is for the preset showing on

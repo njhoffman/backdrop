@@ -596,7 +596,9 @@ that shows no visualizer. Random presets wait while the screensaver, which has l
 automatic preset off, as turning that on turns them off. A monitor with a preset of its own keeps it, unless it has random presets of its own:
 `random presets VALUE -m MONITOR`, or `randomize` in the menu's load preset with that monitor as the target, changes that
 monitor's own preset (`monitors` in the setting and in state.json's `random`) and leaves the others and the automatic
-preset as they are. Turned off, the monitor keeps the preset it has.
+preset as they are. Turned off, the monitor keeps the preset it has. Picking a preset for that monitor by hand (load preset, `preset NAME -m MONITOR`) turns its
+random presets off (`picked` in the `monitor_preset` request); Escape in the menu, which takes the try back, turns them on again. Load preset opens on the monitor under the pointer
+when every monitor has a preset of its own, since one for every monitor would show nowhere.
 
 Random GLava presets change each GLava instance shown (`Randomizer.glavaTargets`): those of the preset for every monitor while one shows it, and
 those of each monitor with a preset of its own, as changes for that monitor alone (`NAME@MONITOR`).

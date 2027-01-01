@@ -242,6 +242,13 @@ export function keyed(entries, reserved = [QUIT_KEY], most = BACK_KEY - 1) {
   });
 }
 
+// The monitor load preset starts on: the one under the pointer when every monitor has a preset of its own, else none (all)
+const ownTarget = (state, monitor) => {
+  const own = state.visualizer?.monitorPresets ?? {};
+  const names = (state.monitors ?? []).map(item => item.name);
+  return names.includes(monitor) && names.every(name => own[name] !== undefined) ? monitor : null;
+};
+
 // What the visualizer menu's save keeps, from state: the look on the monitor under the pointer (monitor) when it has
 // changes, else the first other look that has: the one for every monitor, then each monitor's own preset in order. With
 // none changed, the pointer's. own is the monitor's own preset when the look is one, target that monitor.
@@ -1806,7 +1813,7 @@ export class MenuCommand {
           run: () => this.sendVisualizer(state, { visualizer: !on }) },
         { icon: VISUALIZER_ICONS.preset, label: 'load preset ▸', caption: 'load preset', detail: options.preset ?? 'none', key: 'p', active: Boolean(options.preset),
           ...setting(options.preset ?? 'none', 'tries each preset as you pick it, with its screenshot and what it shows'),
-          run: () => this.presetMenu(state, section, options.preset) },
+          run: () => this.presetMenu(state, section, options.preset, { target: ownTarget(state, monitor) }) },
         this.randomizeEntry(state, monitor),
         { icon: VISUALIZER_ICONS.auto, label: auto.enabled ? 'auto preset off' : 'auto preset on', caption: 'auto preset',
           detail: auto.enabled ? auto.preset ?? 'choosing' : 'off', key: 'u', active: Boolean(auto.enabled),
@@ -3279,7 +3286,8 @@ export class MenuCommand {
   // The presets are in two groups, a visualizer only and with lyrics (presetKind): it opens on the one of the preset in force,
   // and the button after the target's goes to the other. The ones with lyrics are in layouts (byLayout): it opens on the
   // preset's, whose button steps through them or lists them all to pick one, which Escape then goes back to.
-  // target: the monitor to start on (the monitors menu), else every monitor
+  // target: the monitor to start on (the monitors menu, and the one under the pointer with each having a preset of its own,
+  // where one for every monitor would show nowhere), else every monitor. A pick for a monitor ends its random presets
   async presetMenu(state, section, active, { target: startTarget = null } = {}) {
     // The screensaver's own look only while it is on
     const reserved = this.visualizer.reserved(state);
@@ -3296,6 +3304,8 @@ export class MenuCommand {
     let all = active;
     // What the target had when it was taken, which Escape goes back to, and what it has now
     let opened = target ? assigned[target] ?? null : active;
+    // The random presets a pick ended on the target, which Escape turns on again
+    let endedRandom = null;
     // The styles before random dealt others with a preset, which Escape goes back to as well
     let current = opened;
     // The preset to highlight: the one shown, then the one tried. By name, since a try puts keep above the list and the
@@ -3321,6 +3331,7 @@ export class MenuCommand {
       const targeting = targets.length > 2;
       const pool = grouped.filter(name => presetsOf(section)[name].visible !== false);
       const random = this.randomEntries(state, 'presets', { words: 'preset', monitor: target });
+      const randomMode = target ? randomModeOf(randomModes(state.random), 'presets', target) : 'off';
       const offset = (targeting ? 2 : 1) + (kind === 'lyrics' && !listing ? 1 : 0) + random.length + (tried ? 1 : 0);
       const deletable = Object.keys(section.presets ?? {}).filter(name => name !== current && name !== section.preset && !Object.values(assigned).includes(name));
       // On the rofi fork each button carries its preset's description as its details and its screenshot as the banner
@@ -3332,6 +3343,7 @@ export class MenuCommand {
       const takeTarget = next => {
         target = next;
         opened = current = target ? assigned[target] ?? null : all;
+        endedRandom = null;
         inspected = null;
         kind = kinds[current ?? all] ?? kind;
         layout = layoutOf[current ?? all] ?? null;
@@ -3372,8 +3384,9 @@ export class MenuCommand {
       ];
       const where = target ? ` on ${target}` : '';
       const hint = tried ? `trying ${label(current)}${where}: pick it again or keep to keep it, Escape for ${label(opened)}` : `preset${where}: ${label(opened)}${listing ? ', pick a layout' : ''}`;
+      const ends = randomMode !== 'off' ? `\nrandom presets are on for ${target}, ${randomWords(randomMode)}: picking one turns them off` : endedRandom ? `\nrandom presets are off on ${target} now; Escape turns them on again` : '';
       const keys = listing ? '' : [...(this.fork ? [] : [`${INSPECT_KEY} describes the one under the cursor`]), '0 to 3 rate one, 0 never at random', ...(deletable.length ? [`${DELETE_KEY} deletes a saved one`] : [])].join(', ');
-      const menu = { prompt: 'load', ...(listing ? { id: 'load layouts' } : {}), crumb: 'presets', title: crumbs('presets'), message: escapeMarkup(keys ? `${hint}  (${keys})` : hint),
+      const menu = { prompt: 'load', ...(listing ? { id: 'load layouts' } : {}), crumb: 'presets', title: crumbs('presets'), message: escapeMarkup(`${keys ? `${hint}  (${keys})` : hint}${ends}`),
         columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY, ...(this.fork ? [] : [INSPECT_KEY]), ...(deletable.length ? [DELETE_KEY] : []), ...RATINGS.map(String)], filter: true,
         details: index => (index >= offset && !listing ? this.presetDetailsOf(values[index - offset], about(values[index - offset])) : null) };
       // The buttons above the presets show the one in force
@@ -3394,7 +3407,8 @@ export class MenuCommand {
           layout = null;
           continue;
         }
-        if (tried) await this.applyPreset(target, opened);
+        if (tried) await this.applyPreset(target, opened, { picked: false });
+        if (endedRandom) await this.sendVisualizer(await this.control.state(), { random: { what: 'presets', value: endedRandom, monitor: target } });
         return {};
       }
       if (picked.key === QUIT_KEY) return { quit: true };
@@ -3453,7 +3467,11 @@ export class MenuCommand {
         if (tried && name !== null && !target) await this.visualizer.holdPreset(name);
         return {};
       }
-      await this.applyPreset(target, name);
+      await this.applyPreset(target, name, { picked: !button });
+      if (target && !button && randomMode !== 'off') {
+        endedRandom = randomMode;
+        state = await this.control.state();
+      }
       current = name;
       if (!button) highlighted = name;
       if (target) {
@@ -3470,8 +3488,9 @@ export class MenuCommand {
   }
 
   // The preset for every monitor (target null), or a monitor's own (name null: the one for every monitor there again)
-  applyPreset(target, name) {
-    return target ? this.visualizer.setMonitorPreset(target, name) : this.visualizer.setPreset(name);
+  // picked: false for one that leaves the random presets there on
+  applyPreset(target, name, { picked = true } = {}) {
+    return target ? this.visualizer.setMonitorPreset(target, name, { picked }) : this.visualizer.setPreset(name);
   }
 
   // The preset menu's inspection of one preset: its name, description and summary as the message, then how its moving

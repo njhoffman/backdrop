@@ -188,10 +188,10 @@ describe('VisualizerService', function () {
     await service.setPreset('ring');
     await service.setMonitorPreset('HDMI-1', null);
     expect(sent).to.deep.equal([
-      { monitor_preset: { monitor: 'HDMI-1', preset: 'ring' }, visualizer: true },
-      { monitor_preset: { monitor: 'HDMI-1', preset: 'still' } },
+      { monitor_preset: { monitor: 'HDMI-1', preset: 'ring', picked: true }, visualizer: true },
+      { monitor_preset: { monitor: 'HDMI-1', preset: 'still', picked: true } },
       { preset: 'ring', visualizer: true },
-      { monitor_preset: { monitor: 'HDMI-1', preset: null } }
+      { monitor_preset: { monitor: 'HDMI-1', preset: null, picked: true } }
     ]);
     state.visualizer.enabled = true;
     await service.setPreset('ring');

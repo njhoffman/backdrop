@@ -1,4 +1,5 @@
 import fs from 'fs-extra';
+import { randomModeOf } from '../../visualizer/random.js';
 import { streamLimits, validVideoDuration } from '../Playlist.js';
 import { reservedMessage, reservedPresets } from './Screensaver.js';
 import { controlPath, controlRequestPath, CONTROL_REQUEST, nextFiltersPath } from '../runtimeFiles.js';
@@ -207,7 +208,9 @@ export class ControlRequests {
     this.daemon.logger.info(on ? 'Wallpaper on' : 'Wallpaper off');
   }
 
-  async monitorPreset({ monitor, preset = null }) {
+  // picked: by a person (the menus, the command line, the web page), which ends the random presets there; a restart giving back
+  // what showed does not
+  async monitorPreset({ monitor, preset = null, picked = false }) {
     const { daemon } = this;
     if (typeof monitor !== 'string' || !monitor || (preset !== null && typeof preset !== 'string')) {
       daemon.logger.warn('Monitor preset refused', { monitor, preset, reason: 'a monitor name and a preset name or null' });
@@ -220,6 +223,7 @@ export class ControlRequests {
     try {
       await daemon.visualizers.setMonitorPreset(monitor, preset);
       daemon.logger.info(preset ? 'Monitor preset' : 'Monitor preset cleared', { monitor, preset });
+      if (picked === true && randomModeOf(daemon.randomizer.modes, 'presets', monitor) !== 'off') await daemon.randomizer.set('presets', 'off', monitor);
     } catch (error) {
       daemon.logger.error('Monitor preset refused', { monitor, preset, error: error.message });
     }

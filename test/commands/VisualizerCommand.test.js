@@ -350,13 +350,13 @@ describe('VisualizerCommand', () => {
       };
       lines.length = 0;
       await command().run('preset', 'lyrics-stage', { monitor: 'DP-3' });
-      expect(await fs.readJson(controlPath(dir))).to.deep.equal({ pid: process.pid, monitor_preset: { monitor: 'DP-3', preset: 'lyrics-stage' } });
+      expect(await fs.readJson(controlPath(dir))).to.deep.equal({ pid: process.pid, monitor_preset: { monitor: 'DP-3', preset: 'lyrics-stage', picked: true } });
       expect(lines.slice(0, 2)).to.deep.equal(['Preset lyrics-stage on DP-3', '  DP-3 its own preset lyrics-stage']);
       await command().run('preset', undefined, { monitor: 'DP-3', clear: true });
-      expect(await fs.readJson(controlPath(dir))).to.deep.equal({ pid: process.pid, monitor_preset: { monitor: 'DP-3', preset: null } });
+      expect(await fs.readJson(controlPath(dir))).to.deep.equal({ pid: process.pid, monitor_preset: { monitor: 'DP-3', preset: null, picked: true } });
       // --next steps from the monitor's own preset, or the active one without
       await command().run('preset', undefined, { monitor: 'DP-3', next: true });
-      expect((await fs.readJson(controlPath(dir))).monitor_preset).to.deep.equal({ monitor: 'DP-3', preset: 'graph' });
+      expect((await fs.readJson(controlPath(dir))).monitor_preset).to.deep.equal({ monitor: 'DP-3', preset: 'graph', picked: true });
     });
 
     it('refuses an unknown monitor or preset before signalling, and advises the config key when stopped', async () => {
