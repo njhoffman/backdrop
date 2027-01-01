@@ -247,6 +247,25 @@ describe('DoctorCommand', () => {
     expect(byName((await doctor().check()).checks, 'yt-dlp').status).to.equal('ok');
   });
 
+  it('wants what the audio relay, rating sync and offloading run, each only where it is on', async () => {
+    const tools = ['playerctl', 'pacat', 'parec', 'ssh', 'rsync'];
+    const wanted = async settings => {
+      config = makeConfig({ 'sources.pexels.api_key': 'key', 'visualizer.enabled': false, ...settings });
+      const checks = await doctor().run();
+      return Object.fromEntries(tools.concat('pactl').map(name => [name, byName(checks, name)?.status]).filter(([, status]) => status));
+    };
+    installed.delete('pactl');
+    expect(await wanted({})).to.deep.equal({});
+    expect(await wanted({ 'audio_relay.enabled': true, 'audio_relay.peer': 'desk' }))
+      .to.deep.equal({ playerctl: 'warn', pacat: 'warn', parec: 'warn', ssh: 'warn', pactl: 'warn' });
+    expect(await wanted({ 'sync.peer': 'desk' })).to.deep.equal({ ssh: 'warn' });
+    expect(await wanted({ 'offload.hosts': ['desk'] })).to.deep.equal({ ssh: 'warn', rsync: 'warn' });
+    for (const name of tools) installed.add(name);
+    config = makeConfig({ 'sync.peer': 'desk', 'offload.hosts': ['desk'] });
+    const checks = await doctor().run();
+    expect(byName(checks, 'ssh')).to.include({ status: 'ok', detail: 'rating sync, offloaded encodes over SSH' });
+  });
+
   it('wants pactl for an instance that follows one speaker', async () => {
     installed.delete('pactl');
     config.set('screensaver.preset_without_lyrics', null);

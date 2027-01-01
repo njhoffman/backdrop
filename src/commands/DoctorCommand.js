@@ -43,7 +43,14 @@ const STRAY_GUARD_SHARE = 0.25;
 // How long --fix waits for an import to end before it moves nothing
 const FIX_LOCK_WAIT_MS = 30_000;
 
-// Tools by what needs them; required ones fail, the others warn when the feature that needs them is on
+// What the features that reach another machine are for, as doctor names them
+const relays = config => Boolean(config.audio_relay?.enabled);
+const offloads = config => Boolean(config.offload?.hosts?.length);
+const overSsh = config => [
+  relays(config) && config.audio_relay.peer && 'the audio relay', config.sync?.peer && 'rating sync', offloads(config) && 'offloaded encodes'
+].filter(Boolean);
+
+// Tools by what needs them (need, or need(settings)) and, where it has another name, the package they come in (from); required ones fail, the others warn when the feature that needs them is on
 const TOOLS = [
   { name: 'mpv', need: 'plays the wallpaper', required: true },
   { name: 'xwinwrap', need: 'puts mpv on the desktop', required: true },
@@ -55,8 +62,13 @@ const TOOLS = [
   { name: 'glava', need: 'the visualizer', wanted: config => Boolean(config.visualizer?.enabled) && enginesOf(config.visualizer).has('glava') },
   { name: 'sleeve', command: config => sleeveCommand(config.visualizer), need: 'the sleeve visualizer instances (docs/specs/sleeve.md)', wanted: config => Boolean(config.visualizer?.enabled) && enginesOf(config.visualizer).has('sleeve') },
   { name: 'notify-send', need: 'desktop notifications', wanted: config => config.display?.notify !== 'off' },
-  { name: 'playerctl', need: 'audio_relay, to tell a paused player from a playing one', wanted: config => Boolean(config.audio_relay?.enabled) },
-  { name: 'pactl', need: 'visualizer.only_while_playing, wallpaper_dim or an instance with channel: left/right', wanted: config => Boolean(config.visualizer?.only_while_playing || config.visualizer?.wallpaper_dim || (config.visualizer?.enabled && followsOneSpeaker(config.visualizer, [config.screensaver?.preset, config.screensaver?.preset_without_lyrics]))) },
+  { name: 'playerctl', need: 'audio_relay, to tell a paused player from a playing one', wanted: relays },
+  // Either machine can be the client, which plays (pacat), or the server, which records for it (parec)
+  { name: 'pacat', need: 'audio_relay, to play the other machine\'s music into the visualizer', from: 'pulseaudio-utils', wanted: relays },
+  { name: 'parec', need: 'audio_relay, to send this machine\'s music to the other', from: 'pulseaudio-utils', wanted: relays },
+  { name: 'ssh', need: config => `${overSsh(config).join(', ') || 'the other machine'} over SSH`, from: 'openssh-client', wanted: config => overSsh(config).length > 0 },
+  { name: 'rsync', need: 'offload.hosts, to carry the files of an encode', wanted: offloads },
+  { name: 'pactl', need: 'audio_relay, visualizer.only_while_playing, wallpaper_dim or an instance with channel: left/right', from: 'pulseaudio-utils', wanted: config => Boolean(relays(config) || config.visualizer?.only_while_playing || config.visualizer?.wallpaper_dim || (config.visualizer?.enabled && followsOneSpeaker(config.visualizer, [config.screensaver?.preset, config.screensaver?.preset_without_lyrics]))) },
   { name: 'i3-msg', need: 'menu.workspace', wanted: config => config.menu?.workspace !== false },
   // mpv plays YouTube and similar links through its yt-dlp hook; a direct media link plays without it
   { name: 'yt-dlp', need: 'the streams of a wallpaper preset (display.wallpapers) on YouTube and similar sites', wanted: config => Object.values(wallpapersOf(config.display)).some(look => Array.isArray(look?.streams)) }
@@ -129,12 +141,14 @@ export class DoctorCommand {
     const settings = this.config.get();
 
     for (const tool of TOOLS) {
+      const need = typeof tool.need === 'function' ? tool.need(settings) : tool.need;
+      const hint = `install ${tool.from ? `${tool.from} (${tool.name})` : tool.name}`;
       if (await this.which(tool.command?.(settings) ?? tool.name)) {
-        add('tools', tool.name, 'ok', tool.need);
+        add('tools', tool.name, 'ok', need);
       } else if (tool.required) {
-        add('tools', tool.name, 'fail', `not installed; ${tool.need}`, `install ${tool.name}`);
+        add('tools', tool.name, 'fail', `not installed; ${need}`, hint);
       } else if (tool.wanted(settings)) {
-        add('tools', tool.name, 'warn', `not installed; ${tool.need}`, `install ${tool.name}`);
+        add('tools', tool.name, 'warn', `not installed; ${need}`, hint);
       }
     }
 

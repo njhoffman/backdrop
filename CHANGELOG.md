@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The load-preset menu highlights the preset shown, and after a try the one tried; it was on the one above.
 - `backdrop stop` while the daemon is still starting stops it, once its start is done. It said "Not running", and the
   daemon came up anyway.
+- `backdrop doctor` checks the programs the audio relay, rating sync and offloading run (`pacat`, `parec`, `pactl`, `ssh`,
+  `rsync`) where they are on.
 
 ## [3.122.0] - 2026-12-31
 

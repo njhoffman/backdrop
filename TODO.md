@@ -224,7 +224,7 @@ Categories: risk cleanup contract security
       `2) COMPREPLY=()` for `visualizer`. `auto`, `prefer` and `projectm` lack their words too. Fix: a `presets`
       helper in `complete-values` with descriptions, the second operand chosen by the action word, monitors for
       `retry`. Test both shells, with summaries and pages for new fixed words.
-- [~] **doctor misses the programs that the relay, sync and offload need.** (p3) [bug] (added 2026-12-31) With `audio_relay` on only `playerctl` is checked; `pacat`, `parec`, `ssh` and `rsync` never are, `pactl` only for the visualizer.
+- [x] **doctor misses the programs that the relay, sync and offload need.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 18:49) With `audio_relay` on only `playerctl` is checked; `pacat`, `parec`, `ssh` and `rsync` never are, `pactl` only for the visualizer.
       `src/commands/DoctorCommand.js:44-60`. The done item about flagging a missing pacat or parec shows only as
       "relay down" while a daemon runs as client. Fix: add them to `TOOLS` with matching `wanted` conditions.
       Test each condition.
