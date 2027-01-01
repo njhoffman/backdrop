@@ -17,6 +17,11 @@ const SCALE_VERSION = [0, 4, 0];
 const DEAL_VERSION = [0, 6, 0];
 // It deals the presets that were too slow again (retry-slow)
 const RETRY_VERSION = [0, 7, 0];
+// It evens out (level), and says what was measured of a preset
+const LEVEL_VERSION = [0, 13, 0];
+// Before 0.12 it knew the trait sound by this name, which later ones still take
+const OLD_TRAITS = { sound: 'follows the sound', '-sound': '-follows the sound' };
+const traitWords = traits => traits.map(trait => OLD_TRAITS[trait] ?? trait).join('|');
 // The share of its window milkglass draws at most while the system is busy
 export const LOAD_SCALE = 0.5;
 
@@ -59,6 +64,7 @@ export class ProjectmVisualizer {
     this.scales = false;
     this.deals = false;
     this.retries = false;
+    this.levels = false;
     // Under load (VisualizerManager.setLightened)
     this.lowered = false;
   }
@@ -113,7 +119,7 @@ export class ProjectmVisualizer {
         ...(changed('tint') && !after.projectm.tint ? ['tint off'] : [])
       ] : []),
       ...(this.deals ? [
-        ...(JSON.stringify(after.projectm.traits) === JSON.stringify(before.projectm.traits) ? [] : [`traits ${after.projectm.traits.join('|')}`.trim()]),
+        ...(JSON.stringify(after.projectm.traits) === JSON.stringify(before.projectm.traits) ? [] : [`traits ${traitWords(after.projectm.traits)}`.trim()]),
         ...(changed('pointer') ? [`pointer ${after.projectm.pointer}`] : []),
         ...(changed('matchColors') && !after.projectm.matchColors ? ['colors'] : [])
       ] : [])
@@ -182,6 +188,7 @@ export class ProjectmVisualizer {
     this.scales = false;
     this.deals = false;
     this.retries = false;
+    this.levels = false;
     const { projectm } = this.instance;
     if (!this.exec || !mayUseMilkglass(projectm)) return;
     try {
@@ -192,6 +199,7 @@ export class ProjectmVisualizer {
       this.scales = this.takesCommands && atLeast(version, SCALE_VERSION);
       this.deals = this.takesCommands && atLeast(version, DEAL_VERSION);
       this.retries = this.takesCommands && atLeast(version, RETRY_VERSION);
+      this.levels = this.takesCommands && atLeast(version, LEVEL_VERSION);
     } catch {
       // Not installed
     }

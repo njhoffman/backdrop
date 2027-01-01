@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.142.0] - 2027-01-01
+
+### Added
+
+- Evening out: wallpapers and projectM presets are taken toward the same brightness and color, so that what is behind the lyrics and bars stays alike from one to the
+  next. It is off at first: `even out` in the customize menu (`e`) steps it through 25, 50, 75 and 100%, and `backdrop visualizer even 60` or `display.even_out` take
+  any strength. A veil goes over that, worked out from the picture as it then shows. projectM presets need milkglass 0.13 and its `--analyze`.
+
+### Changed
+
+- The projectM trait `follows the sound` is now `sound`, as in milkglass 0.12. A config with the old name still works.
+
 ## [3.141.0] - 2027-01-01
 
 ### Added

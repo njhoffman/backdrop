@@ -104,7 +104,7 @@ describe('VisualizerCommand', () => {
 
     await state({ enabled: true, error: null, generation: 4 });
     expect(await fails()).to.include('The daemon did not reload the visualizer');
-    expect(await command().run('restart').catch(error => error.message)).to.equal('Unknown action restart; use reload, preset, check, auto, prefer, random, rate, label, shots, projectm, import');
+    expect(await command().run('restart').catch(error => error.message)).to.equal('Unknown action restart; use reload, preset, check, auto, prefer, random, rate, label, even, shots, projectm, import');
   });
 
   it('refuses a switch or a name the action does not take, before doing anything', async () => {
@@ -428,6 +428,16 @@ describe('VisualizerCommand', () => {
       await build().run('label', 'always');
       expect(written.calledOnceWith(['display', 'info_label'], 'always')).to.equal(true);
       expect(await refused('label', 'loud')).to.equal('label takes off, change, always, not loud');
+    });
+
+    it('even: shows the setting and writes it to the config file', async () => {
+      const written = sinon.stub(config, 'setInFile').resolves();
+      await build().run('even');
+      expect(lines.at(-1)).to.equal('Evening out off');
+      await build().run('even', '60');
+      expect(lines.at(-1)).to.equal('Evening out 60%');
+      expect(written.calledOnceWith(['display', 'even_out'], 60)).to.equal(true);
+      expect(await refused('even', '101')).to.equal('even takes 0 (off) to 100, not 101');
     });
 
     it('shots: says what it will take, each result, and fails when some are missing', async () => {

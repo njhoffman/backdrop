@@ -3,7 +3,7 @@
 
 export const SCREENSAVER_ACTIONS = ['toggle', 'on', 'off', 'status'];
 export const ENCODES_ACTIONS = ['status', 'gate', 'force'];
-export const VISUALIZER_ACTIONS = ['reload', 'preset', 'check', 'auto', 'prefer', 'random', 'rate', 'label', 'shots', 'projectm', 'import'];
+export const VISUALIZER_ACTIONS = ['reload', 'preset', 'check', 'auto', 'prefer', 'random', 'rate', 'label', 'even', 'shots', 'projectm', 'import'];
 // What `visualizer projectm`, `auto` and `prefer` take after them
 // visualizer rate
 export const RATE_VALUES = ['0', '1', '2', '3', 'none'];

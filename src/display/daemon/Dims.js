@@ -1,3 +1,4 @@
+import { PLAIN, wallpaperLevel } from '../evening.js';
 import { contrastFor } from '../Playlist.js';
 import { inTimeRange, minuteOfDay, timeRange, untilNextBoundary } from '../../visualizer/autoRules.js';
 
@@ -68,6 +69,50 @@ export class Dims {
       }
     }));
     await daemon.writeState();
+  }
+
+  // How far wallpapers and projectM presets are evened out (display.even_out), 0 to 100
+  get evenOut() {
+    return this.daemon.config.get().display?.even_out ?? 0;
+  }
+
+  // The gamma and saturation an item shows with (evening.js). One not measured yet shows as it is until it has been, which is done now
+  levelFor(screen) {
+    const { media } = screen;
+    if (!media || !(this.evenOut > 0)) return PLAIN;
+    const measured = this.daemon.database.getMeasure(media.id);
+    if (measured) return wallpaperLevel(measured, this.evenOut, media.path ?? '');
+    this.daemon.measuring.now(media).then(stored => (stored && screen.media?.id === media.id ? this.applyLevel(screen) : null))
+      .catch(error => this.daemon.logger.warn('Failed to even out a wallpaper', { monitor: screen.monitor.name, error: error.message }));
+    return PLAIN;
+  }
+
+  // Sets a wallpaper's level, at once for a new item, else over dimFade ms; the visualizers take the colors it then has
+  async applyLevel(screen, { fade = true } = {}) {
+    const from = screen.level ?? PLAIN;
+    const level = this.levelFor(screen);
+    if (!screen.client || this.daemon.stopping || (from.gamma === level.gamma && from.saturation === level.saturation && fade)) return;
+    // Nothing to set, and nothing was: most loads
+    if (from === PLAIN && level === PLAIN) return;
+    screen.level = level;
+    const steps = fade && this.daemon.dimFade > 0 ? DIM_FADE_STEPS : 1;
+    for (let step = 1; step <= steps; step++) {
+      // A later change, or a load, goes on from here
+      if (screen.level !== level || this.daemon.stopping) return;
+      for (const name of ['gamma', 'saturation']) {
+        await screen.client.setProperty(name, step === steps ? level[name] : Math.round(from[name] + (level[name] - from[name]) * step / steps));
+      }
+      if (step < steps) await sleep(this.daemon.dimFade / steps);
+    }
+    if (!fade) return;
+    for (const monitor of screen.monitor.monitors ?? [screen.monitor.name]) await this.daemon.visualizers.recolor?.(monitor);
+  }
+
+  // After a change of display.even_out: every wallpaper and every projectM preset
+  async applyLevels() {
+    this.daemon.visualizers.applyLevels?.();
+    await Promise.all([...this.daemon.screens.values()].map(screen => this.applyLevel(screen)
+      .catch(error => this.daemon.logger.warn('Failed to even out a wallpaper', { monitor: screen.monitor.name, error: error.message }))));
   }
 
   // Steps a wallpaper's contrast from where mpv has it to target over dimFade ms. A later fade, or a load setting the

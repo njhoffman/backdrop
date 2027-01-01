@@ -455,6 +455,7 @@ screenshot in turn and takes it, so it needs music playing and a monitor with no
       ['random', 'Another look at once, with every song or every few minutes'],
       ['rate', 'Rate a preset: random picks follow it, and 0 is passed by'],
       ['label', 'Name the looks selected at the bottom right of the screen'],
+      ['even', 'Even out the brightness and color of wallpapers, by 0 to 100'],
       ['shots', 'Take the presets\' screenshots for the menu and the web page'],
       ['projectm', 'Step through and rate the projectM presets'],
       ['import', 'Add a preset file of GLava\'s gallery to the config']

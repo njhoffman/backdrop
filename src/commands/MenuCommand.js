@@ -28,6 +28,7 @@ import { fontAbout, fontFace, installedFonts } from '../visualizer/fonts.js';
 import { RATINGS, pickRated, ratePreset, readRatings } from '../visualizer/presetRatings.js';
 import { RANDOM_CHOICES, pickOther, randomModeOf, randomModes, randomWords } from '../visualizer/random.js';
 import { lyricLookChanges, lyricLookOf, lyricLooks } from '../visualizer/lyricLooks.js';
+import { evenWords } from '../display/evening.js';
 import { LABEL_MODES } from '../config/schema.js';
 import { detailEntries, lookSections, mediaSections } from './details.js';
 import { PERIOD_MODES, fixedPalette, paletteModes, readStyles, styleChanges, styleOf } from '../visualizer/paletteStyles.js';
@@ -170,6 +171,9 @@ const VISUALIZER_KEY = 'z';
 const WEB_KEY = 'o';
 // Steps the info label (display.info_label) wherever its button is; the main menu has no key left for it
 const LABEL_KEY = 'i';
+// Steps how far the backgrounds are evened out, in customize
+const EVEN_KEY = 'e';
+const EVEN_STEPS = [0, 25, 50, 75, 100];
 // Between the presets that are a visualizer only and the ones with lyrics
 const KIND_KEY = 't';
 // The list of the lyrics presets' layouts
@@ -199,7 +203,7 @@ export const VISUALIZER_ICONS = {
   // One per kind of setting, so alike buttons look alike: every color, tint and glow the paintbrush (colors), sizes and
   // widths a pair of arrows outward, times and speeds a clock (duration), switches a toggle, text and fonts a letter,
   // corners, edges, shapes and masks a square, blurs and backings a cloud (veil), effects a wand (auto)
-  random: '\uf074', label: '\uf02b',
+  random: '\uf074', label: '\uf02b', even: '\uf042',
   size: '\uf065', toggle: '\uf205', text: '\uf031', shape: '\uf0c8'
 };
 
@@ -1786,6 +1790,21 @@ export class MenuCommand {
     }
   }
 
+  // How far wallpapers and projectM presets are evened out (display.even_out), kept as the info label is
+  evenEntry() {
+    const percent = this.config.get().display?.even_out ?? 0;
+    const step = async delta => {
+      const at = EVEN_STEPS.findIndex(value => value >= percent);
+      const next = EVEN_STEPS[(at + delta + EVEN_STEPS.length) % EVEN_STEPS.length];
+      await this.config.setInFile(['display', 'even_out'], next);
+      this.config.set('display.even_out', next);
+      return {};
+    };
+    return { icon: VISUALIZER_ICONS.even, label: 'even out', detail: evenWords(percent), key: EVEN_KEY, active: percent > 0,
+      ...setting(evenWords(percent), 'takes every wallpaper and projectM preset toward the same brightness and color, this far; a veil goes over that. Shift+H and Shift+L step it'),
+      step, run: () => step(1) };
+  }
+
   // The info label at the bottom right of the screen (display.info_label), kept in the config file, which the daemon follows
   labelEntry() {
     const mode = this.config.get().display?.info_label ?? 'off';
@@ -1924,6 +1943,7 @@ export class MenuCommand {
           about: escapeMarkup(`${item.visible ? `shown, ${item.module}` : 'hidden'}: an instance no slot holds; Enter opens its own settings`),
           run: () => this.instanceMenu(monitor, item.name)
         })),
+        this.evenEntry(),
         this.labelEntry()
       ];
       const item = await this.describe(monitor);

@@ -214,6 +214,8 @@ Requires Node.js 22.22.2+, 24.15+ or 26+ (`@inquirer/prompts` 10; the built-in `
   into `findMedia` filters for `pending`, `download`, the lists and `next`.
 - **Looks** (`src/library/measure.js`, `daemon/Measuring.js`, v19 `measures`) - each item's brightness, color, detail and motion, and the `look:` tags they come to (origin
   `look` in `media_tags`, kept by `refreshTags`); the limits in `LOOKS` were set on a real library.
+- **Evening out** (`src/display/evening.js`, `display.even_out`) - `Dims.applyLevel` sets mpv's `gamma` and `saturation` from an item's measure, `VisualizerManager.applyLevel`
+  milkglass's `level`; `WallpaperColors.shownSample` gives the sample as it then shows, so a veil fits it.
 - **Near duplicates** (`src/library/similar.js`) - a fingerprint per item (`fingerprints`, v18) made at import, download
   and `rescan`; `similarPairs` compares them for `doctor`. Copies are found at any size, encoding or centered crop to a
   common shape; `NEAR` was measured on a real library, so measure again before changing the hash.

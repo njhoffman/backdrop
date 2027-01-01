@@ -31,14 +31,30 @@ export class Measuring {
     if (!this.allowed) return false;
     const media = this.daemon.database.withoutMeasure().find(item => !this.failed.has(item.id));
     if (!media) return false;
-    this.running = new AbortController();
+    await this.make(media);
+    return true;
+  }
+
+  // Measures one that shows and is to be evened out, whatever the load; whether it has its numbers
+  async now(media) {
+    while (this.running) await this.running.done;
+    if (this.daemon.stopping || this.failed.has(media.id)) return false;
+    return Boolean(this.daemon.database.getMeasure(media.id)) || this.make(media);
+  }
+
+  async make(media) {
+    const running = new AbortController();
+    this.running = running;
+    let finish;
+    running.done = new Promise(resolve => { finish = resolve; });
     try {
       const { database, logger } = this.daemon;
-      const stored = await fs.pathExists(media.path) && await storeMeasure(database, media, { ...(this.measure ? { make: this.measure } : {}), logger, signal: this.running.signal });
+      const stored = await fs.pathExists(media.path) && await storeMeasure(database, media, { ...(this.measure ? { make: this.measure } : {}), logger, signal: running.signal });
       if (!stored) this.failed.add(media.id);
-      return true;
+      return stored;
     } finally {
       this.running = null;
+      finish();
     }
   }
 

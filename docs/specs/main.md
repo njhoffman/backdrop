@@ -134,6 +134,11 @@ IPC socket) would break a wallpaper.
   the limits `applyLimits` sets, so a speed change times it again), waiting while mpv is paused, and brings the
   brightness back should nothing load. `next` and `prev` fade out on the CLI's side before they switch
   (`fadeOutBeforeSwitch`); the daemon's own switches (a bounce's, the screensaver's) cut.
+- **Evening out** (`display.even_out`, 0 to 100, off by default; `src/display/evening.js`): each wallpaper goes toward brightness 0.35 and color 0.25
+  by its measured numbers (Looks), as mpv's `gamma`, which `contrast` (the dims) and `brightness` (the fades) leave free, and `saturation`, which mpv has only for
+  YUV pictures (not PNG or GIF). The exponent stays within 0.55 to 2.4, so the extremes come closer without washing out. An item not measured yet is measured when
+  it shows. The veil and the colors picked from the wallpaper are worked out from its sample at that level (`levelSample`, which matches what mpv draws).
+  projectM presets get milkglass's `level` (0.13) by the `numbers` of its `preset` event; one not analyzed is as drawn. A stream is left as it is.
 - **Night dim:** `display.night_dim` (`{ time: 22:00-06:00, dim: 30 }`, null by default) is one more dim in
   `Dims.shownDim`'s maximum with the item's and the music dim; `Dims.scheduleNight` keeps a timer for its next start or
   end, which fades every wallpaper to its dim (`applyDims`), and a saved change sets it again.

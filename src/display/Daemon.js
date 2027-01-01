@@ -395,6 +395,7 @@ export class Daemon {
       veilFor: (monitor, geometry, lyricsArea, kind) => this.wallpaperColors.veilFor(monitor, geometry, lyricsArea, kind),
       lyricColorsFor: (monitor, geometry, lyricsArea, veil) => this.wallpaperColors.lyricColorsFor(monitor, geometry, lyricsArea, veil),
       onMusicDim: () => this.applyDims(),
+      evenOut: () => this.dims.evenOut,
       enqueue: fn => this.enqueue(fn),
       sleevedWatcher: followSleeved,
       onOverlays: name => this.onOverlays(name),
@@ -1382,6 +1383,7 @@ export class Daemon {
     this.wallpaperFade.loaded(screen).catch(error => this.logger.warn('Wallpaper fade failed', { monitor: screen.monitor.name, error: error.message }));
     try {
       await screen.client.setProperty('contrast', contrastFor(this.shownDim(media, screen.monitor.name)));
+      await this.dims.applyLevel(screen, { fade: false });
     } catch (error) {
       this.logger.warn('Failed to set contrast', { monitor: screen.monitor.name, error: error.message });
     }
@@ -1482,6 +1484,7 @@ export class Daemon {
     this.wallpaperFade.loaded(screen).catch(error => this.logger.warn('Wallpaper fade failed', { monitor: screen.monitor.name, error: error.message }));
     try {
       await screen.client.setProperty('contrast', contrastFor(this.shownDim(null, screen.monitor.name)));
+      await this.dims.applyLevel(screen, { fade: false });
       await screen.client.setProperty('speed', stream.speed);
       if (this.wallpaperPresetOn(screen.monitor.name)?.shuffle !== false) screen.entryId = await reshuffleOnWrap(screen.client, screen.entryId);
       const position = await screen.client.getProperty('time-pos').catch(() => 0);

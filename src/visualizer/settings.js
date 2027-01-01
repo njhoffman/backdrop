@@ -892,13 +892,14 @@ function sleeveSettings(given, prefix) {
 }
 
 // What a milkglass that analyzed its presets (--analyze) says of them; a - in front is for those without it
-export const PROJECTM_TRAITS = ['calm', 'frantic', 'smooth', 'jerky', 'flashing', 'follows the sound', 'dark', 'bright', 'gray', 'colorful', 'sparse', 'busy', 'symmetric', 'popular pick'];
+export const PROJECTM_TRAITS = ['calm', 'frantic', 'smooth', 'jerky', 'flashing', 'sound', 'dark', 'bright', 'gray', 'colorful', 'sparse', 'busy', 'symmetric', 'popular pick'];
 // The presets dealt unless traits says otherwise: none that flash
 const PROJECTM_DEFAULT_TRAITS = ['-flashing'];
 export const PROJECTM_POINTERS = ['ripple', 'off'];
 
 function projectmTraits(key, value) {
-  const names = stringList(key, value);
+  // Its name until milkglass 0.12
+  const names = stringList(key, value).map(name => name.replace(/^(-?)follows the sound$/, '$1sound'));
   for (const name of names) if (!PROJECTM_TRAITS.includes(name.replace(/^-/, ''))) fail(key, `traits (${PROJECTM_TRAITS.join(', ')}), with a - in front for presets without one`, name);
   return names;
 }

@@ -136,15 +136,12 @@ Categories: risk cleanup contract security
 
 ## 5. Local library import
 
-- [~] **Pre-calculate average brightness.** (p3) [feature] (added 2026-10-31) Measure each item's average brightness once and store it, so later
-      features can react to how light the wallpaper is: automatic dim/opacity defaults for bright items (`background: auto` already works this out per load from `sampleMedia`, for one frame), and terminal
-      (Alacritty) opacity that follows the wallpaper. Measure at import/download and in `backdrop rescan` (a schema v10
-      `media.brightness` column, 0-1 luma): images from one downscaled decode, videos averaged over a few frames (ffmpeg
-      `signalstats` YAVG, or the `sampleMedia` decode in `src/visualizer/palette.js` at several timestamps), since one frame
-      misrepresents videos that change a lot. Open questions: whole-frame average vs the region under a window (palette's
-      `stripPixels` already does regions); and how to drive the terminal: rewriting `picom.conf` opacity rules means a
-      picom reload per change, while `alacritty msg config window.opacity=N` or setting `_NET_WM_WINDOW_OPACITY` (which picom
-      honors) changes it live without touching the file.
+- [x] **Pre-calculate average brightness.** (p3) [feature] (added 2026-10-31) (done 2027-01-01 03:27) Each item is measured once (3.141.0: brightness, contrast,
+      color, detail, main colors, motion and how uneven it is; `look:` tags for the filters), and wallpapers and projectM presets can be evened out by it
+      (3.142.0, `display.even_out`; projectM needs milkglass 0.13).
+- [ ] **Terminal opacity that follows the wallpaper.** (p3) [idea] (added 2027-01-01) Alacritty could go more opaque over a bright wallpaper, by the item's
+      measured brightness (`measures`). Rewriting `picom.conf` opacity rules means a picom reload per change, while `alacritty msg config window.opacity=N` or
+      `_NET_WM_WINDOW_OPACITY` (which picom honors) changes it live without touching the file.
 - [x] **A purged local import cannot be brought back by importing it again.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 16:14) The item keeps its sha256, so the import only records a duplicate.
       `src/library/Importer.js:253`. When the other machine later keeps it, it is kept here with no file, and
       `fetchKept` leaves local items out. Reproduced; the same for source items was fixed 2026-12-12. Fix: when

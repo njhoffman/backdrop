@@ -1915,6 +1915,23 @@ describe('VisualizerManager', () => {
           expect(states).to.equal(2);
         });
 
+        it('evens out each preset by its numbers, from milkglass 0.13', async () => {
+          version = '0.13.0';
+          let percent = 100;
+          await start();
+          manager.evenOut = () => percent;
+          sent.length = 0;
+          await say({ event: 'preset', file: '/p/a.milk', numbers: { brightness: 0.7, color: 0.5 } });
+          // One not analyzed is as drawn again, and a second such needs no word
+          await say({ event: 'preset', file: '/p/b.milk' });
+          await say({ event: 'preset', file: '/p/c.milk' });
+          expect(sent).to.deep.equal(['level 0.5 0.5', 'level off']);
+          await say({ event: 'preset', file: '/p/a.milk', numbers: { brightness: 0.7, color: 0.5 } });
+          percent = 0;
+          manager.applyLevels();
+          expect(sent.slice(2)).to.deep.equal(['level 0.5 0.5', 'level off']);
+        });
+
         it('reports each preset it shows, unless projectm.notify is off', async () => {
           config.set('visualizer.instances', [{ name: 'pm', engine: 'projectm', placement: { anchor: 'fill' }, projectm: { preset_path: '/p' } }]);
           await start();

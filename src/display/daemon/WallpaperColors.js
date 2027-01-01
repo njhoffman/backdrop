@@ -1,4 +1,5 @@
 import fs from 'fs-extra';
+import { levelDim, levelSample } from '../evening.js';
 import path from 'path';
 import { coverPaletteColors, hex, mainColors, paletteColors, shownAverage, stripPixels, veilBackground, VEIL_KINDS, lyricColors } from '../../visualizer/palette.js';
 import { resolveArea } from '../../visualizer/settings.js';
@@ -41,7 +42,7 @@ export class WallpaperColors {
       this.sampleScreen(monitor.name);
       return null;
     }
-    const sample = { ...cached.sample, dim: this.shownDim(monitor, cached) };
+    const sample = { ...this.shownSample(monitor, cached), dim: this.shownDim(monitor, cached) };
     try {
       return paletteColors(sample, this.areaOf(monitor), geometry, instance);
     } catch (error) {
@@ -55,7 +56,7 @@ export class WallpaperColors {
     const key = this.shownKey(monitor.name);
     const cached = this.sampleOn(monitor.name);
     if (key === null || cached?.mediaId !== key) return null;
-    const pixels = stripPixels(cached.sample, this.areaOf(monitor), geometry);
+    const pixels = stripPixels(this.shownSample(monitor, cached), this.areaOf(monitor), geometry);
     return pixels.length ? shownAverage(pixels, this.shownDim(monitor, cached)) : null;
   }
 
@@ -72,7 +73,7 @@ export class WallpaperColors {
       return null;
     }
     const dim = this.shownDim(monitor, cached);
-    const pixels = stripPixels(cached.sample, this.areaOf(monitor), geometry);
+    const pixels = stripPixels(this.shownSample(monitor, cached), this.areaOf(monitor), geometry);
     if (!pixels.length) return null;
     return {
       background: hex(shownAverage(pixels, dim)),
@@ -87,11 +88,16 @@ export class WallpaperColors {
     return overlay ? lyricColors(overlay, veil) : null;
   }
 
+  // A monitor's sample as it shows, evened out (display.even_out)
+  shownSample(monitor, cached) {
+    return levelSample(cached.sample, this.screenOn(monitor.name)?.level);
+  }
+
   // The dim mpv shows now (the item's, `backdrop dim` since, or the music dim); the sample's own is the item's
   // dim when it loaded
   shownDim(monitor, cached) {
     const contrast = this.screenOn(monitor.name)?.contrast;
-    return typeof contrast === 'number' ? Math.max(0, -contrast) : cached.sample.dim;
+    return levelDim(typeof contrast === 'number' ? Math.max(0, -contrast) : cached.sample.dim, this.screenOn(monitor.name)?.level);
   }
 
   // A sleeve `auto` background for a window, from what it covers and most of all what is under its lyrics, or null
@@ -105,8 +111,8 @@ export class WallpaperColors {
       this.sampleScreen(monitor.name);
       return null;
     }
-    const pixels = stripPixels(cached.sample, this.areaOf(monitor), geometry);
-    const area = lyricsArea ? stripPixels(cached.sample, this.areaOf(monitor), resolveArea(lyricsArea, geometry)) : pixels;
+    const pixels = stripPixels(this.shownSample(monitor, cached), this.areaOf(monitor), geometry);
+    const area = lyricsArea ? stripPixels(this.shownSample(monitor, cached), this.areaOf(monitor), resolveArea(lyricsArea, geometry)) : pixels;
     return veilBackground(pixels, this.shownDim(monitor, cached), area, VEIL_KINDS[kind] ?? {});
   }
 

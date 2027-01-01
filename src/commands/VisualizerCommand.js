@@ -10,6 +10,7 @@ import { byLayout, LAYOUTS } from '../visualizer/layouts.js';
 import { presetKind, presetsOf, sameKind, visualizerSettings } from '../visualizer/settings.js';
 import { AUTO_VALUES, PREFER_VALUES, PROJECTM_COMMANDS, RATE_VALUES } from './actions.js';
 import { ratePreset, ratingValue, ratingWords, readRatings, stepRated } from '../visualizer/presetRatings.js';
+import { evenWords } from '../display/evening.js';
 import { LABEL_MODES } from '../config/schema.js';
 import { PRESET_NAME } from '../services/VisualizerService.js';
 import { SETTLE_S, ShotsService } from '../services/ShotsService.js';
@@ -66,6 +67,7 @@ export class VisualizerCommand {
     if (action === 'rate') return this.rate(name, options.value, options);
     if (action === 'import') return this.import(name, options.value, options);
     if (action === 'label') return this.label(name);
+    if (action === 'even') return this.even(name);
     if (action === 'shots') return this.shots(name, options);
     if (action === 'preset') return this.preset(name, options);
     if (action === 'auto') return this.auto(name);
@@ -305,6 +307,13 @@ export class VisualizerCommand {
     out.success(`Preset ${as} ${exists ? 'replaced' : 'added'}`);
     if (dropped.length) out.warn(`Left out, as backdrop takes no such value: ${dropped.join(', ')}`);
     out.detail(`Switch to it with \`backdrop visualizer preset ${as}\``);
+  }
+
+  // `backdrop visualizer even [PERCENT]`: display.even_out, as label keeps its setting
+  async even(value) {
+    if (value !== undefined && !(/^\d{1,3}$/.test(value) && Number(value) <= 100)) throw new Error(`even takes 0 (off) to 100, not ${value}`);
+    if (value !== undefined) await this.config.setInFile(['display', 'even_out'], Number(value));
+    out.print(`Evening out ${fmt.bold(evenWords(value === undefined ? this.config.get().display.even_out : Number(value)))}`);
   }
 
   // `backdrop visualizer label [VALUE]`: display.info_label, kept in the config file; the daemon follows the file

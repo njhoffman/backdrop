@@ -108,6 +108,7 @@ const SECTIONS = {
     image_motion_zoom: field(value => (typeof value === 'number' && value >= 0.02 && value <= 1 ? value : fail('a number from 0.02 to 1 (0.15: 1.15 times)')), {
       kind: 'number', min: 0.02, max: 1, step: 0.01, help: 'How much larger an image gets at its closest with image_motion (0.15: 1.15 times)'
     }),
+    even_out: field(integer(0, 100), { kind: 'integer', min: 0, max: 100, help: 'How far wallpapers and projectM presets are taken toward one brightness and color, in percent; 0 leaves them as they are' }),
     night_dim: field(value => {
       if (value === null) return value;
       const ok = value && typeof value === 'object' && !Array.isArray(value) && timeRange(value.time) && Number.isInteger(value.dim) && value.dim >= 0 && value.dim <= 100

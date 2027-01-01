@@ -1282,9 +1282,9 @@ describe('MenuCommand', () => {
       expect(new Set(main.entries.map(entry => entry.icon)).size).to.equal(main.entries.length);
       expect(customize).to.include({ prompt: 'customize', title: 'visualizer  ›  customize  ›  none' });
       // Slots: the one GLava instance is visualizer 1, the rest are empty
-      expect(captions(customize)).to.deep.equal(['wallpaper', 'auto follows', 'veil', 'lyrics', 'projectM', 'visualizer 1', 'visualizer 2', 'visualizer 3', 'visualizer 4', 'info label']);
-      expect(customize.entries.map(entry => entry.detail)).to.deep.equal(['my playlist', 'wallpaper', 'disabled', 'disabled', 'disabled', 'bars · bottom', 'disabled', 'disabled', 'disabled', 'off']);
-      expect(customize.entries.map(entry => entry.key)).to.deep.equal(['w', 'f', 'v', 'y', 'p', '1', '2', '3', '4', 'i']);
+      expect(captions(customize)).to.deep.equal(['wallpaper', 'auto follows', 'veil', 'lyrics', 'projectM', 'visualizer 1', 'visualizer 2', 'visualizer 3', 'visualizer 4', 'even out', 'info label']);
+      expect(customize.entries.map(entry => entry.detail)).to.deep.equal(['my playlist', 'wallpaper', 'disabled', 'disabled', 'disabled', 'bars · bottom', 'disabled', 'disabled', 'disabled', 'off', 'off']);
+      expect(customize.entries.map(entry => entry.key)).to.deep.equal(['w', 'f', 'v', 'y', 'p', '1', '2', '3', '4', 'e', 'i']);
       expect(customize.status).to.deep.equal(['preset  <b>none</b>']);
       expect(shown.map(menu => menu.prompt)).to.deep.equal(['backdrop', 'visualizer', 'customize', 'visualizer', 'backdrop']);
 
@@ -1897,6 +1897,13 @@ describe('MenuCommand', () => {
       await open().open({ page: 'visualizer' });
       expect(YAML.parse(await fs.readFile(configFile, 'utf8')).display.info_label).to.equal('change');
       expect(entryOf(shown.at(-1), 'info label')).to.include({ detail: 'on change', active: true });
+    });
+
+    it('steps how far the backgrounds are evened out, from customize', async () => {
+      picks = ['customize ▸', 'even out', null, null];
+      await open().open({ page: 'visualizer' });
+      expect(YAML.parse(await fs.readFile(configFile, 'utf8')).display.even_out).to.equal(25);
+      expect(entryOf(shown.at(-2), 'even out')).to.include({ detail: '25%', active: true });
     });
 
     it('says the info label in the main menu, and offers it in customize and in a gallery', async () => {

@@ -1,4 +1,5 @@
 import path from 'path';
+import { presetLevel } from '../display/evening.js';
 import { withX11 } from '../display/x11.js';
 import { X11Watcher } from '../display/X11Watcher.js';
 import { readGlavaVersion } from './GlavaVisualizer.js';
@@ -224,7 +225,7 @@ export class VisualizerManager {
     audioWatcher = options => new AudioWatcher(options),
     restartDelay = 1000, giveUpRetry = GIVE_UP_RETRY_MS, stopGrace = 2000, softwareDelay = SOFTWARE_DELAY_MS, windowAttempts = WINDOW_ATTEMPTS, windowDelay = WINDOW_DELAY_MS,
     settleDelay = SETTLE_MS, now = Date.now, create = createVisualizer,
-    colorsFor = () => null, veilFor = () => null, lyricColorsFor = () => null, pipeGap = PIPE_GAP_MS, onMusicDim = () => {}, onOverlays = () => {},
+    colorsFor = () => null, veilFor = () => null, lyricColorsFor = () => null, pipeGap = PIPE_GAP_MS, onMusicDim = () => {}, evenOut = () => 0, onOverlays = () => {},
     sleevedWatcher = options => new SleevedWatcher(options), onWallpaper = () => {}, onState = () => {}, onWallpaperPreset = () => {}, onCoverColors = () => {}, onSongs = () => {}, onPreset = () => {}, onSoftware = () => {}, beforeShot = () => {}, afterShot = () => {}, cycleStep = CYCLE_STEP_MS, pulseSeconds = PULSE_SECONDS,
     channelSources = options => new ChannelSources(options), presetShots = options => new PresetShots(options),
     windowWatcher = options => new X11Watcher(options), watchDebounce = WATCH_DEBOUNCE_MS, fadeStep = FADE_STEP_MS,
@@ -238,7 +239,7 @@ export class VisualizerManager {
     this.helloWaiters = [];
     Object.assign(this, {
       config, logger, monitors, screens, spawn, kill, exec, x11, audioWatcher,
-      restartDelay, giveUpRetry, stopGrace, softwareDelay, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, lyricColorsFor, pipeGap, onMusicDim, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset, onCoverColors,
+      restartDelay, giveUpRetry, stopGrace, softwareDelay, windowAttempts, windowDelay, settleDelay, now, create, colorsFor, veilFor, lyricColorsFor, pipeGap, onMusicDim, evenOut, onOverlays, sleevedWatcher, onWallpaper, onWallpaperPreset, onCoverColors,
       onSongs, onPreset, onSoftware, beforeShot, afterShot, cycleStep, pulseSeconds, onState
     });
     // The one-speaker remap sources for instances with channel: left or right, and whether any were made
@@ -623,6 +624,20 @@ export class VisualizerManager {
     this.loadLightened = on;
     this.applyFramerates();
     await this.applyLightened();
+  }
+
+  // Takes the projectM preset showing toward the even brightness and color (display.even_out), by what milkglass (0.13) says of it
+  applyLevel(entry) {
+    if (!entry.adapter?.levels || !this.current(entry)) return;
+    const { brightness, saturation } = presetLevel(entry.numbers, this.evenOut());
+    const line = brightness === 1 && saturation === 1 ? 'level off' : `level ${brightness} ${saturation}`;
+    if (line === (entry.level ?? 'level off')) return;
+    entry.level = line;
+    this.sendCommands(entry, [line]);
+  }
+
+  applyLevels() {
+    for (const entry of this.entries.values()) this.applyLevel(entry);
   }
 
   // Sends each running GLava that takes it live (1.39) the frame rate it should run at, when that changed: the load
@@ -1678,6 +1693,8 @@ export class VisualizerManager {
         } else if (event.event === 'preset' && typeof event.file === 'string') {
           // milkglass shows another projectM preset
           entry.projectm = { ...entry.projectm, file: event.file, rating: event.rating ?? null, problem: null };
+          entry.numbers = event.numbers ?? null;
+          this.applyLevel(entry);
           this.keepProjectm(entry);
           this.logger.debug('projectM preset', { monitor: entry.monitor.name, instance: entry.instance.name, file: event.file, loadMs: event.load_ms });
           this.onState();
