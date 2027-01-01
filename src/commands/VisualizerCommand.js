@@ -13,6 +13,7 @@ import { PRESET_NAME } from '../services/VisualizerService.js';
 import { SETTLE_S, ShotsService } from '../services/ShotsService.js';
 import { RANDOM_GALLERIES, RANDOM_SETTING, randomModes, randomValue, randomWords } from '../visualizer/random.js';
 import { checkVisualizer, compositorRuns } from '../visualizer/check.js';
+import { presetShotPath } from '../visualizer/PresetShots.js';
 import { importPreset } from '../visualizer/galleryPresets.js';
 import { displayPath, out, fmt } from '../utils/output.js';
 
@@ -257,6 +258,8 @@ export class VisualizerCommand {
     if (exists && !replace) throw new Error(`A preset named ${as} exists; --replace writes over it`);
     visualizerSettings({ ...section, presets: { ...(section.presets ?? {}), [as]: preset } }, { preset: as });
     await this.config.setInFile(['visualizer', 'presets', as], preset);
+    // A screenshot of what the name looked like before no longer shows it
+    await fs.rm(presetShotPath(this.config.get().paths.thumbnails, as), { force: true }).catch(() => {});
     // The daemon reads the config file again when it changes
     out.success(`Preset ${as} ${exists ? 'replaced' : 'added'}`);
     if (dropped.length) out.warn(`Left out, as backdrop takes no such value: ${dropped.join(', ')}`);

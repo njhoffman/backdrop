@@ -4,6 +4,7 @@ import os from 'os';
 import path from 'path';
 import sinon from 'sinon';
 import { VisualizerCommand } from '../../src/commands/VisualizerCommand.js';
+import { presetShotPath } from '../../src/visualizer/PresetShots.js';
 import { controlPath, statePath } from '../../src/display/Daemon.js';
 import { makeConfig, silentLogger, writeDaemonState } from '../helpers/fakes.js';
 
@@ -71,7 +72,12 @@ describe('VisualizerCommand', () => {
     expect(await refused(file)).to.include('Not a preset backdrop can show');
     expect(write.callCount).to.equal(2);
     await fs.writeFile(file, '-m radial\n');
+    // The screenshot of the look replaced goes with it; another preset's stays
+    config.set('paths.thumbnails', dir);
+    const [shot, other] = ['aurora', 'night'].map(name => presetShotPath(dir, name));
+    for (const each of [shot, other]) await fs.outputFile(each, 'x');
     await command().run('import', file, { value: 'aurora', replace: true });
+    expect([await fs.pathExists(shot), await fs.pathExists(other)]).to.deep.equal([false, true]);
     expect(lines).to.include('Preset aurora replaced');
   });
 
