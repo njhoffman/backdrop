@@ -1,3 +1,4 @@
+import { styleWords } from '../../visualizer/styles.js';
 import { execFile } from 'node:child_process';
 import { readGlavaVersion } from '../../visualizer/GlavaVisualizer.js';
 import { readPresets } from '../../visualizer/galleryPresets.js';
@@ -166,15 +167,17 @@ export class InfoLabel {
   linesOn(name) {
     const { config, visualizers } = this.daemon;
     const own = visualizers.settings?.monitorPresets?.[name];
-    const options = own ? { preset: own, live: monitorLive(visualizers.live, name) ?? {} } : { preset: visualizers.settings?.preset ?? null, live: mainLive(visualizers.live) ?? {} };
+    const styles = visualizers.styles ? { styles: visualizers.styles } : {};
+    const options = own ? { preset: own, live: monitorLive(visualizers.live, name) ?? {}, ...styles } : { preset: visualizers.settings?.preset ?? null, live: mainLive(visualizers.live) ?? {}, ...styles };
     const section = config.get().visualizer;
     const veil = veilName(section, options);
     const looks = lookLines(selectedLooks(section, options, { gallery: this.presets }));
     const rating = readRatings(this.daemon.database)[options.preset];
     // Under the preset, which comes first
     if (rating !== undefined) looks.splice(1, 0, ['rating', `${rating} of 3`]);
+    const styled = styleWords(this.daemon.styles?.picked);
     const engines = lookInstances(section, options).filter(item => item.visible).map(item => item.engine);
-    return [...looks, ...(veil ? [['veil', veil]] : []), ...this.randomLines(name, engines)];
+    return [...looks, ...(styled && engines.includes('sleeve') ? [['styles', styled]] : []), ...(veil ? [['veil', veil]] : []), ...this.randomLines(name, engines)];
   }
 
   // What changes by itself there and when, a line each

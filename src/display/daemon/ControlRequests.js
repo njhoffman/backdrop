@@ -124,6 +124,12 @@ export class ControlRequests {
     if (request.projectm && !this.daemon.visualizers.projectm(request.projectm)) {
       this.daemon.logger.warn('projectM request refused', { request: request.projectm });
     }
+    // The menu's and the web page's styles of the lyric text: { KIND: NAME or null }, or 'random'. With a preset, which then
+    // starts with them.
+    if (request.styles) {
+      const preset = request.preset ?? request.monitor_preset?.preset ?? undefined;
+      await this.daemon.styles.pick(request.styles, { preset }).catch(error => this.daemon.logger.warn('Lyric styles refused', { error: error.message }));
+    }
     // The screensaver switches to its own preset directly; a request cannot while it is off
     if (request.preset !== undefined && request.preset !== null
       && reservedPresets(this.daemon.config.get(), Boolean(this.daemon.screensaver.active)).includes(request.preset)) {

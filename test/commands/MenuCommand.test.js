@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { lyricStyles } from '../helpers/styles.js';
 import { lyricLookChanges, lyricLooks } from '../../src/visualizer/lyricLooks.js';
 import { lookInstances, presetKind } from '../../src/visualizer/settings.js';
 import YAML from 'yaml';
@@ -1220,6 +1221,7 @@ describe('MenuCommand', () => {
         const { instance, changes } = change.visualizer_set;
         if (!change.refuse) vis.live = { ...vis.live, [instance]: { ...(vis.live[instance] ?? {}), ...changes } };
       }
+      if (change.styles) vis.styles = { changes: null, picked: change.styles === 'random' ? { colors: 'auto' } : Object.fromEntries(Object.entries({ ...vis.styles?.picked, ...change.styles }).filter(([, name]) => name)) };
       if (change.visualizer_reset) vis.live = {};
       if (change.preset !== undefined) vis.preset = change.preset;
       if (change.monitor_preset) {
@@ -1503,24 +1505,48 @@ describe('MenuCommand', () => {
       expect(entry).to.include({ key: 'p', caption: 'gallery', detail: 'none' });
     });
 
-    it('tries lyrics looks one after another, goes back to the preset\'s own text, and saves the text as a look', async () => {
+    it('picks styles of the text apart from the preset, a set of them, random ones and the preset\'s own', async () => {
+      vis.preset = 'lyrics';
+      vis.instances = ['lyrics'];
+      picks = ['customize ▸', 'lyrics ▸', 'styles ▸', 'colors ▸', 'gold', null, { stepOn: 'lettering ▸', step: 1 }, 'karaoke', 'random', 'as preset', null, null, null, null];
+      await open({ sleeveVersion: async () => '0.118.0', sleeveDefaults: async () => null, lyricStyles }).open({ page: 'visualizer' });
+      expect(requests).to.deep.equal([{ styles: { colors: 'gold' } }, { styles: { lettering: 'plain' } }, { styles: { colors: 'gold', lettering: 'bold', words: 'sweep' } }, { styles: 'random' }, { styles: { colors: null, lettering: null, words: null } }]);
+      const menus = shown.filter(menu => menu.prompt === 'styles');
+      expect(menus[0].entries.map(entry => entry.label)).to.deep.equal(['colors ▸', 'lettering ▸', 'words ▸', 'random', 'randomize', 'as preset', 'saved looks ▸', 'karaoke']);
+      expect(menus[1].entries[0].detail).to.equal('gold');
+      expect(entryOf(menus[3], 'karaoke').active).to.equal(true);
+      const colors = shown.filter(menu => menu.prompt === 'colors');
+      expect(colors[0].entries.map(entry => entry.label)).to.deep.equal(['as preset', 'auto', 'gold', 'ink']);
+      expect(entryOf(colors[0], 'ink').about).to.include('Hard to read');
+      expect(entryOf(colors[1], 'gold').active).to.equal(true);
+    });
+
+    it('takes random styles with a random preset that has lyrics, and puts the ones before back with Escape', async () => {
+      vis.preset = 'lyrics-only';
+      vis.styles = { picked: { colors: 'gold' }, changes: null };
+      picks = ['load preset ▸', 'random', null, null];
+      await open().open({ page: 'visualizer' });
+      expect(requests[0]).to.include({ styles: 'random' });
+      expect(requests[1]).to.deep.include({ preset: 'lyrics-only', styles: { colors: 'gold', lettering: null, words: null } });
+    });
+
+    it('lays a saved look of the text over the preset, goes back to the preset\'s own, and saves the text as a look', async () => {
       vis.preset = 'lyrics';
       vis.instances = ['lyrics'];
       const name = lookInstances({}, { preset: 'lyrics', live: {} }).find(item => item.engine === 'sleeve').name;
-      picks = ['customize ▸', 'lyrics ▸', 'gallery ▸', 'neon', 'random', { inspectOn: 'plain' }, null, null, null, null, null];
+      const neon = { style: { '--lyrics-color': '#ff4fd8' } };
+      config.set('visualizer', { ...config.get().visualizer, lyric_looks: { neon } });
+      picks = ['customize ▸', 'lyrics ▸', 'saved looks ▸', 'neon', { inspectOn: 'neon' }, null, null, null, null, null];
       await open({ sleeveVersion: async () => '0.110.2', sleeveDefaults: async () => null }).open({ page: 'visualizer' });
-      expect(requests).to.have.length(2);
-      expect(requests[0].visualizer_set.instance).to.equal(name);
-      expect(requests[0].visualizer_set.changes).to.deep.equal(lyricLookChanges(lyricLooks().find(look => look.name === 'neon')));
-      expect(requests[1].visualizer_set.changes).to.not.deep.equal(requests[0].visualizer_set.changes);
-      const grids = shown.filter(menu => menu.prompt === 'lyrics gallery');
-      expect(grids[0].entries.slice(0, 4).map(entry => entry.label)).to.deep.equal(['random', 'randomize', 'as preset', 'save look ▸']);
+      expect(requests).to.deep.equal([{ visualizer_set: { instance: name, changes: lyricLookChanges(lyricLooks({ lyric_looks: { neon } })[0]) } }]);
+      const grids = shown.filter(menu => menu.prompt === 'saved looks');
+      expect(grids[0].entries.slice(0, 2).map(entry => entry.label)).to.deep.equal(['as preset', 'save look ▸']);
       expect(entryOf(grids[1], 'neon').active).to.equal(true);
-      expect(shown.find(menu => menu.prompt === 'details').title).to.equal('plain');
+      expect(shown.find(menu => menu.prompt === 'details').title).to.equal('neon');
       shown.length = 0;
       requests.length = 0;
       asked.answer = 'dusk';
-      picks = ['customize ▸', 'lyrics ▸', 'gallery ▸', 'save look ▸', 'as preset', null, null, null, null];
+      picks = ['customize ▸', 'lyrics ▸', 'saved looks ▸', 'save look ▸', 'as preset', null, null, null, null];
       await open({ sleeveVersion: async () => '0.110.2', sleeveDefaults: async () => null }).open({ page: 'visualizer' });
       expect(YAML.parse(await fs.readFile(configFile, 'utf8')).visualizer.lyric_looks.dusk).to.be.an('object');
       expect(requests).to.deep.equal([{ reload_config: true }, { visualizer_set: { instance: name, clear: 'lyrics' } }]);
@@ -2632,7 +2658,7 @@ describe('MenuCommand', () => {
         // Back as the preset has them
         { visualizer_set: { instance: 'page', changes: { visible: true, sleeve: { lyrics_area: '33%x100%+0+0', now: 'full' } } } }
       ]);
-      expect(buttons(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['lyrics enabled', 'song panel full', 'align left', 'opacity 0.8', 'gallery as preset', 'text size 1', 'text color auto', 'coming color auto', 'line color auto', 'glow none', 'words fill', 'lettering plain',
+      expect(buttons(shown.filter(menu => menu.prompt === 'lyrics')[0])).to.deep.equal(['lyrics enabled', 'song panel full', 'align left', 'opacity 0.8', 'saved looks as preset', 'text size 1', 'text color auto', 'coming color auto', 'line color auto', 'glow none', 'words fill', 'lettering plain',
         'weights and fades 700', 'direction vertical', 'song fade normal', 'background none', 'background opacity 1', 'background edge hard', 'background corners square', 'backing plain', 'part opacity all 1']);
     });
 

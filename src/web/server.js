@@ -198,6 +198,11 @@ export class WebServer {
         await this.visualizer.projectm(this.text(instance, 'instance'), { command: this.text(command, 'command'), rating, monitor, file });
         return this.visualizerChanged();
       }],
+      // Styles of the lyric text for every preset: { colors, lettering, words }, each a name or null for the preset's own
+      ['POST', /^\/api\/visualizer\/styles$/, async request => {
+        await this.visualizer.setStyles(await this.body(request));
+        return this.visualizerChanged();
+      }],
       ['POST', /^\/api\/visualizer\/preset$/, async request => {
         const { name } = await this.body(request);
         await this.visualizer.setPreset(name === null || name === '' ? null : this.text(name, 'name'));

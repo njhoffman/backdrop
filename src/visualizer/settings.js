@@ -1138,7 +1138,7 @@ function autoRules(auto, presets) {
   });
 }
 
-// visualizer.lyric_looks: the user's own looks of the lyrics gallery (lyricLooks.js), { name: { description, lyrics_*, style } }
+// visualizer.lyric_looks: the user's own looks of the lyric text (lyricLooks.js), { name: { description, lyrics_*, style } }
 function checkLyricLooks(looks) {
   const problem = lyricLooksProblem(looks);
   if (problem) throw new Error(`visualizer.lyric_looks${problem.startsWith('.') ? '' : ' '}${problem}`);
@@ -1366,8 +1366,10 @@ export function presetInfo(section = {}) {
 
 // Changes from the visualizer menu ({ instance name: settings }) laid over the section with its preset: over
 // the section itself when it has no instances (its one instance is main), else over each named instance
-export function applyLive(raw, live) {
-  if (!live || !Object.keys(live).length) return raw;
+// styles: the picked styles of the lyric text (styles.js), over each sleeve page of the look and under its live changes
+export function applyLive(raw, live, styles = null) {
+  live ??= {};
+  if (!Object.keys(live).length && !styles) return raw;
   if (!isObject(live)) fail('live', 'a mapping of instance names to settings', live);
   for (const [name, changes] of Object.entries(live)) {
     if (!isObject(changes)) fail(`live.${name}`, 'a mapping of settings', changes);
@@ -1376,9 +1378,13 @@ export function applyLive(raw, live) {
   }
   if (live[LOOK_KEY]) raw = { ...raw, ...live[LOOK_KEY] };
   const grown = withAdded(raw, live);
-  if (grown.instances === undefined) return live.main ? dropCleared(deepMerge(grown, live.main)) : grown;
+  const over = (item, changes, under) => {
+    const styled = styles && (changes?.engine ?? item.engine ?? raw.engine) === 'sleeve';
+    return styled || changes ? dropCleared(deepMerge(styled ? deepMerge(item, styles) : item, changes ?? {}), under) : item;
+  };
+  if (grown.instances === undefined) return over(grown, live.main);
   if (!Array.isArray(grown.instances)) return grown;
-  return { ...grown, instances: grown.instances.map(item => (isObject(item) && live[item.name] ? dropCleared(deepMerge(item, live[item.name]), raw) : item)) };
+  return { ...grown, instances: grown.instances.map(item => (isObject(item) ? over(item, live[item.name], raw) : item)) };
 }
 
 // A null left by the live changes in a module's options or the sound's, or as autogain, takes the setting away: the
@@ -1392,7 +1398,7 @@ function dropCleared(item, under = {}, { live = true } = {}) {
   for (const key of [...MODULES, 'sound']) {
     if (isObject(result[key])) result[key] = left(result[key], under[key]);
   }
-  // A style variable cleared is sleeve's default again (a lyrics gallery look clears the text of the look before it)
+  // A style variable cleared is sleeve's default again (a saved lyrics look clears the text of the look before it)
   if (live && isObject(result.sleeve?.style)) result.sleeve = { ...result.sleeve, style: left(result.sleeve.style) };
   return result;
 }
@@ -1452,12 +1458,12 @@ export function lookInstances(section = {}, options = {}) {
 }
 
 // The section as the active preset and the menu's changes make it, before normalizing
-function effectiveRaw(section, { preset, live } = {}) {
+function effectiveRaw(section, { preset, live, styles } = {}) {
   const base = Object.fromEntries(Object.entries(section).filter(([key]) => key !== 'presets' && key !== 'preset'));
   const active = preset !== undefined ? preset : section.preset ?? null;
   const presets = presetsOf(section);
   const raw = active !== null && presets[active] ? deepMerge(base, presets[active]) : base;
-  return { raw: applyLive(raw, live), active };
+  return { raw: applyLive(raw, live, styles), active };
 }
 
 // The settings of the whole look as written: the section with its preset and the live changes over it
@@ -1551,15 +1557,15 @@ export function instanceLook(section = {}, options = {}, name = 'main') {
 
 // The look of the active preset with the menu's changes, as one preset to save: for a section without
 // instances the preset's settings with main's changes, else the instances list with each one's changes
-export function lookAsPreset(section = {}, { preset, live } = {}) {
+export function lookAsPreset(section = {}, { preset, live, styles = null } = {}) {
   const active = preset !== undefined ? preset : section.preset ?? null;
   const own = active !== null ? presetsOf(section)[active] ?? {} : {};
   const { raw } = effectiveRaw(section, { preset, live: {} });
   // Added instances the menu then disabled are left out: a hidden one the preset never had is no part of its look
   const dropped = new Set(addedNames(raw, live).filter(name => live[name].visible === false));
   const whole = live?.[LOOK_KEY] ?? {};
-  if (raw.instances === undefined && addedNames(raw, live).length === dropped.size) return withoutNulls(deepMerge({ ...own, ...whole }, live?.main ?? {}), section);
-  return withoutNulls({ ...own, ...whole, instances: applyLive(raw, live).instances.filter(item => !dropped.has(item.name)) }, section);
+  if (raw.instances === undefined && addedNames(raw, live).length === dropped.size) return withoutNulls(deepMerge(styles && raw.engine === 'sleeve' ? deepMerge({ ...own, ...whole }, styles) : { ...own, ...whole }, live?.main ?? {}), section);
+  return withoutNulls({ ...own, ...whole, instances: applyLive(raw, live, styles).instances.filter(item => !dropped.has(item.name)) }, section);
 }
 
 // The visualizer section normalized, with its active preset laid over it: preset (`backdrop visualizer
@@ -1569,7 +1575,7 @@ export function lookAsPreset(section = {}, { preset, live } = {}) {
 // palette, pipe, defines, requests }], preset, presets }.
 // monitorPresets ({ monitor: preset name }, else visualizer.monitor_presets) gives those monitors their own preset
 // (composeMonitors). The result has monitorPresets and monitorLooks for them (lookOn reads a monitor's).
-export function visualizerSettings(section = {}, { preset, live, monitorPresets } = {}) {
+export function visualizerSettings(section = {}, { preset, live, styles = null, monitorPresets } = {}) {
   if (!isObject(section)) fail('', 'a mapping', section);
   const base = Object.fromEntries(Object.entries(section).filter(([key]) => !['presets', 'preset', 'monitor_presets'].includes(key)));
   const presets = presetsOf(section);
@@ -1591,14 +1597,14 @@ export function visualizerSettings(section = {}, { preset, live, monitorPresets 
   const active = preset !== undefined ? preset : section.preset ?? null;
   let main;
   if (active === null) {
-    main = { ...(own && Object.keys(own).length ? normalize(applyLive(base, own), '') : settings), preset: null, presets: Object.keys(presets) };
+    main = { ...((own && Object.keys(own).length) || styles ? normalize(applyLive(base, own, styles), '') : settings), preset: null, presets: Object.keys(presets) };
   } else {
     if (!presets[active]) fail('preset', `one of the presets (${Object.keys(presets).join(', ')})`, active);
-    main = { ...normalize(applyLive(deepMerge(base, presets[active]), own), `presets.${active}.`), preset: active, presets: Object.keys(presets) };
+    main = { ...normalize(applyLive(deepMerge(base, presets[active]), own, styles), `presets.${active}.`), preset: active, presets: Object.keys(presets) };
   }
   return composeMonitors(main, assigned, monitor => {
     const name = assigned[monitor];
-    return normalize(applyLive(deepMerge(base, presets[name]), monitorLive(live, monitor)), `presets.${name}.`);
+    return normalize(applyLive(deepMerge(base, presets[name]), monitorLive(live, monitor), styles), `presets.${name}.`);
   });
 }
 

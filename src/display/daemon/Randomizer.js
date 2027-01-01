@@ -1,11 +1,10 @@
 import { execFile } from 'node:child_process';
 import { readGlavaVersion } from '../../visualizer/GlavaVisualizer.js';
 import { presetChanges, presetOf, readPresets } from '../../visualizer/galleryPresets.js';
-import { lyricLookChanges, lyricLookOf, lyricLooks } from '../../visualizer/lyricLooks.js';
 import { RANDOM_GALLERIES, RANDOM_SETTING, pickOther, randomModes, randomValue, withRandomMode } from '../../visualizer/random.js';
 import { pickRated, readRatings } from '../../visualizer/presetRatings.js';
-import { instanceLook, lookInstances, mainLive, presetsOf, sameKind } from '../../visualizer/settings.js';
-import { pageSleeveVersion } from '../../visualizer/sleeveVersion.js';
+import { instanceLook, lookInstances, mainLive, presetKind, presetsOf, sameKind } from '../../visualizer/settings.js';
+import { styleWords } from '../../visualizer/styles.js';
 import { reservedPresets } from './Screensaver.js';
 
 const MINUTE_MS = 60_000;
@@ -14,15 +13,15 @@ const installedGlava = () => readGlavaVersion((file, args) => new Promise((resol
   execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
 }));
 
-// Picks another backdrop preset, GLava gallery look or lyrics look by itself, for a Daemon (passed in): with each new
+// Picks another backdrop preset, GLava gallery look or other styles of the lyric text by itself, for a Daemon (passed in): with each new
 // song or every few minutes, as set for each of the three (`backdrop visualizer random`, the menus), kept in the
 // database; a preset rated higher comes up more often, one rated 0 never (presetRatings.js). It changes the look for every monitor, and a monitor can have random presets of its own (modes.monitors),
 // which change its own preset; one with a preset of its own and no random ones keeps it. Random presets wait
 // while the screensaver, which has looks of its own, is on; the other two go on there. The automatic preset and random
 // presets would pick against each other, so turning one on turns the other off; a monitor's own go before both there.
 export class Randomizer {
-  constructor(daemon, { random = Math.random, glavaVersion = installedGlava, gallery = readPresets, sleeveVersion = pageSleeveVersion, now = () => performance.now() } = {}) {
-    Object.assign(this, { daemon, random, glavaVersion, gallery, sleeveVersion, now });
+  constructor(daemon, { random = Math.random, glavaVersion = installedGlava, gallery = readPresets, now = () => performance.now() } = {}) {
+    Object.assign(this, { daemon, random, glavaVersion, gallery, now });
     this.running = false;
     this.timers = new Map();
     this.track = undefined;
@@ -149,30 +148,34 @@ export class Randomizer {
     const shown = Object.entries(presetsOf(section)).filter(([name, preset]) => !reserved.includes(name) && preset.visible !== false).map(([name]) => name);
     const names = sameKind(section, shown, current);
     const name = pickRated(names, current, readRatings(daemon.database), this.random);
+    // With random styles, where it has lyrics; a sleeve too old for them keeps the preset's own
+    if (name && presetKind(section, name) === 'lyrics') await daemon.styles?.pick('random', { preset: name }).catch(error => daemon.logger.info('No random styles', { reason: error.message }));
     if (name) await (monitor ? daemon.visualizers.setMonitorPreset(monitor, name) : daemon.visualizers.setPreset(name));
     return name;
   }
 
-  // Another gallery look for each GLava instance shown, or another lyrics look for each page with lyrics
+  // Another gallery look for each GLava instance shown, or other styles of the lyric text when a page with lyrics shows
   async pickLook(what) {
     const { daemon } = this;
     const { visualizers } = daemon;
     const section = daemon.config.get().visualizer;
-    const engine = what === 'gallery' ? 'glava' : 'sleeve';
     const options = () => ({ preset: visualizers.settings?.preset ?? null, live: mainLive(visualizers.live) ?? {} });
-    const names = lookInstances(section, options()).filter(item => item.visible && item.engine === engine).map(item => item.name);
+    const shown = lookInstances(section, options()).filter(item => item.visible);
+    if (what === 'lyrics') {
+      const own = Object.values(visualizers.settings?.monitorPresets ?? {}).some(name => presetKind(section, name) === 'lyrics');
+      const lyrics = own || shown.some(item => item.engine === 'sleeve' && instanceLook(section, options(), item.name).sleeve?.lyrics_area !== 'none');
+      return lyrics ? styleWords(await daemon.styles.pick('random')) : null;
+    }
+    const names = shown.filter(item => item.engine === 'glava').map(item => item.name);
     if (!names.length) return null;
-    const looks = what === 'gallery' ? await this.gallery(await this.glavaVersion())
-      : lyricLooks(section, await this.sleeveVersion(section, daemon.runtimeDir).catch(() => null));
+    const looks = await this.gallery(await this.glavaVersion());
     const picked = [];
     for (const instance of names) {
       const look = instanceLook(section, options(), instance);
-      if (what === 'lyrics' && look.sleeve?.lyrics_area === 'none') continue;
-      const current = what === 'gallery' ? presetOf(look, looks)?.name : lyricLookOf(section, options(), instance, looks);
-      const name = pickOther(looks.map(item => item.name), current, this.random);
+      const name = pickOther(looks.map(item => item.name), presetOf(look, looks)?.name, this.random);
       const chosen = looks.find(item => item.name === name);
       if (!chosen) continue;
-      await visualizers.setLive({ instance, changes: what === 'gallery' ? presetChanges(chosen, look, looks) : lyricLookChanges(chosen) });
+      await visualizers.setLive({ instance, changes: presetChanges(chosen, look, looks) });
       picked.push(name);
     }
     return picked.join(', ') || null;

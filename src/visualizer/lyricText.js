@@ -1,4 +1,4 @@
-// Which of sleeve's settings are the lyric text's, for the lyrics gallery (lyricLooks.js) and the check of
+// Which of sleeve's settings are the lyric text's, for the saved lyrics looks (lyricLooks.js) and the check of
 // visualizer.lyric_looks (settings.js); it imports nothing, since both need it
 
 // sleeve's own settings that are the text's

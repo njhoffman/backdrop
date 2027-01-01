@@ -2,7 +2,6 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import { Randomizer } from '../../src/display/daemon/Randomizer.js';
 import { RANDOM_SETTING, pickOther, randomModes, randomValue, randomWords } from '../../src/visualizer/random.js';
-import { LYRIC_LOOKS, lyricLookOf } from '../../src/visualizer/lyricLooks.js';
 import { PRESET_RATINGS } from '../../src/visualizer/presetRatings.js';
 import { deepMerge, presetKind, presetsOf } from '../../src/visualizer/settings.js';
 import { silentLogger } from '../helpers/fakes.js';
@@ -23,6 +22,7 @@ function fakeDaemon({ section = { preset: 'lyrics' }, modes = null } = {}) {
       async setPreset(name) { daemon.presets.push(name); this.settings = { preset: name }; },
       async setLive({ instance, changes }) { this.live = { ...this.live, [instance]: deepMerge(this.live[instance] ?? {}, changes) }; }
     },
+    styles: { pick: sinon.stub().resolves({ colors: 'gold', words: 'typing' }) },
     enqueue: fn => { daemon.last = fn(); return daemon.last; },
     writeState: sinon.stub().resolves(),
     song: async track => { daemon.nowPlaying.track = track; listener('lyrics'); await daemon.last; }
@@ -30,7 +30,7 @@ function fakeDaemon({ section = { preset: 'lyrics' }, modes = null } = {}) {
   return daemon;
 }
 const GALLERY = ['calm', 'storm'].map((name, index) => ({ name, title: name, module: 'bars', options: { width: 10 + index }, palette: null }));
-const build = (daemon, options = {}) => new Randomizer(daemon, { random: () => 0, glavaVersion: async () => '1.49.1', gallery: async () => GALLERY, sleeveVersion: async () => '0.110.2', ...options });
+const build = (daemon, options = {}) => new Randomizer(daemon, { random: () => 0, glavaVersion: async () => '1.49.1', gallery: async () => GALLERY, ...options });
 
 describe('Randomizer', () => {
   afterEach(() => sinon.restore());
@@ -157,7 +157,7 @@ describe('Randomizer', () => {
     expect(new Set(plain.presets.map(name => presetKind({}, name)))).to.deep.equal(new Set(['visualizer']));
   });
 
-  it('gives the GLava instances another gallery look and the page another lyrics look, the preset staying', async () => {
+  it('gives the GLava instances another gallery look and the page the text other styles, the preset staying', async () => {
     const daemon = fakeDaemon();
     const randomizer = build(daemon);
     await randomizer.set('gallery', 'now');
@@ -166,11 +166,25 @@ describe('Randomizer', () => {
     await randomizer.set('gallery', 'now');
     expect(daemon.visualizers.live.bars.bars.width).to.equal(11);
     await randomizer.set('lyrics', 'now');
-    const first = lyricLookOf({ preset: 'lyrics' }, { live: daemon.visualizers.live }, 'lyrics');
-    expect(Object.keys(LYRIC_LOOKS)).to.include(first);
+    expect(daemon.styles.pick.args).to.deep.equal([['random']]);
+    daemon.visualizers.settings = { preset: 'ring' };
     await randomizer.set('lyrics', 'now');
-    expect(lyricLookOf({ preset: 'lyrics' }, { live: daemon.visualizers.live }, 'lyrics')).to.not.equal(first);
-    expect(daemon.presets).to.deep.equal([]);
+    expect(daemon.styles.pick.callCount, 'no lyrics shown').to.equal(1);
+    daemon.visualizers.settings = { preset: 'ring', monitorPresets: { 'DP-2': 'lyrics' } };
+    await randomizer.set('lyrics', 'now');
+    expect(daemon.styles.pick.callCount).to.equal(2);
+  });
+
+  it('takes random styles with a random preset that has lyrics, and the preset alone when there are none', async () => {
+    const daemon = fakeDaemon();
+    await build(daemon).set('presets', 'now');
+    expect(daemon.styles.pick.args).to.deep.equal([['random', { preset: daemon.presets[0] }]]);
+    daemon.styles.pick.rejects(new Error('styles need sleeve 0.118.0 or later'));
+    await build(daemon).set('presets', 'now');
+    expect(daemon.presets).to.have.length(2);
+    const plain = fakeDaemon({ section: { preset: 'ring' } });
+    await build(plain).set('presets', 'now');
+    expect(plain.styles.pick.called).to.equal(false);
   });
 
   it('turns the automatic preset off with random presets, and does nothing with the visualizer off', async () => {

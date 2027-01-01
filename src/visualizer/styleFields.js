@@ -21,7 +21,7 @@ import {
 import { fontChoices } from './fonts.js';
 import { FIELD_HELP } from './fieldHelp.js';
 
-export const STYLE_GROUPS = ['lyrics', 'text', 'lettering', 'words', 'backing', 'opacity', 'song panel'];
+export const STYLE_GROUPS = ['styles', 'lyrics', 'text', 'lettering', 'words', 'backing', 'opacity', 'song panel'];
 const OPACITY_STEPS = ['0', '0.1', '0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '1'];
 // With sleeve's own value among them, so that it can be picked again
 const opacitySteps = fallback => [...new Set([...OPACITY_STEPS, String(fallback)])].sort((one, other) => one - other);

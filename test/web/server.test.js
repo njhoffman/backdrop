@@ -397,6 +397,12 @@ describe('WebServer', () => {
       expect((await post('/api/visualizer/projectm', { instance: 'main' })).status).to.equal(400);
     });
 
+    it('picks styles of the lyric text', async () => {
+      visualizer.setStyles = sinon.stub().resolves({});
+      expect((await post('/api/visualizer/styles', { colors: 'gold', words: null })).status).to.equal(200);
+      expect(visualizer.setStyles.args).to.deep.equal([[{ colors: 'gold', words: null }]]);
+    });
+
     it('switches presets, none included, and saves one, answering 409 for an existing name', async () => {
       await post('/api/visualizer/preset', { name: 'ring' });
       await post('/api/visualizer/preset', { name: null });

@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { lyricStyles } from '../helpers/styles.js';
 import { spawn, execFileSync } from 'child_process';
 import fs from 'fs-extra';
 import net from 'net';
@@ -744,11 +745,11 @@ async function startXvfb(attempts = 3) {
         const config = makeConfig({ 'paths.runtime': runtime, 'paths.thumbnails': thumbs, 'menu.workspace': false, 'visualizer.enabled': true });
         config.set('visualizer.instances', [{ name: 'page', engine: 'sleeve', sleeve: { now: 'full', background: 'cover' } }, { name: 'main' }]);
         const sent = [];
-        // Shift+I the details of what plays, v its defaults too, Escape; c customize, y lyrics, p its gallery and Shift+I a look's details; w the words menu, w its style, Right and Return pick the second style, Escape customize, Escape the visualizer menu; p presets, seven Rights to ring and Escape, Escape
-        const view = driven(forkView, ['shift+i', 'v', 'Escape', 'c', 'y', 'p', 'Right Right Right Right shift+i', 'Escape', 'Escape',
+        // Shift+I the details of what plays, v its defaults too, Escape; c customize, y lyrics, p its styles and c their colors; w the words menu, w its style, Right and Return pick the second style, Escape customize, Escape the visualizer menu; p presets, seven Rights to ring and Escape, Escape
+        const view = driven(forkView, ['shift+i', 'v', 'Escape', 'c', 'y', 'p', 'c', 'Escape', 'Escape',
           'w', 'w', 'Right Return', 'Escape', 'Escape', 'Escape', 'p', 'Right Right Right Right Right Right Right Escape', 'Escape']);
         const command = new MenuCommand(config, db, silentLogger, {
-          display, rating: {}, view, fork: true, sleeveVersion: async () => '0.69.0', thumbnail: async () => null, workspace: async () => async () => {},
+          display, rating: {}, view, fork: true, sleeveVersion: async () => '0.69.0', lyricStyles: () => lyricStyles(), thumbnail: async () => null, workspace: async () => async () => {},
           control: async (runtimeDir, state, change) => {
             sent.push(change);
             return { monitors, visualizer };
@@ -758,7 +759,7 @@ async function startXvfb(attempts = 3) {
         cleanStderr();
         expect(sent.map(change => change.visualizer_set?.changes ?? change)).to.deep.include({ sleeve: { lyrics_words: 'word' } });
         expect(runs.map(run => run.args[run.args.indexOf('-breadcrumb') + 1])).to.include.members([
-          'visualizer/details', 'visualizer/customize/lyrics/lyrics gallery/details', 'visualizer/customize/lyrics/words/word style'
+          'visualizer/details', 'visualizer/customize/lyrics/styles/colors', 'visualizer/customize/lyrics/words/word style'
         ]);
       } finally {
         db.close();

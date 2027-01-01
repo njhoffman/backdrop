@@ -55,10 +55,12 @@ describe('InfoLabel', () => {
   it('always names every look selected, a line each, per monitor, and none where backdrop is off', async () => {
     daemon.config.set('display.info_label', 'always');
     daemon.visualizers.settings.monitorPresets = { 'DP-2': 'ring' };
-    const neon = lyricLooks().find(look => look.name === 'neon');
-    daemon.visualizers.live = { lyrics: lyricLookChanges(neon) };
+    const section = { ...daemon.config.get().visualizer, lyric_looks: { neon: { style: { '--lyrics-color': '#ff4fd8' } } } };
+    daemon.config.set('visualizer', section);
+    daemon.visualizers.live = { lyrics: lyricLookChanges(lyricLooks(section)[0]) };
+    daemon.styles = { picked: { colors: 'gold', words: 'typing' } };
     await label.update();
-    expect(said().filter(([kind]) => kind === 'lines')).to.deep.equal([['lines', 'preset lyrics', 'lyrics neon'], ['lines', 'preset ring']]);
+    expect(said().filter(([kind]) => kind === 'lines')).to.deep.equal([['lines', 'preset lyrics', 'lyrics neon', 'styles gold, typing'], ['lines', 'preset ring']]);
     daemon.monitorsOff.add('DP-2');
     await label.update();
     expect(said()).to.deep.equal([['hide', 'DP-2', false]]);

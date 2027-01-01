@@ -36,6 +36,7 @@ import { presetPictures, projectmFolders } from '../visualizer/projectmPresets.j
 import { projectmPresetPath } from '../visualizer/ProjectmVisualizer.js';
 import { wallpapersOf } from '../display/wallpapers.js';
 import { ARTIST_SINCE, CONTAINERS_SINCE, TEXT_STYLE_SINCE, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partFallback, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { STYLE_KINDS, STYLE_KIND_HELP, backgroundStyle, hardToRead, readLyricStyles, setOf, styleSets, styleWords, stylesIn } from '../visualizer/styles.js';
 import { readState } from '../display/state.js';
 import { GLAVA_FEATURES, glavaAtLeast, readGlavaVersion } from '../visualizer/GlavaVisualizer.js';
 import { pageSleeveVersion, readStyleDefaults, sleeveCommand } from '../visualizer/sleeveVersion.js';
@@ -242,8 +243,8 @@ export function keyed(entries, reserved = [QUIT_KEY], most = BACK_KEY - 1) {
 export function savingLook(state, monitor) {
   const visualizer = state.visualizer ?? {};
   const live = visualizer.live ?? {};
-  const main = { saving: { preset: visualizer.preset ?? null, live: mainLive(live) ?? {} }, own: null, target: null };
-  const ownLook = item => ({ saving: { preset: item.preset, live: monitorLive(live, item.name) ?? {}, monitor: item.name }, own: item.preset, target: item.name });
+  const main = { saving: { preset: visualizer.preset ?? null, live: mainLive(live) ?? {}, ...stylesIn(visualizer) }, own: null, target: null };
+  const ownLook = item => ({ saving: { preset: item.preset, live: monitorLive(live, item.name) ?? {}, ...stylesIn(visualizer), monitor: item.name }, own: item.preset, target: item.name });
   const monitors = state.monitors ?? [];
   const pointer = monitors.find(item => item.name === monitor);
   const first = pointer?.preset ? ownLook(pointer) : { ...main, target: monitor };
@@ -1093,6 +1094,8 @@ export class MenuCommand {
     sleeveVersion = null,
     // sleeve's own default of each style variable (`sleeve styles --json`, from sleeve 0.102.0), given its version
     sleeveDefaults = null,
+    // sleeve's styles of the lyric text given its version (styles.js), null before 0.118.0
+    lyricStyles = null,
     // The installed glava's version, read once when a GLava instance's menu opens: bloom needs 1.34
     glavaVersion = () => readGlavaVersion((file, args) => new Promise((resolve, reject) => execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout))))),
     // The color styles it draws (paletteStyles.js), and its gallery's presets (galleryPresets.js)
@@ -1113,6 +1116,8 @@ export class MenuCommand {
     this.sleeveVersion = undefined;
     this.readSleeveDefaults = sleeveDefaults ?? (version => readStyleDefaults(sleeveCommand(this.config.get().visualizer ?? {}), version));
     this.sleeveDefaults = null;
+    this.readLyricStyles = lyricStyles ?? (version => readLyricStyles(sleeveCommand(this.config.get().visualizer ?? {}), version));
+    this.lyricStyles = null;
     // The font families installed, read with the two
     this.fonts = null;
     // The rofi fork's build (rofiFork), read when the menu opens: from FORK_SINCE the panel is forkView
@@ -1460,7 +1465,7 @@ export class MenuCommand {
     const { media } = await this.describe(monitor);
     const visualizer = state.visualizer ?? {};
     const own = (state.monitors ?? []).find(item => item.name === monitor)?.preset ?? null;
-    const options = own ? { preset: own, live: monitorLive(visualizer.live ?? {}, monitor) ?? {} } : { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
+    const options = own ? { preset: own, live: monitorLive(visualizer.live ?? {}, monitor) ?? {}, ...stylesIn(visualizer) } : { preset: visualizer.preset ?? null, live: visualizer.live ?? {}, ...stylesIn(visualizer) };
     const section = this.config.get().visualizer;
     const look = visualizer.enabled ? lookSections(section, options, await this.detailTools(section, options)) : [];
     return { title: monitor ?? 'details', sections: [...mediaSections(media ? mediaJson(this.database, media) : null), ...look] };
@@ -1719,7 +1724,7 @@ export class MenuCommand {
       const state = await this.control.state();
       const visualizer = state.visualizer ?? {};
       const section = this.config.get().visualizer;
-      const options = { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
+      const options = { preset: visualizer.preset ?? null, live: visualizer.live ?? {}, ...stylesIn(visualizer) };
       const on = Boolean(visualizer.enabled);
       const changed = Object.keys(options.live).length > 0;
       // What save keeps: the look the monitor under the pointer shows (its own preset with its changes when it has one),
@@ -1829,7 +1834,7 @@ export class MenuCommand {
       const byHand = visualizer.monitorPresets?.[name] ?? null;
       const byAuto = visualizer.autoMonitorPresets?.[name] ?? null;
       const own = byHand ?? byAuto;
-      const saving = { preset: own, live: monitorLive(visualizer.live ?? {}, name) ?? {}, monitor: name };
+      const saving = { preset: own, live: monitorLive(visualizer.live ?? {}, name) ?? {}, ...stylesIn(visualizer), monitor: name };
       const unsaved = Boolean(own) && Object.keys(saving.live).length > 0;
       const entries = [
         { icon: VISUALIZER_ICONS.power, label: off ? 'turn on here' : 'turn off here', caption: 'backdrop', detail: off ? 'off' : 'on', key: 'b', active: !off,
@@ -2118,7 +2123,7 @@ export class MenuCommand {
   async readSleeve() {
     this.readingSleeve ??= (async () => {
       const version = await this.readSleeveVersion();
-      [this.sleeveDefaults, this.fonts] = await Promise.all([this.readSleeveDefaults(version).catch(() => null), installedFonts()]);
+      [this.sleeveDefaults, this.fonts, this.lyricStyles] = await Promise.all([this.readSleeveDefaults(version).catch(() => null), installedFonts(), this.readLyricStyles(version).catch(() => null)]);
       this.sleeveVersion = version;
     })();
     await this.readingSleeve;
@@ -2198,7 +2203,7 @@ export class MenuCommand {
     const colors = { swatches: true, note: gradientNote };
     // Those without a key: the slot's menu has the 15 a kept rofi binds already (the arrows and h j k l reach the rest)
     return [
-      this.lyricGalleryEntry(instance),
+      this.lyricStyles ? this.stylesEntry(instance) : this.lyricGalleryEntry(instance),
       // The text and its colors
       field('text_size', 'text size', 's', 'text size'),
       field('text_color', 'text color', 't', 'text color', colors),
@@ -2592,14 +2597,84 @@ export class MenuCommand {
         looks: () => presets.map(item => ({ name: item.name, about: `<b>${escapeMarkup(item.title)}</b>${item.shows ? `  ${escapeMarkup(item.shows)}` : ''}`, description: [item.title, item.shows].filter(Boolean).join(': ') })) }) };
   }
 
-  // The lyrics gallery: whole looks for the lyric text (lyricLooks.js), and the ones saved here
+  // The styles of the lyric text (styles.js), which stay when the preset changes
+  stylesEntry(instance) {
+    const shown = styleWords(this.stylesPicked) ?? 'as preset';
+    return { icon: VISUALIZER_ICONS.look, label: 'styles ▸', caption: 'styles', detail: shown, key: 'p', active: shown !== 'as preset',
+      ...setting(shown, 'the look of the text, picked apart from the preset: its colors, its lettering and how the words move. They stay when the preset changes'),
+      run: () => this.stylesMenu(instance) };
+  }
+
+  // The three pickers, a few styles under one name, and the looks saved here. Each pick applies at once and the grid stays.
+  async stylesMenu(instance) {
+    for (;;) {
+      const state = await this.control.state();
+      this.lookOptions(state);
+      const picked = this.stylesPicked;
+      const set = setOf(picked);
+      const catalog = this.lyricStyles;
+      const pick = styles => this.visualizer.setStyles(styles);
+      const names = kind => [null, ...catalog.styles[kind].map(style => style.name)];
+      const step = (kind, delta) => pick({ [kind]: names(kind)[(Math.max(0, names(kind).indexOf(picked[kind] ?? null)) + delta + names(kind).length) % names(kind).length] });
+      const pickers = STYLE_KINDS.map(kind => {
+        const style = catalog.styles[kind].find(item => item.name === picked[kind]);
+        return { icon: VISUALIZER_ICONS[kind === 'colors' ? 'colors' : kind === 'words' ? 'lyrics' : 'text'], label: `${kind} ▸`, caption: kind, detail: style?.name ?? 'as preset', key: { colors: 'c', lettering: 'e', words: 'w' }[kind], active: Boolean(style),
+          ...setting(style?.name ?? 'as preset', `${STYLE_KIND_HELP[kind]}${style ? ` (${style.summary})` : ''}. Enter lists ${catalog.styles[kind].length}, Shift+H and Shift+L step through them`),
+          step: delta => step(kind, delta), run: () => this.styleMenu(instance, kind) };
+      });
+      const entries = [
+        ...pickers,
+        ...this.randomEntries(state, 'lyrics', { words: 'style of each kind', run: () => pick('random') }),
+        { icon: VISUALIZER_ICONS.reset, inlineIcon: this.fork, tool: true, label: 'as preset', active: !styleWords(picked), about: escapeMarkup('Each preset\'s own text again, without the styles picked'),
+          run: () => pick(Object.fromEntries(STYLE_KINDS.map(kind => [kind, null]))) },
+        { ...this.lyricGalleryEntry(instance), key: 's' },
+        ...styleSets(catalog).map(({ name, description, picked: styles }) => ({ icon: this.fork ? null : VISUALIZER_ICONS.look, label: name, active: name === set,
+          about: `${escapeMarkup(description)}\n${faint(escapeMarkup(STYLE_KINDS.map(kind => `${kind} ${styles[kind]}`).join(', ')))}`, run: () => pick(styles) }))
+      ];
+      const choice = await this.show({ prompt: 'styles', title: crumbs('customize', 'lyrics', 'styles'), columns: 5, entries, keys: [QUIT_KEY],
+        message: `<b>styles</b>  ${currently(styleWords(picked) ?? 'as preset')}\n${escapeMarkup('for the text of every preset with lyrics, until changed')}`,
+        details: () => null });
+      if (choice === null) return {};
+      if (choice.key === QUIT_KEY) return { quit: true };
+      if (choice.again) continue;
+      const entry = choice.key ? entries.find(candidate => candidate.key === choice.key) : entries[choice];
+      if (!entry || entry.disabled) continue;
+      const result = await this.attempt(() => done(entry.run()));
+      if (result.quit) return result;
+    }
+  }
+
+  // The styles of one kind, the preset's own first; picking the one in force, or Escape, goes back
+  async styleMenu(instance, kind) {
+    for (;;) {
+      const options = this.lookOptions(await this.control.state());
+      const catalog = this.lyricStyles;
+      const current = this.stylesPicked[kind] ?? null;
+      const background = backgroundStyle(catalog, instanceRaw(this.config.get().visualizer, options, instance).sleeve);
+      const values = [{ name: null, summary: 'What each preset says itself' }, ...catalog.styles[kind]];
+      const entries = values.map(style => {
+        const hard = kind === 'colors' && style.name !== null && hardToRead(catalog, style, background);
+        return { icon: this.fork ? null : VISUALIZER_ICONS.look, label: style.name ?? 'as preset', active: style.name === current, tool: style.name === null, ...(hard ? { detail: 'hard to read here' } : {}),
+          about: `${escapeMarkup(style.summary)}${hard ? `. ${escapeMarkup('Hard to read on this preset\'s background')}` : ''}\n${faint(escapeMarkup(style.name === current ? 'The current one: Enter goes back' : 'Enter shows it at once'))}` };
+      });
+      const picked = await this.show({ prompt: kind, id: `style ${kind}`, title: crumbs('customize', 'lyrics', 'styles', kind), columns: 5, entries, keys: [QUIT_KEY], filter: true,
+        message: this.settingMessage(kind, current ?? 'as preset', `${STYLE_KIND_HELP[kind]}, for every preset`) });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again || picked.key) continue;
+      if (values[picked].name === current) return {};
+      await this.attempt(() => done(this.visualizer.setStyles({ [kind]: values[picked].name })));
+    }
+  }
+
+  // The looks saved here for the lyric text (lyricLooks.js)
   lyricGalleryEntry(instance) {
     const section = this.config.get().visualizer;
     const shown = lyricLookOf(section, this.lookInForce, instance) ?? 'as preset';
-    const looks = () => lyricLooks(this.config.get().visualizer, this.sleeveVersion ?? null);
-    return { icon: VISUALIZER_ICONS.look, label: 'gallery ▸', caption: 'gallery', detail: shown, key: 'p',
-      ...setting(shown, `one of ${looks().length} looks for the lyric text: its font, colors, glow, word effects and backing`),
-      run: () => this.galleryMenu(instance, { what: 'lyrics', prompt: 'lyrics gallery', words: 'lyrics look',
+    const looks = () => lyricLooks(this.config.get().visualizer);
+    return { icon: VISUALIZER_ICONS.look, label: 'saved looks ▸', caption: 'saved looks', detail: shown, key: 'p',
+      ...setting(shown, `your own looks for the lyric text, ${looks().length} saved: its font, colors, glow, word effects and backing`),
+      run: () => this.galleryMenu(instance, { what: 'lyrics', prompt: 'saved looks', words: 'lyrics look',
         read: (now, options) => ({ current: lyricLookOf(now, options, instance), changes: name => lyricLookChanges(looks().find(look => look.name === name)) }),
         looks: () => looks().map(look => ({ name: look.name, about: escapeMarkup(look.description), description: look.description })),
         extra: ({ current, options }) => [
@@ -2621,7 +2696,8 @@ export class MenuCommand {
       const shown = looks();
       const apply = name => this.changeVisualizer(instance, changes(name));
       const first = [
-        ...this.randomEntries(state, what, { words, run: () => { const name = pickOther(shown.map(look => look.name), current); return name ? apply(name) : {}; } }),
+        // Random lyrics are of the styles (stylesMenu), not of the looks saved
+        ...(what === 'lyrics' ? [] : this.randomEntries(state, what, { words, run: () => { const name = pickOther(shown.map(look => look.name), current); return name ? apply(name) : {}; } })),
         ...extra({ current, options }),
         { ...this.labelEntry(), tool: true }
       ];
@@ -2942,10 +3018,11 @@ export class MenuCommand {
 
   // The look customize changes: the one for every monitor, or the target monitor's own preset with its changes
   lookOptions(state) {
+    this.stylesPicked = state.visualizer?.styles?.picked ?? {};
     const visualizer = state.visualizer ?? {};
     const own = this.customTarget ? (state.monitors ?? []).find(item => item.name === this.customTarget)?.preset ?? null : null;
     this.customKeyed = Boolean(own);
-    this.lookInForce = own ? { preset: own, live: monitorLive(visualizer.live ?? {}, this.customTarget) } : { preset: visualizer.preset ?? null, live: visualizer.live ?? {} };
+    this.lookInForce = own ? { preset: own, live: monitorLive(visualizer.live ?? {}, this.customTarget), ...stylesIn(visualizer) } : { preset: visualizer.preset ?? null, live: visualizer.live ?? {}, ...stylesIn(visualizer) };
     return this.lookInForce;
   }
 
@@ -3106,6 +3183,9 @@ export class MenuCommand {
     let all = active;
     // What the target had when it was taken, which Escape goes back to, and what it has now
     let opened = target ? assigned[target] ?? null : active;
+    // The styles before random dealt others with a preset, which Escape goes back to as well
+    const styled = Object.fromEntries(STYLE_KINDS.map(name => [name, state.visualizer?.styles?.picked?.[name] ?? null]));
+    let restyled = false;
     let current = opened;
     // The preset to highlight: the one shown, then the one tried. By name, since a try puts keep above the list and the
     // index show() remembers would then be one preset up; undefined leaves the highlight on the button picked last
@@ -3204,7 +3284,7 @@ export class MenuCommand {
           layout = null;
           continue;
         }
-        if (tried) await this.applyPreset(target, opened);
+        if (tried) await this.applyPreset(target, opened, restyled ? styled : null);
         return {};
       }
       if (picked.key === QUIT_KEY) return { quit: true };
@@ -3263,7 +3343,10 @@ export class MenuCommand {
         if (tried && name !== null && !target) await this.visualizer.holdPreset(name);
         return {};
       }
-      await this.applyPreset(target, name);
+      // Random presets come with random styles
+      const styles = button && kinds[name] === 'lyrics' && state.visualizer?.styles ? 'random' : null;
+      await this.applyPreset(target, name, styles);
+      restyled ||= styles !== null;
       current = name;
       if (!button) highlighted = name;
       if (target) {
@@ -3280,8 +3363,9 @@ export class MenuCommand {
   }
 
   // The preset for every monitor (target null), or a monitor's own (name null: the one for every monitor there again)
-  applyPreset(target, name) {
-    return target ? this.visualizer.setMonitorPreset(target, name) : this.visualizer.setPreset(name);
+  // styles: styles to take with it
+  applyPreset(target, name, styles = null) {
+    return target ? this.visualizer.setMonitorPreset(target, name, { styles }) : this.visualizer.setPreset(name, { styles });
   }
 
   // The preset menu's inspection of one preset: its name, description and summary as the message, then how its moving

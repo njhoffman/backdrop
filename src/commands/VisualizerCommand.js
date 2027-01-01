@@ -238,7 +238,7 @@ export class VisualizerCommand {
     if (what !== undefined && !RANDOM_GALLERIES.includes(what)) throw new Error(`random takes ${RANDOM_GALLERIES.join(', ')}, not ${what}`);
     const mode = value === undefined || value === 'now' ? value : randomValue(value);
     if (mode === null) throw new Error(`random takes now, off, song or 1 to 1440 minutes, not ${value}`);
-    if (monitor !== null && what !== 'presets') throw new Error('--monitor goes with random presets (the gallery and lyrics looks change on every monitor)');
+    if (monitor !== null && what !== 'presets') throw new Error('--monitor goes with random presets (the gallery looks and lyric styles change on every monitor)');
     const state = await readState(this.runtimeDir);
     const known = (state?.monitors ?? []).map(item => item.name);
     if (monitor !== null && state && !known.includes(monitor)) throw new Error(`No monitor ${monitor}; the daemon shows ${known.join(', ') || 'none'}`);
@@ -258,7 +258,7 @@ export class VisualizerCommand {
     if (mode !== 'now') return this.randomStatus(randomModes(current.random), what, monitor);
     if (monitor) out.success(`Preset ${current.visualizer?.monitorPresets?.[monitor] ?? 'none'} on ${monitor}`);
     else if (what === 'presets') out.success(`Preset ${current.visualizer?.preset ?? 'none'}`);
-    else out.success(`Another ${what === 'gallery' ? 'visualizer' : 'lyrics'} look`);
+    else out.success(what === 'gallery' ? 'Another visualizer look' : 'Other lyric styles');
   }
 
   // `backdrop visualizer rate VALUE [PRESET]`: a preset's rating, by default of the one shown (on monitor, when given)

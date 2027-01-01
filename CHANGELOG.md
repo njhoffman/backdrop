@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.140.0] - 2027-01-01
+
+### Added
+
+- Styles for the lyric text, picked apart from the preset: its colors, its lettering and how the words move, as sleeve 0.118.0 lists them, your own
+  included. They stay when the preset changes and after a restart, until set back to "as preset". In the menu under customize, lyrics, `styles`, with sets
+  such as karaoke, typed and storybook; on the web page under Styles. Colors hard to read on the preset's background are marked.
+- Random presets come with a random style of each kind, without colors that would be hard to read. Escape in load preset puts the styles back too.
+- The info label names the styles picked.
+
+### Changed
+
+- The lyrics gallery is now `saved looks`, with the looks you saved. Its built-in looks are styles and sets of styles; those that only changed what is behind
+  the words are left to the presets. `visualizer random lyrics` picks styles, and needs sleeve 0.118.0.
+
 ## [3.139.0] - 2027-01-01
 
 ### Added

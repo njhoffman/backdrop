@@ -62,8 +62,12 @@ export class ShotsService {
     const before = { preset: state.visualizer.chosen ?? state.visualizer.preset ?? null, auto: Boolean(state.auto?.enabled), random: randomModes(state.random) };
     const randoms = [null, ...Object.keys(before.random.monitors)].map(name => ({ monitor: name, value: randomModeOf(before.random, 'presets', name) })).filter(item => item.value !== 'off');
     const setRandom = ({ monitor: name, value }) => this.send(state, { random: { what: 'presets', value, ...(name ? { monitor: name } : {}) } });
+    const styles = state.visualizer.styles?.picked ?? {};
+    const picked = Object.keys(styles);
     const results = [];
     try {
+      // The presets with their own text, not the styles picked over them
+      if (picked.length) await this.send(state, { styles: Object.fromEntries(picked.map(kind => [kind, null])) });
       // Either would switch the preset meanwhile
       if (before.auto) await this.send(state, { auto: false });
       for (const item of randoms) await setRandom({ ...item, value: 'off' });
@@ -75,7 +79,7 @@ export class ShotsService {
         onProgress({ ...result, index, total: names.length, done: true });
       }
     } finally {
-      await this.send(state, { preset: before.preset });
+      await this.send(state, { ...(picked.length ? { styles } : {}), preset: before.preset });
       for (const item of randoms) await setRandom(item);
       if (before.auto) await this.send(state, { auto: true });
     }

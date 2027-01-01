@@ -67,6 +67,7 @@ export function queuedFrom(stack = '') {
 import { InfoLabel } from './daemon/InfoLabel.js';
 import { VisualizerKeys } from './daemon/VisualizerKeys.js';
 import { Randomizer } from './daemon/Randomizer.js';
+import { Styles } from './daemon/Styles.js';
 import { AutoPreset } from './daemon/AutoPreset.js';
 import { NowPlaying } from './daemon/NowPlaying.js';
 import { ControlRequests } from './daemon/ControlRequests.js';
@@ -252,6 +253,7 @@ export class Daemon {
     // The automatic preset's inputs (src/display/daemon/AutoPreset.js), for tests: { followLyrics, coverUrl, sampleArt }
     autoPresetOptions = {},
     randomizerOptions = {},
+    stylesOptions = {},
     infoLabelOptions = {},
     keysOptions = {},
     monitorFallback = MONITOR_FALLBACK_MS,
@@ -375,6 +377,7 @@ export class Daemon {
     // After the cover's colors, so a pulse fades back to them
     this.nowPlaying.subscribe(kind => (kind === 'cover' ? this.songPulse() : undefined));
     this.autoPreset = new AutoPreset(this, { nowPlaying: this.nowPlaying });
+    this.styles = new Styles(this, stylesOptions);
     this.randomizer = new Randomizer(this, randomizerOptions);
     this.infoLabel = new InfoLabel(this, infoLabelOptions);
     this.keys = new VisualizerKeys(this, keysOptions);
@@ -502,6 +505,7 @@ export class Daemon {
       this.visualizers.monitorPresets = Object.fromEntries(Object.entries(monitorPresets).filter(([, name]) => names.includes(name)));
       this.logger.info('Starting on the monitors\' own presets in force before', { monitorPresets });
     }
+    this.styles.begin();
     if (live && this.visualizers.keepLive(live)) this.logger.info('Starting with the changes not saved before', { live });
     await this.screensaver.begin();
     this.power.begin();
@@ -1923,7 +1927,7 @@ export class Daemon {
       pid: process.pid, started: this.processStarted ??= processStart(process.pid), version, wallpaper: this.wallpaper, monitors_off: [...this.monitorsOff].sort(), wallpaper_preset: this.wallpaperPreset?.name ?? null, load: this.load.summary(), power: this.power.summary(), control: this.controlGeneration, handled: this.handledRequests, failed: this.failedRequests, monitors,
       // The least a wallpaper is dimmed now (the music and night dims), for `backdrop dim`
       dim_floor: this.dims.shownDim(null),
-      visualizer: this.visualizers.summary(), auto: this.autoPreset.summary(), random: this.randomizer.summary(), screensaver: this.screensaver.summary(), smoothing: this.smoothing.summary(), bounce: this.bounce.summary(),
+      visualizer: { ...this.visualizers.summary(), styles: this.styles.summary() }, auto: this.autoPreset.summary(), random: this.randomizer.summary(), screensaver: this.screensaver.summary(), smoothing: this.smoothing.summary(), bounce: this.bounce.summary(),
       offload: this.offload.summary(), offload_status: { ...this.offload.hostsSummary?.(), paused: this.encodesPaused },
       // The span's area and monitors while one wallpaper covers them all (backdrop span), else null,
       // whether it is asked for (it waits for a second monitor or something wide enough)

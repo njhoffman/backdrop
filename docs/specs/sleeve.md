@@ -320,7 +320,7 @@ and the rest of the style is sent, since a refused name would keep the page from
 
 ### Styles
 
-Agreed by the user 2027-01-01. sleeve's side is in 0.118.0; nothing is built here yet. A preset says everything about where things are and
+Agreed by the user 2027-01-01. sleeve's side is in 0.118.0; built here in 3.140.0 (`src/visualizer/styles.js`, `daemon/Styles.js`; how it works is in `docs/specs/visualizer.md`). A preset says everything about where things are and
 what moves behind them: the layout, positions and sizes, GLava's instances, the wallpaper, and the page's background with
 its cover animation or shader. Picked apart from it are only the looks of the text, a style of each of three kinds: `colors`,
 `lettering` (fonts, weight, case, spacing, outline) and `words` (how words show as they are sung). The user's rule: a style
@@ -342,7 +342,7 @@ never has to do with position, placement or which shader runs. sleeve's `layout`
 
 **What backdrop does with them**
 
-- It reads both from the installed sleeve and keeps the answer by sleeve's version, so a menu never waits for it. For a page that
+- It reads both from the installed sleeve, beside its version when a menu or the page needs them (0.3 s), and the daemon keeps what a pick comes to, so its start waits for nothing. A style of the user's own changed later takes effect when picked again. For a page that
   another version of sleeve serves, `since` says what to leave out. New styles show up by themselves. With a sleeve too old, the pickers are left out and the presets look as they do now.
 - A preset names a style of each kind to start from, and may have settings of its own over them. A style picked clears all of its
   kind that the preset sets, with null for each name, and nothing of `layout` or `background`.

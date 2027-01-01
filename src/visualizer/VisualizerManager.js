@@ -312,6 +312,8 @@ export class VisualizerManager {
     this.sleevedVersion = null;
     // Changes from the visualizer menu by instance name, over the preset until the daemon exits or a reset
     this.live = {};
+    // The picked styles of the lyric text as changes for every page (styles.js), or null; daemon/Styles.js keeps them
+    this.styles = null;
     this.prepared = false;
     this.audio = { watcher: null, playing: null };
     // Whether sleeved says a song plays, from its playback messages: in silence (only_while_playing) sleeve stays
@@ -718,6 +720,34 @@ export class VisualizerManager {
     else await this.reload();
   }
 
+  // Whether styles check out with the config as it is
+  takesStyles(styles) {
+    try {
+      visualizerSettings(this.config.get().visualizer, { ...this.settingsOptions(), styles });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // Lays picked styles over every page (styles: changes, null for the presets' own), with the live changes left beside them (live).
+  // Refused as setLive refuses, leaving everything as it was.
+  // reload: false only records them, for a caller that switches the preset next
+  async setStyles(styles, live = this.live, { reload = true } = {}) {
+    const before = { styles: this.styles, live: this.live };
+    this.styles = styles;
+    try {
+      const next = this.relayed(visualizerSettings(this.config.get().visualizer, this.settingsOptions(live)));
+      this.live = live;
+      if (!reload) return;
+      if (this.runsWith(next)) await this.takeLive(next);
+      else await this.reload();
+    } catch (error) {
+      Object.assign(this, before);
+      throw error;
+    }
+  }
+
   // Before the start: the changes the daemon before had, for the look this one starts on. Changes that no longer go with the
   // config are dropped, since they would keep the whole visualizer off. Whether they were taken.
   keepLive(live) {
@@ -752,7 +782,7 @@ export class VisualizerManager {
     const auto = this.autoMonitorPresets ?? {};
     const monitors = Object.keys(auto).length ? { ...auto, ...(this.monitorPresetsHeld ? {} : this.assignedPresets) }
       : this.monitorPresetsHeld ? {} : this.monitorPresets;
-    return { live, ...(this.presetOverride === undefined ? {} : { preset: this.presetOverride }), ...(monitors === undefined ? {} : { monitorPresets: monitors }) };
+    return { live, ...(this.styles ? { styles: this.styles } : {}), ...(this.presetOverride === undefined ? {} : { preset: this.presetOverride }), ...(monitors === undefined ? {} : { monitorPresets: monitors }) };
   }
 
   // The monitors given their own preset: by setMonitorPreset, else visualizer.monitor_presets

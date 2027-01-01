@@ -281,7 +281,7 @@ function renderFields(card, fields, groups, running) {
       const select = document.createElement('select');
       select.dataset.field = item.id;
       // A value no choice names shows as itself and sends nothing
-      select.append(...item.choices.map(choice => new Option(choice.name, choice.name)));
+      select.append(...item.choices.map(choice => Object.assign(new Option(choice.name, choice.name), choice.title ? { title: choice.title } : {})));
       select.value = item.current;
       select.disabled = !running || Boolean(item.disabled);
       label.append(`${item.label} `, select);
@@ -314,6 +314,14 @@ function bindCard(card) {
     if (target.dataset.field) {
       const item = view.instances.find(entry => entry.name === instance()).fields.find(entry => entry.id === target.dataset.field);
       const choice = item?.choices.find(entry => entry.name === target.value);
+      if (choice?.styles) {
+        act(async () => {
+          const result = await post('/api/visualizer/styles', choice.styles);
+          render(result.visualizer);
+          toast(`${item.label}: ${choice.name}, for every preset`);
+        }, card);
+        return;
+      }
       if (choice?.changes) change(instance(), choice.changes, card);
       return;
     }

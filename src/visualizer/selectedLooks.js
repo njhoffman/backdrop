@@ -5,7 +5,7 @@ import { instanceLook, lookInstances } from './settings.js';
 import { slotOn, slotsOf, veilOf } from './slots.js';
 
 // The names of the looks in force for one look (options: its preset and live changes): the preset, each GLava
-// instance's gallery look, and the lyrics gallery's look, null or left out where none is selected. gallery: GLava's
+// instance's gallery look, and the saved lyrics look, null or left out where none is selected. gallery: GLava's
 // gallery presets as readPresets gives them.
 export function selectedLooks(section, options, { gallery = [], looks = lyricLooks(section) } = {}) {
   const shown = lookInstances(section, options).filter(item => item.visible);

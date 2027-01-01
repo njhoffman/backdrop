@@ -158,6 +158,7 @@ sketch for the later steps. Every built changing route sends a snapshot to the p
 | `POST /api/visualizer/enabled` *built* | `{ on }`: turns the visualizer on or off |
 | `POST /api/visualizer/live` *built* | `{ instance, changes }`: one instance's change as visualizer settings (`{ opacity: 0.6 }`, `{ placement: { anchor: 'top' } }`), checked against the section, kept until the daemon restarts (a `visualizer_set` control request); `DELETE` drops every change; or `{ instance, yaml }`, the Advanced box's YAML text for the instance |
 | `DELETE /api/visualizer/live` *built* | Drops the live changes, back to the preset's look |
+| `POST /api/visualizer/styles` *built* | `{ colors, lettering, words }`, each a style's name or null for the preset's own; those left out stay. For every preset until changed |
 | `POST /api/visualizer/preset` *built* | `{ name }`, null for none |
 | `POST /api/visualizer/presets/:name` *built* | Saves the look with its changes as `visualizer.presets.<name>` (`setInFile`, which keeps comments) and switches to it; an existing name is a 409 unless `{ replace: true }` |
 | `DELETE /api/visualizer/presets/:name` *built* | Removes a preset of the config file (`removeInFile`); a built-in one cannot be removed |

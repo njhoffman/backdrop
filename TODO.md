@@ -533,7 +533,7 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 - [x] **Picking a saved lyrics look to replace fails.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 23:45) Chosen with the arrows it counts as typed, and the save throws "exists". Confirm as `savePreset` does.
 - [x] **Lyrics presets grouped by layout, and the missing layouts.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 03:00) Load preset's lyrics side opens on a list of layouts, each with its
       presets, which differ mostly in background. New: subtitles low on the screen, a strip along the top, a card above the lyrics for a monitor on its side.
-- [ ] **Lyric styles picked apart from the presets.** (p2) [feature] (added 2027-01-01) Presets keep the layout, GLava, the wallpaper and the page's
+- [x] **Lyric styles picked apart from the presets.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 03:04) Presets keep the layout, GLava, the wallpaper and the page's
       background; sleeve's colors, lettering and words are picked over them and stay when the preset changes, and random presets take random ones. No preset
       goes: without text settings the 46 built-in ones all still differ (counted 2027-01-01). Agreed by the user; the contract is Styles in `docs/specs/sleeve.md`.
 

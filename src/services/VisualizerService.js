@@ -11,6 +11,7 @@ import { readGlavaVersion } from '../visualizer/GlavaVisualizer.js';
 import { SWATCHES, moduleFields } from '../visualizer/moduleSettings.js';
 import { paletteFields, readStyles } from '../visualizer/paletteStyles.js';
 import { presetFields, readPresets } from '../visualizer/galleryPresets.js';
+import { STYLE_KINDS, pickerFields, readLyricStyles, stylesIn } from '../visualizer/styles.js';
 import { lyricLookChanges, lyricLookFields, lyricLooks, textOf } from '../visualizer/lyricLooks.js';
 import { pageSleeveVersion, readStyleDefaults, sleeveCommand } from '../visualizer/sleeveVersion.js';
 import { LAYOUTS, presetLayout } from '../visualizer/layouts.js';
@@ -38,11 +39,13 @@ export class VisualizerService {
   // server) that must see presets saved since it started and edits made by hand
   // sleeveVersion: reads the sleeve version the pages take options by (null without one), for the page's sleeve fields;
   // sleeveDefaults: reads sleeve's style defaults given that version (null before 0.102.0)
-  constructor({ config, database, logger, control, send = sendControl, reload = false, sleeveVersion = null, sleeveDefaults = null, glavaVersion = installedGlava, glavaStyles = readStyles, glavaPresets = readPresets, now = () => Date.now() }) {
+  constructor({ config, database, logger, control, send = sendControl, reload = false, sleeveVersion = null, sleeveDefaults = null, lyricStyles = null, glavaVersion = installedGlava, glavaStyles = readStyles, glavaPresets = readPresets, now = () => Date.now() }) {
     this.config = config;
     // The configured sleeve's, or the older of it and a relay server's sleeved the daemon follows
     this.readSleeveVersion = sleeveVersion ?? (() => pageSleeveVersion(this.config.get().visualizer ?? {}, this.config.get().paths?.runtime));
     this.readSleeveDefaults = sleeveDefaults ?? (version => readStyleDefaults(sleeveCommand(this.config.get().visualizer ?? {}), version));
+    // sleeve's styles of the lyric text given that version (styles.js), null before 0.118.0
+    this.readLyricStyles = lyricStyles ?? (version => readLyricStyles(sleeveCommand(this.config.get().visualizer ?? {}), version));
     this.now = now;
     this.sleeveRead = null;
     this.readGlavaVersion = glavaVersion;
@@ -59,7 +62,8 @@ export class VisualizerService {
   async sleeveVersion() {
     if (!this.sleeveRead || this.now() - this.sleeveRead.at > SLEEVE_VERSION_MS) {
       const version = await this.readSleeveVersion().catch(() => null);
-      this.sleeveRead = { at: this.now(), version, defaults: await this.readSleeveDefaults(version).catch(() => null), fonts: await installedFonts() };
+      const [defaults, fonts, catalog] = await Promise.all([this.readSleeveDefaults(version).catch(() => null), installedFonts(), this.readLyricStyles(version).catch(() => null)]);
+      this.sleeveRead = { at: this.now(), version, defaults, fonts, catalog };
     }
     return this.sleeveRead.version;
   }
@@ -100,7 +104,7 @@ export class VisualizerService {
 
   // The preset and live changes in force: the daemon's while it runs, else the config's preset
   static options(state, section) {
-    return state ? { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {} } : { preset: section.preset ?? null, live: {} };
+    return state ? { preset: state.visualizer?.preset ?? null, live: state.visualizer?.live ?? {}, ...stylesIn(state.visualizer) } : { preset: section.preset ?? null, live: {} };
   }
 
   // Everything the Visualizer page shows: whether the daemon runs, the visualizer is on (and why not), the active
@@ -147,12 +151,12 @@ export class VisualizerService {
         name, look, changed: Boolean(options.live[name]), sent: sent(name),
         // What each monitor's milkglass shows, while one runs: [{ monitor, preset, file, locked, rating?, undo?, looks? }]
         projectm: projectmOf(state, name),
-        fields: look.engine === 'sleeve' ? [...lyricLookFields(section, options, name, sleeveVersion), ...styleFields(look, sleeveVersion, this.sleeveRead?.defaults ?? null, this.sleeveRead?.fonts)] : look.colorOption && glavaVersion ? [...presetFields(look, gallery), ...paletteFields(look, glavaVersion, styles), ...moduleFields(look, glavaVersion)] : null,
+        fields: look.engine === 'sleeve' ? [...pickerFields(this.sleeveRead?.catalog, state?.visualizer?.styles?.picked, instanceRaw(section, options, name).sleeve), ...lyricLookFields(section, options, name), ...styleFields(look, sleeveVersion, this.sleeveRead?.defaults ?? null, this.sleeveRead?.fonts)] : look.colorOption && glavaVersion ? [...presetFields(look, gallery), ...paletteFields(look, glavaVersion, styles), ...moduleFields(look, glavaVersion)] : null,
         yaml: { settings: toYaml(instanceRaw(section, options, name)), live: options.live[name] ? toYaml(options.live[name]) : '' }
       })),
       choices: {
         modules: MODULES, anchors: ANCHORS, picks: PALETTE_PICKS, swatches: SWATCHES, traits: PROJECTM_TRAITS,
-        sleeve: { now: SLEEVE_NOW, positions: SLEEVE_POSITIONS, aligns: SLEEVE_ALIGNS, covers: Object.keys(SLEEVE_COVERS), groups: STYLE_GROUPS }
+        sleeve: { now: SLEEVE_NOW, positions: SLEEVE_POSITIONS, aligns: SLEEVE_ALIGNS, covers: Object.keys(SLEEVE_COVERS), groups: STYLE_GROUPS.filter(group => group !== 'styles' || this.sleeveRead?.catalog) }
       }
     };
   }
@@ -199,11 +203,26 @@ export class VisualizerService {
     live[instance] = deepMerge(live[instance] ?? {}, changes);
     // A monitor's own preset (NAME@MONITOR) is checked with the monitors' presets as the daemon has them
     const monitorPresets = { ...(visualizer.autoMonitorPresets ?? {}), ...(visualizer.monitorPresets ?? {}) };
-    visualizerSettings(this.section, { preset: visualizer.preset ?? null, live, ...(Object.keys(monitorPresets).length ? { monitorPresets } : {}) });
+    visualizerSettings(this.section, { preset: visualizer.preset ?? null, live, ...stylesIn(visualizer), ...(Object.keys(monitorPresets).length ? { monitorPresets } : {}) });
     return this.send(state, { visualizer_set: { instance, changes } });
   }
 
-  // A lyrics gallery look over an instance's lyric text (name), or the preset's own text again (null)
+  // Picks styles of the lyric text for every preset and monitor: { KIND: NAME, or null for the preset's own }, or 'random'
+  // for one of each kind. They stay until changed, over a restart too.
+  async setStyles(styles) {
+    if (styles !== 'random') {
+      const wrong = Object.entries(styles ?? {}).find(([kind, name]) => !STYLE_KINDS.includes(kind) || !(name === null || typeof name === 'string'));
+      if (wrong || !Object.keys(styles ?? {}).length) throw new Error(`Give styles as ${STYLE_KINDS.join(', ')}, each a name or null`);
+    }
+    const state = await this.send(await this.state(), { styles });
+    const picked = state?.visualizer?.styles?.picked ?? {};
+    if (styles !== 'random' && Object.entries(styles).some(([kind, name]) => (picked[kind] ?? null) !== name)) {
+      throw new Error(`The daemon refused the styles; see ${this.config.get().paths.logfile}`);
+    }
+    return picked;
+  }
+
+  // A saved lyrics look over an instance's lyric text (name), or the preset's own text again (null)
   async setLyricLook(instance, name) {
     await this.refresh();
     if (name === null) return this.send(await this.state(), { visualizer_set: { instance, clear: 'lyrics' } });
@@ -212,8 +231,8 @@ export class VisualizerService {
     return this.change(instance, lyricLookChanges(look));
   }
 
-  // Writes an instance's lyric text as it is now into the config as visualizer.lyric_looks.<name>, a look of the
-  // lyrics gallery; the daemon reads the config again, and the instance keeps its text. options: the look in force, as
+  // Writes an instance's lyric text as it is now into the config as visualizer.lyric_looks.<name>, one of the
+  // saved looks; the daemon reads the config again, and the instance keeps its text. options: the look in force, as
   // instanceRaw takes it. An existing one is replaced only with replace; otherwise the error has status 409.
   async saveLyricLook(name, options, instance, { replace = false } = {}) {
     if (typeof name !== 'string' || !PRESET_NAME.test(name)) throw new Error(`A look's name is letters, digits, - and _, not "${name}"`);
@@ -254,12 +273,13 @@ export class VisualizerService {
 
   // Switches to a preset (null for none), checked before the daemon sees it; live changes stay. The screensaver's
   // own preset only while the screensaver is on.
-  async setPreset(name) {
+  // styles: picks to take with it (setStyles), as random presets do
+  async setPreset(name, { styles = null } = {}) {
     await this.refresh();
     const state = await this.state();
     if (name && this.reserved(state).includes(name)) throw new Error(reservedMessage(name));
     visualizerSettings(this.section, { preset: name, live: state.visualizer?.live ?? {} });
-    return this.send(state, { preset: name, ...this.turnsOn(state, name) });
+    return this.send(state, { ...(styles ? { styles } : {}), preset: name, ...this.turnsOn(state, name) });
   }
 
   // A preset picked while the visualizer is off would only be noted: one that shows something turns the visualizer on
@@ -271,13 +291,13 @@ export class VisualizerService {
   }
 
   // Gives a monitor its own preset (null: the one for every monitor there again), checked before the daemon sees it
-  async setMonitorPreset(monitor, name) {
+  async setMonitorPreset(monitor, name, { styles = null } = {}) {
     await this.refresh();
     const state = await this.state();
     if (name && this.reserved(state).includes(name)) throw new Error(reservedMessage(name));
     const assigned = state.visualizer?.monitorPresets ?? {};
     if (name) visualizerSettings(this.section, { monitorPresets: { ...assigned, [monitor]: name } });
-    return this.send(state, { monitor_preset: { monitor, preset: name }, ...this.turnsOn(state, name) });
+    return this.send(state, { ...(styles ? { styles } : {}), monitor_preset: { monitor, preset: name }, ...this.turnsOn(state, name) });
   }
 
   // A request for an instance's projectM presets (VisualizerManager.projectm). A rating is for the preset showing on
@@ -318,7 +338,7 @@ export class VisualizerService {
   static monitorOptions(state, monitor) {
     const own = (state?.monitors ?? []).find(item => item.name === monitor)?.preset ?? null;
     if (!own) throw Object.assign(new Error(`${monitor} has no preset of its own`), { status: 409 });
-    return { preset: own, live: monitorLive(state.visualizer?.live ?? {}, monitor) ?? {} };
+    return { preset: own, live: monitorLive(state.visualizer?.live ?? {}, monitor) ?? {}, ...stylesIn(state.visualizer) };
   }
 
   // monitor: save that monitor's own look (its preset and its changes), and give the monitor the saved preset,

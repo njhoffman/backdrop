@@ -2454,7 +2454,7 @@ describe('Daemon', () => {
       expect(calls).to.deep.equal(['configure', 'sync']);
       const state = await readState(tempDir);
       expect(state.version).to.match(/^\d+\.\d+\.\d+/);
-      expect(state.visualizer).to.deep.equal({ enabled: true, error: null, generation: 1 });
+      expect(state.visualizer).to.deep.equal({ enabled: true, error: null, generation: 1, styles: { picked: {}, changes: null } });
       expect(state.monitors.map(monitor => monitor.visualizer)).to.deep.equal([null, { instance: 'main', module: 'bars', geometry: '1080x480+2560+1440' }]);
       expect(state.monitors.map(monitor => monitor.visualizers.length)).to.deep.equal([0, 1]);
       await daemon.stop();

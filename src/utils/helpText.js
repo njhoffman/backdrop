@@ -428,7 +428,7 @@ Then fingerprints items that have none, by which backdrop doctor lists the ones 
     description: `Live changes to the running daemon's visualizer. A preset switched to stays until the daemon restarts or
 --clear; with -m it shows on that monitor alone, the others keeping theirs, and the screensaver shows its own
 everywhere until it ends. auto picks the preset from the music and the wallpaper (docs/specs/visualizer.md); random
-picks another of the presets (with -m, for that monitor alone), of GLava's gallery looks or of the lyrics looks. shots shows each preset without a
+picks another of the presets (with -m, for that monitor alone), of GLava's gallery looks or of the lyric text's styles. shots shows each preset without a
 screenshot in turn and takes it, so it needs music playing and a monitor with no windows on it, about 35 seconds each.`,
     usage: [
       'backdrop visualizer reload [--check]',
@@ -462,7 +462,7 @@ screenshot in turn and takes it, so it needs music playing and a monitor with no
       ['WHAT', 'With random: presets, gallery or lyrics (default: what each is set to)'],
       ['presets', 'With random: the whole backdrop presets'],
       ['gallery', 'With random: GLava\'s gallery looks, for each GLava visualizer shown'],
-      ['lyrics', 'With random: the looks of the lyric text'],
+      ['lyrics', 'With random: the styles of the lyric text'],
       ['VALUE', 'With rate: 0 (never picked) to 3, or none'],
       ['PRESET', 'With rate: the preset (default: the one shown)'],
       ['MINUTES', 'With random: every so many minutes, 1 to 1440'],
@@ -475,7 +475,7 @@ screenshot in turn and takes it, so it needs music playing and a monitor with no
       ['backdrop visualizer preset lyrics-veil', 'Switch to lyrics-veil'],
       ['backdrop visualizer preset lyrics-stage -m HDMI-0', 'Show lyrics-stage on HDMI-0 alone'],
       ['backdrop visualizer auto on', 'Let the daemon pick the preset'],
-      ['backdrop visualizer random lyrics song', 'Another lyrics look with every song']
+      ['backdrop visualizer random lyrics song', 'Other lyric styles with every song']
     ],
     seeAlso: ['backdrop menu visualizer', 'backdrop screensaver']
   },
@@ -648,7 +648,7 @@ export const VALUE_HELP = {
   },
   'visualizer:name:random': {
     presets: 'Another of the whole backdrop presets', gallery: 'Another of GLava\'s gallery looks, for each GLava visualizer shown',
-    lyrics: 'Another look of the lyric text'
+    lyrics: 'Other styles of the lyric text: colors, lettering and words'
   },
   'visualizer:name:label': { off: 'No info label', change: 'The info label for some seconds when a look changes', always: 'The info label stays' },
   'visualizer:name:projectm': {
@@ -682,9 +682,9 @@ export const TOPIC_HELP = {
   portrait: { summary: 'Items taller than wide' },
   status: { summary: 'Show the state: of the screensaver, audio relay, offloading or encodes' },
   auto: { summary: 'Let backdrop decide: the visualizer preset, or the audio role' },
-  lyrics: { examples: [['backdrop visualizer random lyrics now', 'Another look of the lyric text, at once']] },
+  lyrics: { examples: [['backdrop visualizer random lyrics now', 'Other styles of the lyric text, at once']] },
   now: { summary: 'At once: another look, or a sync with the other machine', examples: [
-    ['backdrop visualizer random lyrics now', 'Another look of the lyric text, at once'], ['backdrop sync now', 'Sync the ratings at once']
+    ['backdrop visualizer random lyrics now', 'Other styles of the lyric text, at once'], ['backdrop sync now', 'Sync the ratings at once']
   ] },
   10: { examples: [['backdrop visualizer random presets 10', 'Another preset every 10 minutes']] },
   30: { examples: [['backdrop visualizer random presets 30', 'Another preset every 30 minutes']] },
