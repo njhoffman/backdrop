@@ -149,6 +149,19 @@ describe('ProjectmVisualizer', () => {
       expect([older.changeLines({ projectm }, { projectm: off }), older.colorLines(colors)]).to.deep.equal([[], []]);
     });
 
+    it('plays a playlist from milkglass 0.16.0', async () => {
+      const [projectm, none] = [{ playlist: 'Dark blues' }, { playlist: null }];
+      const { visualizer } = await make({ says: 'milkglass 0.16.0 (projectM 4.2.0)', projectm });
+      expect(at(visualizer).args).to.include('--playlist=Dark blues');
+      expect(visualizer.changeLines({ projectm: none }, { projectm })).to.deep.equal(['playlist Dark blues']);
+      expect(visualizer.changeLines({ projectm }, { projectm: none })).to.deep.equal(['playlist']);
+      expect(visualizer.changeLines({ projectm }, { projectm })).to.deep.equal([]);
+      expect(visualizer.liveKeys).to.include('playlist');
+      const { visualizer: older } = await make({ says: 'milkglass 0.15.0 (projectM 4.2.0)', projectm });
+      expect(at(older).args.join(' ')).to.not.include('playlist');
+      expect([older.changeLines({ projectm: none }, { projectm }), older.liveKeys.includes('playlist')]).to.deep.equal([[], false]);
+    });
+
     it('slows down under load, and words what changes as it runs', async () => {
       const { visualizer } = await make();
       expect(visualizer.framerateLine()).to.equal('fps 30');

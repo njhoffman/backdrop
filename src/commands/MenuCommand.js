@@ -34,7 +34,7 @@ import { detailEntries, lookSections, mediaSections } from './details.js';
 import { PERIOD_MODES, fixedPalette, paletteModes, readStyles, styleChanges, styleOf } from '../visualizer/paletteStyles.js';
 import { presetChanges, presetOf, readPresets } from '../visualizer/galleryPresets.js';
 import { regionAbout, regionMap } from '../visualizer/regions.js';
-import { presetPictures, projectmFolders } from '../visualizer/projectmPresets.js';
+import { presetPictures, projectmFolders, projectmPlaylists } from '../visualizer/projectmPresets.js';
 import { projectmPresetPath } from '../visualizer/ProjectmVisualizer.js';
 import { wallpapersOf } from '../display/wallpapers.js';
 import { ARTIST_SINCE, CONTAINERS_SINCE, TEXT_STYLE_SINCE, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partFallback, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
@@ -2844,7 +2844,7 @@ export class MenuCommand {
       const options = this.lookOptions(state);
       const look = instanceLook(this.config.get().visualizer, options, instance);
       const shown = this.projectmShown(state, instance, null);
-      const entries = keyed(this.projectmLookEntries(instance, look, shown?.scales, shown?.deals, shown?.retries ? () => this.sendVisualizer(state, { projectm: { instance: this.targetName(instance), command: 'retry-slow' } }) : null));
+      const entries = keyed(this.projectmLookEntries(instance, look, shown?.scales, shown?.deals, shown?.retries ? () => this.sendVisualizer(state, { projectm: { instance: this.targetName(instance), command: 'retry-slow' } }) : null, shown?.plays));
       const picked = await this.show({ prompt: 'look', title: crumbs('customize', 'projectM', 'look'), message: escapeMarkup('how projectM draws, and which presets it deals'),
         columns: entries.length, entries, keys: [QUIT_KEY] });
       if (picked === null) return {};
@@ -2857,7 +2857,7 @@ export class MenuCommand {
     }
   }
 
-  projectmLookEntries(instance, look, scales = false, deals = false, retry = null) {
+  projectmLookEntries(instance, look, scales = false, deals = false, retry = null, plays = false) {
     const { projectm } = look;
     const step = (name, label, icon, key, about, values, limits, by) => ({
       icon, label: `${label} ▸`, caption: label, detail: String(projectm[name] || 'off'), key,
@@ -2891,8 +2891,38 @@ export class MenuCommand {
           about: escapeMarkup('the pointer leaves ripples where it moves over the picture'),
           run: () => this.changeVisualizer(instance, { projectm: { pointer: projectm.pointer === 'ripple' ? 'off' : 'ripple' } }) }
       ] : []),
+      ...(plays ? [{ icon: VISUALIZER_ICONS.auto, label: 'playlist ▸', caption: 'playlist', detail: projectm.playlist ?? 'none', key: 'y', active: Boolean(projectm.playlist),
+        ...setting(projectm.playlist ?? 'none', 'deals only the presets of a playlist made in milkglass-gallery'), run: () => this.projectmPlaylistMenu(instance) }] : []),
       ...(retry ? [{ icon: ICONS.undo, label: 'deal slow ones again', caption: 'slow ones', detail: 'deal again', key: 'w', about: escapeMarkup('deals the presets again that were too slow for this machine'), run: retry }] : [])
     ];
+  }
+
+  // The playlists made in milkglass-gallery: a pick plays it from its next preset on, and the list stays, to try another
+  async projectmPlaylistMenu(instance) {
+    for (;;) {
+      const state = await this.control.state();
+      const { playlist } = instanceLook(this.config.get().visualizer, this.lookOptions(state), instance).projectm;
+      const playlists = await projectmPlaylists();
+      if (!playlists.length && !playlist) return { warnings: ['No playlists yet: milkglass-gallery makes them, with alt-f and then alt-s'] };
+      const play = async name => {
+        const result = await this.changeVisualizer(instance, { projectm: { playlist: name } });
+        // What shows may not be in it. One locked stays, as with any other change to what is dealt
+        if (!this.projectmShown(state, instance, null)?.locked) await this.sendVisualizer(state, { projectm: { instance: this.targetName(instance), command: 'next' } });
+        return result;
+      };
+      const entries = [
+        { icon: null, label: 'every preset', active: !playlist, about: escapeMarkup('plays no playlist'), run: () => (playlist ? play('') : {}) },
+        ...playlists.map(({ name, criteria, added }) => ({ icon: null, label: name, active: name === playlist,
+          about: escapeMarkup([criteria, added ? `${added} put in by hand` : ''].filter(Boolean).join('; ') || 'empty'), run: () => play(name) }))
+      ];
+      const picked = await this.show({ prompt: 'playlist', title: crumbs('customize', 'projectM', 'look', 'playlist'), message: escapeMarkup(`playlist: ${playlist ?? 'none'}`),
+        columns: 3, entries, keys: [QUIT_KEY], filter: true });
+      if (picked === null) return {};
+      if (picked.key === QUIT_KEY) return { quit: true };
+      if (picked.again || !entries[picked]) continue;
+      const result = await this.attempt(entries[picked].run);
+      if (result?.quit) return result;
+    }
   }
 
   // The looks projectM deals presets by: each pick adds one or takes it back

@@ -104,6 +104,7 @@ export const PROJECTM_ROWS = {
   transparency: ['Transparency', 'How far the dark parts let the wallpaper through', 0], tint: ['Tint', 'How far the look\'s colors tint the preset', 0],
   blend: ['Blend', 'Seconds one preset takes to turn into the next', 3], folders: ['Folders', 'The preset folders played', []],
   traits: ['Traits', 'Only presets that look so; a - in front is for those that do not', ['-flashing']],
+  playlist: ['Playlist', 'Only the presets of this playlist, made in milkglass-gallery', null],
   match_colors: ['Match colors', 'Prefers presets in the look\'s colors', false], pointer: ['Pointer', 'What the mouse pointer does to the picture', 'ripple'],
   scale: ['Render scale', 'The size it is drawn at, against the monitor\'s', 1], notify: ['Notify', 'A notification for each preset shown', true],
   args: ['Arguments', 'Passed to projectM as they are', []], command: ['Command', 'The program that is run', null]

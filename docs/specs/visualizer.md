@@ -797,6 +797,10 @@ commands on stdin and writes events to fd 3, as GLava does (`followStatus`). So 
   --analyze` has been over the presets, `projectm.traits` deals only those that look so (`[calm, -flashing]`: calm, and
   not flashing; `PROJECTM_TRAITS`; `[-flashing]` unless set, `[]` for every preset) and `projectm.match_colors` those with a color near the wallpaper's, or with
   `palette.source: cover` the song's cover's. All live, and in the menu's `look ▸`.
+- From milkglass 0.16.0 (`plays`) `projectm.playlist` deals only the presets of a playlist made in `milkglass-gallery` (a file in
+  `~/.local/share/milkglass/playlists`, read by `projectmPlaylists`): by their ratings, measures, traits and colors, and some by hand. The other
+  settings hold as well, so with the default `traits` none that flash. milkglass follows the playlist's file itself. Live, and in the menu's `look ▸`,
+  `playlist ▸`, where a pick also goes on to the next preset; `''` in a preset or from the menu is none.
 - Every 30 s the daemon asks each milkglass for its `stats`; one that leaves two unanswered is killed and started again.
   milkglass answers while it idles, is paused or has nothing to show. Before 0.9.0 each `stats` with nothing to show
   also repeated the `no presets to show` error.

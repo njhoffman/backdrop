@@ -2398,6 +2398,42 @@ describe('MenuCommand', () => {
       ]);
     });
 
+    it('plays a playlist of a milkglass 0.16, and goes on to its next preset', async () => {
+      const root = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-lists-'));
+      const data = process.env.XDG_DATA_HOME;
+      process.env.XDG_DATA_HOME = root;
+      config.set('visualizer', { enabled: true, instances: [{ name: 'main', engine: 'projectm' }] });
+      const menu = open();
+      const state = menu.control.state.bind(menu.control);
+      const projectm = { preset: 'a', file: '/p/a.milk', locked: false, rating: null, looks: true, plays: true };
+      menu.control.state = async () => ({ ...await state(), monitors: [{ name: 'DP-1', visualizers: [{ instance: 'main', running: true, projectm }] }] });
+      const changes = [];
+      menu.changeVisualizer = async (instance, change) => { changes.push(change); return {}; };
+      const sent = () => requests.filter(request => request.projectm).map(request => request.projectm);
+      try {
+        // None made yet
+        picks = ['customize ▸', 'projectM ▸', 'look ▸', 'playlist ▸', null, null, null, null];
+        await menu.open({ page: 'visualizer' });
+        expect(shown.some(item => item.prompt === 'playlist')).to.equal(false);
+        await fs.outputFile(path.join(root, 'milkglass/playlists/night'), '# mine\ncolor:dark\n rated>=4\n+/p/a.milk\n-/p/b.milk\n');
+        await fs.outputFile(path.join(root, 'milkglass/playlists/.new.1'), 'calm\n');
+        shown.length = 0;
+        picks = ['customize ▸', 'projectM ▸', 'look ▸', 'playlist ▸', 'every preset', 'night', () => { projectm.locked = true; return null; }, 'playlist ▸', 'night', null, null, null, null, null];
+        await menu.open({ page: 'visualizer' });
+        const page = shown.find(item => item.prompt === 'playlist');
+        expect(page.entries.map(entry => entry.label)).to.deep.equal(['every preset', 'night']);
+        expect(entryOf(page, 'every preset').active).to.equal(true);
+        expect(entryOf(page, 'night').about).to.equal('color:dark rated&gt;=4; 1 put in by hand');
+        expect(changes).to.deep.equal([{ projectm: { playlist: 'night' } }, { projectm: { playlist: 'night' } }]);
+        // A locked preset stays
+        expect(sent()).to.deep.equal([{ instance: 'main', command: 'next' }]);
+      } finally {
+        if (data === undefined) delete process.env.XDG_DATA_HOME;
+        else process.env.XDG_DATA_HOME = data;
+        await fs.remove(root);
+      }
+    });
+
     it('sets how a milkglass 0.3 draws, and picks a preset from its folder', async () => {
       const root = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-milk-'));
       const file = path.join(root, 'Dancer', 'Blob.milk');

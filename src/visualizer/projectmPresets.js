@@ -29,6 +29,17 @@ export function milkglassData(env = process.env) {
   return path.join(env.XDG_DATA_HOME || path.join(env.HOME || os.homedir(), '.local/share'), 'milkglass');
 }
 
+// The playlists made in milkglass-gallery, by name: [{ name, criteria, added }], added being how many presets were put in by hand
+export async function projectmPlaylists(dir = milkglassData()) {
+  const folder = path.join(dir, 'playlists');
+  const names = await fs.readdir(folder).catch(() => []);
+  const found = await Promise.all(names.filter(name => !/^\.|[\t\r\n]/.test(name)).map(async name => {
+    const lines = (await fs.readFile(path.join(folder, name), 'utf8').catch(() => null))?.split(/\r?\n/);
+    return lines && { name, criteria: lines.filter(line => !/^([+-]\/|\s*(#|$))/.test(line)).map(line => line.trim()).join(' '), added: lines.filter(line => line.startsWith('+/')).length };
+  }));
+  return found.filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 // What milkglass knows a preset by: FNV-1a (64 bits) of its file's contents
 export function presetHash(contents) {
   let hash = 14695981039346656037n;

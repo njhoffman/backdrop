@@ -173,7 +173,7 @@ export const SHARED_KEYS = ['enabled', 'wallpaper', 'reference_height', 'audio',
 export const INSTANCE_KEYS = ['name', 'engine', 'visible', 'sleeve', 'projectm', 'lavfi', 'module', 'monitors', 'placement', 'rect', 'opacity', 'background', 'palette', 'channel', 'autogain', 'sound', 'defines', 'requests', ...MODULES];
 // Settings of one engine
 export const SLEEVE_KEYS = ['now', 'now_position', 'lyrics_align', 'lyrics_direction', 'lyrics_words', 'lyrics_word_ease', 'lyrics_word_effects', 'lyrics_area', 'now_area', 'background', 'lyrics_background', 'cover', 'style', 'map_below', 'no_sandbox', 'command'];
-export const PROJECTM_KEYS = ['fps', 'preset_duration', 'preset_path', 'next_on_song', 'min_rating', 'transparency', 'tint', 'blend', 'folders', 'traits', 'match_colors', 'pointer', 'scale', 'notify', 'args', 'command'];
+export const PROJECTM_KEYS = ['fps', 'preset_duration', 'preset_path', 'next_on_song', 'min_rating', 'transparency', 'tint', 'blend', 'folders', 'traits', 'playlist', 'match_colors', 'pointer', 'scale', 'notify', 'args', 'command'];
 export const LAVFI_KEYS = ['bars', 'fps', 'render_scale', 'color', 'command', 'xwinwrap', 'args'];
 export const PALETTE_KEYS = ['source', 'pick', 'min_contrast', 'cycle', 'transition', 'tint', 'song_pulse', 'mode', 'colors', 'period'];
 // What a preset cannot change
@@ -904,6 +904,13 @@ function projectmTraits(key, value) {
   return names;
 }
 
+// The name of one of milkglass's playlists, or null for none ('' takes back one from elsewhere)
+function playlistName(key, value) {
+  if (value === null || value === '') return null;
+  if (typeof value !== 'string' || /^\.|[/\t\r\n]|^\s|\s$/.test(value)) fail(key, 'the name of a playlist made in milkglass-gallery', value);
+  return value;
+}
+
 // Names for milkglass's folders, which it takes joined by | on one line
 function folderNames(key, value) {
   const names = stringList(key, value);
@@ -930,6 +937,8 @@ function projectmSettings(raw, prefix) {
     folders: folderNames(`${key}.folders`, raw.folders ?? []),
     // milkglass 0.6.0: only presets that look so, or near the colors the tint is of, and whether the pointer leaves ripples
     traits: projectmTraits(`${key}.traits`, raw.traits ?? PROJECTM_DEFAULT_TRAITS),
+    // milkglass 0.16.0: only the presets of this playlist
+    playlist: playlistName(`${key}.playlist`, raw.playlist ?? null),
     matchColors: boolean(`${key}.match_colors`, raw.match_colors ?? false),
     pointer: oneOf(`${key}.pointer`, raw.pointer ?? 'ripple', PROJECTM_POINTERS),
     // milkglass 0.4.0: the share of its window it draws at, stretched over it: cheaper and softer
@@ -1518,7 +1527,7 @@ export function instanceLook(section = {}, options = {}, name = 'main') {
       projectm: {
         fps: item.projectm?.fps ?? 30, preset_duration: item.projectm?.preset_duration ?? 30, min_rating: item.projectm?.min_rating ?? 0,
         transparency: item.projectm?.transparency ?? 0, tint: item.projectm?.tint ?? 0, blend: item.projectm?.blend ?? 3,
-        folders: item.projectm?.folders ?? [], traits: item.projectm?.traits ?? PROJECTM_DEFAULT_TRAITS, match_colors: item.projectm?.match_colors ?? false,
+        folders: item.projectm?.folders ?? [], traits: item.projectm?.traits ?? PROJECTM_DEFAULT_TRAITS, playlist: item.projectm?.playlist || null, match_colors: item.projectm?.match_colors ?? false,
         pointer: item.projectm?.pointer ?? 'ripple', scale: item.projectm?.scale ?? 1, preset_path: item.projectm?.preset_path ?? null
       },
       opacity: item.opacity ?? 1,

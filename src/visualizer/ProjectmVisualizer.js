@@ -22,6 +22,8 @@ const RETRY_VERSION = [0, 7, 0];
 const LEVEL_VERSION = [0, 13, 0];
 // It evens out by what it draws as it goes (even)
 const EVEN_VERSION = [0, 14, 0];
+// It deals the presets of a playlist (playlist)
+const PLAYLIST_VERSION = [0, 16, 0];
 // Before 0.12 it knew the trait sound by this name, which later ones still take
 const OLD_TRAITS = { sound: 'follows the sound', '-sound': '-follows the sound' };
 const traitWords = traits => traits.map(trait => OLD_TRAITS[trait] ?? trait).join('|');
@@ -42,7 +44,7 @@ export function projectmPresetPath(presetPath, home = os.homedir()) {
 const COMMANDS = { next: 'next', previous: 'previous', lock: 'lock on', unlock: 'lock off', 'retry-slow': 'retry-slow' };
 
 // The lines after which one with no preset to show may have some: they change which it deals
-export const REDEALS = /^(traits|folders|min-rating|rate|retry-slow)\b|^colors$/;
+export const REDEALS = /^(traits|playlist|folders|min-rating|rate|retry-slow)\b|^colors$/;
 
 // Whether an instance's settings leave it to milkglass: it is named as the command, or nothing is asked of projectMSDL
 // (its own arguments would mean nothing to milkglass)
@@ -69,6 +71,7 @@ export class ProjectmVisualizer {
     this.retries = false;
     this.levels = false;
     this.evens = false;
+    this.plays = false;
     // Under load (VisualizerManager.setLightened)
     this.lowered = false;
   }
@@ -126,13 +129,14 @@ export class ProjectmVisualizer {
         ...(JSON.stringify(after.projectm.traits) === JSON.stringify(before.projectm.traits) ? [] : [`traits ${traitWords(after.projectm.traits)}`.trim()]),
         ...(changed('pointer') ? [`pointer ${after.projectm.pointer}`] : []),
         ...(changed('matchColors') && !after.projectm.matchColors ? ['colors'] : [])
-      ] : [])
+      ] : []),
+      ...(this.plays && changed('playlist') ? [`playlist ${after.projectm.playlist ?? ''}`.trim()] : [])
     ];
   }
 
   // The projectm settings a running one takes by changeLines, its frame rate or the next song: no restart for them
   get liveKeys() {
-    return ['fps', 'presetDuration', 'nextOnSong', 'minRating', 'notify', ...(this.looks ? ['transparency', 'tint', 'blend', 'folders'] : []), ...(this.scales ? ['scale'] : []), ...(this.deals ? ['traits', 'matchColors', 'pointer'] : [])];
+    return ['fps', 'presetDuration', 'nextOnSong', 'minRating', 'notify', ...(this.looks ? ['transparency', 'tint', 'blend', 'folders'] : []), ...(this.scales ? ['scale'] : []), ...(this.deals ? ['traits', 'matchColors', 'pointer'] : []), ...(this.plays ? ['playlist'] : [])];
   }
 
   // The stdin lines that tint the presets toward the colors sampled, the darker for their dark parts, and deal those near them
@@ -203,6 +207,7 @@ export class ProjectmVisualizer {
     this.retries = false;
     this.levels = false;
     this.evens = false;
+    this.plays = false;
     const { projectm } = this.instance;
     if (!this.exec || !mayUseMilkglass(projectm)) return;
     try {
@@ -215,6 +220,7 @@ export class ProjectmVisualizer {
       this.retries = this.takesCommands && atLeast(version, RETRY_VERSION);
       this.levels = this.takesCommands && atLeast(version, LEVEL_VERSION);
       this.evens = this.takesCommands && atLeast(version, EVEN_VERSION);
+      this.plays = this.takesCommands && atLeast(version, PLAYLIST_VERSION);
     } catch {
       // Not installed
     }
@@ -232,7 +238,7 @@ export class ProjectmVisualizer {
   }
 
   milkglassCommand(monitor, { x, y, width, height }, env) {
-    const { command, presetDuration, presetPath, minRating, transparency, blend, folders, traits, pointer, args } = this.instance.projectm;
+    const { command, presetDuration, presetPath, minRating, transparency, blend, folders, traits, playlist, pointer, args } = this.instance.projectm;
     const home = env.HOME ?? os.homedir();
     return {
       file: command ?? 'milkglass',
@@ -245,6 +251,7 @@ export class ProjectmVisualizer {
         ...(this.looks ? [`--transparency=${transparency ?? 0}`, ...(blend === undefined ? [] : [`--blend=${blend}`]),
           ...(folders?.length ? [`--folders=${folders.join('|')}`] : []), ...(this.idleSeconds ? [`--idle=${this.idleSeconds}`] : [])] : []),
         ...(this.deals ? [...(traits?.length ? [`--traits=${traits.join('|')}`] : []), ...(pointer === 'ripple' ? ['--pointer=ripple'] : [])] : []),
+        ...(this.plays && playlist ? [`--playlist=${playlist}`] : []),
         ...(this.scales && this.scale() !== 1 ? [`--scale=${this.scale()}`] : []),
         ...args, projectmPresetPath(presetPath, home)
       ],

@@ -510,6 +510,8 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 
 ## Visualizer menu and galleries
 
+- [x] **Play milkglass's playlists.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 07:28) Made in milkglass-gallery by rating, measures, traits and
+  colors: `projectm.playlist`, and `playlist ▸` in the menu's projectM look.
 - [x] **A panel of what is known of the projectM preset.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 07:14) Its ratings, traits, colors and measures, which
   only milkglass-gallery shows. `I` on an empty workspace, until `I` again (`daemon/PresetPanel.js`).
 - [x] **A shuffle icon on the info label for what is randomized.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 06:56) After each

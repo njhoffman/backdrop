@@ -2482,7 +2482,7 @@ export class VisualizerManager {
       ...(projectm?.fps === undefined ? {} : { fps: projectm.fps }),
       ...(projectm?.problem ? { problem: projectm.problem } : {}),
       ...(adapter.looks ? { looks: true } : {}), ...(adapter.scales ? { scales: true } : {}), ...(adapter.deals ? { deals: true } : {}),
-      ...(adapter.retries ? { retries: true } : {}),
+      ...(adapter.retries ? { retries: true } : {}), ...(adapter.plays ? { plays: true } : {}),
       ...(adapter.rates ? { rating: projectm?.rating ?? null, undo: this.projectmRated.some(item => item.instance === instance.name) } : {})
     };
   }

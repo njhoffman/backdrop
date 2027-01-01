@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.148.0] - 2027-01-01
+
+### Added
+
+- projectM plays a playlist made in `milkglass-gallery`, by rating, measures, traits and colors: `projectm.playlist`, or `playlist ▸` in the menu's
+  projectM `look ▸`. It needs milkglass 0.16.0.
+
 ## [3.147.1] - 2027-01-01
 
 ### Fixed
