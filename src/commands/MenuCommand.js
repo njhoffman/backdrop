@@ -33,7 +33,7 @@ import { detailEntries, lookSections, mediaSections } from './details.js';
 import { PERIOD_MODES, fixedPalette, paletteModes, readStyles, styleChanges, styleOf } from '../visualizer/paletteStyles.js';
 import { presetChanges, presetOf, readPresets } from '../visualizer/galleryPresets.js';
 import { regionAbout, regionMap } from '../visualizer/regions.js';
-import { presetPictures, projectmFolders, projectmPlaylists } from '../visualizer/projectmPresets.js';
+import { presetNames, presetPictures, projectmFolders, projectmPlaylists } from '../visualizer/projectmPresets.js';
 import { projectmPresetPath } from '../visualizer/ProjectmVisualizer.js';
 import { wallpapersOf } from '../display/wallpapers.js';
 import { ARTIST_SINCE, CONTAINERS_SINCE, TEXT_STYLE_SINCE, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partFallback, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
@@ -2960,18 +2960,20 @@ export class MenuCommand {
   async projectmPresetMenu(instance, monitor, folder) {
     // The rofi fork shows a button's picture as the banner
     const pictures = this.fork ? await presetPictures(folder.files) : null;
+    const names = await presetNames(folder.files);
+    const name = file => names.get(file) ?? path.basename(file).replace(/\.(milk|prjm)$/i, '');
+    const files = [...folder.files].sort((a, b) => name(a).localeCompare(name(b)));
     for (;;) {
       const state = await this.control.state();
       const options = this.lookOptions(state);
       const { projectm } = instanceLook(this.config.get().visualizer, options, instance);
       const shown = this.projectmShown(state, instance, monitor);
       const only = projectm.folders.length === 1 && projectm.folders[0] === folder.name;
-      const name = file => path.basename(file).replace(/\.(milk|prjm)$/i, '');
       const entries = [
         ...(shown?.looks && !/\|/.test(folder.name) ? [{ icon: null, label: 'only this folder', caption: 'only this folder', active: only,
           about: escapeMarkup(only ? 'deals presets from every folder again' : 'deals only the presets here, until changed'),
           run: () => this.changeVisualizer(instance, { projectm: { folders: only ? [] : [folder.name] } }) }] : []),
-        ...folder.files.map(file => ({ icon: null, label: name(file), active: file === shown?.file, about: escapeMarkup('shows it'),
+        ...files.map(file => ({ icon: null, label: name(file), active: file === shown?.file, about: escapeMarkup('shows it'),
           ...(pictures ? { preview: pictures.get(file) ?? NO_SHOT } : {}),
           run: () => this.sendVisualizer(state, { projectm: { instance: this.targetName(instance), command: 'preset', file, monitor: this.projectmOn(state, instance, monitor) } }) }))
       ];

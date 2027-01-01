@@ -2445,6 +2445,19 @@ describe('MenuCommand', () => {
         // Escape and q take the last of rofi's 16
         expect(keys.length).to.be.below(15);
         expect(entryOf(shown.find(item => item.prompt === 'preset'), 'Blob').active).to.equal(true);
+        // By the name milkglass gave it
+        const data = process.env.XDG_DATA_HOME;
+        process.env.XDG_DATA_HOME = path.join(root, 'data');
+        await fs.outputFile(path.join(root, 'data/milkglass/names'), `0123456789abcdef\tGoo: Blob\t${file}\n`);
+        try {
+          picks = ['customize ▸', 'projectM ▸', 'pick preset ▸', 'Dancer', null, null, null, null, null];
+          shown.length = 0;
+          await menu.open({ page: 'visualizer' });
+          expect(entryOf(shown.find(item => item.prompt === 'preset'), 'Goo: Blob').active).to.equal(true);
+        } finally {
+          if (data === undefined) delete process.env.XDG_DATA_HOME;
+          else process.env.XDG_DATA_HOME = data;
+        }
         // On the fork, with the picture milkglass took of it, or the stand-in
         menu.forkOption = true;
         picks = ['customize ▸', 'projectM ▸', 'pick preset ▸', 'Dancer', null, null, null, null, null];

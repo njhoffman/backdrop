@@ -8,7 +8,7 @@ import { PresetShots } from './PresetShots.js';
 import { ChannelSources, channelSource } from './channels.js';
 import { createVisualizer } from './index.js';
 import { DEFAULT_VEIL, scaleVeil, turnHue, veilKind, veilStrength, wallpaperLyrics } from './palette.js';
-import { presetAnalysis, presetInfo } from './presetInfo.js';
+import { presetAnalysis, presetInfo, presetName } from './presetInfo.js';
 import { projectmPresetPath, REDEALS } from './ProjectmVisualizer.js';
 import { SleevedWatcher } from './sleeved.js';
 import { SleevePages, changedLook, droppedLook, lostStartOption, pictureOf, styleChange } from './SleevePages.js';
@@ -1708,7 +1708,8 @@ export class VisualizerManager {
           });
         } else if (event.event === 'preset' && typeof event.file === 'string') {
           // milkglass shows another projectM preset
-          entry.projectm = { ...entry.projectm, file: event.file, rating: event.rating ?? null, problem: null };
+          const name = typeof event.name === 'string' && event.name.trim() ? event.name : null;
+          entry.projectm = { ...entry.projectm, file: event.file, name, rating: event.rating ?? null, problem: null };
           entry.numbers = event.numbers ?? null;
           entry.analysis = presetAnalysis(event);
           this.applyLevel(entry);
@@ -1719,7 +1720,7 @@ export class VisualizerManager {
           if (notify) {
             this.onPreset({
               monitor: entry.monitor, rating: event.rating ?? null,
-              info: presetInfo(event.file, projectmPresetPath(presetPath)), ...presetAnalysis(event)
+              info: presetInfo(event.file, projectmPresetPath(presetPath), name), ...presetAnalysis(event)
             });
           }
         } else if (event.event === 'stats') {
@@ -2471,14 +2472,14 @@ export class VisualizerManager {
       .find(item => item && !item.failed && item.adapter.takesCommands && item.projectm?.file);
     if (!entry) return null;
     const { traits, colors } = entry.analysis ?? {};
-    return { preset: path.basename(entry.projectm.file).replace(/\.(milk|prjm)$/, ''), rating: entry.projectm.rating ?? null, traits, colors, numbers: entry.numbers ?? null };
+    return { preset: presetName(entry.projectm), rating: entry.projectm.rating ?? null, traits, colors, numbers: entry.numbers ?? null };
   }
 
   // For state.json: the projectM preset showing and what can be done about it
   describeProjectm({ projectm, adapter, instance }) {
     const file = projectm?.file ?? null;
     return {
-      preset: file && path.basename(file).replace(/\.(milk|prjm)$/, ''), file, locked: projectm?.locked ?? false,
+      preset: file && presetName(projectm), file, locked: projectm?.locked ?? false,
       ...(projectm?.fps === undefined ? {} : { fps: projectm.fps }),
       ...(projectm?.problem ? { problem: projectm.problem } : {}),
       ...(adapter.looks ? { looks: true } : {}), ...(adapter.scales ? { scales: true } : {}), ...(adapter.deals ? { deals: true } : {}),

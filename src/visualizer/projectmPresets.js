@@ -47,25 +47,47 @@ export function presetHash(contents) {
   return hash.toString(16).padStart(16, '0');
 }
 
-// The pictures milkglass took of these presets, as a Map from file to picture; those without one are left out
-export async function presetPictures(files, dir = milkglassData()) {
-  const pictures = new Map();
-  let analysis;
-  try {
-    analysis = await fs.readFile(path.join(dir, 'analysis'), 'utf8');
-  } catch {
-    return pictures;
-  }
+// What milkglass knows these presets by, as a function of a file: from its analysis, where one of several copies is named, else from
+// what is in the file
+async function presetHashes(files, dir) {
+  const analysis = await fs.readFile(path.join(dir, 'analysis'), 'utf8').catch(() => '');
   const wanted = new Set(files);
   const hashes = new Map();
   for (const line of analysis.split('\n')) {
     const at = line.indexOf('\tfile=');
     if (at !== -1 && wanted.has(line.slice(at + 6))) hashes.set(line.slice(at + 6), line.slice(0, 16));
   }
+  return async file => hashes.get(file) ?? presetHash(await fs.readFile(file));
+}
+
+// The display names milkglass (0.18.0) gave these presets, as a Map from file to name; those without one are left out
+export async function presetNames(files, dir = milkglassData()) {
+  const kept = await fs.readFile(path.join(dir, 'names'), 'utf8').catch(() => '');
+  const names = new Map();
+  if (!kept) return names;
+  const byHash = new Map();
+  for (const line of kept.split('\n')) {
+    const [hash, name, file] = line.split('\t');
+    if (name && file) byHash.set(hash, { name, file });
+  }
+  const byFile = new Map([...byHash.values()].map(({ name, file }) => [file, name]));
+  // The others are copies
+  const hashOf = await presetHashes(files, dir);
+  await Promise.all(files.map(async file => {
+    const name = byFile.get(file) ?? byHash.get(await hashOf(file).catch(() => null))?.name;
+    if (name) names.set(file, name);
+  }));
+  return names;
+}
+
+// The pictures milkglass took of these presets, as a Map from file to picture; those without one are left out
+export async function presetPictures(files, dir = milkglassData()) {
+  const pictures = new Map();
+  if (!await fs.pathExists(path.join(dir, 'analysis'))) return pictures;
+  const hashOf = await presetHashes(files, dir);
   await Promise.all(files.map(async file => {
     try {
-      // One of several copies is named in it; the others are known by what is in them
-      const picture = path.join(dir, 'pictures', `${hashes.get(file) ?? presetHash(await fs.readFile(file))}.jpg`);
+      const picture = path.join(dir, 'pictures', `${await hashOf(file)}.jpg`);
       if (await fs.pathExists(picture)) pictures.set(file, picture);
     } catch {
       // It cannot be read

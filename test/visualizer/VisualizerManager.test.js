@@ -1947,6 +1947,11 @@ describe('VisualizerManager', () => {
           await say({ event: 'preset', file: '/p/b.milk', load_ms: 12 });
           expect(manager.projectmOn(name)).to.deep.equal({ preset: 'b', rating: null, traits: [], colors: [], numbers: null });
           expect(manager.projectmOn('elsewhere')).to.equal(null);
+          // milkglass 0.18 has a short name for each
+          await say({ event: 'preset', file: '/p/Geiss - Swirl (Long Mix).milk', name: 'Geiss: Swirl Long' });
+          expect([manager.projectmOn(name).preset, manager.describe(name)[0].projectm.preset]).to.deep.equal(['Geiss: Swirl Long', 'Geiss: Swirl Long']);
+          await say({ event: 'preset', file: '/p/b.milk', name: 3 });
+          expect(manager.projectmOn(name).preset).to.equal('b');
         });
 
         it('steps through its presets on request and with each song, and says which it shows', async () => {

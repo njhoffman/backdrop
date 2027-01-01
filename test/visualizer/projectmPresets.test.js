@@ -2,9 +2,25 @@ import { expect } from 'chai';
 import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
-import { milkglassData, presetHash, presetPictures, projectmFolders } from '../../src/visualizer/projectmPresets.js';
+import { milkglassData, presetHash, presetNames, presetPictures, projectmFolders } from '../../src/visualizer/projectmPresets.js';
 
 describe('projectM preset pictures', () => {
+  it('finds the display names milkglass gave, for copies too; the last line about a preset counts', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-names-'));
+    const at = name => path.join(dir, name);
+    try {
+      expect(await presetNames([at('a.milk')], dir)).to.deep.equal(new Map());
+      await fs.outputFile(at('a.milk'), 'one');
+      await fs.outputFile(at('copy.milk'), 'one');
+      await fs.outputFile(at('new.milk'), 'two');
+      await fs.outputFile(at('names'), `${presetHash(Buffer.from('one'))}\tOld\t${at('a.milk')}\n${presetHash(Buffer.from('one'))}\tGeiss: One\t${at('a.milk')}\nnonsense\n`);
+      expect(await presetNames(['a.milk', 'copy.milk', 'new.milk', 'gone.milk'].map(at), dir))
+        .to.deep.equal(new Map([[at('a.milk'), 'Geiss: One'], [at('copy.milk'), 'Geiss: One']]));
+    } finally {
+      await fs.remove(dir);
+    }
+  });
+
   it('finds the picture milkglass took of each, a copy\'s by what is in it', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-milk-'));
     try {

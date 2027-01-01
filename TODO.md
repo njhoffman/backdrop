@@ -510,6 +510,8 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
 
 ## Visualizer menu and galleries
 
+- [x] **Show milkglass's display names.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 07:48) Presets show by file names of up to 155 characters in
+  notifications, the panel and the menu, where milkglass 0.18.0 has a short, unique name for each.
 - [x] **The info label says what is held back and why, unsaved changes and the wallpaper.** (p2) [feature]
   (added 2027-01-01) (done 2027-01-01 07:38) `display.info_label_wallpaper` takes the wallpaper's line off.
 - [x] **Play milkglass's playlists.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 07:28) Made in milkglass-gallery by rating, measures, traits and

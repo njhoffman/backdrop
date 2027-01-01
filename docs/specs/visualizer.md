@@ -805,6 +805,9 @@ commands on stdin and writes events to fd 3, as GLava does (`followStatus`). So 
   `~/.local/share/milkglass/playlists`, read by `projectmPlaylists`): by their ratings, measures, traits and colors, and some by hand. The other
   settings hold as well, so with the default `traits` none that flash. milkglass follows the playlist's file itself. Live, and in the menu's `look ▸`,
   `playlist ▸`, where a pick also goes on to the next preset; `''` in a preset or from the menu is none.
+- From milkglass 0.18.0 (no gate) the `preset` event has `name`, a short display name no other preset has (`Geiss: Solar Flare Reptile`), kept in
+  `~/.local/share/milkglass/names`. The notification, the panel (`I`), state.json's `preset` and the menu (`presetNames`) show it in place of the
+  file's name; `file` stays what is sent.
 - Every 30 s the daemon asks each milkglass for its `stats`; one that leaves two unanswered is killed and started again.
   milkglass answers while it idles, is paused or has nothing to show. Before 0.9.0 each `stats` with nothing to show
   also repeated the `no presets to show` error.

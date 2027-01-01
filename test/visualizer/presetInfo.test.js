@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { presetAnalysis, presetInfo } from '../../src/visualizer/presetInfo.js';
+import { presetAnalysis, presetInfo, presetName } from '../../src/visualizer/presetInfo.js';
 
 describe('presetInfo', () => {
   const root = '/h/.projectM/presets';
@@ -14,6 +14,13 @@ describe('presetInfo', () => {
     expect(presetInfo(`${root}/en-d/alone.milk`, root)).to.deep.equal({ title: 'alone', author: null, category: 'en-d' });
     expect(presetInfo('/else/Mine/alone.milk', root)).to.include({ category: 'Mine' });
     expect(presetInfo('/else/Mine/alone.milk')).to.include({ category: 'Mine' });
+  });
+
+  it('goes by the display name milkglass gave it', () => {
+    const file = `${root}/cream-of-the-crop/Fractal/Geiss - Solar Flare (Reptile).milk`;
+    expect(presetInfo(file, root, 'Geiss: Solar Flare Reptile')).to.deep.equal({ title: 'Geiss: Solar Flare Reptile', author: null, category: 'Fractal' });
+    expect(presetInfo('/p/x/flexi + geiss - bipolar.milk', '/p', 'Flexi: Bipolar')).to.include({ title: 'Flexi: Bipolar', author: 'flexi + geiss' });
+    expect([presetName({ file, name: 'Geiss: Solar' }), presetName({ file, name: null }), presetName({ file: '/p/a.PRJM' })]).to.deep.equal(['Geiss: Solar', 'Geiss - Solar Flare (Reptile)', 'a']);
   });
 
   it('takes only what milkglass can have found', () => {

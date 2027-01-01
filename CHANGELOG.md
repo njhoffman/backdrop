@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.151.0] - 2027-01-01
+
+### Changed
+
+- projectM presets go by the short names milkglass 0.18.0 gives them (`Geiss: Solar Flare Reptile`) in the notification, the panel of `I`, the menu and
+  state.json's `preset`, in place of file names of up to 155 characters. The menu lists a folder's presets by that name.
+
 ## [3.150.0] - 2027-01-01
 
 ### Added

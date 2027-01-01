@@ -4,7 +4,8 @@ const PRESET_FILE = /\.(milk|prjm)$/i;
 
 // What a projectM preset's file says about it, as { title, author, category }: presets are named "Author - Title", and
 // lie in folders by kind under the root ("Fractal/Nested Circle" in a pack's folder). author and category may be null.
-export function presetInfo(file, root = null) {
+// given: the display name milkglass (0.18.0) has for it, shown in place of the title; its author is then named only if there are others
+export function presetInfo(file, root = null, given = null) {
   const base = path.basename(file).replace(PRESET_FILE, '');
   // Some packs have every space as an underscore
   const name = (/\s/.test(base) ? base : base.replace(/_/g, ' ')).replace(/\s+/g, ' ').trim();
@@ -13,7 +14,13 @@ export function presetInfo(file, root = null) {
   const folders = inside && !inside.startsWith('..') ? inside.split(path.sep) : [path.basename(path.dirname(file))];
   // The pack's own folder says little where there are others in it
   const category = (folders.length > 1 ? folders.slice(1) : folders).map(folder => folder.replace(/^!\s*/, '')).filter(Boolean).join(' / ');
-  return { title: title.trim(), author: author?.trim() || null, category: category || null };
+  const by = author?.trim() || null;
+  return { title: given ?? title.trim(), author: by && given?.toLowerCase().startsWith(`${by.toLowerCase()}:`) ? null : by, category: category || null };
+}
+
+// What a projectM preset goes by: its display name (milkglass 0.18.0), else its file's name
+export function presetName({ file, name }) {
+  return name ?? path.basename(file).replace(PRESET_FILE, '');
 }
 
 const COLOR = /^#[0-9a-f]{6}$/i;
