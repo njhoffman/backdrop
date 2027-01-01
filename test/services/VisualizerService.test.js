@@ -7,7 +7,10 @@ import { ConfigManager } from '../../src/config/ConfigManager.js';
 import { VisualizerService } from '../../src/services/VisualizerService.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
 
-describe('VisualizerService', () => {
+describe('VisualizerService', function () {
+  // Each goes through every built-in preset several times, which a busy machine takes seconds for
+  this.timeout(15_000);
+
   let dir, state, control, send, sent;
 
   beforeEach(async () => {

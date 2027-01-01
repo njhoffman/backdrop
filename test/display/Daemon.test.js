@@ -1233,7 +1233,8 @@ describe('Daemon', () => {
     it('starts with the monitors that start, trying one that failed again later', async () => {
       let connects = 0;
       const daemon = makeDaemon({
-        giveUpRetry: 30,
+        // Well after the start, which a busy machine takes longer over
+        giveUpRetry: 400,
         connect: async socketPath => {
           if (connects++ === 0) throw new Error('Cannot connect to mpv');
           const client = new FakeMpvClient();

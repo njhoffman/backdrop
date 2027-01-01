@@ -218,6 +218,7 @@ const SECTIONS = {
     watch_command: field(nonEmpty, { readOnly: true, kind: 'text', help: 'The command the peer runs to report what it plays, in a login shell there' }),
     rate: field(oneOf(RELAY_RATES), { kind: 'choice', choices: RELAY_RATES, help: 'Samples per second of the relayed music: lower is lighter on a slow link (48000 is about 1.5 Mbit/s in stereo)' }),
     channels: field(oneOf(RELAY_CHANNELS), { kind: 'choice', choices: RELAY_CHANNELS, help: 'Channels of the relayed music: 1 halves the stream' }),
+    offset_ms: field(integer(-1000, 1000), { kind: 'integer', min: -1000, max: 1000, help: 'The visualizer shows the relayed music as its speakers play it, moved by this many ms: below 0 when the bars trail the sound, above when they lead it' }),
     lyrics: field(boolean, { kind: 'boolean', help: 'As the client, sleeve shows the song the peer plays, from its sleeved over SSH' })
   },
   sync: {

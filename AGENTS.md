@@ -166,7 +166,8 @@ Requires Node.js 22.22.2+, 24.15+ or 26+ (`@inquirer/prompts` 10; the built-in `
 - **Audio relay** (`src/audio/`, `src/display/daemon/AudioRelay.js`, `docs/specs/audio-relay.md`) - with
   `audio_relay.peer`, `MusicWatcher` follows the players here (`streams.js`, `pactl -f json`, and `playerctl` for paused ones) and `PeerLink` runs
   `backdrop audio watch` on the peer over SSH; `roles.js` makes the machine playing alone the server. The client's
-  `RelayPipe` (`ssh peer parec | pacat`) plays into the null sink `backdrop_relay`, and
+  `RelayPipe` (`ssh peer parec | pacat`) plays into the null sink `backdrop_relay` through a `RelayGate`, which
+  holds it to the server's speakers' delay plus `offset_ms` and drops what came late (`pacat -v` says what has played), and
   `VisualizerManager.setRelaySource` puts its monitor in place of `source: auto`. With `audio_relay.lyrics`, `SleevedTunnel` forwards
   the server's sleeved port and socket over SSH and `setSleevedRoute` moves the sleeve pages there (`--url`, `ctl --socket`). Roles go to `audio.json` in the
   runtime dir for `backdrop audio status`, polybar and the i3 audio keys.

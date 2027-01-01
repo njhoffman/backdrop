@@ -53,7 +53,7 @@ export class AudioRelay {
   }
 
   async begin() {
-    const { peer, players, grace, watch_command: command, rate, channels } = this.settings;
+    const { peer, players, grace, watch_command: command, rate, channels, offset_ms: offset } = this.settings;
     const { spawn, exec, logger } = this.daemon;
     this.peer = peer ?? null;
     this.since = Date.now();
@@ -65,7 +65,7 @@ export class AudioRelay {
     }
     // A daemon killed as a client leaves its sink; one that is not a client has no use for it
     // The sink made again after the sound server here restarted: the visualizer opens its monitor again
-    this.pipe = this.relayPipe({ host: peer, spawn, exec, logger, rate, channels,
+    this.pipe = this.relayPipe({ host: peer, spawn, exec, logger, rate, channels, offset,
       onSinkMade: () => (this.relaying && !this.daemon.stopping ? this.daemon.enqueue(() => this.daemon.visualizers.reload()) : undefined),
       onChange: () => this.healthChanged() });
     await this.pipe.release();
@@ -106,6 +106,11 @@ export class AudioRelay {
     this.reconfiguring = (this.reconfiguring ?? Promise.resolve()).then(() => this.beginAgain())
       .catch(error => this.daemon.logger.error('Audio relay failed', { error: error.message }));
     return this.reconfiguring;
+  }
+
+  // A saved change to offset_ms alone moves the music at once, so that it can be set by eye
+  setOffset() {
+    this.pipe?.setOffset(this.settings.offset_ms);
   }
 
   async beginAgain() {
@@ -231,7 +236,7 @@ export class AudioRelay {
       muted: Boolean(playing?.muted),
       since: this.since,
       lyricsFrom: this.sleevedRoute ? this.peer : null,
-      // { up, restarts, lastError: { at, message } | null, since } while relaying, else null
+      // RelayPipe.health() while relaying, else null
       relay: this.relaying && this.pipe?.health ? this.pipe.health() : null,
       // { up, lastError } while following the server's lyrics, else null
       lyricsTunnel: this.tunnel?.health ? this.tunnel.health() : null,

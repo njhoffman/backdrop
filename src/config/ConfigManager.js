@@ -418,6 +418,8 @@ export class ConfigManager {
         // The relayed stream: 48 kHz stereo is about 1.5 Mbit/s; 24000 and 1 make it a quarter of that for Wi-Fi
         rate: 48000,
         channels: 2,
+        // The relayed music plays as far behind as the server's speakers do, moved by this many ms
+        offset_ms: 0,
         // As the client, sleeve's pages show the song the server plays, from its sleeved over SSH
         lyrics: true
       },

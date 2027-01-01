@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.134.0] - 2027-01-01
+
+### Added
+
+- The visualizer keeps in time with music relayed from the other machine. The relay asks that machine how late its speakers
+  play (141 ms for a Bluetooth speaker, say) and shows the music as far behind, or as soon as it can when they are quicker.
+- `audio_relay.offset_ms` moves it by hand, at once when saved: below 0 when the bars trail the sound, above when they lead it.
+- `backdrop audio status` says how far behind the relayed music plays; `--json` has it in `relay` (`lagMs`, `targetMs`,
+  `speakersMs`, `droppedMs`).
+
+### Fixed
+
+- The relayed music no longer falls further behind with each stall of the network, which could leave the visualizer most of a
+  second late until the relay started again. What comes too late is dropped, a short skip in the bars.
+
 ## [3.133.2] - 2027-01-01
 
 ### Changed

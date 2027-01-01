@@ -5,7 +5,7 @@ import { DatabaseManager } from '../../src/database/DatabaseManager.js';
 import os from 'os';
 import path from 'path';
 import { PassThrough } from 'stream';
-import { AudioCommand, describeAudio, readAudioStatus } from '../../src/commands/AudioCommand.js';
+import { AudioCommand, describeAudio, describeLag, readAudioStatus } from '../../src/commands/AudioCommand.js';
 import { audioPath } from '../../src/display/runtimeFiles.js';
 import { setJsonOutput } from '../../src/utils/output.js';
 import { makeConfig, silentLogger } from '../helpers/fakes.js';
@@ -46,6 +46,16 @@ describe('AudioCommand', () => {
     expect(describeAudio({ ...client, hold: 'client' })).to.equal('client of minerva: spotify 54% (held)');
     expect(describeAudio({ running: true, role: 'server', peer: 'minerva', hold: 'server' })).to.equal('server for minerva (held)');
     expect(describeAudio({ ...client, hold: 'auto' })).to.equal('client of minerva: spotify 54%');
+  });
+
+  it('says how far behind the relayed music plays, and where it aims', () => {
+    const relay = { up: true, lagMs: 138, targetMs: 141, speakersMs: 141 };
+    expect(describeLag({ role: 'client', relay })).to.equal('music 138 ms behind, its speakers 141 ms');
+    expect(describeLag({ role: 'client', relay: { ...relay, targetMs: 101 } })).to.equal('music 138 ms behind, its speakers 141 ms, aiming at 101 ms');
+    expect(describeLag({ role: 'client', relay: { ...relay, targetMs: 0, speakersMs: null } })).to.equal('music 138 ms behind, its speakers\' delay unknown');
+    for (const status of [{}, { role: 'server', relay }, { role: 'client', relay: null }, { role: 'client', relay: { ...relay, up: false } }, { role: 'client', relay: { ...relay, lagMs: null } }]) {
+      expect(describeLag(status)).to.equal(null);
+    }
   });
 
   it('holds a role in the database and has the running daemon decide again', async () => {

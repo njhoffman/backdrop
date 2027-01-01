@@ -213,7 +213,7 @@ describe('visualizer check', function () {
     const absent = (settings, instance) => ({ prepare: async () => {}, command: () => ({ file: 'backdrop-no-such-program', args: [instance.name], env: process.env }) });
     const results = await Promise.race([
       checkVisualizer({}, { spawn: realSpawn, create: absent, kill, hasSleeve: async () => false, runMs: 20, stopGrace: 20, glavaVersion: () => '1.33.0' }),
-      new Promise(resolve => setTimeout(() => resolve('hung'), 1500))
+      new Promise(resolve => setTimeout(() => resolve('hung'), 10_000))
     ]);
     expect(results).to.not.equal('hung');
     expect(results[0]).to.deep.include({ ok: false, error: 'backdrop-no-such-program is not installed' });

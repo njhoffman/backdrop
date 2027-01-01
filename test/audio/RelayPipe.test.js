@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import { EventEmitter } from 'events';
 import { PassThrough } from 'stream';
 import sinon from 'sinon';
-import { RelayPipe, recordCommand, relayModules } from '../../src/audio/RelayPipe.js';
+import { RelayPipe, outputDelay, recordCommand, relayModules } from '../../src/audio/RelayPipe.js';
 
 const MODULES_WITH_SINK = '12\tmodule-null-sink\tsink_name=backdrop_relay sink_properties=device.description=x\t\n13\tmodule-remap-source\tmaster=x\t\n';
 
@@ -63,9 +63,51 @@ describe('RelayPipe', () => {
     // Bytes from ssh reach pacat
     const received = [];
     children[1].child.stdin.on('data', chunk => received.push(String(chunk)));
-    children[0].child.stdout.write('pcm');
+    children[0].child.stdout.write('pcm!');
     await clock.tickAsync(1);
-    expect(received.join('')).to.equal('pcm');
+    expect(received.join('')).to.equal('pcm!');
+  });
+
+  it('reads how late a sink\'s speakers play from PipeWire, as time, samples or blocks', () => {
+    const dump = (...latency) => JSON.stringify([{ info: { params: { Latency: latency } } }]);
+    const bluetooth = { direction: 'Input', minQuantum: 0, minRate: 0, minNs: 141167799, maxNs: 141167799 };
+    expect(outputDelay(dump(bluetooth, { direction: 'Output', minNs: 9e9 }))).to.equal(141);
+    expect(outputDelay(dump({ direction: 'Input', minQuantum: 1, minRate: 480, minNs: 0 }))).to.equal(31);
+    for (const nothing of ['', '[]', 'not json', dump()]) expect(outputDelay(nothing)).to.equal(null);
+  });
+
+  it('aims at the delay of the server\'s speakers and the offset, which moves it at once', async () => {
+    let changes = 0;
+    const relay = new RelayPipe({
+      host: 'charon', spawn, offset: -20, now: () => clock.now, logger: { info() {}, debug() {}, warn() {} }, onChange: () => { changes++; },
+      exec: async (file, args) => {
+        if (file !== 'ssh') return exec(file, args);
+        calls.push(args.at(-1));
+        return JSON.stringify([{ info: { params: { Latency: [{ direction: 'Input', minNs: 141e6 }] } } }]);
+      }
+    });
+    expect(relay.health()).to.include({ lagMs: null, targetMs: 0, speakersMs: null });
+    await relay.start('bluez_output.1');
+    await clock.tickAsync(1);
+    expect(calls).to.include("exec pw-dump 'bluez_output.1'");
+    expect(relay.health()).to.include({ targetMs: 121, speakersMs: 141 });
+    expect(relay.gate.target).to.equal(121);
+    const before = changes;
+    relay.setOffset(40);
+    expect(relay.gate.target).to.equal(181);
+    expect(children).to.have.length(2);
+    expect(changes).to.equal(before + 1);
+
+    // The lag reaches audio.json when it has moved
+    relay.gate.lag = 180;
+    await clock.tickAsync(5000);
+    relay.gate.lag = 185;
+    await clock.tickAsync(5000);
+    expect(changes).to.equal(before + 2);
+    await relay.stop();
+    relay.gate.lag = 400;
+    await clock.tickAsync(10_000);
+    expect(changes).to.equal(before + 3);
   });
 
   it('records and plays the rate and channels it is given, the same at both ends', async () => {
@@ -134,13 +176,14 @@ describe('RelayPipe', () => {
       host: 'charon', exec, spawn, firstDelay: 100, maxDelay: 300, now: () => clock.now, onChange: () => { changes++; },
       logger: { info() {}, debug() {}, warn() {}, error() {} }
     });
-    expect(relay.health()).to.deep.equal({ up: false, restarts: 0, lastError: null, since: null });
+    const quiet = { lagMs: null, targetMs: 0, speakersMs: null, droppedMs: 0 };
+    expect(relay.health()).to.deep.equal({ up: false, restarts: 0, lastError: null, since: null, ...quiet });
     await relay.start('a');
-    expect(relay.health()).to.deep.equal({ up: true, restarts: 0, lastError: null, since: new Date(0).toISOString() });
+    expect(relay.health()).to.deep.equal({ up: true, restarts: 0, lastError: null, since: new Date(0).toISOString(), ...quiet });
     expect(changes).to.equal(1);
     await clock.tickAsync(500);
     children[0].child.emit('exit', 255);
-    expect(relay.health()).to.deep.equal({ up: false, restarts: 1, lastError: { at: new Date(500).toISOString(), message: 'ssh ended (255)' }, since: null });
+    expect(relay.health()).to.deep.equal({ up: false, restarts: 1, lastError: { at: new Date(500).toISOString(), message: 'ssh ended (255)' }, since: null, ...quiet });
     expect(changes).to.equal(2);
     await clock.tickAsync(100);
     expect(relay.health()).to.include({ up: true, restarts: 1 });

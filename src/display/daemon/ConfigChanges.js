@@ -148,10 +148,13 @@ export class ConfigChanges {
       }
     }
     if (JSON.stringify(settings.audio_relay) !== JSON.stringify(next.audio_relay)) {
+      const { offset_ms: before, ...rest } = settings.audio_relay ?? {};
+      const { offset_ms: offset, ...others } = next.audio_relay ?? {};
       settings.audio_relay = next.audio_relay;
       this.daemon.logger.info('Audio relay settings changed', next.audio_relay);
+      if (before !== offset && JSON.stringify(rest) === JSON.stringify(others)) this.daemon.audioRelay.setOffset();
       // Not awaited: it waits for the queue this runs in
-      void this.daemon.audioRelay.reconfigure();
+      else void this.daemon.audioRelay.reconfigure();
     }
     if (JSON.stringify(settings.load) !== JSON.stringify(next.load)) {
       const wasEnabled = Boolean(settings.load?.enabled);

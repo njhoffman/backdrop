@@ -139,6 +139,7 @@ audio_relay:               # music shared between two machines (docs/specs/audio
   watch_command: backdrop audio watch  # what the peer runs to report what it plays, in a login shell there
   rate: 48000              # samples a second of the relayed music (about 1.5 Mbit/s in stereo); 24000 for a slow link
   channels: 2              # 1 halves the stream
+  offset_ms: 0             # ms added to the speakers' delay the relay keeps to: below 0 when the bars trail the sound
   lyrics: true             # as the client, sleeve shows the song the peer plays, from its sleeved over SSH
 
 web:

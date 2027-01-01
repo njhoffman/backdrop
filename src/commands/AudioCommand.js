@@ -41,6 +41,15 @@ export function describeAudio(status) {
   return status.hold && status.hold !== 'auto' && status.running ? `${line} (held)` : line;
 }
 
+// How far behind the server's sink the music plays here, and where its speakers and audio_relay.offset_ms put it; null
+// while nothing is relayed or the lag is not known yet
+export function describeLag({ relay, role } = {}) {
+  if (role !== 'client' || !relay?.up || !Number.isFinite(relay.lagMs)) return null;
+  const offset = relay.targetMs - (relay.speakersMs ?? 0);
+  const speakers = Number.isFinite(relay.speakersMs) ? `its speakers ${relay.speakersMs} ms` : 'its speakers\' delay unknown';
+  return `music ${relay.lagMs} ms behind, ${speakers}${offset ? `, aiming at ${relay.targetMs} ms` : ''}`;
+}
+
 function describeRole(status) {
   const level = status.muted ? 'muted' : status.volume === null || status.volume === undefined ? null : `${status.volume}%`;
   const playing = [status.player, level].filter(Boolean).join(' ');
@@ -94,9 +103,15 @@ export class AudioCommand {
 
   async status({ json = false, follow = false } = {}) {
     if (json) setJsonOutput(true);
-    let last = this.line(readAudioStatus(this.runtimeDir), json);
+    const status = readAudioStatus(this.runtimeDir);
+    let last = this.line(status, json);
     this.output.write(`${last}\n`);
-    if (!follow) return 0;
+    if (!follow) {
+      // Its own line, and not with --follow, which a bar shows
+      const lag = json ? null : describeLag(status);
+      if (lag) this.output.write(`${lag}\n`);
+      return 0;
+    }
     // The runtime dir, not the file: the daemon replaces audio.json by renaming, and removes it on stop
     return new Promise((resolve, reject) => {
       let watcher;

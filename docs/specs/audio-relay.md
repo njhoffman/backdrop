@@ -28,9 +28,10 @@ hosts:
 | `watch_command` | `backdrop audio watch` | What the peer runs to report what it plays, in a login shell there |
 | `rate` | `48000` | Samples per second of the relayed stream (48000, 44100, 32000, 24000 or 16000) |
 | `channels` | `2` | Channels of the relayed stream (2 or 1): 48 kHz stereo is about 1.5 Mbit/s, 24 kHz mono a quarter |
+| `offset_ms` | `0` | Moves the relayed music against the server's speakers, in ms (below): a change applies at once |
 | `lyrics` | `true` | As the client, sleeve shows the song the peer plays, from its sleeved over SSH |
 
-A saved change to the section restarts the relay. The daemon does not need a restart.
+A saved change to the section restarts the relay, one to `offset_ms` alone excepted. The daemon does not need a restart.
 
 ## Roles
 
@@ -71,7 +72,7 @@ the table. The hold is this machine's alone: the peer still decides its own role
   and connects again after 5 s, a delay that doubles up to 60 s.
 - `src/audio/RelayPipe.js` runs on the client: `ssh server parec -d <sink>.monitor | pacat -d backdrop_relay`, at
   s16le, 48 kHz, stereo, with a 20 ms latency on both ends. Without `--latency-msec`, parec hands over 2-second
-  fragments. The null sink `backdrop_relay` has no speakers, so nothing plays twice. A pipe that ends starts again
+  fragments. Between the two is `src/audio/RelayGate.js` (Lag, below). The null sink `backdrop_relay` has no speakers, so nothing plays twice. A pipe that ends starts again
   after 2 s, doubling up to 30 s.
 - `src/audio/SleevedTunnel.js` runs on the client while it relays, with `lyrics` on: one `ssh -N` forwards a free
   local port to the server's sleeved WebSocket (`127.0.0.1:6620`) and `<runtime>/peer-sleeved.sock` to its Unix socket
@@ -79,6 +80,25 @@ the table. The hold is this machine's alone: the peer still decides its own role
   connects again after 2 s, doubling up to 30 s, on the same local port.
 - `src/display/daemon/AudioRelay.js` decides the role and starts or stops the pipe. It gives the visualizer
   `backdrop_relay.monitor` in place of `source: auto` (`VisualizerManager.setRelaySource`) and writes `audio.json`.
+
+## Lag
+
+pacat plays what it is given at normal speed. When the network stalls it plays silence, then all that came late, so each
+stall would put the music further behind for good: 39 ms became 791 ms within half a minute in a test with one stall of a
+second, and a real relay stood at 390 ms within a minute of starting (2027-01-01). `RelayGate` passes the music on
+instead of a plain pipe. It knows what is queued from the bytes it passed on and the time `pacat -v` says it has played
+(20 reports a second, within 5 ms of clicks timed through the sink), and every second:
+
+- drops what puts the music more than 20 ms past the target, a skip in the bars and in nothing that is heard;
+- adds silence when it is that much too early.
+
+The target is the delay of the server's speakers, which the client asks for over SSH as the pipe starts and every 5
+minutes (`pw-dump <sink>`, the node's `Latency`: 141 ms for a Bluetooth speaker), plus `offset_ms`. The monitor the relay
+records is ahead of the speakers by that much, so at the target the bars move with the sound. Below what the way takes
+(40 to 60 ms) the music plays as soon as it can. `backdrop audio status` prints the lag on a second line.
+
+To check it from outside, record the server's `<sink>.monitor` and `backdrop_relay.monitor` at once with the time each
+began, and correlate the two; the clocks have to agree (NTP).
 
 ## Visualizer
 
@@ -105,7 +125,8 @@ of the server's volume, or of the relay pipe or lyrics tunnel going up or down, 
 { "pid": 4242, "host": "minerva", "peer": "charon", "enabled": true, "role": "client", "hold": "auto", "server": "charon",
   "reachable": true, "player": "spotify", "sink": "bluez_output.AC_BF_71_3A_B8_92.1", "volume": 54, "muted": false,
   "since": 1795850000000, "lyricsFrom": "charon",
-  "relay": { "up": true, "restarts": 1, "lastError": { "at": "2026-12-29T10:00:02.000Z", "message": "ssh ended (255)" }, "since": "2026-12-29T10:00:04.000Z" },
+  "relay": { "up": true, "restarts": 1, "lastError": { "at": "2026-12-29T10:00:02.000Z", "message": "ssh ended (255)" }, "since": "2026-12-29T10:00:04.000Z",
+    "lagMs": 138, "targetMs": 141, "speakersMs": 141, "droppedMs": 260 },
   "lyricsTunnel": { "up": true, "lastError": null },
   "local": { "active": false }, "remote": { "active": true } }
 ```
@@ -113,7 +134,8 @@ of the server's volume, or of the relay pipe or lyrics tunnel going up or down, 
 `server` is the host whose speakers play (null while local). `hold` is the role held by `audio hold`, or `auto`.
 `player`, `sink`, `volume` and `muted` describe the server. `lyricsFrom` is the host whose sleeved the sleeve pages
 follow, or null. `relay` is the pipe's health while this machine relays (else null): whether it runs, how often it
-ended and started again since the relay began, the last reason it ended, and since when it runs; `lyricsTunnel` the
+ended and started again since the relay began, the last reason it ended, and since when it runs, with the lag (below): `lagMs` (null until known), `targetMs`, `speakersMs` (null when the server
+cannot say) and `droppedMs`, the music dropped since the pipe started; `lyricsTunnel` the
 tunnel's while it is open. The line `backdrop audio status` prints says `(relay down)` or `(lyrics down)` then, and
 `backdrop doctor` warns with the reason. `backdrop audio status` prints the file as a line (`client of charon: spotify 54%`), or as JSON with `--json`.
 With `--follow` it prints again on each change, which suits a polybar `tail` module. With no daemon running, or a
@@ -130,8 +152,10 @@ These live outside this repository and read `audio.json`:
 
 ## Limits
 
-- Bluetooth speakers play about 200 ms behind the monitor that both visualizers read, so the bars lead the sound on
-  both machines, as they do on one.
+- Bluetooth speakers play 150 to 200 ms behind the monitor the server's own visualizer reads, so its bars lead the
+  sound there. A client's do not (Lag).
+- What the speakers add that PipeWire is not told, and what GLava's smoothing and the monitor take, are not measured:
+  `offset_ms` is for those.
 - A paused Spotify can leave its stream uncorked for a while, so a machine can count as playing for some seconds
   after a pause.
 - The roles cover two machines; a third peer is not supported.

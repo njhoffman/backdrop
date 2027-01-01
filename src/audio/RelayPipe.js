@@ -1,4 +1,5 @@
 import { OutageLog } from '../utils/outageLog.js';
+import { RelayGate, playedTime } from './RelayGate.js';
 import { RELAY_SINK } from './streams.js';
 
 // The client's end of the relay: the server's music over SSH into a null sink here, whose monitor the visualizer
@@ -8,6 +9,8 @@ import { RELAY_SINK } from './streams.js';
 // again after a delay that doubles up to maxDelay, and back at the first once one has run for a minute.
 // audio_relay.rate and channels make the stream lighter for a slow link: 48 kHz stereo s16le is about 1.5 Mbit/s,
 // 24 kHz mono a quarter of it, which a visualizer's bars hardly show.
+// A RelayGate between the two keeps the music here as far behind as the server's speakers are (outputDelay, asked for
+// over SSH), so the bars move with what is heard, and keeps late music from piling up.
 
 export const RATES = [48000, 44100, 32000, 24000, 16000];
 export const CHANNELS = [2, 1];
@@ -21,6 +24,14 @@ export const FORMAT = streamFormat();
 const FIRST_DELAY_MS = 2000;
 const MAX_DELAY_MS = 30_000;
 const STEADY_MS = 60_000;
+// How often the server's speakers are asked for their delay again, which Bluetooth may change
+const DELAY_CHECK_MS = 5 * 60_000;
+// The lag said in audio.json follows the real one this closely, looked at this often
+const LAG_STEP_MS = 10;
+const LAG_CHECK_MS = 5000;
+// PipeWire's own rate and block size, for a delay given in samples or blocks
+const GRAPH_RATE = 48000;
+const GRAPH_QUANTUM = 1024;
 
 export const SSH_OPTIONS = ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'Compression=no', '-o', 'ServerAliveInterval=5', '-o', 'ServerAliveCountMax=3'];
 
@@ -32,6 +43,21 @@ export function shellQuote(word) {
 // What ssh runs on the server for a sink
 export function recordCommand(sink, format = FORMAT) {
   return `exec parec -d ${shellQuote(`${sink}.monitor`)} ${format.join(' ')}`;
+}
+
+// How long after a sink takes the music its speakers play it, in ms, from `pw-dump SINK`: what its node says of the way
+// out (direction Input), as time, samples and blocks of the graph. null without PipeWire, or a node that says nothing.
+export function outputDelay(dump) {
+  let nodes;
+  try {
+    nodes = JSON.parse(dump);
+  } catch {
+    return null;
+  }
+  const entries = (Array.isArray(nodes) ? nodes : []).flatMap(node => node?.info?.params?.Latency ?? []).filter(entry => entry?.direction === 'Input');
+  const delays = entries.map(({ minNs = 0, minRate = 0, minQuantum = 0 }) => minNs / 1e6 + minRate * 1000 / GRAPH_RATE + minQuantum * GRAPH_QUANTUM * 1000 / GRAPH_RATE)
+    .filter(Number.isFinite);
+  return delays.length ? Math.round(Math.max(...delays)) : null;
 }
 
 // The module ids of RELAY_SINK in `pactl list short modules`
@@ -46,10 +72,15 @@ export class RelayPipe {
   // what records its monitor has to open it again. onChange: health() changed (the pipe opened, ended or stopped).
   constructor({
     host, spawn, exec, logger, ssh = 'ssh', firstDelay = FIRST_DELAY_MS, maxDelay = MAX_DELAY_MS, now = Date.now, onSinkMade = null, onChange = null,
-    rate = 48000, channels = 2
+    rate = 48000, channels = 2, offset = 0
   }) {
     Object.assign(this, { host, spawn, exec, logger, ssh, firstDelay, maxDelay, now, onSinkMade, onChange });
     this.format = streamFormat({ rate, channels });
+    Object.assign(this, { rate, channels, offset });
+    this.gate = null;
+    // The server's speakers' delay in ms, or null while it is not known
+    this.speakers = null;
+    this.checks = [];
     this.sink = null;
     this.children = [];
     this.running = false;
@@ -67,7 +98,66 @@ export class RelayPipe {
   // reason it ended ({ at, message }, ISO time) and since when it runs (ISO time), or null
   health() {
     const up = this.running && this.children.length > 0;
-    return { up, restarts: this.restarts, lastError: this.lastError, since: up && this.startedAt !== null ? new Date(this.startedAt).toISOString() : null };
+    return {
+      up, restarts: this.restarts, lastError: this.lastError, since: up && this.startedAt !== null ? new Date(this.startedAt).toISOString() : null,
+      lagMs: up ? this.gate?.lag ?? null : null, targetMs: this.target, speakersMs: this.speakers, droppedMs: Math.round(this.gate?.dropped ?? 0)
+    };
+  }
+
+  // How far behind the server's sink the music should play here: as its speakers, moved by audio_relay.offset_ms. What
+  // cannot be reached (less than the way here takes) is as soon as it can.
+  get target() {
+    return Math.max(0, (this.speakers ?? 0) + this.offset);
+  }
+
+  setOffset(offset) {
+    this.offset = offset;
+    this.gate?.setTarget(this.target);
+    this.changed();
+  }
+
+  // Asks the server for its speakers' delay; one that cannot say (no PipeWire) leaves what was known
+  async readSpeakers(sink) {
+    let delay = null;
+    try {
+      delay = outputDelay(await this.exec(this.ssh, [...SSH_OPTIONS, this.host, '--', `exec pw-dump ${shellQuote(sink)}`]));
+    } catch (error) {
+      this.logger.debug?.('Cannot read the delay of the other machine\'s speakers', { host: this.host, error: error.message });
+    }
+    if (delay === null || delay === this.speakers || sink !== this.sink) return;
+    this.speakers = delay;
+    this.gate?.setTarget(this.target);
+    this.logger.info('Audio relay follows the speakers\' delay', { host: this.host, sink, speakersMs: delay, targetMs: this.target });
+    this.changed();
+  }
+
+  // Passes the music on through the gate, and follows it while this pair runs
+  follow(record, play, sink) {
+    const gate = this.gate = new RelayGate({ rate: this.rate, channels: this.channels, target: this.target });
+    play.stderr?.on('data', text => {
+      const played = playedTime(text);
+      if (played !== null) gate.note(played);
+    });
+    record.stdout?.on('data', chunk => {
+      if (play.stdin?.writable) for (const data of gate.push(chunk)) play.stdin.write(data);
+    });
+    this.unfollow();
+    let said = null;
+    void this.readSpeakers(sink);
+    this.checks = [
+      setInterval(() => this.readSpeakers(sink), DELAY_CHECK_MS),
+      setInterval(() => {
+        if (gate.lag === null || (said !== null && Math.abs(gate.lag - said) < LAG_STEP_MS)) return;
+        said = gate.lag;
+        this.changed();
+      }, LAG_CHECK_MS)
+    ];
+    for (const check of this.checks) check.unref?.();
+  }
+
+  unfollow() {
+    for (const check of this.checks) clearInterval(check);
+    this.checks = [];
   }
 
   changed() {
@@ -81,6 +171,8 @@ export class RelayPipe {
   // Relays from the server's sink, starting the pipe or moving it to a new sink
   async start(sink) {
     if (this.running && sink === this.sink) return;
+    // Another sink's speakers have a delay of their own
+    if (sink !== this.sink) this.speakers = null;
     this.sink = sink;
     if (!this.running) {
       this.running = true;
@@ -141,11 +233,12 @@ export class RelayPipe {
   open() {
     const sink = this.sink;
     const record = this.spawn(this.ssh, [...SSH_OPTIONS, this.host, '--', recordCommand(sink, this.format)], { stdio: ['ignore', 'pipe', 'ignore'] });
-    const play = this.spawn('pacat', ['--playback', '-d', RELAY_SINK, '--client-name=backdrop-relay', ...this.format], { stdio: ['pipe', 'ignore', 'ignore'] });
+    const play = this.spawn('pacat', ['-v', '--playback', '-d', RELAY_SINK, '--client-name=backdrop-relay', ...this.format],
+      { stdio: ['pipe', 'ignore', 'pipe'], env: { ...process.env, LC_ALL: 'C' } });
     const pair = [record, play];
     this.children = pair;
     this.startedAt = this.now();
-    record.stdout?.pipe(play.stdin);
+    this.follow(record, play, sink);
     // A broken pipe on either side ends the pair; its exit restarts it
     play.stdin?.on('error', () => {});
     record.stdout?.on('error', () => {});
@@ -155,6 +248,7 @@ export class RelayPipe {
       ended = true;
       for (const child of pair) child.kill?.('SIGTERM');
       if (!this.running || this.children !== pair) return;
+      this.unfollow();
       this.children = [];
       this.lastError = { at: new Date(this.now()).toISOString(), message: missing ? `${which === 'ssh' ? this.ssh : 'pacat'} is not installed` : `${which} ended (${code})` };
       // A program not installed fails the same way every time: no SSH login to the peer every 30 s for it, until the
@@ -190,6 +284,7 @@ export class RelayPipe {
   }
 
   end() {
+    this.unfollow();
     clearTimeout(this.timer);
     this.timer = null;
     const children = this.children;

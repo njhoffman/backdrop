@@ -51,6 +51,12 @@ describe('ConfigChanges.applySettings', () => {
     });
     expect(calls).to.include('audioRelay');
     expect(config.get().audio_relay).to.include({ enabled: true, peer: 'charon' });
+    // The offset alone moves the music without starting the relay again
+    const moved = [];
+    daemon.audioRelay = { reconfigure: () => moved.push('again'), setOffset: () => moved.push('offset') };
+    await saved(next => { next.audio_relay.offset_ms = -30; });
+    await saved(next => { next.audio_relay.offset_ms = 0; next.audio_relay.rate = 24000; });
+    expect(moved).to.deep.equal(['offset', 'again']);
   });
 });
 
