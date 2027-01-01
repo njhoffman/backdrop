@@ -20,6 +20,10 @@ const EXTENSIONS = { 'video/mp4': '.mp4', 'video/webm': '.webm', 'image/jpeg': '
 // A download whose body sends nothing for this long fails
 const STALL_MS = 30000;
 
+// Whether a download failed for the network here or there rather than for the item
+const LOST_CODES = ['ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'ENETUNREACH', 'EHOSTUNREACH', 'EPIPE', 'ERR_NETWORK'];
+const connectionLost = error => [error, error?.cause].some(item => LOST_CODES.includes(item?.code)) || (error?.status >= 500 && error.status < 600);
+
 export class DownloadCommand {
   // quiet: print nothing and leave the exit code (the web interface's downloads)
   constructor(config, database, logger, { sources, control, monitors, probe = probeMedia, transfer, stallTimeout = STALL_MS, quiet = false, fingerprint } = {}) {
@@ -172,13 +176,15 @@ export class DownloadCommand {
     const pending = this.pendingItems(kind, options.source, match, options.kept ? 'kept' : 'new');
     const items = options.ids ? options.ids.map(id => pending.find(media => media.id === id)).filter(Boolean) : pending;
     // errors: [{ id, error }], for a caller that shows them (the web Search panel)
-    const summary = { downloaded: [], duplicates: [], originals: [], skipped: 0, short: 0, failed: 0, bytes: 0, errors: [] };
+    const summary = { downloaded: [], duplicates: [], originals: [], unreached: [], skipped: 0, short: 0, failed: 0, bytes: 0, errors: [] };
     const started = Date.now();
     const bar = this.quiet ? { setDetail() {}, update() {}, stop() {} } : new ProgressBar({ label: 'Downloading', total: Math.min(total, items.length) });
     // onProgress({ summary, media, received, size }): each item as it starts and its bytes as they arrive
     const progress = options.onProgress ?? (() => {});
     // signal: an AbortSignal that ends the run, the transfer under way included (the web server stopping)
     const { signal = null } = options;
+    // The items not tried yet, or whose trouble was the service's or the connection's rather than theirs
+    const unreached = new Set(items.map(media => media.id));
     try {
       for (const media of items) {
         if (summary.downloaded.length >= total) break;
@@ -187,17 +193,33 @@ export class DownloadCommand {
           break;
         }
         // Saved before library.min_duration, or by a search without it
+        unreached.delete(media.id);
         if (tooShort(media, this.config)) { summary.short++; continue; }
         try {
           const source = this.sources.get(media.source);
-          const variant = selectVariant(await source.downloadVariants(media), target, this.config);
-          if (!variant) { summary.skipped++; continue; }
+          let variants = await source.downloadVariants(media);
+          if (!selectVariant(variants, target, this.config)) { summary.skipped++; continue; }
           bar.setDetail(`#${media.id}`);
           progress({ summary, media, received: 0, size: null });
-          const downloaded = await this.downloadItem(media, variant, target, (received, size) => {
+          const onBytes = (received, size) => {
             bar.setDetail(`#${media.id} ${formatBytes(received)}${size ? ` / ${formatBytes(size)}` : ''}`);
             progress({ summary, media, received, size });
-          }, signal);
+          };
+          // One smaller than its source says is kept with its real size, so it is not downloaded again for a monitor it
+          // does not fit, and the next larger one is tried
+          let downloaded;
+          while (!downloaded) {
+            const variant = selectVariant(variants, target, this.config);
+            try {
+              downloaded = await this.downloadItem(media, variant, target, onBytes, signal);
+            } catch (error) {
+              if (!error.measured) throw error;
+              variants = variants.map(item => (item.url === variant.url ? { ...item, ...error.measured } : item));
+              this.database.updateMedia(media.id, { variants });
+              this.logger.info('A variant is smaller than its source lists it', { mediaId: media.id, listed: `${variant.width}x${variant.height}`, real: `${error.measured.width}x${error.measured.height}` });
+              if (!selectVariant(variants, target, this.config)) throw error;
+            }
+          }
           if (downloaded.duplicate_of) {
             summary.duplicates.push(media.id);
             // The original as it was, when the duplicate's ratings changed its status: for sync to move its file
@@ -220,6 +242,7 @@ export class DownloadCommand {
           }
           summary.failed++;
           summary.errors.push({ id: media.id, error: error.message });
+          if (error.status === 429 || connectionLost(error)) unreached.add(media.id);
           this.logger.error('Download failed', { mediaId: media.id, error: error.message });
           // Every later item would fail the same way
           if (error.status === 429) {
@@ -238,6 +261,7 @@ export class DownloadCommand {
       this.logger.warn('Downloads saved but playlist update failed', { error: error.message });
       this.out.warn(`Downloads saved; playlist update failed: ${error.message}`);
     }
+    summary.unreached = [...unreached];
     const remaining = this.pendingItems(kind, options.source, match).length;
     const overall = hasMatchFilters(match) ? fmt.dim(` (${this.pendingItems(kind, options.source).length} overall)`) : '';
     const elapsed = (Date.now() - started) / 1000;
@@ -272,7 +296,11 @@ export class DownloadCommand {
     try {
       await this.transfer(variant.url, partial, onBytes, signal);
       const info = await this.probe(partial);
-      if (!info || !fits(info, target, this.config)) throw new Error('Downloaded file does not meet the required dimensions');
+      if (!info) throw new Error('Downloaded file cannot be read');
+      if (!fits(info, target, this.config)) {
+        throw Object.assign(new Error(`Downloaded file is ${info.width}x${info.height}, which does not meet the required dimensions`),
+          { measured: variant.width === info.width && variant.height === info.height ? null : { width: info.width, height: info.height } });
+      }
       // The source's duration can be rounded or missing; the file's is the one that plays
       if (tooShort(info, this.config)) throw new Error(`Downloaded video is ${info.duration.toFixed(1)} s, shorter than library.min_duration`);
       const sha256 = await hashFile(partial);

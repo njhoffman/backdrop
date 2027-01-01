@@ -123,7 +123,7 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
   this.timeout(60000);
   const token = 'browser-test-token-0123456789';
   const monitor = { name: 'DP-1', width: 1920, height: 1080 };
-  let dir, db, config, server, browser, launching, base, display, visualizer, library, search, id, errors;
+  let dir, db, config, server, browser, launching, base, display, visualizer, library, search, settings, id, errors;
 
   before(async () => {
     launching = chromium.launch({
@@ -197,9 +197,11 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
       change: sinon.stub().resolves(),
       projectm: sinon.stub().resolves()
     };
-    const settings = {
+    settings = {
       describe: sinon.stub().resolves({ path: '/home/me/.config/backdrop/config.yaml', errors: [], warnings: [], fields: [
         { key: 'display.order', kind: 'choice', choices: ['shuffle', 'random'], help: 'How next picks', value: 'random', default: 'random', inFile: false, applies: 'live' },
+        { key: 'library.trash_days', kind: 'integer', help: 'Days in the trash', value: 30, default: 30, inFile: true, applies: 'live' },
+        { key: 'library.watch_imports', kind: 'boolean', help: 'Import by itself', value: false, default: false, inFile: true, applies: 'live' },
         { key: 'sources.pexels.api_key', kind: 'secret', help: 'API key', set: true, fromEnvironment: false, inFile: true, applies: 'command' }
       ] })
     };
@@ -472,6 +474,17 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     await page.selectOption('[data-instance="main"] [data-field="bass_swell"]', '1');
     await page.waitForFunction(() => !document.querySelector('.instance.busy'));
     expect(visualizer.change.lastCall.args).to.deep.equal(['main', { bars: { bass_swell: 1 } }, { restricted: true }]);
+    // The card follows its own change though the select has the focus, and another's state once the focus is gone
+    const described = await visualizer.describe();
+    const radial = structuredClone(described);
+    Object.assign(radial.instances[0].look, { module: 'radial', palette: { source: 'wallpaper', pick: 'vivid' } });
+    visualizer.describe.resolves(radial);
+    await page.focus('[data-instance="main"] [data-setting="module"]');
+    await page.selectOption('[data-instance="main"] [data-setting="module"]', 'radial');
+    await page.waitForFunction(() => document.querySelector('[data-instance="main"] .instance-engine').textContent === 'radial');
+    visualizer.describe.resolves(described);
+    await page.selectOption('[data-instance="main"] [data-setting="module"]', 'bars');
+    await page.waitForFunction(() => document.querySelector('[data-instance="main"] .instance-engine').textContent === 'bars');
     // The sleeve page's fields in their groups: one the installed sleeve lacks is disabled, saying why; a pick sends
     // the changes the service gave for it
     expect(await page.$$eval('.instance[data-instance="page"] .style-fields summary', items => items.map(item => item.textContent)))
@@ -510,6 +523,19 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     page = await open('/config');
     await page.waitForSelector('[data-key="display.order"]');
     expect(await page.getAttribute('[data-key="sources.pexels.api_key"]', 'placeholder')).to.equal('set (type to replace)');
+    await within('closing a page', page.close());
+
+    // A reset keeps the edits of the other settings, and drops its own
+    page = await open('/config');
+    await page.waitForSelector('[data-key="library.trash_days"]');
+    await page.fill('[data-key="library.trash_days"]', '5');
+    await page.check('[data-key="library.watch_imports"]');
+    settings.reset = sinon.stub().callsFake(() => settings.describe());
+    await page.click('.config-row:has([data-key="library.watch_imports"]) button');
+    await page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('back to its default'));
+    expect(await page.inputValue('[data-key="library.trash_days"]')).to.equal('5');
+    expect(await page.isChecked('[data-key="library.watch_imports"]')).to.equal(false);
+    expect(await page.textContent('#pending')).to.equal('1 change: library.trash_days');
     await within('closing a page', page.close());
 
     page = await open('/search');

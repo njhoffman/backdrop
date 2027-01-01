@@ -50,10 +50,14 @@ function options(select, values, current) {
 
 async function change(instance, changes, busy) {
   const result = await act(() => post('/api/visualizer/live', { instance, changes }), busy);
-  if (result) render(result.visualizer);
+  if (result) render(result.visualizer, instance);
 }
 
-function render(next) {
+// Cards not drawn for the last state, since a control in them had the focus
+const stale = new Set();
+
+// changed: the instance whose own change next answers, drawn whatever has the focus
+function render(next, changed = null) {
   view = next;
   $('#stopped').hidden = next.running;
   const error = $('#error');
@@ -87,7 +91,12 @@ function render(next) {
   for (const instance of next.instances) {
     seen.add(instance.name);
     const card = cards.get(instance.name) ?? addCard(instance.name);
-    if (card !== editing) renderCard(card, instance, next);
+    if (card !== editing || instance.name === changed) {
+      stale.delete(card);
+      renderCard(card, instance, next);
+    } else {
+      stale.add(card);
+    }
   }
   for (const [name, card] of cards) {
     if (seen.has(name)) continue;
@@ -101,6 +110,10 @@ function addCard(name) {
   card.dataset.instance = name;
   for (const radio of card.querySelectorAll('input[type="radio"]')) radio.name = `source-${name}`;
   bindCard(card);
+  // Drawn once the focus leaves it for another part of the page
+  card.addEventListener('focusout', event => {
+    if (stale.has(card) && !card.contains(event.relatedTarget)) setTimeout(() => view && render(view));
+  });
   $('#instances').append(card);
   cards.set(name, card);
   return card;

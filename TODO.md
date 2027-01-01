@@ -337,11 +337,11 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
       again: everything or nothing, since the page was added. Reproduced in Chrome. Fix: `() =>
       updateButtons()`. Test: `pages.browser.test.js:430` checks only the button's text; assert it is enabled,
       click it and check the ids.
-- [ ] **Config page: Reset on one setting discards every other unsaved edit.** (p2) [bug] (added 2026-12-31) The reset handler renders the whole form again from the answer, without a message.
+- [x] **Config page: Reset on one setting discards every other unsaved edit.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 19:31) The reset handler renders the whole form again from the answer, without a message.
       `share/web/config.js:147`. Reproduced: an edited `library.trash_days` went back when `display.order` was
       reset. Fix: put the pending values back after the render, or replace only that row; a `beforeunload`
       warning while edits are pending fits here too.
-- [ ] **Visualizer page: a card does not follow your own change.** (p2) [bug] (added 2026-12-31) `render()` skips the card holding the focused select or radio, which is the one just used.
+- [x] **Visualizer page: a card does not follow your own change.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 19:31) `render()` skips the card holding the focused select or radio, which is the one just used.
       `share/web/visualizer.js:84`. "From the wallpaper" leaves the pick list hidden; bars to radial leaves the
       bars title and fields until a later snapshot. Reproduced. Fix: always render the card whose own change was
       answered, skip it only for other snapshots, and redraw on `focusout`. Test: the source radio and the
@@ -414,32 +414,32 @@ ratings with it. Media is not synced: either machine can fetch and encode again.
       in the payload and rank it below any rating a person gave, or leave it out of the log and skip it when the
       log has ratings for that sha256. Decide: defaults backfilled by schema v15 cannot be told apart for
       certain. Test through the real `Importer`, both orders, for a skip and a 3.
-- [ ] **A sync that moves a file but cannot save its path orphans the item.** (p2) [bug] (added 2026-12-31) `follow()` moves, then calls `updateMedia`; if that throws, the row names the old path for good.
+- [x] **A sync that moves a file but cannot save its path orphans the item.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 19:31) `follow()` moves, then calls `updateMedia`; if that throws, the row names the old path for good.
       `src/services/SyncService.js:254`. Reproduced with "database is locked"; the next sync tries the old path
       and fails again. `RatingService.moveAndCommit` moves the file back. Fix: share that, and adopt a file
       already at the target when the source is gone.
-- [ ] **A failing offload upload is retried in a tight loop.** (p2) [bug] (added 2026-12-31) An rsync error outside the connection codes keeps the host and puts the job back at the front, which starts at once.
+- [x] **A failing offload upload is retried in a tight loop.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 19:31) An rsync error outside the connection codes keeps the host and puts the job back at the front, which starts at once.
       `src/offload/RemoteEncoder.js:215`, `src/display/daemon/Bounce.js:168`, `Smooth.js:287`. rsync's 11 (disk
       full there) gave 66 uploads in 0.5 s with a fake (Bounce run, Smooth read); it also blocks every other
       encode. Keep the deliberate retry for a source moved mid-upload (23, 24). Fix: requeue at once only when
       the path changed, else drop the host until its next check or give up after 2-3.
-- [ ] **A silent sync client blocks all syncing on the peer.** (p2) [risk] (added 2026-12-31) `serve()` holds `sync.lock` and waits for the client with no time limit.
+- [x] **A silent sync client blocks all syncing on the peer.** (p2) [risk] (added 2026-12-31) (done 2026-12-31 19:31) `serve()` holds `sync.lock` and waits for the client with no time limit.
       `src/services/SyncService.js:111-140`. A laptop suspended there leaves a live process holding the lock:
       the peer's own syncs return busy and clients hear "a sync is running there". Lock reproduced; how soon
       sshd notices is unchecked. Fix: `EXCHANGE_TIMEOUT_MS` on both reads. Test: a client that sends only its
       hello.
-- [ ] **Sync downloads the same unusable items in full every night.** (p2) [bug] (added 2026-12-31) A kept item whose file fails the size check is tried again after 24 h, for ever.
+- [x] **Sync downloads the same unusable items in full every night.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 19:31) A kept item whose file fails the size check is tried again after 24 h, for ever.
       `DOWNLOAD_RETRY_MS` in `src/services/SyncService.js:25`, the check at
       `src/commands/DownloadCommand.js:266`. Minerva's log has #537, #587, #744 and #833 (Pexels videos listed
       as 2560x1440) fetched and refused each night from 2026-12-27 to 12-30. Fix: remember the variant refused
       for its real size and skip it until the monitors or `allow_upscale` change; try the next larger variant;
       show such items in `sync status`. Find out why the listed and probed sizes differ.
-- [ ] **Sync holds kept downloads back without telling anyone.** (p2) [feature] (added 2026-12-31) Below `sync.min_free_gb` kept items wait, and only the log says so, every 5 minutes.
+- [x] **Sync holds kept downloads back without telling anyone.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 19:31) Below `sync.min_free_gb` kept items wait, and only the log says so, every 5 minutes.
       `downloadAllowance` in `src/services/SyncService.js:78`. On minerva it lasted from 2026-12-12 to 12-27:
       4,154 identical warnings and nothing in `sync status` or doctor. Fix: put the reason and the number
       waiting into `sync-status.json`, show them in `sync status` and doctor (which has no sync check; add a
       failed or old last sync), notify once, and log only when it starts and ends.
-- [ ] **One rate limit holds back kept items nobody tried for a day.** (p3) [bug] (added 2026-12-31) A 429 ends the run at the first item, but `fetchKept` marks the whole batch as failed for 24 h.
+- [x] **One rate limit holds back kept items nobody tried for a day.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 19:31) A 429 ends the run at the first item, but `fetchKept` marks the whole batch as failed for 24 h.
       `src/services/SyncService.js:300`, `DownloadCommand.js:223`. 1 tried, 5 held (reproduced); an internet
       outage does the same (traced). Fix: mark only items the summary names as refused, short or without a
       variant; a short wait for a 429 or a connection error.

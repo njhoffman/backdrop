@@ -146,7 +146,10 @@ function row(field) {
   reset.hidden = !field.inFile || Boolean(field.readOnly);
   reset.addEventListener('click', () => act(async () => {
     const result = await request('DELETE', `/api/config/${encodeURIComponent(field.key)}`);
+    // The other settings' edits, not saved yet, stay
+    const edits = pendingEdits().filter(edit => edit.key !== field.key);
     render(result.config);
+    restoreEdits(edits);
     toast(`${field.key} is back to its default; it applies ${APPLIES[field.applies].replace('applies ', '')}`);
   }));
   control.addEventListener('input', updateSavebar);
@@ -179,8 +182,28 @@ function changes() {
   return result;
 }
 
+const pendingKeys = () => [...Object.keys(changes()), ...Object.keys(yamlChanges())];
+
+// What the changed controls hold, to put back after the form is drawn again
+function pendingEdits() {
+  return pendingKeys().map(key => {
+    const control = document.querySelector(`[data-key="${key}"]`);
+    return { key, value: control.value, checked: control.checked };
+  });
+}
+
+function restoreEdits(edits) {
+  for (const { key, value, checked } of edits) {
+    const control = document.querySelector(`[data-key="${key}"]`);
+    if (!control) continue;
+    if (control.type === 'checkbox') control.checked = checked;
+    else control.value = value;
+  }
+  updateSavebar();
+}
+
 function updateSavebar() {
-  const pending = [...Object.keys(changes()), ...Object.keys(yamlChanges())];
+  const pending = pendingKeys();
   $('#savebar').hidden = !pending.length;
   $('#pending').textContent = pending.length === 1 ? `1 change: ${pending[0]}` : `${pending.length} changes`;
   for (const control of document.querySelectorAll('[data-key]')) {
@@ -203,6 +226,10 @@ function bindPage() {
     }, $('#savebar'));
   });
   $('#discard').addEventListener('click', () => render(view));
+  // Leaving the page asks first while edits are not saved
+  window.addEventListener('beforeunload', event => {
+    if (pendingKeys().length) event.preventDefault();
+  });
 }
 
 bindPage();

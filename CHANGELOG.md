@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.126.0] - 2026-12-31
+
+### Added
+
+- `backdrop sync status` and `backdrop doctor` say when kept items wait for the other machine's download: how many, and
+  whether the disk holds them back (`sync.min_free_gb`), which is also notified once. Doctor warns of a sync that failed or
+  has not worked for an hour, too.
+
+### Fixed
+
+- Rating sync: a file moved whose new path could not be saved is moved back, and one an earlier sync left that way is found
+  again; a machine that goes quiet in the middle of a sync no longer blocks the other's.
+- A download smaller than its source lists it is remembered with its real size, so it is not fetched again every night, and
+  the next larger version is tried at once.
+- A rate limit or a lost connection no longer makes sync wait a day with kept items it never tried.
+- An offload host that cannot take a file (a full disk there) is left alone until its next check, instead of being sent the
+  same file over and over.
+- Config page: Reset on one setting keeps the unsaved edits of the others, and leaving the page with unsaved edits asks first.
+- Visualizer page: a card shows your own change at once, such as the other fields of a module just picked.
+
 ## [3.125.0] - 2026-12-31
 
 ### Changed

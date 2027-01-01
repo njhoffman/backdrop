@@ -179,13 +179,27 @@ describe('RemoteEncoder', () => {
     expect(error).to.be.instanceOf(OffloadUnavailable);
     expect(remote.available).to.equal(false);
 
-    // A source moved mid-upload (rsync 23, "some files vanished" 24): back to the queue, the host kept for the rest
-    for (const code of [23, 24]) {
+    // Trouble there with the file in place (rsync 11, a full disk; 23): the host is left alone until its next check,
+    // rather than sent the same item at once again
+    for (const code of [11, 23]) {
       remote = new RemoteEncoder({ config, logger, probe: playable, spawn: host({ upload: code }).spawn });
       await remote.check();
       error = null;
       await remote.reverse(media, target).catch(caught => { error = caught; });
       expect(error).to.be.instanceOf(OffloadUnavailable);
+      expect(remote.available).to.equal(false);
+    }
+
+    // A source moved mid-upload (rsync 23, "some files vanished" 24): not the host's trouble, the queue looks again
+    for (const code of [23, 24]) {
+      const moving = host({ upload: code });
+      remote = new RemoteEncoder({ config, logger, probe: playable, spawn: (file, args, options) => {
+        if (file !== 'ssh') fs.moveSync(media.path, `${media.path}.moved`);
+        return moving.spawn(file, args, options);
+      } });
+      await remote.check();
+      expect(await remote.reverse(media, target)).to.equal(null);
+      await fs.move(`${media.path}.moved`, media.path);
       expect(remote.available).to.equal(true);
     }
 

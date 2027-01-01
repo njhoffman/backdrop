@@ -43,6 +43,30 @@ describe('DownloadCommand', () => {
     expect(await fs.readdir(config.get().paths.inbox)).to.deep.equal([`remote-${id}.mp4`]);
   });
 
+  it('keeps the real size of a variant listed larger than it is, and takes the next larger one, never that one again', async () => {
+    const id = add(1, [variant(1920, 1080), variant(3840, 2160)]);
+    command.probe = async file => ({ kind: 'video', duration: 12, ...((await fs.readFile(file, 'utf8')).endsWith('/1920') ? { width: 1900, height: 1068 } : { width: 3840, height: 2160 }) });
+    expect((await command.download({ total: 1 })).downloaded).to.deep.equal([id]);
+    expect(command.transfer.args.map(args => args[0])).to.deep.equal(['https://example.com/1920', 'https://example.com/3840']);
+    expect(db.getMedia(id).variants[0]).to.include({ width: 1900, height: 1068 });
+
+    const small = add(2, [variant(1920, 1080)]);
+    expect(await command.download({ total: 1 })).to.deep.include({ failed: 1, unreached: [] });
+    expect(await command.download({ total: 1 })).to.include({ failed: 0, skipped: 1 });
+    expect(command.transfer.callCount).to.equal(3);
+    expect(db.getMedia(small).path).to.equal(null);
+  });
+
+  it('names the items a rate limit or a lost connection kept from being tried', async () => {
+    const [first, second] = [add(1), add(2)];
+    command.transfer = sinon.stub().rejects(Object.assign(new Error('slow down'), { status: 429 }));
+    expect((await command.download({ total: 5 })).unreached).to.have.members([first, second]);
+    command.transfer = sinon.stub().rejects(Object.assign(new Error('no route'), { code: 'ENOTFOUND' }));
+    expect((await command.download({ total: 5 })).unreached).to.have.members([first, second]);
+    command.transfer = sinon.stub().rejects(new Error('gone'));
+    expect((await command.download({ total: 5 })).unreached).to.deep.equal([]);
+  });
+
   it('downloads items kept on another machine with kept (rating sync), keeping their status', async () => {
     const kept = add(1);
     db.setStatus(kept, 'kept');

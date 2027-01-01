@@ -47,7 +47,15 @@ export class SyncCommand {
     out.print(`${fmt.bold('This')}     ${result.host}, ${result.entries} changes logged${result.waiting ? `, ${result.waiting} waiting for their item` : ''}`);
     if (!last) out.print(`${fmt.bold('Last')}     ${fmt.dim('never')}`);
     else if (last.ok) out.print(`${fmt.bold('Last')}     ${last.at}: ${last.received} received, ${last.sent} sent, ${last.downloaded ?? 0} downloaded`);
-    else out.print(`${fmt.bold('Last')}     ${last.at}: failed, ${last.error}`);
+    else out.print(`${fmt.bold('Last')}     ${last.at}: failed, ${last.error}${last.last_ok ? fmt.dim(` (the last that worked: ${last.last_ok})`) : ''}`);
+    const kept = last?.kept;
+    if (kept?.missing) {
+      const parts = [
+        kept.held && fmt.yellow(`held back: ${kept.held.free_gb} GB free, sync.min_free_gb is ${kept.held.min_free_gb}`),
+        kept.failed && `${kept.failed} tried again within a day (no version big enough here, or a failed download)`
+      ].filter(Boolean);
+      out.print(`${fmt.bold('Kept')}     ${kept.missing} without a file here${parts.length ? `; ${parts.join('; ')}` : ''}`);
+    }
     return result;
   }
 }

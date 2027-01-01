@@ -103,6 +103,29 @@ describe('DoctorCommand', () => {
     expect(byName(checks, 'audio role')).to.include({ status: 'ok', detail: 'held as server (backdrop audio hold auto lets the music decide)' });
   });
 
+  it('says how the last rating sync went, and that kept items wait for the disk', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'backdrop-sync-'));
+    try {
+      config = makeConfig({ 'sources.pexels.api_key': 'key', 'visualizer.enabled': false, 'sync.peer': 'desk', 'paths.runtime': root });
+      const checks = async last => {
+        if (last) fs.writeJsonSync(path.join(root, 'sync-status.json'), last);
+        return (await doctor().check()).checks;
+      };
+      expect(byName(await checks(), 'rating sync')).to.include({ status: 'ok' });
+      const now = new Date().toISOString();
+      let found = await checks({ ok: true, at: now, kept: { missing: 7, failed: 0, held: { reason: 'disk', free_gb: 3.2, min_free_gb: 10 } } });
+      expect(byName(found, 'rating sync').status).to.equal('ok');
+      expect(byName(found, 'kept items')).to.include({ status: 'warn', detail: '7 kept elsewhere wait: 3.2 GB free, sync.min_free_gb is 10' });
+      found = await checks({ ok: true, at: new Date(Date.now() - 2 * 3600_000).toISOString(), kept: { missing: 0, failed: 0, held: null } });
+      expect(byName(found, 'rating sync').status).to.equal('warn');
+      expect(byName(found, 'kept items')).to.equal(undefined);
+      found = await checks({ ok: false, at: now, last_ok: null, error: 'no answer' });
+      expect(byName(found, 'rating sync').detail).to.equal('with desk: no answer; none has worked since the login');
+    } finally {
+      fs.removeSync(root);
+    }
+  });
+
   it('finds library files no item names and files in another folder than their status\'s, and with --fix moves them', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'backdrop-strays-'));
     try {

@@ -7,6 +7,7 @@ import { FileLock } from '../utils/fileLock.js';
 import { syncLockPath, syncStatusPath } from '../display/runtimeFiles.js';
 import { applyEntries, applyPending, compactSeen, entriesAfter, markSent, renumberRestored, seenVector } from '../sync/log.js';
 import { syncItem } from '../database/DatabaseManager.js';
+import { notifyError } from '../utils/notify.js';
 
 // Rating sync with another machine (docs/specs/sync.md): `backdrop sync` runs the client, `backdrop sync --serve` the
 // other end over SSH. Both apply what they are sent, then move files to where their status puts them and update their
@@ -26,6 +27,8 @@ const FAILED_SETTING = 'sync.download_failed';
 // When each kept item of the last hour came down, for sync.downloads_per_hour
 const RECENT_SETTING = 'sync.downloads_recent';
 const HOUR_MS = 3600_000;
+// Whether the kept items are held back for the disk, so that it is said once rather than at every sync
+const HELD_SETTING = 'sync.downloads_held';
 
 export function shellQuote(word) {
   return `'${String(word).replace(/'/g, `'\\''`)}'`;
@@ -57,6 +60,12 @@ function lineReader(input) {
     for (const resolve of waiters.splice(0)) resolve(null);
   });
   return {
+    // undefined when nothing comes within ms
+    nextWithin(ms) {
+      let timer;
+      const late = new Promise(resolve => { timer = setTimeout(() => resolve(undefined), ms); });
+      return Promise.race([this.next(), late]).finally(() => clearTimeout(timer));
+    },
     next: () => (queue.length ? Promise.resolve(queue.shift()) : ended ? Promise.resolve(null) : new Promise(resolve => waiters.push(resolve))),
     close: () => lines.close()
   };
@@ -66,8 +75,8 @@ const writeLine = (output, message) => output.write(`${JSON.stringify(message)}\
 
 export class SyncService {
   constructor({ config, database, logger, control = null, download = null, spawn = spawnProcess, ssh = 'ssh', hostname = os.hostname(), timeout = EXCHANGE_TIMEOUT_MS,
-    statfs = folder => fs.promises.statfs(folder), now = Date.now }) {
-    Object.assign(this, { config, database, logger, control, download, spawn, ssh, hostname, timeout, statfs, now });
+    statfs = folder => fs.promises.statfs(folder), now = Date.now, notify = notifyError }) {
+    Object.assign(this, { config, database, logger, control, download, spawn, ssh, hostname, timeout, statfs, now, notify });
   }
 
   // How many kept items this sync may download: at most DOWNLOADS_PER_SYNC, what sync.downloads_per_hour leaves of
@@ -80,10 +89,19 @@ export class SyncService {
       await fs.ensureDir(inbox);
       const disk = await this.statfs(inbox);
       const free = disk.bavail * disk.bsize;
-      if (free < minFree * 1e9) {
-        this.logger.warn('Sync left the kept items for later: the disk is nearly full', { freeGb: Math.round(free / 1e8) / 10, minFreeGb: minFree });
+      const full = free < minFree * 1e9;
+      const said = Boolean(this.database.getSetting(HELD_SETTING, false));
+      if (full !== said) this.database.setSetting(HELD_SETTING, full);
+      if (full) {
+        const freeGb = Math.round(free / 1e8) / 10;
+        this.held = { reason: 'disk', free_gb: freeGb, min_free_gb: minFree };
+        if (!said) {
+          this.logger.warn('Sync leaves the kept items for later: the disk is nearly full', { freeGb, minFreeGb: minFree });
+          await this.notify(`Sync leaves the kept items for later: ${freeGb} GB free, sync.min_free_gb is ${minFree}`, { logger: this.logger });
+        }
         return 0;
       }
+      if (said) this.logger.info('Sync downloads kept items again: the disk has room');
     }
     if (!(perHour > 0)) return DOWNLOADS_PER_SYNC;
     const recent = this.recentDownloads();
@@ -119,7 +137,7 @@ export class SyncService {
     // One sync at a time here, this machine's own included: the client tries again at its next turn
     const lock = new FileLock(syncLockPath(this.runtimeDir));
     try {
-      const hello = await reader.next();
+      const hello = await reader.nextWithin(this.timeout);
       if (hello?.type !== 'hello' || hello.protocol !== SYNC_PROTOCOL) {
         writeLine(output, { type: 'error', error: `Sync protocol ${SYNC_PROTOCOL} expected, not ${hello?.protocol ?? 'none'}` });
         return { applied: 0 };
@@ -132,7 +150,14 @@ export class SyncService {
       const outgoing = entriesAfter(this.database, hello.seen ?? {});
       markSent(this.database, hello.seen, outgoing);
       writeLine(output, { ...this.hello(), entries: outgoing });
-      const message = await reader.next();
+      // A client that went quiet (its machine suspended) is given up, so this machine's own syncs get the lock again;
+      // it sends its changes at its next sync
+      const message = await reader.nextWithin(this.timeout);
+      if (message === undefined) {
+        this.logger.warn('Sync given up: the other machine went quiet', { peer: hello.name ?? hello.host });
+        writeLine(output, { type: 'error', error: 'no changes came in time' });
+        return { applied: 0 };
+      }
       const entries = message?.type === 'entries' && Array.isArray(message.entries) ? message.entries : [];
       // Stored first, and confirmed at once: the files and playlists follow after, however many there are, so a long
       // first sync never runs past the client's timeout
@@ -161,11 +186,13 @@ export class SyncService {
       result.received += pending.applied;
       result.moved += pending.moved;
       result.downloaded = download ? await this.fetchKept() : 0;
-      await this.writeStatus({ ok: true, at: new Date().toISOString(), ms: Date.now() - started, ...result });
+      const at = new Date().toISOString();
+      await this.writeStatus({ ok: true, at, last_ok: at, ms: Date.now() - started, ...result, kept: this.keptWaiting() });
       this.logger.info('Synced', result);
       return result;
     } catch (error) {
-      await this.writeStatus({ ok: false, at: new Date().toISOString(), peer, error: error.message });
+      const before = await this.status();
+      await this.writeStatus({ ok: false, at: new Date().toISOString(), last_ok: before?.last_ok ?? (before?.ok ? before.at : null), peer, error: error.message, kept: this.keptWaiting() });
       throw error;
     } finally {
       lock.release();
@@ -265,8 +292,7 @@ export class SyncService {
       const target = path.join(folders[media.status], path.basename(from));
       if (managed.has(folder) && folder !== path.resolve(folders[media.status])) {
         try {
-          await fs.move(from, target, { overwrite: false });
-          this.database.updateMedia(media.id, { path: target });
+          await this.moveFile(media, target);
           moved++;
         } catch (error) {
           this.logger.warn('Sync could not move a file', { mediaId: media.id, from, to: target, error: error.message });
@@ -276,6 +302,22 @@ export class SyncService {
       await this.playlists(before, this.database.getMedia(media.id));
     }
     return moved;
+  }
+
+  // Moves an item's file and saves its path, or does neither: a path that cannot be saved moves the file back. A file
+  // already at the target with none where the database says (an earlier sync stopped between the two) is taken as it is.
+  async moveFile(media, target) {
+    const adopted = !await fs.pathExists(media.path) && await fs.pathExists(target) && !this.database.getMediaByPath(target);
+    if (!adopted) await fs.move(media.path, target, { overwrite: false });
+    try {
+      this.database.updateMedia(media.id, { path: target });
+    } catch (error) {
+      if (!adopted) {
+        await fs.move(target, media.path, { overwrite: false })
+          .catch(failure => this.logger.error('Sync could not move a file back', { mediaId: media.id, from: target, to: media.path, error: failure.message }));
+      }
+      throw error;
+    }
   }
 
   async playlists(before, media) {
@@ -292,12 +334,30 @@ export class SyncService {
     }
   }
 
+  // The items whose download failed lately, { id: when }
+  failedLately() {
+    const now = this.now();
+    return Object.fromEntries(Object.entries(this.database.getSetting(FAILED_SETTING, {}) ?? {}).filter(([, at]) => now - at < DOWNLOAD_RETRY_MS));
+  }
+
+  keptMissing() {
+    return this.database.findMedia({ downloaded: false, status: 'kept' }).filter(media => media.source !== 'local');
+  }
+
+  // For the status: the kept items with no file here, how many of them wait a day after a failure, and what holds the
+  // others back ({ reason: 'disk', free_gb, min_free_gb }), or null
+  keptWaiting() {
+    const failed = this.failedLately();
+    const missing = this.keptMissing();
+    return { missing: missing.length, failed: missing.filter(media => failed[media.id]).length, held: missing.length ? this.held ?? null : null };
+  }
+
   // Items kept on the other machine that have no file here: downloaded, then into the library
   async fetchKept() {
     const now = this.now();
-    const failed = Object.fromEntries(Object.entries(this.database.getSetting(FAILED_SETTING, {}) ?? {})
-      .filter(([, at]) => now - at < DOWNLOAD_RETRY_MS));
-    const kept = this.database.findMedia({ downloaded: false, status: 'kept' }).filter(media => media.source !== 'local' && !failed[media.id])
+    const failed = this.failedLately();
+    this.held = null;
+    const kept = this.keptMissing().filter(media => !failed[media.id])
       .sort((a, b) => String(a.status_changed_at).localeCompare(String(b.status_changed_at)) || a.id - b.id);
     if (!kept.length || !this.download) return 0;
     kept.splice(await this.downloadAllowance());
@@ -310,8 +370,10 @@ export class SyncService {
       return 0;
     }
     const downloaded = (summary.downloaded ?? []).map(item => item.id ?? item);
-    // A duplicate is done with: its row went back to new, its rating to the original
-    for (const media of kept) if (!downloaded.includes(media.id) && !(summary.duplicates ?? []).includes(media.id)) failed[media.id] = now;
+    // A duplicate is done with: its row went back to new, its rating to the original. An item the run never got to, or
+    // that only a rate limit or a lost connection stopped (unreached), is tried again at the next sync.
+    const unreached = new Set(summary.unreached ?? []);
+    for (const media of kept) if (!unreached.has(media.id) && !downloaded.includes(media.id) && !(summary.duplicates ?? []).includes(media.id)) failed[media.id] = now;
     this.database.setSetting(FAILED_SETTING, failed);
     this.database.setSetting(RECENT_SETTING, [...this.recentDownloads(), ...downloaded.map(() => now)]);
     // Downloaded into the inbox and appended there: moved to the library, the playlists follow from the inbox path

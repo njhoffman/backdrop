@@ -3,7 +3,7 @@ import { sleeveCommand } from '../visualizer/sleeveVersion.js';
 import { readSleevedHello, SLEEVED_PROTOCOL } from '../visualizer/sleeved.js';
 import { SleeveVisualizer, olderVersion } from '../visualizer/SleeveVisualizer.js';
 import path from 'path';
-import { statePath } from '../display/runtimeFiles.js';
+import { statePath, syncStatusPath } from '../display/runtimeFiles.js';
 import { HANGS_TO_DROP, busyWith, readState } from '../display/state.js';
 import { findOrphans } from '../display/children.js';
 import { I3_MODE } from '../display/daemon/Screensaver.js';
@@ -160,6 +160,7 @@ export class DoctorCommand {
     this.checkConfig(settings, add);
     await this.checkDaemon(settings, add);
     await this.checkAudio(settings, add);
+    await this.checkSync(settings, add);
     await this.checkLibrary(add);
     await this.checkStrays(settings, add, Boolean(options.fix));
     if (options.visualizer) await this.checkVisualizer(settings, add);
@@ -242,6 +243,27 @@ export class DoctorCommand {
       add('audio', 'lyrics tunnel', 'warn', `the way to ${status.peer}'s sleeved is down${why(status.lyricsTunnel)}`, 'it connects again by itself; until then the lyrics pages show this machine\'s sleeved');
     }
     if (status.hold && status.hold !== 'auto') add('audio', 'audio role', 'ok', `held as ${status.hold} (backdrop audio hold auto lets the music decide)`);
+  }
+
+  // The last rating sync: failed, long ago, or leaving kept items for later
+  async checkSync(settings, add) {
+    const { peer, interval_minutes: minutes = 5 } = settings.sync ?? {};
+    if (!peer) return;
+    const last = await fs.readJson(syncStatusPath(settings.paths.runtime)).catch(() => null);
+    if (!last) {
+      add('sync', 'rating sync', 'ok', `with ${peer}, none since the login`);
+      return;
+    }
+    const worked = last.ok ? last.at : last.last_ok ?? null;
+    const age = worked ? Date.now() - new Date(worked).getTime() : null;
+    const said = worked ? `the last that worked was at ${new Date(worked).toLocaleString()}` : 'none has worked since the login';
+    if (!last.ok) add('sync', 'rating sync', 'warn', `with ${peer}: ${last.error}; ${said}`, 'it is tried again at every interval; backdrop sync tries now');
+    else if (age > Math.max(3 * minutes, 60) * 60_000) add('sync', 'rating sync', 'warn', `with ${peer}: ${said}`, 'the daemon syncs while it runs (backdrop start)');
+    else add('sync', 'rating sync', 'ok', `with ${peer}, ${said}`);
+    const { kept } = last;
+    if (kept?.held) {
+      add('sync', 'kept items', 'warn', `${kept.missing} kept elsewhere wait: ${kept.held.free_gb} GB free, sync.min_free_gb is ${kept.held.min_free_gb}`, 'free some space on the disk of the inbox, or lower sync.min_free_gb');
+    }
   }
 
   async checkDaemon(settings, add) {

@@ -214,10 +214,14 @@ export class RemoteEncoder {
     if (signal?.aborted) return null;
     if (upload.code !== 0) {
       const error = upload.stderr.trim().split('\n').at(-1) || `exit ${upload.code}`;
-      // Only a lost connection drops the host: a source moved mid-upload (a rating, rsync's 23 or 24) is this item's
-      // trouble, put back for its queue to try again, with the host kept for the rest
-      if (CONNECTION_LOST.has(upload.code)) this.lost(host, `upload failed: ${error}`);
-      else this.logger.warn('Offload upload failed, the item goes back to its queue', { host: host.name, mediaId: media.id, error });
+      // A source moved mid-upload (a rating, rsync's 23 or 24) is this item's trouble, not the host's: null has its queue
+      // look where the file is now. Anything else (the connection, a full disk there) drops the host until its next
+      // check, since the item would only be sent again at once, over and over.
+      if (!CONNECTION_LOST.has(upload.code) && !await fs.pathExists(media.path)) {
+        this.logger.info('Offload upload failed: the file moved meanwhile', { host: host.name, mediaId: media.id, error });
+        return null;
+      }
+      this.lost(host, `upload failed: ${error}`);
       throw new OffloadUnavailable(`upload to ${host.name} failed`);
     }
 

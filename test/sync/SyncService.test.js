@@ -225,6 +225,60 @@ describe('SyncService', () => {
     expect(download.callCount).to.equal(1);
   });
 
+  it('tries again at the next sync what a rate limit or lost connection kept from being tried', async () => {
+    for (const id of ['6', '7']) charon.database.addRating(charon.database.addMedia({ kind: 'image', source: 'pexels', source_id: id }), 1);
+    const download = sinon.stub().callsFake(async ({ ids }) => ({ downloaded: [], unreached: ids.slice(1) }));
+    await service({ download: async () => ({ download }) }).run();
+    await service({ download: async () => ({ download }) }).run();
+    expect(download.secondCall.args[0].ids).to.deep.equal(download.firstCall.args[0].ids.slice(1));
+  });
+
+  it('says once that the disk holds kept items back, records it, and says when they go on', async () => {
+    charon.database.addRating(charon.database.addMedia({ kind: 'image', source: 'pexels', source_id: '6' }), 1);
+    const notify = sinon.stub().resolves();
+    const logger = { ...silentLogger, warn: sinon.spy(), info: sinon.spy() };
+    const download = sinon.stub().resolves({ downloaded: [] });
+    const options = { download: async () => ({ download }), notify, logger };
+    const full = async () => ({ bavail: 1000, bsize: 4096 });
+    for (let turn = 0; turn < 3; turn++) await service({ ...options, statfs: full }).run();
+    expect(notify.callCount).to.equal(1);
+    expect(logger.warn.callCount).to.equal(1);
+    const status = () => service().status();
+    expect((await status()).kept).to.deep.equal({ missing: 1, failed: 0, held: { reason: 'disk', free_gb: 0, min_free_gb: 10 } });
+    await service(options).run();
+    expect(logger.info.calledWithMatch('the disk has room')).to.equal(true);
+    expect((await status()).kept).to.deep.equal({ missing: 1, failed: 1, held: null });
+  });
+
+  it('moves a file back when its path cannot be saved, and takes one an earlier sync left moved', async () => {
+    const file = path.join(minerva.dir, 'inbox', 'remote-3.mp4');
+    const target = path.join(minerva.dir, 'trash', 'remote-3.mp4');
+    await fs.outputFile(file, 'video');
+    const here = minerva.database.addMedia({ kind: 'video', source: 'pexels', source_id: '3', path: file });
+    charon.database.addRating(charon.database.addMedia({ kind: 'video', source: 'pexels', source_id: '3' }), 0);
+    const locked = sinon.stub(minerva.database, 'updateMedia').throws(new Error('database is locked'));
+    await service().run();
+    expect(await fs.pathExists(file)).to.equal(true);
+    expect(await fs.pathExists(target)).to.equal(false);
+    locked.restore();
+    await fs.move(file, target);
+    await service().run();
+    expect(minerva.database.getMedia(here).path).to.equal(target);
+  });
+
+  it('gives up a client that goes quiet, so that the next one gets the lock', async () => {
+    const quick = new SyncService({ ...charon, logger: silentLogger, hostname: 'charon', timeout: 30 });
+    const input = new PassThrough();
+    const output = new PassThrough();
+    input.write(`${JSON.stringify(service().hello())}\n`);
+    expect(await quick.serve(input, output)).to.deep.equal({ applied: 0 });
+    const said = [];
+    for (let chunk = output.read(); chunk; chunk = output.read()) said.push(chunk.toString());
+    expect(said.join('')).to.include('no changes came in time');
+    expect((await service().run()).ok ?? true).to.equal(true);
+    expect((await quick.serve(new PassThrough(), new PassThrough())).applied).to.equal(0);
+  });
+
   it('says why a sync failed, records it, and runs one at a time', async () => {
     const silent = () => {
       const child = new EventEmitter();
