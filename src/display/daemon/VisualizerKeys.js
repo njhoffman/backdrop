@@ -11,7 +11,7 @@ import { SavedLooks } from './SavedLooks.js';
 // What changes by itself is the one the keys change, with every song or every minute
 const EVERY_KEYS = { R: 'song', M: 1 };
 // How the targets go to the randomizer: [what, the group of presets]; the others have a pace of their own
-const RANDOM_TARGETS = { preset: ['presets', 'visualizer'], lyrics: ['presets', 'lyrics'], glava: ['glava'], styles: ['styles'] };
+const RANDOM_TARGETS = { preset: ['presets', 'all'], glava: ['glava'], styles: ['styles'] };
 const RATINGS = [0, 1, 2, 3];
 const NAME_LENGTH = 44;
 const LABEL_LENGTH = 15;
@@ -182,7 +182,7 @@ export class VisualizerKeys {
       return false;
     }
     // The info label has the rating of the preset alone
-    this.say(`${capital(target.label)} ${name} rated ${ratingWords(rating)}`, { always: !['preset', 'lyrics'].includes(target.id) && !this.panel.isOpen });
+    this.say(`${capital(target.label)} ${name} rated ${ratingWords(rating)}`, { always: target.id !== 'preset' && !this.panel.isOpen });
   }
 
   rateProjectm(monitor, rating) {

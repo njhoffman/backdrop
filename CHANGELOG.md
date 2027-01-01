@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.159.1] - 2027-01-01
+
+### Fixed
+
+- The keys panel has one `preset` for all presets, with lyrics or without. `R` and `M` on `preset` picked only those without lyrics, and set random back to those each time, since the ones
+  with lyrics were a row of their own.
+
 ## [3.159.0] - 2027-01-01
 
 ### Changed

@@ -87,13 +87,11 @@ describe('VisualizerKeys', () => {
     expect((await did('H', { shifted: true, plain: 'h' }))[0]).to.deep.equal(['preset', 'subtle']);
     daemon.visualizers.assignedPresets = { 'DP-2': 'subtle' };
     expect(await did('L', { shifted: true, plain: 'l' })).to.deep.equal([['own', 'DP-2', next]]);
-    // A preset with lyrics goes on to another with them
+    // With lyrics or without, they are one list
     daemon.visualizers.assignedPresets = { 'DP-2': 'lyrics' };
     expect(await did('L', { shifted: true, plain: 'l' })).to.deep.equal([['own', 'DP-2', 'lyrics-only']]);
-    // The ones without lyrics chosen: back to those
-    choose('preset');
-    expect((await did('L', { shifted: true, plain: 'l' }))[0][2]).to.not.match(/^lyrics/);
-    delete stored[TARGET_SETTING];
+    daemon.visualizers.assignedPresets = { 'DP-2': 'party' };
+    expect(await did('L', { shifted: true, plain: 'l' })).to.deep.equal([['own', 'DP-2', 'lyrics']]);
     daemon.visualizers.assignedPresets = { 'DP-2': 'subtle' };
     stored[PRESET_RATINGS] = { [next]: 0 };
     expect((await did('L', { shifted: true, plain: 'l' }))[0][2]).to.not.equal(next);
@@ -129,24 +127,26 @@ describe('VisualizerKeys', () => {
     });
     const rows = () => keys.rowsOn('DP-2').filter(([kind]) => kind === 'target').map(([, label, now, { rating, chosen }]) => `${chosen ? '> ' : ''}${label}: ${now}, ${rating}`);
 
-    it('lists the six with what shows and its rating, and remembers the one chosen', async () => {
-      expect(rows()).to.have.lengthOf(6);
-      expect(rows().slice(0, 2)).to.deep.equal(['preset: none shown, -', '> lyrics preset: lyrics, -']);
-      expect(rows().slice(3)).to.deep.equal(['projectM: a, -', 'styles: as preset, -', 'wallpaper: #7 Sea.jpg, 2 of 3']);
-      expect(rows()[2]).to.match(/^GLava: bars-a \(changed\), -$/);
+    it('lists the five with what shows and its rating, and remembers the one chosen', async () => {
+      expect(rows()).to.have.lengthOf(5);
+      expect(rows()[0]).to.equal('> preset: lyrics, -');
+      expect(rows().slice(2)).to.deep.equal(['projectM: a, -', 'styles: as preset, -', 'wallpaper: #7 Sea.jpg, 2 of 3']);
+      expect(rows()[1]).to.match(/^GLava: bars-a \(changed\), -$/);
       notifications.length = 0;
       await shift('J');
       expect(stored[TARGET_SETTING]).to.match(/^glava:/);
       expect(notifications.at(-1).at(-1)).to.match(/^The keys change: GLava/);
       await shift('K');
       await shift('K');
-      await shift('K');
       expect(stored[TARGET_SETTING]).to.equal('wallpaper');
       // Another GLava visualizer's name after a preset change: still GLava's; one not there at all: the preset shown
       choose('glava:gone');
-      expect(rows()[2]).to.match(/^> GLava/);
+      expect(rows()[1]).to.match(/^> GLava/);
       daemon.infoLabel.presets = [];
-      expect(rows()[1]).to.match(/^> lyrics preset/);
+      expect(rows()[0]).to.match(/^> preset/);
+      // As chosen before 3.159.1, when those with lyrics were apart
+      choose('lyrics');
+      expect(rows()[0]).to.match(/^> preset/);
     });
 
     it('steps and rates GLava\'s presets, in the file of its gallery', async () => {
@@ -169,7 +169,7 @@ describe('VisualizerKeys', () => {
       expect(await shift('L')).to.deep.equal([['styles', { colors: 'neon', lettering: 'plain', words: 'flickering' }]]);
       await did('2');
       expect(stored[STYLE_RATINGS]).to.deep.equal({ 'neon,plain,flickering': 2 });
-      expect(rows()[4]).to.equal('> styles: neon, 2 of 3');
+      expect(rows()[3]).to.equal('> styles: neon, 2 of 3');
       stored[STYLE_RATINGS]['gold,-,sweep'] = 1;
       expect(await shift('L')).to.deep.equal([['styles', { colors: 'gold', lettering: null, words: 'sweep' }]]);
       expect(await shift('L')).to.deep.equal([['styles', { colors: null, lettering: null, words: null }]]);
@@ -199,11 +199,10 @@ describe('VisualizerKeys', () => {
     it('has the one thing the keys change by itself, in place of what did, and stops it', async () => {
       expect(words()).to.deep.equal(['random preset alone, every song, every minute']);
       expect(await shift('O')).to.deep.equal([]);
-      expect(await shift('R')).to.deep.equal([['random', 'from', 'visualizer'], ['random', 'presets', 'song']]);
+      expect(await shift('R')).to.deep.equal([['random', 'from', 'all'], ['random', 'presets', 'song']]);
       expect(words()[1]).to.equal('stop the random presets every song');
-      choose('lyrics');
-      expect(await shift('M')).to.deep.equal([['random', 'from', 'lyrics'], ['random', 'presets', 1]]);
-      expect(words()[1]).to.equal('stop the random lyrics presets every minute');
+      expect(await shift('M')).to.deep.equal([['random', 'from', 'all'], ['random', 'presets', 1]]);
+      expect(words()[1]).to.equal('stop the random presets every minute');
       daemon.visualizers.settings.preset = 'lyrics';
       daemon.styles = { picked: {} };
       choose('styles');
@@ -230,7 +229,7 @@ describe('VisualizerKeys', () => {
       await daemon.randomizer.set('styles', 1);
       expect(chosen(), 'as often or not, still styles').to.equal('projectm');
       await daemon.randomizer.set('presets', 'song');
-      expect(chosen(), 'the preset shown').to.equal('lyrics');
+      expect(chosen(), 'the preset shown').to.equal('preset');
       await daemon.randomizer.set('styles', 'song');
       await shift('O');
       expect(chosen(), 'stopped, they stay').to.equal('styles');
@@ -238,7 +237,7 @@ describe('VisualizerKeys', () => {
 
     it('is for the presets of a monitor with its own alone, and O stops those too', async () => {
       daemon.visualizers.assignedPresets = { 'DP-2': 'subtle' };
-      expect(await shift('R')).to.deep.equal([['random', 'from', 'visualizer'], ['random', 'presets', 'song', 'DP-2']]);
+      expect(await shift('R')).to.deep.equal([['random', 'from', 'all'], ['random', 'presets', 'song', 'DP-2']]);
       expect(await shift('O')).to.deep.equal([['random', 'presets', 'off', 'DP-2']]);
       expect(daemon.randomizer.modes.monitors).to.deep.equal({});
     });

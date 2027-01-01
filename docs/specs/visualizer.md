@@ -644,7 +644,7 @@ projectM preset (0 skips it for good). `R` and `M` have
 what the keys change, and nothing else, change by itself with every song or every minute, and `O` stops that. ProjectM and the wallpaper change at their own pace, so those two do nothing there. `F1` turns the info label off and on again (always, or as it was last), kept in the config file. The panel says what is random and how often. Letters take Shift, so that none is hit by chance. A monitor with a
 preset of its own changes alone. What a key did is on the info label, or in a notification without one.
 
-What the keys change is one of these there: the preset (without lyrics), the lyrics preset, the GLava preset (one for each GLava visualizer shown), the projectM
+What the keys change is one of these there: the preset (with lyrics or without, as one list), the GLava preset (one for each GLava visualizer shown), the projectM
 preset, the styles (through the sets, the combinations rated and the preset's own) and the wallpaper, whose 0 moves it to the trash as `backdrop skip` does
 (`backdrop undo` brings it back). The panel lists them with what shows, your rating and the one chosen marked. By default they change what is random, so that
 a rating is for what just came up. A choice made with `J` and `K` holds (the setting `keys_target`) until something else is made random. With nothing random, or where

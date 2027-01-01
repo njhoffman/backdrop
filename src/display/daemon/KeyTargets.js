@@ -1,7 +1,7 @@
 import { nearestPreset, presetChanges, presetOf } from '../../visualizer/galleryPresets.js';
 import { rateLook, ratingsOf } from '../../visualizer/lookRatings.js';
 import { stepRated } from '../../visualizer/presetRatings.js';
-import { instanceLook, lookInstances, presetKind, presetsOf } from '../../visualizer/settings.js';
+import { instanceLook, lookInstances, presetsOf } from '../../visualizer/settings.js';
 import { STYLE_KINDS, setOf, styleName, styleNames, styleWords, stylesNamed } from '../../visualizer/styles.js';
 import { DisplayService } from '../../services/DisplayService.js';
 import { RatingService } from '../../services/RatingService.js';
@@ -12,7 +12,7 @@ const AS_PRESET = 'as preset';
 
 const kindOf = id => id.split(':')[0];
 
-// What H and L step through and 0 to 3 rate on a monitor, for a Daemon (passed in): its backdrop presets, those with lyrics,
+// What H and L step through and 0 to 3 rate on a monitor, for a Daemon (passed in): its backdrop presets,
 // each GLava visualizer's preset, the projectM preset, the styles of the lyric text as one and the wallpaper. J and K choose among those there.
 export class KeyTargets {
   constructor(daemon, { rating, display } = {}) {
@@ -45,7 +45,7 @@ export class KeyTargets {
     const glava = shown.filter(item => item.engine === 'glava');
     const lyrics = shown.some(item => item.engine === 'sleeve' && instanceLook(section, options, item.name).sleeve?.lyrics_area !== 'none');
     return [
-      this.presets(monitor, 'visualizer'), this.presets(monitor, 'lyrics'),
+      this.presets(monitor),
       ...(daemon.infoLabel?.presets?.length ? glava.map(item => this.glava(monitor, item.name, { section, options, alone: glava.length === 1 })) : []),
       ...this.projectm(monitor),
       ...(lyrics && daemon.styles ? [this.styles()] : []),
@@ -83,19 +83,18 @@ export class KeyTargets {
     return name;
   }
 
-  presets(monitor, group) {
+  presets(monitor) {
     const { daemon } = this;
     const settings = daemon.config.get();
-    const { own, preset } = this.shownOn(monitor);
-    const now = preset && presetKind(settings.visualizer, preset) === group ? preset : null;
+    const { own, preset: now } = this.shownOn(monitor);
     const ratings = ratingsOf(daemon.database, 'preset');
     return {
-      id: group === 'lyrics' ? 'lyrics' : 'preset', label: group === 'lyrics' ? 'lyrics preset' : 'preset', now, rating: ratings[now] ?? null,
+      id: 'preset', label: 'preset', now, rating: ratings[now] ?? null,
       rate: rating => this.rated('preset', now, rating),
       step: async delta => {
         const reserved = reservedPresets(settings, Boolean(daemon.screensaver?.active));
         const names = Object.entries(presetsOf(settings.visualizer))
-          .filter(([name, item]) => !reserved.includes(name) && item.visible !== false && presetKind(settings.visualizer, name) === group).map(([name]) => name);
+          .filter(([name, item]) => !reserved.includes(name) && item.visible !== false).map(([name]) => name);
         const name = stepRated(names, now, delta, ratings);
         if (!name) return false;
         if (own) await daemon.visualizers.setMonitorPreset(monitor, name);
