@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.144.1] - 2027-01-01
+
+### Fixed
+
+- The log says what a cover's level was set to; the value was lost.
+
 ## [3.144.0] - 2027-01-01
 
 ### Added

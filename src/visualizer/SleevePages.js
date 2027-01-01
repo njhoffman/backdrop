@@ -89,7 +89,7 @@ export class SleevePages {
     const level = this.levelOf(sleeve);
     if (JSON.stringify(level) === JSON.stringify(before)) return;
     entry.coverLevel = level;
-    this.manager.logger.info('Visualizer cover level', { monitor: entry.monitor.name, instance: entry.instance.name, level });
+    this.manager.logger.info('Visualizer cover level', { monitor: entry.monitor.name, instance: entry.instance.name, style: level });
     this.display(entry, { look: { style: { ...this.ownStyle(sleeve, before), ...level } } });
   }
 
