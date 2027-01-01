@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import { lyricStyles } from '../helpers/styles.js';
 import { lyricLookChanges, lyricLooks } from '../../src/visualizer/lyricLooks.js';
-import { lookInstances, presetKind } from '../../src/visualizer/settings.js';
+import { lookInstances } from '../../src/visualizer/settings.js';
 import YAML from 'yaml';
 import { EventEmitter } from 'events';
 import fs from 'fs-extra';
@@ -1246,6 +1246,7 @@ describe('MenuCommand', () => {
         if (!change.refuse) vis.live = { ...vis.live, [instance]: { ...(vis.live[instance] ?? {}), ...changes } };
       }
       if (change.styles) vis.styles = { changes: null, picked: change.styles === 'random' ? { colors: 'auto' } : Object.fromEntries(Object.entries({ ...vis.styles?.picked, ...change.styles }).filter(([, name]) => name)) };
+      if (change.background !== undefined) vis.background = change.background;
       if (change.visualizer_reset) vis.live = {};
       if (change.preset !== undefined) vis.preset = change.preset;
       if (change.monitor_preset) {
@@ -1296,9 +1297,9 @@ describe('MenuCommand', () => {
       await open().open();
       const [main, customize] = [shown[1], shown[2]];
       expect(main).to.include({ prompt: 'visualizer', title: 'visualizer' });
-      expect(captions(main)).to.deep.equal(['on', 'load preset', 'randomize', 'auto preset', 'reset preset', 'save preset', 'save auto', 'customize', 'monitors']);
+      expect(captions(main)).to.deep.equal(['on', 'load preset', 'background', 'randomize', 'auto preset', 'reset preset', 'save preset', 'save auto', 'customize', 'monitors']);
       // The preset in force and the automatic one under their labels
-      expect(main.entries.map(entry => entry.detail)).to.deep.equal(['visualizer', 'none', 'off', 'off', undefined, undefined, undefined, undefined, 'DP-1 as all, HDMI-1 as all']);
+      expect(main.entries.map(entry => entry.detail)).to.deep.equal(['visualizer', 'none', 'as preset', 'off', 'off', undefined, undefined, undefined, undefined, 'DP-1 as all, HDMI-1 as all']);
       // Nothing changed: nothing to reset or save; no preset: no rule to save
       expect(main.entries.filter(entry => entry.disabled).map(entry => entry.caption ?? entry.label)).to.deep.equal(['reset preset', 'save preset', 'save auto']);
       expect(main.status).to.deep.equal(['preset  <b>none</b>']);
@@ -1815,6 +1816,24 @@ describe('MenuCommand', () => {
       expect(requests).to.deep.equal([]);
     });
 
+    it('picks a background for every preset, rates the one highlighted and takes it off again', async () => {
+      picks = ['background ▸', 'cover-swirl', { inspectOn: 'projectm', key: '3' }, 'as preset', null, null];
+      const view = async menu => {
+        const pick = picks[0];
+        if (!pick?.inspectOn) return command.view(menu);
+        picks.shift();
+        shown.push(menu);
+        return { key: pick.key, index: menu.entries.findIndex(entry => entry.label === pick.inspectOn) };
+      };
+      await open({ view }).open({ page: 'visualizer' });
+      const grids = shown.filter(menu => menu.prompt === 'background');
+      expect(grids[0].entries.map(entry => entry.label)).to.include.members(['random', 'randomize', 'as preset', 'wallpaper', 'artist-flow', 'projectm']);
+      expect(entryOf(grids[1], 'cover-swirl').active).to.equal(true);
+      expect(entryOf(grids[2], 'projectm').caption).to.equal('projectm ★★★');
+      expect(requests).to.deep.equal([{ background: 'cover-swirl' }, { background: null }]);
+      expect(db.getSetting('background_ratings', null)).to.deep.equal({ projectm: 3 });
+    });
+
     it('has a page with everything that can change by itself, and the presets on a monitor\'s page', async () => {
       let random = { presets: 'song', monitors: { 'HDMI-1': 5 } };
       display.control.state = sinon.stub().callsFake(async () => ({ monitors, visualizer: vis, random }));
@@ -1823,7 +1842,7 @@ describe('MenuCommand', () => {
       expect(entryOf(shown[0], 'randomize ▸')).to.include({ detail: 'presets', active: true });
       const pages = shown.filter(menu => menu.prompt === 'randomize');
       expect(pages[0].entries.map(entry => [entry.label, entry.detail, entry.active])).to.deep.equal([
-        ['presets', 'every song', true], ['GLava presets', 'off', false], ['styles', 'off', false]
+        ['presets', 'every song', true], ['GLava presets', 'off', false], ['styles', 'off', false], ['backgrounds', 'off', false]
       ]);
       expect(pages[0].message).to.include('HDMI-1: presets every 5 minutes');
       expect(entryOf(shown.find(menu => menu.prompt === 'HDMI-1'), 'randomize preset')).to.include({ detail: 'every 5 minutes', active: true });

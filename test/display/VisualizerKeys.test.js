@@ -131,6 +131,20 @@ describe('VisualizerKeys', () => {
     });
     const rows = () => keys.rowsOn('DP-2').filter(([kind]) => kind === 'target').map(([, label, now, { rating, chosen }]) => `${chosen ? '> ' : ''}${label}: ${now}, ${rating}`);
 
+    it('steps and rates the background, and has it change by itself', async () => {
+      let background = null;
+      daemon.backgrounds = { get picked() { return background; }, names: async () => ['wallpaper', 'cover-flow'], pick: async name => { calls.push(['background', name]); background = name; return name; } };
+      choose('backgrounds');
+      expect(rows()).to.include('> background: as preset, -');
+      expect(await did('3')).to.deep.equal([]);
+      expect(await shift('L')).to.deep.equal([['background', 'wallpaper']]);
+      expect(await shift('L')).to.deep.equal([['background', 'cover-flow']]);
+      await did('3');
+      expect(rows()).to.include('> background: cover-flow, 3 of 3');
+      expect(await shift('L')).to.deep.equal([['background', null]]);
+      expect(await shift('R')).to.deep.equal([['random', 'backgrounds', 'song']]);
+    });
+
     it('lists the five with what shows and its rating, and remembers the one chosen', async () => {
       expect(rows()).to.have.lengthOf(5);
       expect(rows()[0]).to.equal('> preset: lyrics, -');

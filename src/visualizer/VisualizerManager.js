@@ -12,6 +12,7 @@ import { presetAnalysis, presetInfo, presetName } from './presetInfo.js';
 import fs from 'node:fs';
 import { projectmPresetPath, REDEALS } from './ProjectmVisualizer.js';
 import { SleevedWatcher } from './sleeved.js';
+import { stylesIn } from './styles.js';
 import { SleevePages, changedLook, droppedLook, lostStartOption, pictureOf, styleChange } from './SleevePages.js';
 import { withoutText } from './lyricText.js';
 import { deepMerge, defaultPipe, fileLook, layoutFor, liveTarget, lookInstances, lookOf, lookOfInstance, lookOn, presetsOf, resolveGeometry, visualizerSettings } from './settings.js';
@@ -320,6 +321,7 @@ export class VisualizerManager {
     this.live = {};
     // The picked styles of the lyric text as changes for every page (styles.js), or null; daemon/Styles.js keeps them
     this.styles = null;
+    this.background = null;
     this.prepared = false;
     this.audio = { watcher: null, playing: null };
     // Whether sleeved says a song plays, from its playback messages: in silence (only_while_playing) sleeve stays
@@ -759,8 +761,16 @@ export class VisualizerManager {
 
   // Whether styles check out with the config as it is
   takesStyles(styles) {
+    return this.takes({ styles });
+  }
+
+  takesBackground(background) {
+    return this.takes({ styles: { background } });
+  }
+
+  takes(options) {
     try {
-      visualizerSettings(this.config.get().visualizer, { ...this.settingsOptions(), styles });
+      visualizerSettings(this.config.get().visualizer, { ...this.settingsOptions(), ...options });
       return true;
     } catch {
       return false;
@@ -769,9 +779,18 @@ export class VisualizerManager {
 
   // Lays picked styles over every page (styles: changes, null for the presets' own), with the live changes left beside them (live).
   // Refused as setLive refuses, leaving everything as it was.
-  async setStyles(styles, live = this.live) {
-    const before = { styles: this.styles, live: this.live };
-    this.styles = styles;
+  setStyles(styles, live = this.live) {
+    return this.setOver({ styles }, live);
+  }
+
+  // The same for the background picked (backgrounds.js): its name, or null for the presets' own
+  setBackground(background, live = this.live) {
+    return this.setOver({ background }, live);
+  }
+
+  async setOver(picked, live) {
+    const before = { styles: this.styles, background: this.background, live: this.live };
+    Object.assign(this, picked);
     try {
       const next = this.relayed(visualizerSettings(this.config.get().visualizer, this.settingsOptions(live)));
       this.live = live;
@@ -817,7 +836,12 @@ export class VisualizerManager {
     const auto = this.autoMonitorPresets ?? {};
     const monitors = Object.keys(auto).length ? { ...auto, ...(this.monitorPresetsHeld ? {} : this.assignedPresets) }
       : this.monitorPresetsHeld ? {} : this.monitorPresets;
-    return { live, ...(this.styles ? { styles: this.styles } : {}), ...(this.presetOverride === undefined ? {} : { preset: this.presetOverride }), ...(monitors === undefined ? {} : { monitorPresets: monitors }) };
+    return { live, ...this.picked, ...(this.presetOverride === undefined ? {} : { preset: this.presetOverride }), ...(monitors === undefined ? {} : { monitorPresets: monitors }) };
+  }
+
+  // What is picked apart from the presets, as visualizerSettings takes it
+  get picked() {
+    return stylesIn({ styles: { changes: this.styles }, background: this.background });
   }
 
   // The monitors given their own preset: by setMonitorPreset, else visualizer.monitor_presets
@@ -2522,6 +2546,8 @@ export class VisualizerManager {
       musicDims: this.musicDims,
       // The visualizer menu's changes, by instance
       live: this.live,
+      // The background picked over the presets, or null
+      background: this.background,
       // The version the followed sleeved gave (a relay server's), which the menu and web page gate options by too
       sleevedVersion: this.sleevedVersion,
       // The relay server's sleeved socket the pages follow, null for this machine's, so doctor asks the right one

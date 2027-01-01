@@ -144,7 +144,7 @@ Categories: risk cleanup contract security ux robustness
       at 100 darkened it to 0.05. Fix: milkglass measures its own frames (a small mipmap of its texture, a few times a second) and eases its level toward a
       target backdrop sends (`even BRIGHTNESS COLOR STRENGTH`), which also follows presets that change with the music; `presetLevel` then only serves
       an older one.
-- [ ] **Terminal opacity that follows the wallpaper.** (p3) [idea] (added 2027-01-01) Alacritty could go more opaque over a bright wallpaper, by the item's
+- [ ] **Terminal opacity that follows the wallpaper.** (p3) [feature] (added 2027-01-01) Alacritty could go more opaque over a bright wallpaper, by the item's
       measured brightness (`measures`). Rewriting `picom.conf` opacity rules means a picom reload per change, while `alacritty msg config window.opacity=N` or
       `_NET_WM_WINDOW_OPACITY` (which picom honors) changes it live without touching the file.
 - [x] **A purged local import cannot be brought back by importing it again.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 16:14) The item keeps its sha256, so the import only records a duplicate.
@@ -281,7 +281,7 @@ Categories: risk cleanup contract security ux robustness
 - [x] **One veil over whatever is the background.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 12:13) `display.veil`: off, light, medium or strong, each the most the bright end of the background may
       show, so a bright one is subdued and a dark one comes through as it is, with a few tints. Worked out from the wallpaper, cover, artist picture or projectM preset showing and applied inside
       it (mpv, sleeve's cover, milkglass), so lyrics and visualizers are never under it. Takes the place of `display.even_out` and of sleeve's worked-out backgrounds (`VEIL_KINDS`).
-- [ ] **The background as a choice of its own.** (p2) [feature] (added 2027-01-01) Wallpaper, each cover look, each artist look and projectM in one list (now split between the veil menu, `wallpaper: false` and
+- [x] **The background as a choice of its own.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 12:44) Wallpaper, each cover look, each artist look and projectM in one list (now split between the veil menu, `wallpaper: false` and
       instances), swappable on any preset and random like GLava's presets and the styles.
 - [x] **Presets as arrangements only.** (p2) [feature] (added 2027-01-01) (done 2027-01-01 12:21) 103 built-in presets come to 35: those differing in cover look, colors, lettering or visualization go, their names still working
       unlisted with the look they had. One list grouped by arrangement, no lyrics and visualizer-only groups, no `random from`. The user's saved presets stay.
@@ -295,8 +295,8 @@ Categories: risk cleanup contract security ux robustness
 - [ ] **One store for the ratings of sleeve's styles, and what each costs.** (p3) [contract] (added 2027-01-01) The
       same styles are rated here and in sleeve, and random picks cannot leave out heavy ones under load or on battery.
       In `docs/specs/sleeve.md` first; goes with "Cheaper GLava presets under load".
-- [ ] **Sampling a heavy wallpaper fails and leaves the page without veil and colors.** (p3) [robustness] (added
-      2027-01-01) "ffmpeg took over 15 s" 16 times in the log, and `WallpaperColors.sampleScreen` marks the item
+- [ ] **Sampling a heavy wallpaper fails and leaves the page without veil and colors.** (p3) [robustness] (added 2027-01-01)
+      "ffmpeg took over 15 s" 16 times in the log, and `WallpaperColors.sampleScreen` marks the item
       failed for as long as it shows. Fix: fall back to the thumbnail or the stored measure.
 - [ ] **The info label measures when nobody sees it.** (p3) [perf] (added 2027-01-01) With `always`, `InfoLabel.tick`
       counts frames for a second and starts `nvidia-smi` about every 4 s, behind windows, locked and on battery too.
@@ -401,8 +401,8 @@ desktop). Built in 2026-11-04 apart from the desktop check; tried against real s
 
 ## 10. Web interface
 
-- [ ] **The web page gets no live updates when it starts before the runtime folder exists.** (p2) [bug] (added
-      2027-01-01) `WebCommand.run` listens, which starts the event hub, before `ensurePrivateDir`, and `EventHub`
+- [ ] **The web page gets no live updates when it starts before the runtime folder exists.** (p2) [bug] (added 2027-01-01)
+      `WebCommand.run` listens, which starts the event hub, before `ensurePrivateDir`, and `EventHub`
       tries `fs.watch` once (reproduced); the folder is gone after each boot. Fix: make the folder first, and watch
       again after an error as `ConfigChanges.watch` does.
 - [ ] **Ratings, random modes and saving what shows on the web page.** (p3) [feature] (added 2027-01-01) The control

@@ -1,3 +1,4 @@
+import { BACKGROUNDS } from '../visualizer/backgroundNames.js';
 // The words of backdrop's help that the command tree in src/index.js cannot give: each command's line-1 summary (also
 // its entry in the top-level Commands list, its completion description and its man page line), a longer description,
 // usage forms and sub-action words where the operands alone do not show them, examples and see also. --help
@@ -443,18 +444,21 @@ neon; without a number, at least 20%.`,
     description: `Live changes to the running daemon's visualizer. A preset switched to stays until the daemon restarts or
 --clear; with -m it shows on that monitor alone, the others keeping theirs, and the screensaver shows its own
 everywhere until it ends. auto picks the preset from the music and the wallpaper (docs/specs/visualizer.md); random
-picks another of the presets (with -m, for that monitor alone, until a preset is picked there), of GLava's presets or of the lyric text's styles, one
-of them at a time. shots shows each preset without a
+picks another of the presets (with -m, for that monitor alone, until a preset is picked there), of GLava's presets, of the lyric text's styles
+or of the backgrounds, one of them at a time. background puts the wallpaper, the song's cover, the artist or projectM behind whichever
+preset shows, on every monitor, until --clear. shots shows each preset without a
 screenshot in turn and takes it, so it needs music playing and a monitor with no windows on it, about 35 seconds each.`,
     usage: [
       'backdrop visualizer reload [--check]',
       'backdrop visualizer preset [NAME | --next | --previous | --clear] [-m MONITOR]',
+      'backdrop visualizer background [NAME | --clear]',
       'backdrop visualizer check',
       'backdrop visualizer auto [on | off | toggle]',
       'backdrop visualizer prefer [cover | wallpaper | toggle]',
       'backdrop visualizer random [WHAT] [now | off | song | MINUTES]',
       'backdrop visualizer random presets [now | off | song | MINUTES] [-m MONITOR]',
-      'backdrop visualizer rate VALUE [PRESET | glava:NAME | style:NAME] [-m MONITOR]',
+      'backdrop visualizer rate VALUE [PRESET] [-m MONITOR]',
+      'backdrop visualizer rate VALUE glava:NAME | style:NAME | background:NAME',
       'backdrop visualizer label [off | change | always]',
       'backdrop visualizer veil [off | light | medium | strong]',
       'backdrop visualizer shots [NAME | --all] [--settle=SECONDS] [-m MONITOR]',
@@ -465,6 +469,7 @@ screenshot in turn and takes it, so it needs music playing and a monitor with no
     commands: [
       ['reload', 'Apply the config\'s visualizer section to the running daemon'],
       ['preset', 'List the presets, or switch to one'],
+      ['background', 'List the backgrounds, or put one behind every preset'],
       ['check', 'Start every instance and preset briefly and report which fail'],
       ['auto', 'Whether the daemon picks the preset itself, or show it'],
       ['prefer', 'Whether the automatic preset follows the cover or the wallpaper'],
@@ -478,15 +483,17 @@ screenshot in turn and takes it, so it needs music playing and a monitor with no
       ['try', 'Show a preset file of GLava\'s gallery on the desktop, unsaved']
     ],
     arguments: [
-      ['NAME', 'A preset (backdrop visualizer preset lists them)'],
-      ['WHAT', 'With random: presets, glava or styles (default: what each is set to)'],
+      ['NAME', 'A preset, or with background one of those (without a NAME, each lists them)'],
+      ['WHAT', 'With random: presets, glava, styles or backgrounds (default: what each is set to)'],
       ['presets', 'With random: the whole backdrop presets'],
       ['glava', 'With random: GLava\'s own presets, for each GLava visualizer shown'],
       ['styles', 'With random: the styles of the lyric text'],
+      ['backgrounds', 'With random: what is behind every preset'],
       ['VALUE', 'With rate: 0 (never picked) to 3, or none'],
       ['PRESET', 'With rate: the preset (default: the one shown)'],
       ['glava:NAME', 'With rate: one of GLava\'s presets, a rating glava-gallery shows too'],
       ['style:NAME', 'With rate: styles of the lyric text: a set (neon) or colors,lettering,words (gold,bold,sweep)'],
+      ['background:NAME', 'With rate: one of the backgrounds'],
       ['MINUTES', 'With random: every so many minutes, 1 to 1440'],
       ['ACTION', 'With projectm: next, previous, lock, unlock, skip, 1, 2, 3, unrate, undo or retry-slow'],
       ['FILE', 'With import and try: a .preset file, as GLava\'s gallery saves them'],
@@ -496,7 +503,7 @@ screenshot in turn and takes it, so it needs music playing and a monitor with no
       ['backdrop visualizer preset', 'List the presets, the active one starred'],
       ['backdrop visualizer preset lyrics-veil', 'Switch to lyrics-veil'],
       ['backdrop visualizer preset lyrics-stage -m HDMI-0', 'Show lyrics-stage on HDMI-0 alone'],
-      ['backdrop visualizer auto on', 'Let the daemon pick the preset'],
+      ['backdrop visualizer background cover-swirl', 'The song\'s cover, turning, behind every preset'],
       ['backdrop visualizer random styles song', 'Other lyric styles with every song']
     ],
     seeAlso: ['backdrop menu visualizer', 'backdrop screensaver']
@@ -669,9 +676,10 @@ export const VALUE_HELP = {
   'visualizer:name:prefer': {
     cover: 'The automatic preset follows the song\'s cover', wallpaper: 'The automatic preset follows the wallpaper', toggle: 'The other of cover and wallpaper'
   },
+  'visualizer:name:background': BACKGROUNDS,
   'visualizer:name:random': {
     presets: 'Another of the whole backdrop presets', glava: 'Another of GLava\'s own presets, for each GLava visualizer shown',
-    styles: 'Other styles of the lyric text: colors, lettering and words'
+    styles: 'Other styles of the lyric text: colors, lettering and words', backgrounds: 'Another background behind every preset'
   },
   'visualizer:name:veil': {
     off: 'Backgrounds show as they are', light: 'Only very bright backgrounds are darkened',
@@ -694,6 +702,8 @@ export const VALUE_HELP = {
 // Pages of values that appear in several places with different meanings: the page's line-1 summary, and examples
 // where the ones made from each use would not be whole commands
 export const TOPIC_HELP = {
+  projectm: { summary: 'projectM behind every preset, or stepping through its presets' },
+  wallpaper: { summary: 'The wallpaper: behind every preset, or what the automatic one follows' },
   0: { summary: 'Rating 0: a preset never picked at random, or no dim' },
   1: { summary: 'Rating 1 for keep, the lists and projectM presets, or the normal speed' },
   2: { summary: 'Rating 2 for keep, the lists and projectM presets' },

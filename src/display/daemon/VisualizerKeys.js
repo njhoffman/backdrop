@@ -11,7 +11,7 @@ import { SavedLooks } from './SavedLooks.js';
 // What changes by itself is the one the keys change, with every song or every minute
 const EVERY_KEYS = { R: 'song', M: 1 };
 // How the targets go to the randomizer; the others have a pace of their own
-const RANDOM_TARGETS = { preset: 'presets', glava: 'glava', styles: 'styles' };
+const RANDOM_TARGETS = { preset: 'presets', glava: 'glava', styles: 'styles', backgrounds: 'backgrounds' };
 const RATINGS = [0, 1, 2, 3];
 const NAME_LENGTH = 44;
 const LABEL_LENGTH = 15;
@@ -214,15 +214,14 @@ export class VisualizerKeys {
     const { modes } = randomizer;
     const what = randomThing(modes);
     const mode = what === 'presets' ? [modes.monitors[monitor], modes.presets, ...Object.values(modes.monitors)].find(value => value && value !== 'off') : modes[what];
-    const name = what === 'presets' ? 'presets' : what === 'glava' ? 'GLava presets' : 'styles';
-    return `${name} ${randomWords(mode)}`;
+    return `${what === 'glava' ? 'GLava presets' : what} ${randomWords(mode)}`;
   }
 
   async randomEvery(monitor, target, mode) {
     const { randomizer } = this.daemon;
     const what = this.randomOf(target);
     if (!what) {
-      this.say(`The ${target.label} changes at its own pace; R and M are for presets, GLava and styles`, { always: true });
+      this.say(`The ${target.label} changes at its own pace; R and M are for presets, GLava, styles and backgrounds`, { always: true });
       return false;
     }
     const own = what === 'presets' ? this.randomTarget(monitor) : null;

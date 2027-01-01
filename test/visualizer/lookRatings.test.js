@@ -30,6 +30,7 @@ describe('ratings of looks', () => {
   it('reads what a name is of', () => {
     expect(ratedName('ring')).to.deep.equal({ kind: 'preset', name: 'ring' });
     expect(ratedName('glava:halo')).to.deep.equal({ kind: 'glava', name: 'halo' });
+    expect(ratedName('background:cover-flow')).to.deep.equal({ kind: 'background', name: 'cover-flow' });
     expect(ratedName('my:own')).to.deep.equal({ kind: 'preset', name: 'my:own' });
   });
 

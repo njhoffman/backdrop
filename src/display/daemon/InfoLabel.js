@@ -16,8 +16,8 @@ import { ratedWords } from './PresetPanel.js';
 export const STATS_EVERY_MS = 3000;
 
 // The line that names what each of them changes, marked with the shuffle icon
-const RANDOM_LINES = { presets: 'preset', glava: 'visualizer', styles: 'styles' };
-const RANDOM_WHAT = { glava: 'GLava presets', styles: 'styles' };
+const RANDOM_LINES = { presets: 'preset', glava: 'visualizer', styles: 'styles', backgrounds: 'background' };
+const RANDOM_WHAT = { glava: 'GLava presets' };
 const randomLine = ({ what, mode }) => `${RANDOM_WHAT[what] ?? what} ${randomWords(mode)}`;
 const shuffled = ([kind, text]) => [kind, text, undefined, 'shuffle'];
 // A line that changes by itself all the time: it shows what it says now, but never brings the label up (change)
@@ -192,7 +192,7 @@ export class InfoLabel {
   optionsOn(name) {
     const { visualizers } = this.daemon;
     const own = visualizers.settings?.monitorPresets?.[name];
-    const styles = visualizers.styles ? { styles: visualizers.styles } : {};
+    const styles = visualizers.picked ?? {};
     return own ? { preset: own, live: monitorLive(visualizers.live, name) ?? {}, ...styles } : { preset: visualizers.settings?.preset ?? null, live: mainLive(visualizers.live) ?? {}, ...styles };
   }
 
@@ -206,7 +206,8 @@ export class InfoLabel {
     const { config, visualizers } = this.daemon;
     const options = this.optionsOn(name);
     const section = config.get().visualizer;
-    const background = veilName(section, options);
+    // A wallpaper or projectM picked over the preset has no page to be read from
+    const background = veilName(section, options) ?? visualizers.background ?? null;
     // How far the veil darkens the wallpaper here now (display.veil), when it does
     const level = this.daemon.dims?.veil ?? 'off';
     const darker = background?.startsWith('cover') || background?.startsWith('artist') ? 0 : this.daemon.dims?.veilDim(null, name) ?? 0;
@@ -223,8 +224,8 @@ export class InfoLabel {
     const glava = marked.includes('visualizer') ? instances.filter(item => item.engine === 'glava').map(item => item.name) : [];
     const unsaved = Object.entries(options.live).some(([key, changes]) => !glava.includes(key) && Object.keys(changes ?? {}).length);
     if (unsaved && looks[0]?.[0] === 'preset') looks[0] = ['preset', `${looks[0][1]} *`];
-    return [...looks, ...(styled && engines.includes('sleeve') ? [['styles', styled]] : [])].map(line => (marked.includes(line[0]) ? shuffled(line) : line))
-      .concat(background ? [['background', background]] : [], darker ? [['veil', `${level}, ${darker}% darker`]] : [], this.showingOn(name), random.map((item, index) => (index ? [null, randomLine(item)] : shuffled(['random', randomLine(item)]))), this.reasonsOn(name));
+    return [...looks, ...(styled && engines.includes('sleeve') ? [['styles', styled]] : []), ...(background ? [['background', background]] : [])].map(line => (marked.includes(line[0]) ? shuffled(line) : line))
+      .concat(darker ? [['veil', `${level}, ${darker}% darker`]] : [], this.showingOn(name), random.map((item, index) => (index ? [null, randomLine(item)] : shuffled(['random', randomLine(item)]))), this.reasonsOn(name));
   }
 
   // The wallpaper showing there, with its rating
@@ -249,7 +250,7 @@ export class InfoLabel {
 
   // What changes by itself there
   randomOn(name, engines) {
-    return (this.daemon.randomizer?.on(name) ?? []).filter(({ what }) => what === 'presets' || engines.includes(what === 'glava' ? 'glava' : 'sleeve'));
+    return (this.daemon.randomizer?.on(name) ?? []).filter(({ what }) => what === 'presets' || (what === 'backgrounds' ? engines.length > 0 : engines.includes(what === 'glava' ? 'glava' : 'sleeve')));
   }
 
   // The random lines with how long to the next one, for a label that is drawn anew every few seconds

@@ -111,8 +111,12 @@ export function withoutKinds(live = {}, catalog, kinds) {
   }));
 }
 
-// The styles in force as visualizerSettings takes them, from state.json's visualizer
-export const stylesIn = visualizer => (visualizer?.styles?.changes ? { styles: visualizer.styles.changes } : {});
+// What is picked apart from the presets and in force, the background (backgrounds.js) too, as visualizerSettings takes it, from
+// state.json's visualizer
+export function stylesIn(visualizer) {
+  const { styles, background } = visualizer ?? {};
+  return styles?.changes || background ? { styles: { ...styles?.changes, ...(background ? { background } : {}) } } : {};
+}
 
 // The pickers as fields of the web page's sleeve instance (styleFields' shape), each choice with the picks to send; none without a catalog
 export function pickerFields(catalog, picked = {}, sleeve = {}) {

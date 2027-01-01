@@ -2,10 +2,11 @@
 export const RANDOM_SETTING = 'visualizer_random';
 // What J and K chose for the keys to change (daemon/KeyTargets.js), over what is random; made random, something else takes its place
 export const TARGET_SETTING = 'keys_target';
-// The backdrop presets, GLava's gallery of presets and the styles of the lyric text
-export const RANDOM_GALLERIES = ['presets', 'glava', 'styles'];
-// What the last two were called before 3.145.0, still taken from the command line and a kept setting
+// The backdrop presets, GLava's gallery of presets, the styles of the lyric text and the backgrounds
+export const RANDOM_GALLERIES = ['presets', 'glava', 'styles', 'backgrounds'];
+// What GLava's and the styles were called before 3.145.0, still taken from the command line and a kept setting
 const OLD_NAMES = { gallery: 'glava', lyrics: 'styles' };
+const oldName = what => Object.keys(OLD_NAMES).find(old => OLD_NAMES[old] === what);
 export const randomName = what => OLD_NAMES[what] ?? what;
 // The choices the menus step through; any number of minutes up to a day can be set from the command line
 export const RANDOM_CHOICES = ['off', 'song', 1, 5, 10, 15, 30, 60];
@@ -19,16 +20,18 @@ export function randomValue(value) {
 }
 
 // The setting as kept, off for what it does not say. One thing changes at a time: of several kept on, as before 3.154.0, the first
-// of the presets, GLava's and the styles. monitors has the ones whose own preset changes by itself, apart
+// in RANDOM_GALLERIES. monitors has the ones whose own preset changes by itself, apart
 // from the preset for every monitor: { MONITOR: mode }, without those that are off.
 export function randomModes(kept) {
   const monitors = Object.entries(kept?.monitors ?? {}).map(([name, mode]) => [name, randomValue(mode) ?? 'off']).filter(([, mode]) => mode !== 'off');
-  const presets = randomValue(kept?.presets) ?? 'off';
-  const glava = presets !== 'off' || monitors.length ? 'off' : randomValue(kept?.glava ?? kept?.gallery) ?? 'off';
-  return {
-    presets, glava, styles: presets !== 'off' || monitors.length || glava !== 'off' ? 'off' : randomValue(kept?.styles ?? kept?.lyrics) ?? 'off',
-    monitors: Object.fromEntries(monitors)
-  };
+  let taken = false;
+  const modes = {};
+  for (const what of RANDOM_GALLERIES) {
+    const mode = taken ? 'off' : randomValue(kept?.[what] ?? kept?.[oldName(what)]) ?? 'off';
+    modes[what] = mode;
+    taken ||= mode !== 'off' || (what === 'presets' && monitors.length > 0);
+  }
+  return { ...modes, monitors: Object.fromEntries(monitors) };
 }
 
 // The mode of a gallery, or of the presets on one monitor
@@ -37,12 +40,12 @@ export const randomModeOf = (modes, what, monitor = null) => (monitor === null ?
 // The setting with one of its modes changed. Turned on, it takes the place of what else changed; the presets for every monitor and a
 // monitor's own are one thing.
 export function withRandomMode(modes, what, mode, monitor = null) {
-  const others = mode === 'off' ? modes : what === 'presets' ? { ...modes, glava: 'off', styles: 'off' } : {};
+  const others = mode === 'off' ? modes : what === 'presets' ? { presets: modes.presets, monitors: modes.monitors } : {};
   return randomModes(monitor === null ? { ...others, [what]: mode } : { ...others, monitors: { ...others.monitors, [monitor]: mode } });
 }
 
 // What changes by itself there, or null for nothing
-export const randomThing = modes => (modes.presets !== 'off' || Object.keys(modes.monitors).length ? 'presets' : ['glava', 'styles'].find(what => modes[what] !== 'off') ?? null);
+export const randomThing = modes => (modes.presets !== 'off' || Object.keys(modes.monitors).length ? 'presets' : RANDOM_GALLERIES.find(what => modes[what] !== 'off') ?? null);
 
 export const randomWords = mode => (Number.isInteger(mode) ? `every ${mode === 1 ? 'minute' : `${mode} minutes`}` : mode === 'song' ? 'every song' : 'off');
 

@@ -11,6 +11,7 @@ import { readGlavaVersion } from '../visualizer/GlavaVisualizer.js';
 import { SWATCHES, moduleFields } from '../visualizer/moduleSettings.js';
 import { paletteFields, readStyles } from '../visualizer/paletteStyles.js';
 import { presetFields, readPresets } from '../visualizer/galleryPresets.js';
+import { BACKGROUNDS } from '../visualizer/backgroundNames.js';
 import { STYLE_KINDS, pickerFields, readLyricStyles, stylesIn } from '../visualizer/styles.js';
 import { lyricLookChanges, lyricLookFields, lyricLooks, textOf } from '../visualizer/lyricLooks.js';
 import { pageSleeveVersion, readStyleDefaults, sleeveCommand } from '../visualizer/sleeveVersion.js';
@@ -140,6 +141,8 @@ export class VisualizerService {
         description: details[name].description, details: details[name].details, summary: details[name].summary,
         animation: details[name].animation, screenshot: details[name].shot?.mtime ?? null
       })),
+      // What is behind every preset: the one picked (null: each preset's own) and those there are
+      background: { picked: state?.visualizer?.background ?? null, names: Object.entries(BACKGROUNDS).map(([name, about]) => ({ name, about })) },
       // What no preset looks like: the section's own settings
       none: { summary: presetSummary(section, null) },
       changed: Object.keys(options.live).length > 0,
@@ -219,6 +222,16 @@ export class VisualizerService {
     if (styles !== 'random' && Object.entries(styles).some(([kind, name]) => (picked[kind] ?? null) !== name)) {
       throw new Error(`The daemon refused the styles; see ${this.config.get().paths.logfile}`);
     }
+    return picked;
+  }
+
+  // What is behind every preset, on every monitor, until changed: a name of backgrounds.js, null for each preset's own, or
+  // 'random'. It stays over a restart too.
+  async setBackground(name) {
+    if (name !== null && name !== 'random' && !Object.hasOwn(BACKGROUNDS, name)) throw new Error(`No background named ${name}`);
+    const state = await this.send(await this.state(), { background: name });
+    const picked = state?.visualizer?.background ?? null;
+    if (name !== 'random' && picked !== name) throw new Error(`The daemon refused the background; see ${this.config.get().paths.logfile}`);
     return picked;
   }
 

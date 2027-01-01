@@ -22,10 +22,12 @@ import { RANDOM_GALLERIES, RANDOM_SETTING, randomModeOf, randomModes, randomName
 import { checkVisualizer, compositorRuns } from '../visualizer/check.js';
 import { presetShotPath } from '../visualizer/PresetShots.js';
 import { importPreset, parsePreset, presetChanges, readPresets } from '../visualizer/galleryPresets.js';
+import { BACKGROUNDS } from '../visualizer/backgroundNames.js';
+import { BACKGROUND_SETTING } from '../visualizer/backgrounds.js';
 import { displayPath, out, fmt } from '../utils/output.js';
 
 // The actions each switch goes with, and those that take no name
-const SWITCH_ACTIONS = { next: ['preset'], previous: ['preset'], clear: ['preset', 'try'], monitor: ['preset', 'random', 'rate', 'shots'], check: ['reload'], all: ['shots'], settle: ['shots'], replace: ['import'] };
+const SWITCH_ACTIONS = { next: ['preset'], previous: ['preset'], clear: ['preset', 'background', 'try'], monitor: ['preset', 'random', 'rate', 'shots'], check: ['reload'], all: ['shots'], settle: ['shots'], replace: ['import'] };
 const NAMELESS_ACTIONS = ['reload', 'check'];
 
 export { VISUALIZER_ACTIONS };
@@ -93,6 +95,7 @@ export class VisualizerCommand {
     if (action === 'veil') return this.veil(name);
     if (action === 'shots') return this.shots(name, options);
     if (action === 'preset') return this.preset(name, options);
+    if (action === 'background') return this.background(name, options);
     if (action === 'auto') return this.auto(name);
     if (action === 'prefer') return this.prefer(name);
     if (action === 'projectm') return this.projectm(name);
@@ -257,6 +260,31 @@ export class VisualizerCommand {
     this.autoStatus(await this.send(state, { prefer: value }));
   }
 
+  // `backdrop visualizer background [NAME]`: what is behind every preset until --clear; the list without a name
+  async background(name, { clear = false } = {}) {
+    if (name !== undefined && clear) throw new Error('Give a background or --clear, not both');
+    if (name !== undefined && !Object.hasOwn(BACKGROUNDS, name)) throw new Error(`No background ${name} (backdrop visualizer background lists them)`);
+    const state = await readState(this.runtimeDir);
+    const kept = () => (state ? state.visualizer?.background : this.database.getSetting(BACKGROUND_SETTING, null)) ?? null;
+    if (name === undefined && !clear) {
+      const current = kept();
+      const width = Math.max(...Object.keys(BACKGROUNDS).map(each => each.length));
+      for (const [each, about] of Object.entries(BACKGROUNDS)) out.print(`${each === current ? '*' : ' '} ${each.padEnd(width)}  ${fmt.dim(about)}`);
+      if (!current) out.detail('None is picked: each preset has its own');
+      return;
+    }
+    const wanted = name ?? null;
+    if (!state) {
+      this.database.setSetting(BACKGROUND_SETTING, wanted);
+      out.info(`Background ${wanted ?? 'as each preset has it'} from the daemon's next start (not running)`);
+      return;
+    }
+    const current = await this.send(state, { background: wanted });
+    if (!current) this.stopped();
+    if ((current.visualizer?.background ?? null) !== wanted) throw new Error(`The daemon refused the background; see ${displayPath(this.config.get().paths.logfile)}`);
+    out.success(wanted ? `Background ${wanted}, behind every preset until --clear` : 'Background as each preset has it');
+  }
+
   // `backdrop visualizer random [WHAT] [VALUE]`: another look at once (now), by itself (song, minutes) or not (off); the
   // setting alone without a value. One thing changes at a time: on takes the place of what did. monitor: that monitor's own preset.
   async random(asked, value, { monitor = null } = {}) {
@@ -264,7 +292,7 @@ export class VisualizerCommand {
     if (what !== undefined && !RANDOM_GALLERIES.includes(what)) throw new Error(`random takes ${RANDOM_GALLERIES.join(', ')}, not ${what}`);
     const mode = value === undefined || value === 'now' ? value : randomValue(value);
     if (mode === null) throw new Error(`random takes now, off, song or 1 to 1440 minutes, not ${value}`);
-    if (monitor !== null && what !== 'presets') throw new Error('--monitor goes with random presets (the GLava presets and styles change on every monitor)');
+    if (monitor !== null && what !== 'presets') throw new Error('--monitor goes with random presets (the others change on every monitor)');
     const state = await readState(this.runtimeDir);
     const known = (state?.monitors ?? []).map(item => item.name);
     if (monitor !== null && state && !known.includes(monitor)) throw new Error(`No monitor ${monitor}; the daemon shows ${known.join(', ') || 'none'}`);
@@ -286,11 +314,12 @@ export class VisualizerCommand {
     if (mode !== 'now') return this.randomStatus(randomModes(current.random), what, monitor, waits(current));
     if (monitor) out.success(`Preset ${current.visualizer?.monitorPresets?.[monitor] ?? 'none'} on ${monitor}`);
     else if (what === 'presets') out.success(`Preset ${current.visualizer?.preset ?? 'none'}`);
+    else if (what === 'backgrounds') out.success(`Background ${current.visualizer?.background ?? 'as each preset has it'}`);
     else out.success(what === 'glava' ? 'Another GLava preset' : 'Other lyric styles');
   }
 
   // `backdrop visualizer rate VALUE [PRESET]`: a preset's rating, by default of the one shown (on monitor, when given), or with
-  // glava:NAME or style:NAME that of one of GLava's presets or of styles of the lyric text
+  // glava:NAME, style:NAME or background:NAME that of one of GLava's presets, of styles of the lyric text or of a background
   async rate(value, preset, { monitor } = {}) {
     const rating = ratingValue(value);
     if (rating === undefined) throw new Error(`rate takes ${RATE_VALUES.join(', ')}${value === undefined ? '' : `, not ${value}`}`);
@@ -313,6 +342,8 @@ export class VisualizerCommand {
     let rated = name;
     if (kind === 'glava') {
       if (!(await this.glavaPresets()).some(item => item.name === name)) throw new Error(`GLava's gallery has no preset ${name} (glava-gallery --list)`);
+    } else if (kind === 'background') {
+      if (!Object.hasOwn(BACKGROUNDS, name)) throw new Error(`No background ${name} (backdrop visualizer background lists them)`);
     } else {
       const picked = stylesNamed(name);
       const catalog = await this.lyricStyles(this.config.get().visualizer ?? {});
@@ -321,17 +352,17 @@ export class VisualizerCommand {
       if (unknown) throw new Error(`No styles ${name}: a set such as neon, or ${STYLE_KINDS.join(',')} with - for the preset's own`);
     }
     rateLook(this.database, kind, rated, rating);
-    out.success(`${kind === 'glava' ? 'GLava preset' : 'Styles'} ${name} ${rating === null ? 'without a rating' : `rated ${ratingWords(rating)}`}`);
+    out.success(`${{ glava: 'GLava preset', background: 'Background', style: 'Styles' }[kind]} ${name} ${rating === null ? 'without a rating' : `rated ${ratingWords(rating)}`}`);
   }
 
   // Each one's mode, and under the presets the monitors with a mode of their own; monitor: that one alone
   randomStatus(modes, what, monitor = null, waits = false) {
     for (const name of what ? [what] : RANDOM_GALLERIES) {
       const mode = randomModeOf(modes, name, monitor);
-      out.print(`${name.padEnd(8)} ${fmt.bold(randomWords(mode))}${monitor ? fmt.dim(` on ${monitor}`) : ''}${name === 'presets' && !monitor && waits && mode !== 'off' ? fmt.dim(' (waiting: each monitor has a preset of its own; -m MONITOR is for that one)') : ''}`);
+      out.print(`${name.padEnd(11)} ${fmt.bold(randomWords(mode))}${monitor ? fmt.dim(` on ${monitor}`) : ''}${name === 'presets' && !monitor && waits && mode !== 'off' ? fmt.dim(' (waiting: each monitor has a preset of its own; -m MONITOR is for that one)') : ''}`);
       if (name !== 'presets') continue;
       if (monitor) continue;
-      for (const [own, mode] of Object.entries(modes.monitors)) out.print(`${''.padEnd(8)} ${fmt.bold(randomWords(mode))}${fmt.dim(` on ${own}`)}`);
+      for (const [own, mode] of Object.entries(modes.monitors)) out.print(`${''.padEnd(11)} ${fmt.bold(randomWords(mode))}${fmt.dim(` on ${own}`)}`);
     }
   }
 

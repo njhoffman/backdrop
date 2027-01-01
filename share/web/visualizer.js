@@ -81,6 +81,10 @@ function render(next, changed = null) {
   }));
   preset.value = next.preset ?? '';
   preset.disabled = !next.running;
+  const background = $('#background');
+  background.replaceChildren(new Option('As each preset', ''), ...next.background.names.map(({ name, about }) => Object.assign(new Option(name, name), { title: about })));
+  background.value = next.background.picked ?? '';
+  background.disabled = !next.running;
   renderGallery(next);
   $('#reset').disabled = !next.running || !next.changed;
   // Only presets the config saves can go, and not the one in use
@@ -417,6 +421,9 @@ function bindPage() {
   }, null, redraw));
   $('#preset').addEventListener('change', event => act(async () => {
     render((await post('/api/visualizer/preset', { name: event.target.value || null })).visualizer);
+  }, null, redraw));
+  $('#background').addEventListener('change', event => act(async () => {
+    render((await post('/api/visualizer/background', { name: event.target.value || null })).visualizer);
   }, null, redraw));
   $('#reset').addEventListener('click', () => act(async () => {
     render((await request('DELETE', '/api/visualizer/live')).visualizer);

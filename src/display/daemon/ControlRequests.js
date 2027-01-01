@@ -129,6 +129,10 @@ export class ControlRequests {
     if (request.styles) {
       await this.daemon.styles.pick(request.styles).catch(error => this.daemon.logger.warn('Lyric styles refused', { error: error.message }));
     }
+    // The background of every preset: a name, null for each preset's own, or 'random'
+    if (request.background !== undefined) {
+      await this.daemon.backgrounds.pick(request.background).catch(error => this.daemon.logger.warn('Background refused', { error: error.message }));
+    }
     // The screensaver switches to its own preset directly; a request cannot while it is off
     if (request.preset !== undefined && request.preset !== null
       && reservedPresets(this.daemon.config.get(), Boolean(this.daemon.screensaver.active)).includes(request.preset)) {

@@ -3,6 +3,7 @@ import { regionOf } from './regions.js';
 import { seconds } from '../config/schema.js';
 import { CHANNELS } from './channels.js';
 import { BUILTIN_PRESETS, LISTED_PRESETS } from './presets.js';
+import { withBackground } from './backgrounds.js';
 import { ruleProblem, timeRange } from './autoRules.js';
 import { VEIL_KINDS, veilStrength } from './palette.js';
 
@@ -1375,9 +1376,13 @@ export function presetInfo(section = {}) {
   }]));
 }
 
+// The styles of the lyric text among what is picked, or null
+const textStyles = styles => (styles?.sleeve ? { sleeve: styles.sleeve } : null);
+
 // Changes from the visualizer menu ({ instance name: settings }) laid over the section with its preset: over
 // the section itself when it has no instances (its one instance is main), else over each named instance
-// styles: the picked styles of the lyric text (styles.js), over each sleeve page of the look and under its live changes
+// styles: what is picked apart from the preset, over the look and under its live changes: { sleeve: the styles of the lyric text
+// (styles.js), for each sleeve page, background: a name of backgrounds.js }
 export function applyLive(raw, live, styles = null) {
   live ??= {};
   if (!Object.keys(live).length && !styles) return raw;
@@ -1387,11 +1392,13 @@ export function applyLive(raw, live, styles = null) {
     if (name === LOOK_KEY) knownKeys(`live.${name}`, changes, LOOK_LIVE_KEYS, 'settings of the whole look');
     else knownKeys(`live.${name}`, changes, INSTANCE_KEYS.filter(key => key !== 'name'), 'visualizer instance settings');
   }
+  if (styles?.background) raw = withBackground(raw, styles.background);
   if (live[LOOK_KEY]) raw = { ...raw, ...live[LOOK_KEY] };
   const grown = withAdded(raw, live);
+  const text = textStyles(styles);
   const over = (item, changes, under) => {
-    const styled = styles && (changes?.engine ?? item.engine ?? raw.engine) === 'sleeve';
-    return styled || changes ? dropCleared(deepMerge(styled ? deepMerge(item, styles) : item, changes ?? {}), under) : item;
+    const styled = text && (changes?.engine ?? item.engine ?? raw.engine) === 'sleeve';
+    return styled || changes ? dropCleared(deepMerge(styled ? deepMerge(item, text) : item, changes ?? {}), under) : item;
   };
   if (grown.instances === undefined) return over(grown, live.main);
   if (!Array.isArray(grown.instances)) return grown;
@@ -1570,13 +1577,17 @@ export function instanceLook(section = {}, options = {}, name = 'main') {
 // instances the preset's settings with main's changes, else the instances list with each one's changes
 export function lookAsPreset(section = {}, { preset, live, styles = null } = {}) {
   const active = preset !== undefined ? preset : section.preset ?? null;
-  const own = active !== null ? presetsOf(section)[active] ?? {} : {};
-  const { raw } = effectiveRaw(section, { preset, live: {} });
+  const asWritten = active !== null ? presetsOf(section)[active] ?? {} : {};
+  const text = textStyles(styles);
+  const background = styles?.background ? { background: styles.background } : null;
+  const { raw } = effectiveRaw(section, { preset, live: {}, styles: background });
+  // With a background picked, what it made of the look
+  const own = background ? { ...asWritten, ...(raw.wallpaper === undefined ? {} : { wallpaper: raw.wallpaper }), ...(raw.sleeve ? { sleeve: raw.sleeve } : {}) } : asWritten;
   // Added instances the menu then disabled are left out: a hidden one the preset never had is no part of its look
   const dropped = new Set(addedNames(raw, live).filter(name => live[name].visible === false));
   const whole = live?.[LOOK_KEY] ?? {};
-  if (raw.instances === undefined && addedNames(raw, live).length === dropped.size) return withoutNulls(deepMerge(styles && raw.engine === 'sleeve' ? deepMerge({ ...own, ...whole }, styles) : { ...own, ...whole }, live?.main ?? {}), section);
-  return withoutNulls({ ...own, ...whole, instances: applyLive(raw, live, styles).instances.filter(item => !dropped.has(item.name)) }, section);
+  if (raw.instances === undefined && addedNames(raw, live).length === dropped.size) return withoutNulls(deepMerge(text && raw.engine === 'sleeve' ? deepMerge({ ...own, ...whole }, text) : { ...own, ...whole }, live?.main ?? {}), section);
+  return withoutNulls({ ...own, ...whole, instances: applyLive(raw, live, text).instances.filter(item => !dropped.has(item.name)) }, section);
 }
 
 // The visualizer section normalized, with its active preset laid over it: preset (`backdrop visualizer

@@ -27,7 +27,9 @@ them through mpv with one IPC socket per monitor.
 - Music visualizers above the wallpaper on each monitor: GLava's bars and rings, synced lyrics and the song's cover
   through sleeve, and projectM (milkglass), placed and styled from the config, several at once, with built-in presets
 - An automatic preset that follows the music, its lyrics and the cover or wallpaper (`backdrop visualizer auto`)
-- Random presets, GLava presets and lyric styles, each at once, per song or every few minutes (`backdrop
+- A background of its own behind any preset: the wallpaper, the song's cover or the artist in several looks, or projectM
+  (`backdrop visualizer background`)
+- Random presets, GLava presets, lyric styles and backgrounds, each at once, per song or every few minutes (`backdrop
   visualizer random`), and a label naming what is shown (`backdrop visualizer label change`)
 - Music relayed from the other machine over SSH, so its visualizers and lyrics follow what plays there (`audio_relay`)
 - A rofi menu (`backdrop menu`) and a web interface (`backdrop web`) for rating, playing, the visualizer and the config
@@ -167,7 +169,7 @@ backdrop sync status                          # When it last synced, and what ca
 backdrop visualizer preset                    # List the presets, the active one starred
 backdrop visualizer preset lyrics-veil        # Switch to lyrics-veil
 backdrop visualizer preset lyrics-stage -m HDMI-0  # Show lyrics-stage on HDMI-0 alone
-backdrop visualizer auto on                   # Let the daemon pick the preset
+backdrop visualizer background cover-swirl    # The song's cover, turning, behind every preset
 backdrop visualizer random styles song        # Other lyric styles with every song
 backdrop screensaver                          # Toggle it
 backdrop screensaver status                   # Whether it is on

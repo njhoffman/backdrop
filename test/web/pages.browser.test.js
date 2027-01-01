@@ -187,7 +187,7 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
         running: true, enabled: true, error: null, wallpaper: true, preset: null, changed: false,
         presets: [{ name: 'ring', layout: 'visualizer', source: 'built in', description: 'A ring', summary: 'radial center', screenshot: 1 },
           { name: 'wave', layout: 'song below', source: 'built in', description: null, summary: 'wave fill', screenshot: null }],
-        none: { summary: 'bars bottom' },
+        none: { summary: 'bars bottom' }, background: { picked: 'cover-flow', names: [{ name: 'wallpaper', about: 'It' }, { name: 'cover-flow', about: 'The cover' }] },
         instances: [{ name: 'main', changed: false, sent: null, yaml: { settings: 'opacity: 0.8\n', live: '' },
           fields: moduleFields({ module: 'bars', settings: { bass_swell: 0.4 }, bloom: 0 }, '1.46.0'),
           look: { module: 'bars', opacity: 0.8, anchor: 'bottom', palette: { source: 'config', pick: 'vivid' }, amplify: 200, colors: ['#000000', '#33aacc'], colorOption: 'colors' } },
@@ -667,6 +667,7 @@ const SLEEVE_LOOK = { engine: 'sleeve', sleeve: { now: 'full', now_position: 'to
     await page.click(`${milk} [aria-label="Rate 3"]`);
     await page.waitForFunction(() => !document.querySelector('.instance.busy'));
     expect(visualizer.projectm.lastCall.args).to.deep.equal(['milk', { command: 'rate', rating: 3, monitor: 'DP-1', file: '/p/Swirl.milk' }]);
+    expect(await page.$eval('#background', select => [select.value, select.options.length])).to.deep.equal(['cover-flow', 3]);
     // Under a heading for each layout
     expect(await page.$$eval('#gallery > *', items => items.map(item => (item.tagName === 'H3' ? item : item.querySelector('strong')).textContent)))
       .to.deep.equal(['none', 'Visualizer (1)', 'ring', 'Song below (1)', 'wave']);

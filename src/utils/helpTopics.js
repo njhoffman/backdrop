@@ -54,6 +54,7 @@ export function valueSpecs(sources = SOURCE_NAMES) {
       by: {
         preset: { helper: 'presets' },
         shots: { helper: 'presets' },
+        background: words('visualizer:name:background'),
         auto: { words: AUTO_VALUES },
         prefer: { words: PREFER_VALUES },
         random: words('visualizer:name:random'),

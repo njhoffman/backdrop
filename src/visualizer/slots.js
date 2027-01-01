@@ -1,4 +1,5 @@
 import { veilStrength } from './palette.js';
+import { isAddedBackground } from './backgrounds.js';
 import { REGIONS } from './regions.js';
 import { SLEEVE_COVERS } from './settings.js';
 
@@ -50,9 +51,11 @@ export function slotsOf(instances = []) {
   const others = own.filter(name => !named.includes(name));
   const glava = named.map(name => (own.includes(name) ? name : others.shift() ?? null));
   const sleeve = first('sleeve');
+  // The page added for a background picked holds no lyrics
+  const lyrics = instances.find(item => item.engine === 'sleeve' && !isAddedBackground(item.name))?.name ?? null;
   return [
     { slot: 'veil', label: 'background', key: 'v', engine: 'sleeve', instance: sleeve },
-    { slot: 'lyrics', label: 'lyrics', key: 'y', engine: 'sleeve', instance: sleeve },
+    { slot: 'lyrics', label: 'lyrics', key: 'y', engine: 'sleeve', instance: lyrics },
     { slot: 'projectm', label: 'projectM', key: 'p', engine: 'projectm', instance: first('projectm') },
     ...Array.from({ length: GLAVA_SLOTS }, (_, index) => ({
       slot: `visualizer-${index + 1}`, label: `visualizer ${index + 1}`, key: String(index + 1), engine: 'glava', instance: glava[index] ?? null, index

@@ -147,7 +147,7 @@ describe('VisualizerCommand', () => {
 
     await state({ enabled: true, error: null, generation: 4 });
     expect(await fails()).to.include('The daemon did not reload the visualizer');
-    expect(await command().run('restart').catch(error => error.message)).to.equal('Unknown action restart; use reload, preset, check, auto, prefer, random, rate, label, veil, shots, projectm, import, try');
+    expect(await command().run('restart').catch(error => error.message)).to.equal('Unknown action restart; use reload, preset, background, check, auto, prefer, random, rate, label, veil, shots, projectm, import, try');
   });
 
   it('refuses a switch or a name the action does not take, before doing anything', async () => {
@@ -428,26 +428,26 @@ describe('VisualizerCommand', () => {
 
     it('random: shows and keeps the modes with no daemon, and refuses what it does not take', async () => {
       await build().run('random', 'styles', { value: '15' });
-      expect(kept).to.deep.equal({ presets: 'off', glava: 'off', styles: 15, monitors: {} });
+      expect(kept).to.deep.equal({ presets: 'off', glava: 'off', styles: 15, backgrounds: 'off', monitors: {} });
       await build().run('random', undefined);
-      expect(lines.slice(-3)).to.deep.equal(['presets  off', 'glava    off', 'styles   every 15 minutes']);
+      expect(lines.slice(-4)).to.deep.equal(['presets     off', 'glava       off', 'styles      every 15 minutes', 'backgrounds off']);
       await build().run('random', 'presets', { value: 'song', monitor: 'DP-3' });
-      expect(kept).to.deep.equal({ presets: 'off', glava: 'off', styles: 'off', monitors: { 'DP-3': 'song' } });
+      expect(kept).to.deep.equal({ presets: 'off', glava: 'off', styles: 'off', backgrounds: 'off', monitors: { 'DP-3': 'song' } });
       await build().run('random', 'presets');
-      expect(lines.slice(-2)).to.deep.equal(['presets  off', '         every song on DP-3']);
+      expect(lines.slice(-2)).to.deep.equal(['presets     off', '            every song on DP-3']);
       await build().run('random', 'presets', { monitor: 'DP-3' });
-      expect(lines.at(-1)).to.equal('presets  every song on DP-3');
+      expect(lines.at(-1)).to.equal('presets     every song on DP-3');
       expect(await refused('random', 'styles', { value: 'song', monitor: 'DP-3' })).to.match(/^--monitor goes with random presets/);
-      expect(await refused('random', 'bars')).to.equal('random takes presets, glava, styles, not bars');
+      expect(await refused('random', 'bars')).to.equal('random takes presets, glava, styles, backgrounds, not bars');
       expect(await refused('random', 'styles', { value: '0' })).to.equal('random takes now, off, song or 1 to 1440 minutes, not 0');
       // The names before 3.145.0
       await build().run('random', 'lyrics', { value: '5' });
       expect(kept).to.include({ styles: 5, glava: 'off' });
       await build().run('random', 'gallery', { value: '5' });
-      expect(kept).to.deep.equal({ presets: 'off', glava: 5, styles: 'off', monitors: {} });
+      expect(kept).to.deep.equal({ presets: 'off', glava: 5, styles: 'off', backgrounds: 'off', monitors: {} });
       kept = null;
       await build().run('random', undefined);
-      expect(lines.at(-1)).to.equal('styles   off');
+      expect(lines.at(-1)).to.equal('backgrounds off');
       expect(await refused('random', 'presets', { value: 'preset' })).to.match(/^random takes now, off, song or 1/);
       expect(await refused('preset', 'ring', { value: 'x' })).to.equal('visualizer preset takes one name, not x too');
     });
@@ -479,16 +479,36 @@ describe('VisualizerCommand', () => {
       expect(await refused('rate', '3', { value: 'glava:no-such' })).to.match(/^GLava's gallery has no preset no-such/);
     });
 
+    it('background: lists them, keeps one with no daemon, asks a running one, and refuses others', async () => {
+      await build().run('background', 'cover-swirl');
+      expect(kept).to.equal('cover-swirl');
+      await build().run('background');
+      expect(lines.find(line => line.startsWith('*'))).to.match(/^\* cover-swirl +Two copies/);
+      await build().run('background', undefined, { clear: true });
+      expect(kept).to.equal(null);
+      expect(await refused('background', 'plaid')).to.match(/^No background plaid/);
+      expect(await refused('background', 'projectm', { clear: true })).to.match(/not both$/);
+      await build().run('rate', '3', { value: 'background:projectm' });
+      expect(kept).to.deep.equal({ projectm: 3 });
+      expect(await refused('rate', '3', { value: 'background:plaid' })).to.match(/^No background plaid/);
+      await state({ enabled: true, error: null, generation: 1 }, { control: 0, monitors: [] });
+      answer = async () => setTimeout(() => state({ enabled: true, error: null, generation: 1, background: 'projectm' }, { control: signals.length, monitors: [] }), 5);
+      await build().run('background', 'projectm');
+      expect((await fs.readJson(controlPath(dir))).background).to.equal('projectm');
+      expect(lines.at(-1)).to.equal('Background projectm, behind every preset until --clear');
+      expect(await refused('background', 'wallpaper')).to.match(/^The daemon refused the background/);
+    });
+
     it('random: asks the daemon for one monitor, and refuses one it does not show', async () => {
       const monitors = [{ name: 'DP-3' }];
       await state({ enabled: true, error: null, generation: 1 }, { control: 0, monitors });
       answer = async () => setTimeout(() => state({ enabled: true, error: null, generation: 1 }, { control: 1, monitors, random: { monitors: { 'DP-3': 5 } } }), 5);
       await build().run('random', 'presets', { value: '5', monitor: 'DP-3' });
       expect((await fs.readJson(controlPath(dir))).random).to.deep.equal({ what: 'presets', value: 5, monitor: 'DP-3' });
-      expect(lines.at(-1)).to.equal('presets  every 5 minutes on DP-3');
+      expect(lines.at(-1)).to.equal('presets     every 5 minutes on DP-3');
       await state({ enabled: true, error: null, generation: 1, monitorPresets: { 'DP-3': 'ring' } }, { monitors, random: { presets: 1 } });
       await build().run('random', 'presets');
-      expect(lines.at(-1)).to.match(/^presets  every minute \(waiting: each monitor has a preset of its own/);
+      expect(lines.at(-1)).to.match(/^presets     every minute \(waiting: each monitor has a preset of its own/);
       expect(await refused('random', 'presets', { value: '5', monitor: 'DP-9' })).to.match(/^No monitor DP-9; the daemon shows /);
     });
 

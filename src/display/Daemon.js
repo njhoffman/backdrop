@@ -68,6 +68,7 @@ import { InfoLabel } from './daemon/InfoLabel.js';
 import { VisualizerKeys } from './daemon/VisualizerKeys.js';
 import { Randomizer } from './daemon/Randomizer.js';
 import { Styles } from './daemon/Styles.js';
+import { Backgrounds } from './daemon/Backgrounds.js';
 import { CoverLevels } from './daemon/CoverLevels.js';
 import { Measuring } from './daemon/Measuring.js';
 import { AutoPreset } from './daemon/AutoPreset.js';
@@ -257,6 +258,7 @@ export class Daemon {
     autoPresetOptions = {},
     randomizerOptions = {},
     stylesOptions = {},
+    backgroundsOptions = {},
     measuringOptions = {},
     coverLevelsOptions = {},
     veilFramesOptions = {},
@@ -387,6 +389,7 @@ export class Daemon {
     this.coverLevels = new CoverLevels(this, coverLevelsOptions);
     this.veilFrames = new VeilFrames(this, veilFramesOptions);
     this.styles = new Styles(this, stylesOptions);
+    this.backgrounds = new Backgrounds(this, backgroundsOptions);
     this.randomizer = new Randomizer(this, randomizerOptions);
     this.infoLabel = new InfoLabel(this, infoLabelOptions);
     this.keys = new VisualizerKeys(this, keysOptions);
@@ -519,6 +522,7 @@ export class Daemon {
       this.logger.info('Starting on the monitors\' own presets in force before', { monitorPresets });
     }
     this.styles.begin();
+    this.backgrounds.begin();
     if (live && this.visualizers.keepLive(live)) this.logger.info('Starting with the changes not saved before', { live });
     await this.screensaver.begin();
     this.power.begin();

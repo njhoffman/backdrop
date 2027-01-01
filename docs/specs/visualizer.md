@@ -583,15 +583,37 @@ hard to read on the preset's background, and random styles pass those over. The 
 the words, to `visualizer.lyric_looks.<name>` (the text's settings as an instance's `sleeve` has them, and a `description`). One lies over the preset and the styles as a live change, until the
 daemon restarts without handing it over; `as preset` takes it off.
 
+## Backgrounds
+
+What is behind everything is picked apart from the preset too: `backdrop visualizer background NAME`, `background` in the visualizer menu (`b`) or the
+web page. The names (`src/visualizer/backgroundNames.js`) are `wallpaper`, `cover-LOOK` for each cover look of sleeve's (`SLEEVE_COVERS`), `artist-LOOK` for
+four of them with a picture of the artist, and `projectm`. One lies behind whichever preset shows, on every monitor and in the screensaver, and stays when the
+preset changes and over a restart (`daemon/Backgrounds.js`, setting `visualizer_background`), until `--clear` or `as preset`. It is the `background` of the same layer as the styles of
+the text (`stylesIn`), under the live changes; picking one drops the live changes of the background. Customize's background slot is a live change of one look.
+
+`withBackground` (`src/visualizer/backgrounds.js`) changes the look as written:
+
+- a picture is drawn by the look's own sleeve page when that is full screen, opaque and at the very back, else by a page named `background` added
+  behind everything; projectM is always an instance of its own, the preset's when it has one at the back;
+- the preset's full-screen pages become see-through otherwise, and its projectM at the back is hidden;
+- the wallpaper is hidden behind all but `wallpaper`, which brings it back under a preset that hides it;
+- the preset's own settings of the picture (`--art-*`, `--swirl-*`, `--flow-*`) go, but for `--art-fit`, the whole picture beside the lyrics, which is a part
+  of the arrangement. What is behind the lyrics alone (`lyrics_background`) is too, and stays;
+- a look without visualizers (`visible: false`) is left as it is.
+
+Names that cannot show on this machine are refused, and never picked at random: pictures without sleeve (the artist from 0.110.0, the focus looks from
+0.116.0), projectM without milkglass or projectMSDL. The veil goes by what shows, so a bright background is darkened whatever preset it is behind.
+A saved preset has the background it showed with. Screenshots of presets wait while one is picked, and `visualizer shots` takes it off meanwhile.
+
 ## Random looks
 
-One of three things changes by itself (`backdrop visualizer random WHAT VALUE`, `randomize` in the visualizer menu, the keys below): the
-backdrop presets (`presets`), GLava's own presets (`glava`) or the styles of the lyric text (`styles`), with every song or every so many
+One of four things changes by itself (`backdrop visualizer random WHAT VALUE`, `randomize` in the visualizer menu, the keys below): the
+backdrop presets (`presets`), GLava's own presets (`glava`), the styles of the lyric text (`styles`) or the backgrounds (`backgrounds`), with every song or every so many
 minutes (`daemon/Randomizer.js`), kept in the database (`visualizer_random`). Turning one on turns off what changed before; the others stay as picked, to be
 changed by hand. Random presets for every monitor and a monitor's own are one thing. Of several kept on from before 3.154.0 the first of that list goes on. `now`, and the `random` buttons, pick one at once, whatever
 changes by itself. They are of the presets listed below. Random presets for every
-monitor wait while each monitor has a preset of its own (`shared`), since nobody would see them. Before 3.145.0 the last
-two were `gallery` and `lyrics`, which still work. It is never the one in force, nor a preset
+monitor wait while each monitor has a preset of its own (`shared`), since nobody would see them. Before 3.145.0 GLava's
+and the styles were `gallery` and `lyrics`, which still work. It is never the one in force, nor a preset
 that shows no visualizer. Random presets wait while the screensaver, which has looks of its own, is on, and turn the
 automatic preset off, as turning that on turns them off. A monitor with a preset of its own keeps it, unless it has random presets of its own:
 `random presets VALUE -m MONITOR`, or `randomize` in the menu's load preset with that monitor as the target, changes that
@@ -632,6 +654,7 @@ Your ratings of the other looks are apart from it (`lookRatings.js`), and weigh 
 | --- | --- | --- |
 | GLava presets | `~/.config/glava/gallery/ratings.tsv`, glava-gallery's file, as the preset in its own colors (`glavaRatings.js`) | `visualizer rate VALUE glava:NAME`, 0 to 3 in the menu's gallery, glava-gallery |
 | styles of the lyric text, each combination of the three kinds | the setting `style_ratings`, as `colors,lettering,words` with `-` for the preset's own | `visualizer rate VALUE style:NAME`, a set's name or such a combination |
+| backgrounds | the setting `background_ratings` | `visualizer rate VALUE background:NAME`, 0 to 3 in the menu's list |
 | projectM presets | milkglass's `ratings` | `visualizer projectm`, the menu, the web page, milkglass-gallery |
 | wallpapers | `ratings` in the database | `keep`, `skip` |
 
@@ -645,7 +668,7 @@ what the keys change, and nothing else, change by itself with every song or ever
 preset of its own changes alone. What a key did is on the info label, or in a notification without one.
 
 What the keys change is one of these there: the preset (with lyrics or without, as one list), the GLava preset (one for each GLava visualizer shown), the projectM
-preset, the styles (through the sets, the combinations rated and the preset's own) and the wallpaper, whose 0 moves it to the trash as `backdrop skip` does
+preset, the styles (through the sets, the combinations rated and the preset's own), the background and the wallpaper, whose 0 moves it to the trash as `backdrop skip` does
 (`backdrop undo` brings it back). The panel lists them with what shows, your rating and the one chosen marked. By default they change what is random, so that
 a rating is for what just came up. A choice made with `J` and `K` holds (the setting `keys_target`) until something else is made random. With nothing random, or where
 the one meant does not show, it is the preset shown. The wallpaper's keys work with the visualizer off too.

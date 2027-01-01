@@ -38,6 +38,7 @@ import { presetNames, presetPictures, projectmFolders, projectmPlaylists } from 
 import { projectmPresetPath } from '../visualizer/ProjectmVisualizer.js';
 import { wallpapersOf } from '../display/wallpapers.js';
 import { ARTIST_SINCE, CONTAINERS_SINCE, TEXT_STYLE_SINCE, LYRIC_GRADIENTS_SINCE, WORD_LOOKS_SINCE, PART_OPACITIES, PART_OPACITIES_SINCE, partFallback, partOpacity, SOFT_BACKINGS_SINCE, NOW_STYLE_SINCE, NOW_BACKGROUNDS, LYRICS_SHAPES, LYRICS_BLURS, LYRICS_HALOS, REGIONS, VEILS, choiceName, colorStops, regionOf, slotInstance, slotName, slotOn, slotsOf, veilOf } from '../visualizer/slots.js';
+import { BACKGROUNDS } from '../visualizer/backgroundNames.js';
 import { STYLE_KINDS, STYLE_KIND_HELP, backgroundStyle, hardToRead, readLyricStyles, setOf, styleSets, styleWords, stylesIn } from '../visualizer/styles.js';
 import { readState } from '../display/state.js';
 import { GLAVA_FEATURES, glavaAtLeast, readGlavaVersion } from '../visualizer/GlavaVisualizer.js';
@@ -301,7 +302,7 @@ const MONITOR_WORDS = { primary: 'primary monitor', secondary: 'secondary monito
 
 // What each customize slot holds, for its details
 const SLOT_ABOUT = {
-  veil: "what is behind everything: the wallpaper, a shade over it, the song's cover or a picture of the artist, each in several looks",
+  veil: "what is behind everything in this look alone: the wallpaper, a shade over it, the song's cover or a picture of the artist. One for every preset is under background in the visualizer menu",
   lyrics: "the song's synced lyrics and the song panel (title, artist, cover, progress), from sleeve",
   projectm: "projectM's MilkDrop presets, changing as they go"
 };
@@ -1507,7 +1508,7 @@ export class MenuCommand {
   randomizeEntry(state, monitor) {
     const summary = this.randomSummary(state);
     return { icon: VISUALIZER_ICONS.random, label: 'randomize ▸', caption: 'randomize', detail: summary, key: 'z', active: summary !== 'off',
-      ...setting(summary, 'changes the look by itself, with every song or every few minutes: the presets, GLava\'s presets or the styles of the lyrics, one at a time'),
+      ...setting(summary, 'changes the look by itself, with every song or every few minutes: the presets, GLava\'s presets, the styles of the lyrics or the backgrounds, one at a time'),
       run: () => this.randomizeMenu(monitor) };
   }
 
@@ -1525,7 +1526,8 @@ export class MenuCommand {
       const entries = [
         stepped('presets', 'backdrop preset', target ? `presets on ${target}` : 'presets', VISUALIZER_ICONS.preset, 'p', target),
         stepped('glava', 'GLava preset', 'GLava presets', VISUALIZER_ICONS.glava, 'g'),
-        styles
+        styles,
+        stepped('backgrounds', 'background', 'backgrounds', VISUALIZER_ICONS.veil, 'b')
       ];
       const own = Object.entries(modes.monitors).map(([name, mode]) => `${name}: presets ${randomWords(mode)}`);
       const choice = await this.show({ prompt: 'randomize', title: crumbs('randomize'), columns: 4, entries, keys: [QUIT_KEY],
@@ -1795,6 +1797,7 @@ export class MenuCommand {
         { icon: VISUALIZER_ICONS.preset, label: 'load preset ▸', caption: 'load preset', detail: options.preset ?? 'none', key: 'p', active: Boolean(options.preset),
           ...setting(options.preset ?? 'none', 'tries each preset as you pick it, with its screenshot and what it shows'),
           run: () => this.presetMenu(state, section, options.preset, { target: ownTarget(state, monitor) }) },
+        this.backgroundEntry(state),
         this.randomizeEntry(state, monitor),
         { icon: VISUALIZER_ICONS.auto, label: auto.enabled ? 'auto preset off' : 'auto preset on', caption: 'auto preset',
           detail: auto.enabled ? auto.preset ?? 'choosing' : 'off', key: 'u', active: Boolean(auto.enabled),
@@ -1835,6 +1838,53 @@ export class MenuCommand {
       const entry = picked.key ? entries.find(candidate => candidate.key === picked.key) : entries[picked];
       if (!entry || entry.disabled) continue;
       const result = await this.attempt(entry.run);
+      if (result.quit) return result;
+    }
+  }
+
+  // What is behind every preset (backgrounds.js), picked apart from it: it stays when the preset changes
+  backgroundEntry(state) {
+    const shown = state.visualizer?.background ?? 'as preset';
+    return { icon: VISUALIZER_ICONS.veil, label: 'background ▸', caption: 'background', detail: shown, key: 'b', active: shown !== 'as preset',
+      ...setting(shown, 'what is behind everything, on every monitor: the wallpaper, the song\'s cover or the artist in several looks, or projectM. It stays when the preset changes, until as preset is picked'),
+      run: () => this.backgroundMenu() };
+  }
+
+  // Each pick shows at once and the grid stays; 0 to 3 rate the one highlighted, as in the galleries
+  async backgroundMenu() {
+    let highlighted = null;
+    for (;;) {
+      const state = await this.control.state();
+      const current = state.visualizer?.background ?? null;
+      const rated = ratingsOf(this.database, 'background');
+      const pick = name => this.visualizer.setBackground(name);
+      const names = Object.entries(BACKGROUNDS).map(([name, about]) => ({ icon: this.fork ? null : VISUALIZER_ICONS.veil, label: name, name, active: name === current,
+        ...(rated[name] === undefined ? {} : { caption: `${name} ${rated[name] ? '★'.repeat(rated[name]) : '✕'}` }),
+        about: `${escapeMarkup(about)}\n${faint(escapeMarkup(name === current ? 'The current one: Enter goes back' : 'Enter shows it at once'))}`, run: () => pick(name) }));
+      const entries = [
+        ...this.randomEntries(state, 'backgrounds', { words: 'background', run: () => pick('random') }),
+        { icon: VISUALIZER_ICONS.reset, inlineIcon: this.fork, tool: true, label: 'as preset', active: !current, about: escapeMarkup('Each preset\'s own background again'), run: () => pick(null) },
+        ...names
+      ];
+      const choice = await this.show({ prompt: 'background', title: crumbs('background'), columns: 5, entries, keys: [QUIT_KEY, ...RATINGS.map(String)], filter: true,
+        ...(highlighted === null ? {} : { selected: entries.findIndex(entry => entry.name === highlighted) }),
+        message: `<b>background</b>  ${currently(current ?? 'as preset')}${faint('  (0 to 3 rate one, 0 never at random)')}\n${escapeMarkup('behind every preset on every monitor, until changed')}` });
+      if (choice === null) return {};
+      if (choice.key === QUIT_KEY) return { quit: true };
+      if (choice.again) continue;
+      if (RATINGS.map(String).includes(choice.key)) {
+        const name = entries[choice.index]?.name;
+        if (name) {
+          highlighted = name;
+          rateLook(this.database, 'background', name, rated[name] === Number(choice.key) ? null : Number(choice.key));
+        }
+        continue;
+      }
+      highlighted = null;
+      const entry = choice.key ? entries.find(candidate => candidate.key === choice.key) : entries[choice];
+      if (!entry || entry.disabled) continue;
+      if (entry.name && entry.name === current) return {};
+      const result = await this.attempt(() => done(entry.run()));
       if (result.quit) return result;
     }
   }

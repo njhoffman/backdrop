@@ -406,6 +406,14 @@ describe('WebServer', () => {
       expect((await post('/api/visualizer/projectm', { instance: 'main' })).status).to.equal(400);
     });
 
+    it('picks what is behind every preset', async () => {
+      visualizer.setBackground = sinon.stub().resolves(null);
+      expect((await post('/api/visualizer/background', { name: 'cover-swirl' })).status).to.equal(200);
+      await post('/api/visualizer/background', { name: '' });
+      expect(visualizer.setBackground.args).to.deep.equal([['cover-swirl'], [null]]);
+      expect((await post('/api/visualizer/background', { name: ['x'] })).status).to.equal(400);
+    });
+
     it('picks styles of the lyric text', async () => {
       visualizer.setStyles = sinon.stub().resolves({});
       expect((await post('/api/visualizer/styles', { colors: 'gold', words: null })).status).to.equal(200);

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.162.0] - 2027-01-01
+
+### Added
+
+- A background of its own behind any preset: the wallpaper, the song's cover in each of its looks, a picture of the artist, or projectM. `backdrop visualizer background NAME`, `background` in the
+  visualizer menu (`b`) or on the web page. It is on every monitor and stays when the preset changes and over a restart, until `--clear` (`as preset` in the menu).
+- Random backgrounds, with every song or every few minutes, like presets, GLava presets and lyric styles: `backdrop visualizer random backgrounds song`, the menus' `randomize`, or R and M with the
+  background chosen with J and K, where H and L step through them and 0 to 3 rate them (`backdrop visualizer rate 3 background:cover-swirl`).
+
 ## [3.161.0] - 2027-01-01
 
 ### Changed

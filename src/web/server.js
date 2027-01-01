@@ -204,6 +204,12 @@ export class WebServer {
         await this.visualizer.setStyles(await this.body(request));
         return this.visualizerChanged();
       }],
+      // What is behind every preset: { name }, null or empty for each preset's own
+      ['POST', /^\/api\/visualizer\/background$/, async request => {
+        const { name } = await this.body(request);
+        await this.visualizer.setBackground(name === null || name === '' ? null : this.text(name, 'name'));
+        return this.visualizerChanged();
+      }],
       ['POST', /^\/api\/visualizer\/preset$/, async request => {
         const { name } = await this.body(request);
         await this.visualizer.setPreset(name === null || name === '' ? null : this.text(name, 'name'));

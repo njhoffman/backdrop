@@ -15,11 +15,11 @@ export const installedGlava = () => readGlavaVersion((file, args) => new Promise
   execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
 }));
 
-// Picks another backdrop preset, GLava preset or other styles of the lyric text by itself, for a Daemon (passed in): with each new
-// song or every few minutes, one of the three at a time (`backdrop visualizer random`, the menus), kept in the
+// Picks another backdrop preset, GLava preset, other styles of the lyric text or another background by itself, for a Daemon (passed in): with each new
+// song or every few minutes, one of them at a time (`backdrop visualizer random`, the menus), kept in the
 // database. A preset rated higher comes up more often, one rated 0 never (presetRatings.js). It changes the look for every monitor, and a monitor can have random presets of its own (modes.monitors),
 // which change its own preset; one with a preset of its own and no random ones keeps it. Random presets wait
-// while the screensaver, which has looks of its own, is on; the other two go on there. The automatic preset and random
+// while the screensaver, which has looks of its own, is on; the others go on there. The automatic preset and random
 // presets would pick against each other, so turning one on turns the other off; a monitor's own go before both there.
 export class Randomizer {
   constructor(daemon, { random = Math.random, glavaVersion = installedGlava, gallery = readPresets, now = () => performance.now() } = {}) {
@@ -171,7 +171,7 @@ export class Randomizer {
     return name;
   }
 
-  // Another GLava preset for each GLava instance shown, or other styles of the lyric text when a page with lyrics shows
+  // Another GLava preset for each GLava instance shown, other styles of the lyric text when a page with lyrics shows, or another background
   async pickLook(what) {
     const { daemon } = this;
     const { visualizers } = daemon;
@@ -182,6 +182,13 @@ export class Randomizer {
       const own = Object.values(visualizers.settings?.monitorPresets ?? {}).some(name => presetKind(section, name) === 'lyrics');
       const lyrics = own || shown.some(item => item.engine === 'sleeve' && instanceLook(section, options(), item.name).sleeve?.lyrics_area !== 'none');
       return lyrics ? styleWords(await daemon.styles.pick('random')) : null;
+    }
+    if (what === 'backgrounds') {
+      // Not where every monitor shows a look without visualizers, which takes none
+      const { monitorPresets = {} } = visualizers.settings ?? {};
+      const takes = name => (name ? presetsOf(section)[name]?.visible : section.visible) !== false;
+      const any = [...daemon.monitors.keys()].some(monitor => takes(monitorPresets[monitor] ?? options().preset));
+      return any ? daemon.backgrounds.pick('random') : null;
     }
     const targets = this.glavaTargets(section);
     if (!targets.length) return null;

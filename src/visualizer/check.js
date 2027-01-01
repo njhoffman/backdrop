@@ -25,7 +25,7 @@ const execText = (file, args) => new Promise((resolve, reject) => {
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function onPath(name) {
+export async function onPath(name) {
   if (name.includes('/')) return fs.access(name, fs.constants.X_OK).then(() => true, () => false);
   const dirs = (process.env.PATH ?? '').split(path.delimiter).filter(Boolean);
   const found = await Promise.all(dirs.map(dir => fs.access(path.join(dir, name), fs.constants.X_OK).then(() => true, () => false)));

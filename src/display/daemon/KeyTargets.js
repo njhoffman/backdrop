@@ -14,7 +14,7 @@ const AS_PRESET = 'as preset';
 const kindOf = id => id.split(':')[0];
 
 // What H and L step through and 0 to 3 rate on a monitor, for a Daemon (passed in): its backdrop presets,
-// each GLava visualizer's preset, the projectM preset, the styles of the lyric text as one and the wallpaper. J and K choose among those there.
+// each GLava visualizer's preset, the projectM preset, the styles of the lyric text as one, the background and the wallpaper. J and K choose among those there.
 export class KeyTargets {
   constructor(daemon, { rating, display } = {}) {
     const { config, database, logger } = daemon;
@@ -50,6 +50,7 @@ export class KeyTargets {
       ...(daemon.infoLabel?.presets?.length ? glava.map(item => this.glava(monitor, item.name, { section, options, alone: glava.length === 1 })) : []),
       ...this.projectm(monitor),
       ...(lyrics && daemon.styles ? [this.styles()] : []),
+      ...(shown.length && daemon.backgrounds ? [this.backgrounds()] : []),
       ...this.wallpaper(monitor)
     ];
   }
@@ -157,6 +158,21 @@ export class KeyTargets {
         if (!name) return false;
         const picked = await styles.pick(name === AS_PRESET ? Object.fromEntries(STYLE_KINDS.map(kind => [kind, null])) : stylesNamed(name));
         return setOf(picked) ?? styleWords(picked) ?? AS_PRESET;
+      }
+    };
+  }
+
+  // The one picked over every preset. The id is the randomizer's name for them
+  backgrounds() {
+    const { database, backgrounds } = this.daemon;
+    const now = backgrounds.picked;
+    const ratings = ratingsOf(database, 'background');
+    return {
+      id: 'backgrounds', label: 'background', now: now ?? AS_PRESET, rating: ratings[now] ?? null,
+      rate: rating => this.rated('background', now, rating),
+      step: async delta => {
+        const name = stepRated([AS_PRESET, ...await backgrounds.names()], now ?? AS_PRESET, delta, ratings);
+        return name ? await backgrounds.pick(name === AS_PRESET ? null : name) ?? AS_PRESET : false;
       }
     };
   }

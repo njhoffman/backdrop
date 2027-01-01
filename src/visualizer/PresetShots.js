@@ -78,6 +78,7 @@ export class PresetShots {
     if (manager.loadLightened) return 'covers held still for the load';
     if (Object.keys(manager.live ?? {}).length) return 'menu changes over the preset';
     if (manager.styles) return 'styles picked over the preset';
+    if (manager.background) return 'a background picked over the preset';
     const playing = manager.settings.audio === 'fifo' ? manager.audio.playing !== false : manager.audio.playing === true;
     if (!playing) return 'no sound playing';
     // An instance paused for silence of its own (GLava's setidle, milkglass's --idle) draws nothing, or black: the sound
