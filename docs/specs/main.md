@@ -70,6 +70,12 @@ IPC socket) would break a wallpaper.
 - **Modes:** `video` (videos and GIFs, each looping until `next`) or `image` (slideshow every
   `display.image_duration` seconds). Only one mode plays at a time, on all monitors. `backdrop mode` toggles,
   `backdrop mode video|image` sets it; the mode is stored in the database and survives restarts.
+- **Looks** (`src/library/measure.js`, schema v19 `measures`): each item is measured once: brightness, contrast, the share that is dark, color,
+  detail, main colors and, for a video, how much and how unevenly it moves, by the same formulas as milkglass's analysis of projectM's presets. A
+  video is read at three points from the keyframe before each (1.5 to 3 s of CPU). Imports and downloads measure new items, `rescan` the rest at once,
+  and the daemon (`daemon/Measuring.js`) one every 15 s while the 1-minute load per CPU is under 0.5. What the numbers come to (`LOOKS`) are
+  tags with origin `look` (`look:dark`, `bright`, `gray`, `colorful`, `plain`, `busy`, `calm`, `lively`, `jerky`), so every tag filter takes them:
+  `next --tag look:dark`, the playlist, the lists, the menu, the web page and wallpaper presets. Keywords and the stats' top tags leave them out.
 - **Playlist filter:** `backdrop playlist --tag/--query/--keywords` narrows every monitor's playlist to the matching
   items (tags and keywords all match, queries any, as in the lists), stored in the database (`playlist_filter`) until
   `--clear`. It applies inside `eligibleMedia` (`playlistMatch`), so loads, syncs after a rating and reshuffles all

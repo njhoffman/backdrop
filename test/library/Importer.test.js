@@ -17,6 +17,8 @@ async function fakeProbe(file) {
   return { kind: match[1], width: Number(match[2]), height: Number(match[3]), duration: match[1] === 'image' ? null : 10 };
 }
 
+const MEASURED = { brightness: 0.1, contrast: 0.2, dark: 0.7, color: 0.2, detail: 0.05, motion: null, jerk: null, colors: ['#102030'] };
+
 describe('Importer', () => {
   let tempDir;
   let source;
@@ -37,7 +39,7 @@ describe('Importer', () => {
       'paths.media': path.join(tempDir, 'library', 'media'),
       'paths.trash': path.join(tempDir, 'library', 'trash')
     });
-    importer = new Importer({ config, database: db, logger: silentLogger, probe: fakeProbe, probeVersion: async () => ffmpeg, fingerprint: async media => `f:${path.basename(media.path)}` });
+    importer = new Importer({ config, database: db, logger: silentLogger, probe: fakeProbe, probeVersion: async () => ffmpeg, fingerprint: async media => `f:${path.basename(media.path)}`, measure: async () => MEASURED });
   });
 
   afterEach(async () => {
@@ -73,6 +75,8 @@ describe('Importer', () => {
     expect(media).to.include({ kind: 'image', source: 'local', source_id: '1', original_name: 'Beach Sunset.JPG', width: 2560, height: 1440 });
     expect(media.sha256).to.equal(await hashFile(original));
     expect(await fs.readFile(media.path, 'utf8')).to.equal('image 2560x1440');
+    expect(db.getMeasure(media.id)).to.deep.equal(MEASURED);
+    expect(db.getTags(media.id)).to.include('look:dark');
     expect(db.fingerprints()).to.deep.include.members([{ id: media.id, kind: 'image', width: 2560, height: 1440, duration: null, fingerprint: 'f:Beach Sunset.JPG' }]);
     expect(await fs.pathExists(original)).to.be.true;
   });

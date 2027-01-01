@@ -271,9 +271,10 @@ the menu, opens the visualizer menu: load and save presets, each instance's look
   rescan: {
     summary: 'Probe library files again',
     description: `Fills in missing video frame rates, or with --all checks every file's kind, size, duration and frame rate again.
-Then fingerprints items that have none, by which backdrop doctor lists the ones that look the same.`,
+Then fingerprints items that have none, by which backdrop doctor lists the ones that look the same, and measures how
+light, colorful, detailed and moving they are, which gives them tags such as look:dark (backdrop tags look:).`,
     examples: [
-      ['backdrop rescan', 'Fill in frame rates and fingerprints that are missing'],
+      ['backdrop rescan', 'Fill in what is missing: frame rates, fingerprints, looks'],
       ['backdrop rescan --all', 'Check every file again']
     ],
     seeAlso: ['backdrop import']
@@ -298,6 +299,7 @@ Then fingerprints items that have none, by which backdrop doctor lists the ones 
     examples: [
       ['backdrop tags', 'The 50 most used tags'],
       ['backdrop tags cl', 'Tags starting with cl'],
+      ['backdrop tags look:', 'What the items look like: dark, bright, calm and so on'],
       ['backdrop tags --kind video --limit 0', 'Every tag of the videos']
     ],
     seeAlso: ['backdrop playlist', 'backdrop next']

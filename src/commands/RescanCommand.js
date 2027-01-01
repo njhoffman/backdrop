@@ -5,6 +5,7 @@ import { IMPORT_CONCURRENCY } from '../library/Importer.js';
 import { inOrder } from '../utils/pool.js';
 import { DisplayControl } from '../display/DisplayControl.js';
 import { out, fmt, ProgressBar, displayPath, formatClock, formatFps } from '../utils/output.js';
+import { LOOK_PREFIX, storeMeasure } from '../library/measure.js';
 import { storeFingerprint } from '../library/similar.js';
 
 // Fields a probe can correct; fps alone never changes what a monitor may play
@@ -19,14 +20,16 @@ function describeField(field, value) {
 
 // Probes library files again with ffprobe. By default only videos and GIFs without a frame rate
 // (added before it was recorded); --all re-checks every file's kind, size, duration and frame rate. Either then
-// fingerprints the items that have none (added before that, or their file replaced), for near duplicates.
+// fingerprints the items that have none (added before that, or their file replaced), for near duplicates, and measures
+// those without numbers of how they look (measure.js).
 export class RescanCommand {
-  constructor(config, database, logger, { probe = probeMedia, control, fingerprint } = {}) {
+  constructor(config, database, logger, { probe = probeMedia, control, fingerprint, measure } = {}) {
     this.config = config;
     this.database = database;
     this.logger = logger;
     this.probe = probe;
     this.fingerprint = fingerprint;
+    this.measure = measure;
     this.control = control ?? new DisplayControl({ config, database });
   }
 
@@ -78,7 +81,8 @@ export class RescanCommand {
       bar.stop();
     }
 
-    summary.fingerprinted = await this.fingerprintMissing();
+    summary.fingerprinted = await this.fillIn('Fingerprinting', this.database.withoutFingerprint(), media => storeFingerprint(this.database, media, { make: this.fingerprint, logger: this.logger }));
+    summary.measured = await this.fillIn('Measuring', this.database.withoutMeasure(), media => storeMeasure(this.database, media, { make: this.measure, logger: this.logger }));
 
     // A new kind or size can change which mode or monitor an item belongs to
     try {
@@ -90,25 +94,23 @@ export class RescanCommand {
 
     const counts = [`Scanned ${summary.scanned}`, `updated ${summary.updated.length}`,
       `missing ${summary.missing.length}`, `failed ${summary.failed.length}`].join(', ');
-    if (!items.length && !summary.fingerprinted) out.info(all ? 'No downloaded media to rescan' : 'Every video already has a frame rate; use --all to re-check everything');
+    if (!items.length && !summary.fingerprinted && !summary.measured) out.info(all ? 'No downloaded media to rescan' : 'Every video already has a frame rate; use --all to re-check everything');
     else if (items.length) out.print(counts);
     if (summary.fingerprinted) out.print(`Fingerprinted ${summary.fingerprinted} for near duplicates (backdrop doctor lists them)`);
+    if (summary.measured) out.print(`Measured ${summary.measured} (backdrop tags ${LOOK_PREFIX} lists what they look like)`);
     if (summary.missing.length) out.detail('Missing files are left in the library; remove them with `backdrop remove <id>`');
     if (summary.failed.length) process.exitCode = 1;
     return summary;
   }
 
-  // Slow for videos (a second or so each), so with a progress bar of its own; stopped, it goes on where it was next time
-  async fingerprintMissing() {
-    const items = this.database.withoutFingerprint();
+  // Slow for videos (a second or some each), so with a progress bar of its own; stopped, it goes on where it was next time
+  async fillIn(label, items, store) {
     if (!items.length) return 0;
-    const bar = new ProgressBar({ label: 'Fingerprinting', total: items.length });
+    const bar = new ProgressBar({ label, total: items.length });
     let done = 0;
     let stored = 0;
     try {
-      const make = async media => await fs.pathExists(media.path)
-        && storeFingerprint(this.database, media, { make: this.fingerprint, logger: this.logger });
-      for await (const { item, result } of inOrder(items, make, { concurrency: IMPORT_CONCURRENCY })) {
+      for await (const { item, result } of inOrder(items, async media => await fs.pathExists(media.path) && store(media), { concurrency: IMPORT_CONCURRENCY })) {
         bar.update(done++, path.basename(item.path));
         if (result) stored++;
       }

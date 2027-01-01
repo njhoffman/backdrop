@@ -23,6 +23,7 @@ import { SETTING_COLORS, SETTING_STEPS, STEP_LIMITS, SWATCHES, moduleSettings, s
 import { styleFields } from '../visualizer/styleFields.js';
 import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_LATER_EFFECTS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, PRESET_KINDS, PRESET_KIND_WORDS, presetKind, presetsOf, presetSummary, mainLive, monitorLive, deepMerge } from '../visualizer/settings.js';
 import { byLayout, LAYOUTS, presetLayout } from '../visualizer/layouts.js';
+import { LOOK_PREFIX } from '../library/measure.js';
 import { fontAbout, fontFace, installedFonts } from '../visualizer/fonts.js';
 import { RATINGS, pickRated, ratePreset, readRatings } from '../visualizer/presetRatings.js';
 import { RANDOM_CHOICES, pickOther, randomModeOf, randomModes, randomWords } from '../visualizer/random.js';
@@ -1643,7 +1644,7 @@ export class MenuCommand {
     const multi = Boolean(this.current?.show?.multi);
     // The tags in force, when tags are all the filter holds: what a pick that changes nothing would be
     const inForce = filter && !filter.query && !filter.keywords && filter.tag?.length ? filter.tag : [];
-    const tags = this.database.getTagCounts(PLAYLIST_TAGS, { statuses: DISPLAY_STATUSES });
+    const tags = [...this.database.getTagCounts(PLAYLIST_TAGS, { statuses: DISPLAY_STATUSES, looks: false }), ...this.database.getTagCounts(null, { statuses: DISPLAY_STATUSES, prefix: LOOK_PREFIX })];
     const plays = tag => inForce.includes(tag) && (multi || inForce.length === 1);
     const entries = [
       { icon: ICONS.everything, label: 'everything', active: !filter, about: escapeMarkup(!filter ? 'playing now: every item that fits the monitors' : 'plays every item again, dropping the filter') },

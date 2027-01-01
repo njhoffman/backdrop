@@ -68,6 +68,7 @@ import { InfoLabel } from './daemon/InfoLabel.js';
 import { VisualizerKeys } from './daemon/VisualizerKeys.js';
 import { Randomizer } from './daemon/Randomizer.js';
 import { Styles } from './daemon/Styles.js';
+import { Measuring } from './daemon/Measuring.js';
 import { AutoPreset } from './daemon/AutoPreset.js';
 import { NowPlaying } from './daemon/NowPlaying.js';
 import { ControlRequests } from './daemon/ControlRequests.js';
@@ -254,6 +255,7 @@ export class Daemon {
     autoPresetOptions = {},
     randomizerOptions = {},
     stylesOptions = {},
+    measuringOptions = {},
     infoLabelOptions = {},
     keysOptions = {},
     monitorFallback = MONITOR_FALLBACK_MS,
@@ -377,6 +379,7 @@ export class Daemon {
     // After the cover's colors, so a pulse fades back to them
     this.nowPlaying.subscribe(kind => (kind === 'cover' ? this.songPulse() : undefined));
     this.autoPreset = new AutoPreset(this, { nowPlaying: this.nowPlaying });
+    this.measuring = new Measuring(this, measuringOptions);
     this.styles = new Styles(this, stylesOptions);
     this.randomizer = new Randomizer(this, randomizerOptions);
     this.infoLabel = new InfoLabel(this, infoLabelOptions);
@@ -549,6 +552,7 @@ export class Daemon {
     this.autoPreset.begin();
     this.enqueue(() => this.autoPreset.decide());
     this.randomizer.begin();
+    this.measuring.begin();
     this.keys.begin();
     this.dims.scheduleNight();
     if (this.config.warnings?.length) this.logger.warn('Unknown config keys', { warnings: this.config.warnings });
@@ -1975,6 +1979,7 @@ export class Daemon {
     await stopPart('screensaver', () => this.screensaver.leave());
     this.autoPreset.end();
     this.randomizer.end();
+    this.measuring.end();
     this.keys.end();
     await stopPart('info label', () => this.infoLabel.stop());
     this.nowPlaying.stop();

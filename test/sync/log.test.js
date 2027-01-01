@@ -168,7 +168,7 @@ describe('sync log', () => {
       const file = path.join(dir, name, 'source', 'wall.jpg');
       await fs.outputFile(file, 'the same picture');
       const config = makeConfig({ 'paths.media': path.join(dir, name, 'media'), 'paths.trash': path.join(dir, name, 'trash') });
-      const importer = new Importer({ config, database, logger: silentLogger, probeVersion: async () => '8',
+      const importer = new Importer({ fingerprint: async () => 'f', measure: async () => null, config, database, logger: silentLogger, probeVersion: async () => '8',
         probe: async () => ({ kind: 'image', width: 3840, height: 2160, duration: null }) });
       return (await importer.importFile(file)).mediaId;
     };

@@ -2,9 +2,10 @@ import { DatabaseSync } from 'node:sqlite';
 import path from 'path';
 import fs from 'fs-extra';
 import { randomBytes } from 'crypto';
+import { LOOK_PREFIX, looksOf } from '../library/measure.js';
 import { tagsFor } from '../library/tags.js';
 
-export const SCHEMA_VERSION = 18;
+export const SCHEMA_VERSION = 19;
 export const IMPORT_STATUSES = ['imported', 'duplicate', 'too_small', 'unsupported', 'failed'];
 export const MEDIA_KINDS = ['image', 'video', 'gif'];
 export const MEDIA_STATUSES = ['new', 'kept', 'skipped'];
@@ -234,6 +235,14 @@ const MIGRATIONS = [`
     media_id INTEGER PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
     hashes TEXT NOT NULL,
     sha256 TEXT
+  );
+`, `
+  -- What each item looks like in numbers (src/library/measure.js); motion and jerk are NULL for images, colors a JSON
+  -- list, and sha256 names the file they are of
+  CREATE TABLE IF NOT EXISTS measures (
+    media_id INTEGER PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+    brightness REAL NOT NULL, contrast REAL NOT NULL, dark REAL NOT NULL, color REAL NOT NULL, detail REAL NOT NULL,
+    motion REAL, jerk REAL, colors TEXT NOT NULL DEFAULT '[]', sha256 TEXT
   );
 `];
 
@@ -528,15 +537,15 @@ export class DatabaseManager {
     const media = this.getMedia(id);
     if (!media) return;
     this.transaction(() => {
-      this.db.prepare('DELETE FROM media_tags WHERE media_id = ?').run(id);
+      this.db.prepare("DELETE FROM media_tags WHERE media_id = ? AND origin <> 'look'").run(id);
       const insert = this.db.prepare('INSERT INTO media_tags (media_id, tag, origin) VALUES (?, ?, ?)');
       for (const { tag, origin } of tagsFor(media)) insert.run(id, tag, origin);
     });
   }
 
-  // Tag words in the order they were derived: file name, then page, then description
+  // Tag words in the order they were derived: file name, then page, then description, and what it looks like last (look:dark)
   getTags(id) {
-    return this.db.prepare('SELECT tag FROM media_tags WHERE media_id = ? ORDER BY rowid').all(id).map(row => row.tag);
+    return this.db.prepare("SELECT tag FROM media_tags WHERE media_id = ? ORDER BY origin = 'look', rowid").all(id).map(row => row.tag);
   }
 
   getMedia(id) {
@@ -628,7 +637,7 @@ export class DatabaseManager {
     for (const keyword of filters.keywords ?? []) {
       conditions.push(`(instr(fold(COALESCE(m.original_name, '')), fold(?)) > 0
         OR instr(fold(m.tags), fold(?)) > 0 OR EXISTS (
-          SELECT 1 FROM media_tags t WHERE t.media_id = m.id AND instr(t.tag, fold(?)) > 0) OR EXISTS (
+          SELECT 1 FROM media_tags t WHERE t.media_id = m.id AND t.origin <> 'look' AND instr(t.tag, fold(?)) > 0) OR EXISTS (
           SELECT 1 FROM search_results sr JOIN searches s ON s.id = sr.search_id
           WHERE sr.media_id = m.id AND instr(fold(s.query), fold(?)) > 0))`);
       params.push(keyword, keyword, keyword, keyword);
@@ -918,8 +927,8 @@ export class DatabaseManager {
   // The most common tags of downloaded items, as [{ tag, count }], most common first (the library page's filter,
   // `backdrop tags`, stats). limit null for all; prefix: only tags starting with it; kinds and statuses narrow the
   // items counted (the playable ones: status ['new', 'kept'])
-  getTagCounts(limit = 100, { prefix, kinds, statuses } = {}) {
-    const conditions = ['m.path IS NOT NULL'];
+  getTagCounts(limit = 100, { prefix, kinds, statuses, looks = true } = {}) {
+    const conditions = ['m.path IS NOT NULL', ...(looks ? [] : ["t.origin <> 'look'"])];
     const params = [];
     if (prefix) {
       conditions.push("t.tag LIKE ? ESCAPE '\\'");
@@ -993,6 +1002,30 @@ export class DatabaseManager {
   setFingerprint(mediaId, hashes, sha256 = null) {
     this.db.prepare(`INSERT INTO fingerprints (media_id, hashes, sha256) VALUES (?, ?, ?)
       ON CONFLICT (media_id) DO UPDATE SET hashes = excluded.hashes, sha256 = excluded.sha256`).run(mediaId, hashes, sha256 ?? null);
+  }
+
+  // An item's numbers (measure.js), with what they come to as its look: tags
+  setMeasure(mediaId, item, sha256 = null) {
+    const { brightness, contrast, dark, color, detail, motion = null, jerk = null, colors = [] } = item;
+    this.transaction(() => {
+      this.db.prepare(`INSERT OR REPLACE INTO measures (media_id, brightness, contrast, dark, color, detail, motion, jerk, colors, sha256)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(mediaId, brightness, contrast, dark, color, detail, motion, jerk, JSON.stringify(colors), sha256 ?? null);
+      this.db.prepare("DELETE FROM media_tags WHERE media_id = ? AND origin = 'look'").run(mediaId);
+      const insert = this.db.prepare("INSERT INTO media_tags (media_id, tag, origin) VALUES (?, ?, 'look')");
+      for (const look of looksOf({ ...item, motion })) insert.run(mediaId, `${LOOK_PREFIX}${look}`);
+    });
+  }
+
+  // { brightness, contrast, dark, color, detail, motion, jerk, colors }, or null when not measured
+  getMeasure(mediaId) {
+    const row = this.db.prepare('SELECT brightness, contrast, dark, color, detail, motion, jerk, colors FROM measures WHERE media_id = ?').get(mediaId);
+    return row ? { ...row, colors: JSON.parse(row.colors) } : null;
+  }
+
+  // Items with a file and no numbers of it, skipped ones left out
+  withoutMeasure() {
+    return this.db.prepare(`SELECT m.* FROM media m LEFT JOIN measures f ON f.media_id = m.id AND f.sha256 IS m.sha256
+      WHERE m.path IS NOT NULL AND m.status != 'skipped' AND f.media_id IS NULL ORDER BY m.id`).all().map(parseMedia);
   }
 
   // Items with a file and no fingerprint of it, skipped ones left out

@@ -14,6 +14,7 @@ import { printMedia } from '../utils/mediaView.js';
 import { matchFilters, hasMatchFilters } from '../library/match.js';
 import { removePartials } from '../library/partials.js';
 import { isDiskFull } from '../library/reverse.js';
+import { storeMeasure } from '../library/measure.js';
 import { storeFingerprint } from '../library/similar.js';
 
 const KINDS = { both: ['image', 'video', 'gif'], images: ['image'], videos: ['video', 'gif'] };
@@ -32,7 +33,7 @@ const undersized = (info, variant) => Object.assign(new Error(`Downloaded file i
 
 export class DownloadCommand {
   // quiet: print nothing and leave the exit code (the web interface's downloads)
-  constructor(config, database, logger, { sources, control, monitors, probe = probeMedia, transfer, stallTimeout = STALL_MS, quiet = false, fingerprint } = {}) {
+  constructor(config, database, logger, { sources, control, monitors, probe = probeMedia, transfer, stallTimeout = STALL_MS, quiet = false, fingerprint, measure } = {}) {
     this.quiet = quiet;
     this.out = quiet ? quietOut : out;
     this.stallTimeout = stallTimeout;
@@ -44,6 +45,7 @@ export class DownloadCommand {
     this.monitors = monitors;
     this.probe = probe;
     this.fingerprint = fingerprint;
+    this.measure = measure;
     this.transfer = transfer ?? this.downloadFile.bind(this);
   }
 
@@ -298,10 +300,11 @@ export class DownloadCommand {
     }
   }
 
-  // The item as it now is, its new file fingerprinted for near duplicates
-  async fingerprinted(id) {
+  // The item as it now is, its new file fingerprinted for near duplicates and measured
+  async seen(id) {
     const media = this.database.getMedia(id);
     await storeFingerprint(this.database, media, { make: this.fingerprint, logger: this.logger });
+    await storeMeasure(this.database, media, { make: this.measure, logger: this.logger });
     return media;
   }
 
@@ -341,7 +344,7 @@ export class DownloadCommand {
         this.database.updateMedia(media.id, { path: file, sha256, kind: info.kind,
           width: info.width, height: info.height, duration: info.duration, fps: info.fps ?? null, original_name: path.basename(file) });
       });
-      return await this.fingerprinted(media.id);
+      return await this.seen(media.id);
     } catch (error) {
       if (moved) await fs.unlink(file);
       throw error;
@@ -435,7 +438,7 @@ export class DownloadCommand {
       });
       state = 'committed';
       await fs.remove(backup).catch(error => this.logger.warn('Could not remove replaced file', { path: backup, error: error.message }));
-      return await this.fingerprinted(media.id);
+      return await this.seen(media.id);
     } catch (error) {
       if (state === 'replaced') await fs.remove(file);
       if (state === 'set-aside' || state === 'replaced') await fs.move(backup, media.path);

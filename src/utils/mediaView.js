@@ -108,6 +108,7 @@ export function mediaJson(database, media, rating = database.getLatestRating(med
     status: media.status,
     rating: rating ? { value: rating.rating, orientation: rating.orientation, at: isoTime(rating.created_at) } : null,
     tags: database.getTags(media.id),
+    measured: database.getMeasure(media.id),
     queries: database.getQueries(media.id),
     playback: stats ? {
       cpu_percent: stats.seconds ? round((stats.cpu_seconds / stats.seconds) * 100) : null,

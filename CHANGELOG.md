@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.141.0] - 2027-01-01
+
+### Added
+
+- Each item is measured once: how bright, colorful and detailed it is, its main colors, and how much and how evenly a video moves. What that comes to is a
+  tag: `look:dark`, `look:bright`, `look:gray`, `look:colorful`, `look:plain`, `look:busy`, `look:calm`, `look:lively` and `look:jerky`. They work wherever tags do,
+  as in `backdrop next --tag look:calm` or `backdrop playlist --tag look:dark`; `backdrop tags look:` counts them.
+- Imports and downloads measure new items. The daemon goes through the rest of the library, one every 15 seconds while the machine has room; `backdrop
+  rescan` does them at once.
+- `--json` gives the numbers as `measured`.
+
 ## [3.140.0] - 2027-01-01
 
 ### Added

@@ -23,7 +23,7 @@ describe('DownloadCommand', () => {
     command = new DownloadCommand(config, db, silentLogger, { sources: new SourceRegistry(config, [source]), control,
       monitors: async () => [{ name: 'DP-1', width: 1920, height: 1080 }],
       probe: async () => ({ kind: 'video', width: 1920, height: 1080, duration: 12 }),
-      fingerprint: async () => 'f', transfer: sinon.spy(async (url, file) => fs.writeFile(file, url)) });
+      fingerprint: async () => 'f', measure: async () => { throw new Error('no video'); }, transfer: sinon.spy(async (url, file) => fs.writeFile(file, url)) });
     exitCode = process.exitCode;
     sinon.stub(console, 'log'); sinon.stub(console, 'error');
   });

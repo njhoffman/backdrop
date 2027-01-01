@@ -1,3 +1,4 @@
+import { LOOK_PREFIX } from '../library/measure.js';
 import { contrastFor, MODE_KINDS } from '../display/Playlist.js';
 import { parseBounce, parseDim, parseSpeed } from '../display/DisplayControl.js';
 import { matchFilters } from '../library/match.js';
@@ -75,7 +76,7 @@ export class LibraryService {
 
   // What the filters offer: the most common tags and every saved search's query
   facets() {
-    return { tags: this.database.getTagCounts(60), queries: this.database.getSearchQueries() };
+    return { tags: [...this.database.getTagCounts(60, { looks: false }), ...this.database.getTagCounts(null, { prefix: LOOK_PREFIX })], queries: this.database.getSearchQueries() };
   }
 
   item(id) {

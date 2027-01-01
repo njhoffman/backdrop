@@ -6,6 +6,7 @@ import { MEDIA_EXTENSIONS, ffprobeVersion, probeMedia, meetsMinimum, Unsupported
 import { inOrder } from '../utils/pool.js';
 import { ImportLock, importLockPath } from './importLock.js';
 import { fingerprint as fingerprintOf } from './similar.js';
+import { measure as measureOf } from './measure.js';
 
 export const LOCAL_SOURCE = 'local';
 
@@ -35,7 +36,7 @@ function emptySummary() {
 // Copies approved local media into the library as local-<n>.<ext>, kept with the default rating.
 // Each source file's size and mtime are recorded, so unchanged files are skipped on later runs.
 export class Importer {
-  constructor({ config, database, logger, probe = probeMedia, probeVersion = ffprobeVersion, lock, fingerprint = fingerprintOf, now = Date.now }) {
+  constructor({ config, database, logger, probe = probeMedia, probeVersion = ffprobeVersion, lock, fingerprint = fingerprintOf, measure = measureOf, now = Date.now }) {
     this.now = now;
     this.config = config;
     this.database = database;
@@ -43,6 +44,7 @@ export class Importer {
     this.probe = probe;
     this.probeVersion = probeVersion;
     this.fingerprint = fingerprint;
+    this.measure = measure;
     // The FFmpeg version of the run in progress (null when ffprobe does not say), recorded with each file
     this.version = null;
     // The files of the run in progress that were given by name rather than found in a folder
@@ -249,17 +251,19 @@ export class Importer {
       if (error instanceof UnsupportedMedia) reason = error.message;
       return null;
     });
-    return { stat, sha256, info, reason, hashes: await this.hashesOf(file, sha256, info) };
+    return { stat, sha256, info, reason, ...await this.seen(file, sha256, info) };
   }
 
-  // A new item's fingerprint for near duplicates (similar.js); null when it has none, which `backdrop rescan` tries again
-  async hashesOf(file, sha256, info) {
+  // A new item's fingerprint for near duplicates (similar.js) and its numbers (measure.js); null for one it has not, which
+  // `backdrop rescan` tries again
+  async seen(file, sha256, info) {
     const { min_width: minWidth, min_height: minHeight } = this.config.get().library;
-    if (!info || !meetsMinimum(info, minWidth, minHeight) || this.database.getMediaBySha256(sha256)) return null;
-    return this.fingerprint({ ...info, path: file }).catch(error => {
-      this.logger.warn('Could not fingerprint a file for near duplicates', { file, error: error.message });
+    if (!info || !meetsMinimum(info, minWidth, minHeight) || this.database.getMediaBySha256(sha256)) return {};
+    const attempt = (make, words) => make({ ...info, path: file }).catch(error => {
+      this.logger.warn(words, { file, error: error.message });
       return null;
     });
+    return { hashes: await attempt(this.fingerprint, 'Could not fingerprint a file for near duplicates'), measured: await attempt(this.measure, 'Could not measure a file') };
   }
 
   record(file, stat, fields) {
@@ -276,7 +280,7 @@ export class Importer {
   }
 
   // One file at a time, in order: duplicate check, minimum size and the library insert
-  async commit(file, { stat, unchanged, recent, sha256, info, reason, hashes = null }, resolution) {
+  async commit(file, { stat, unchanged, recent, sha256, info, reason, hashes = null, measured = null }, resolution) {
     if (unchanged) {
       const detail = this.named.has(file) ? this.skippedDetail(this.database.getMedia(unchanged.media_id)) : null;
       return { status: 'unchanged', mediaId: unchanged.media_id, detail };
@@ -304,7 +308,7 @@ export class Importer {
         return record({ status: 'too_small', sha256, detail: `${info.width}x${info.height}` });
       }
 
-      const mediaId = await this.addToLibrary(file, sha256, info, resolution, hashes);
+      const mediaId = await this.addToLibrary(file, sha256, info, resolution, { hashes, measured });
       return record({ status: 'imported', sha256, media_id: mediaId });
     } catch (error) {
       if (error.duplicate) {
@@ -344,7 +348,7 @@ export class Importer {
     return target;
   }
 
-  async addToLibrary(file, sha256, info, resolution, hashes = null) {
+  async addToLibrary(file, sha256, info, resolution, { hashes = null, measured = null } = {}) {
     const { library } = this.config.get();
     const number = this.database.nextSequence(LOCAL_SOURCE);
     const target = await this.copyIn(file, `${LOCAL_SOURCE}-${number}`);
@@ -365,6 +369,7 @@ export class Importer {
         });
         this.database.addRating(mediaId, library.default_import_rating, resolution, { isDefault: true });
         if (hashes !== null) this.database.setFingerprint(mediaId, hashes, sha256);
+        if (measured) this.database.setMeasure(mediaId, measured, sha256);
         return mediaId;
       });
     } catch (error) {

@@ -1,7 +1,7 @@
 # Database
 
 SQLite via the built-in `node:sqlite` module (synchronous). The schema version is stored in
-`PRAGMA user_version` (currently 18); opening a database with a newer version fails rather than guessing.
+`PRAGMA user_version` (currently 19); opening a database with a newer version fails rather than guessing.
 Foreign keys are enforced, and file databases use WAL so the daemon and CLI can share them.
 
 ## Backups
@@ -92,6 +92,19 @@ What near duplicates are found by (`src/library/similar.js`). Added in v18; `bac
 | `media_id` | primary key; cascades on media delete |
 | `hashes` | 256-bit difference hashes of one frame, hex, joined by dots: whole, then cropped to 21:9, 16:9, 16:10, 3:2 and 4:3; empty for a picture too plain to compare |
 | `sha256` | the content they were made from; another in `media` means they are out of date |
+
+## measures
+
+How each item looks in numbers (`src/library/measure.js`), told as milkglass's analysis tells projectM's presets. Added in v19; imports,
+downloads, `backdrop rescan` and the daemon fill it in. What the numbers come to are rows of `media_tags` with the origin `look` (`look:dark`).
+
+| Column | |
+|---|---|
+| `media_id` | The item, one row each |
+| `brightness`, `contrast`, `dark`, `color`, `detail` | The average light (0 to 1), its spread, the share that is dark, how colorful, how detailed |
+| `motion`, `jerk` | For a video, how far frames are apart as at 30 a second, and how unevenly; null for an image |
+| `colors` | Up to four main colors, a JSON list of `#rrggbb` |
+| `sha256` | The file the numbers are of; another one is measured again |
 
 ## ratings
 

@@ -15,7 +15,7 @@ describe('RescanCommand', () => {
     probed = {};
     probe = sinon.stub().callsFake(async file => probed[file] ?? null);
     control = { refreshMedia: sinon.stub().resolves(), appendMedia: sinon.stub().resolves({}) };
-    command = new RescanCommand(makeConfig(), db, silentLogger, { probe, control, fingerprint: fingerprint = sinon.stub().resolves('f') });
+    command = new RescanCommand(makeConfig(), db, silentLogger, { probe, control, fingerprint: fingerprint = sinon.stub().resolves('f'), measure: async () => ({ brightness: 0.6, contrast: 0.2, dark: 0, color: 0.05, detail: 0.05, motion: 0.02, jerk: 0.1, colors: [] }) });
     lines = [];
     sinon.stub(console, 'log').callsFake(line => lines.push(line));
     sinon.stub(console, 'error').callsFake(line => lines.push(line));
@@ -49,7 +49,7 @@ describe('RescanCommand', () => {
     await add('c.png', { kind: 'image' }, info);
     await fs.remove(path.join(dir, 'c.png'));
     expect((await command.rescan()).fingerprinted).to.equal(1);
-    expect(lines.at(-1)).to.include('Fingerprinted 1 for near duplicates');
+    expect(lines.at(-2)).to.include('Fingerprinted 1 for near duplicates');
     expect((await command.rescan()).fingerprinted).to.equal(0);
     db.updateMedia(id, { sha256: 'two' });
     expect(db.fingerprints()).to.deep.equal([]);

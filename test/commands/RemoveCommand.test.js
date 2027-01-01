@@ -68,7 +68,7 @@ describe('RemoveCommand', () => {
       media_id: media.id, status: 'imported' });
     await command.remove(String(media.id));
     expect(db.getImportedFile(original)).to.include({ media_id: null, status: 'imported' });
-    const importer = new Importer({ config, database: db, logger: silentLogger,
+    const importer = new Importer({ fingerprint: async () => 'f', measure: async () => null, config, database: db, logger: silentLogger,
       probe: async () => { throw new Error('must not probe unchanged originals'); } });
     expect((await importer.importFile(original)).status).to.equal('unchanged');
     expect(await fs.readFile(original, 'utf8')).to.equal('wallpaper');

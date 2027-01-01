@@ -119,12 +119,13 @@ backdrop purge                                # Delete them
 backdrop menu                                 # The menu for the item under the pointer
 backdrop menu --tag clouds                    # Set the filter as next does, then open it
 backdrop menu visualizer                      # The visualizer menu
-backdrop rescan                               # Fill in frame rates and fingerprints that are missing
+backdrop rescan                               # Fill in what is missing: frame rates, fingerprints, looks
 backdrop rescan --all                         # Check every file again
 backdrop mode                                 # Toggle between videos and images
 backdrop mode image -m HDMI-0                 # Images on HDMI-0
 backdrop tags                                 # The 50 most used tags
 backdrop tags cl                              # Tags starting with cl
+backdrop tags look:                           # What the items look like: dark, bright, calm and so on
 backdrop tags --kind video --limit 0          # Every tag of the videos
 backdrop playlist --tag clouds                # Play only items tagged clouds
 backdrop playlist                             # Show the filter

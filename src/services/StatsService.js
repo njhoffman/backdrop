@@ -59,7 +59,7 @@ export class StatsService {
       sources: detail.sources,
       queries: detail.queries,
       // The ten most common tags of the items that can play (new and kept), [{ tag, count }]
-      tags: this.database.getTagCounts(TOP_TAGS, { statuses: DISPLAY_STATUSES }),
+      tags: this.database.getTagCounts(TOP_TAGS, { statuses: DISPLAY_STATUSES, looks: false }),
       recent: { days: RECENT_DAYS, ...detail.recent, searches_all_time: stats.searches, duplicates: stats.duplicates },
       storage: await this.storage(),
       monitors: await this.monitors(),

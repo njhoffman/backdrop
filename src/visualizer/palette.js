@@ -24,9 +24,9 @@ export function visibleRegion(media, monitor) {
 // tunnel): an ffmpeg waiting on a stalled response would hold every later task, so it is ended
 export const DECODE_TIMEOUT_MS = 15_000;
 
-export function decode(file, args, { timeout = DECODE_TIMEOUT_MS } = {}) {
+export function decode(file, args, { timeout = DECODE_TIMEOUT_MS, signal } = {}) {
   return new Promise((resolve, reject) => {
-    execFile(file, args, { encoding: 'buffer', maxBuffer: 4 * 1024 * 1024, timeout, killSignal: 'SIGKILL' }, (error, stdout) => {
+    execFile(file, args, { encoding: 'buffer', maxBuffer: 4 * 1024 * 1024, timeout, killSignal: 'SIGKILL', ...(signal ? { signal } : {}) }, (error, stdout) => {
       if (error?.killed) reject(new Error(`${args.includes('ffmpeg') ? 'ffmpeg' : file} took over ${timeout / 1000} s`));
       else if (error) reject(error);
       else resolve(stdout);

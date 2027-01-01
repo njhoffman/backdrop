@@ -212,6 +212,8 @@ Requires Node.js 22.22.2+, 24.15+ or 26+ (`@inquirer/prompts` 10; the built-in `
   in path order, and runs one import at a time across processes (`importLock.js`: the CLI waits, the daemon skips);
   with `library.watch_imports` the daemon's `ImportWatcher` imports again when a folder changes; `probe.js` wraps ffprobe (kind, rotation-corrected size, duration); `match.js` turns `--query`/`--tag`/`--keywords`
   into `findMedia` filters for `pending`, `download`, the lists and `next`.
+- **Looks** (`src/library/measure.js`, `daemon/Measuring.js`, v19 `measures`) - each item's brightness, color, detail and motion, and the `look:` tags they come to (origin
+  `look` in `media_tags`, kept by `refreshTags`); the limits in `LOOKS` were set on a real library.
 - **Near duplicates** (`src/library/similar.js`) - a fingerprint per item (`fingerprints`, v18) made at import, download
   and `rescan`; `similarPairs` compares them for `doctor`. Copies are found at any size, encoding or centered crop to a
   common shape; `NEAR` was measured on a real library, so measure again before changing the hash.
