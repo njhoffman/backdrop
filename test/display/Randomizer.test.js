@@ -3,7 +3,8 @@ import sinon from 'sinon';
 import { Randomizer } from '../../src/display/daemon/Randomizer.js';
 import { RANDOM_SETTING, pickOther, randomModes, randomValue, randomWords } from '../../src/visualizer/random.js';
 import { LYRIC_LOOKS, lyricLookOf } from '../../src/visualizer/lyricLooks.js';
-import { deepMerge } from '../../src/visualizer/settings.js';
+import { PRESET_RATINGS } from '../../src/visualizer/presetRatings.js';
+import { deepMerge, presetsOf } from '../../src/visualizer/settings.js';
 import { silentLogger } from '../helpers/fakes.js';
 
 // A daemon as Randomizer sees it, with a visualizer that records its presets and keeps its live changes
@@ -118,6 +119,31 @@ describe('Randomizer', () => {
     expect(daemon.presets).to.deep.equal([]);
     expect(daemon.autoPreset.setEnabled.called).to.equal(false);
     expect(await randomizer.set('lyrics', 'song', 'DP-1').catch(error => error.message)).to.equal('only random presets are for one monitor');
+  });
+
+  it('never picks a preset rated 0, and says what changes on a monitor and how long until then', async () => {
+    const clock = sinon.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const daemon = fakeDaemon({ section: { preset: 'lyrics', presets: { mine: { opacity: 0.5 } } } });
+    const names = Object.keys(presetsOf({ presets: { mine: {} } }));
+    daemon.database.setSetting(PRESET_RATINGS, Object.fromEntries(names.filter(name => name !== 'mine').map(name => [name, 0])));
+    let now = 0;
+    const randomizer = build(daemon, { now: () => now });
+    randomizer.begin();
+    await randomizer.set('presets', 'now');
+    expect(daemon.presets).to.deep.equal(['mine']);
+    await randomizer.set('presets', '5');
+    await randomizer.set('lyrics', 'song');
+    now = 60_000;
+    expect(randomizer.on('DP-1')).to.deep.equal([{ what: 'presets', mode: 5, left: 240_000 }, { what: 'lyrics', mode: 'song', left: null }]);
+    // Its own preset takes no part, unless it has random ones of its own
+    daemon.visualizers.assignedPresets = { 'DP-1': 'ring' };
+    expect(randomizer.on('DP-1').map(item => item.what)).to.deep.equal(['lyrics']);
+    await randomizer.set('presets', 'song', 'DP-1');
+    expect(randomizer.on('DP-1')[1]).to.deep.equal({ what: 'presets', mode: 'song', left: null });
+    expect(randomizer.on('DP-2')[0]).to.include({ what: 'presets', mode: 5 });
+    daemon.screensaver.active = { trigger: 'manual' };
+    expect(randomizer.on('DP-2').map(item => item.what)).to.deep.equal(['lyrics']);
+    clock.restore();
   });
 
   it('gives the GLava instances another gallery look and the page another lyrics look, the preset staying', async () => {

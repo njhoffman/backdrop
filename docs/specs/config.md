@@ -15,7 +15,7 @@ Durations (`display.image_duration`, `display.video_duration`) take the times th
 The daemon applies a saved file without a restart (`Daemon.applyConfigChange`): it loads and checks the whole
 file again, keeps every running setting on a mistake (with a notification), restarts the visualizer when its
 section changed (only `opacity`, `palette.pick`, `palette.min_contrast` or `palette.cycle` apply to the running instances without
-one), and applies the rest by kind: `display.order`, `notify`, `info_label` and `info_label_stats` (shown or taken away at once), `library.trash_days`, `backup_days`, `backup_keep`, `min_duration` and
+one), and applies the rest by kind: `display.order`, `notify`, `info_label` and `info_label_stats` (shown or taken away at once), `keys`, `library.trash_days`, `backup_days`, `backup_keep`, `min_duration` and
 `default_import_rating` are read where used; `image_duration` and `video_duration` also change what plays now;
 `video_loop` swaps playlist entries for the next play and `bounce_cache_gb` prunes the copies, the `smooth` settings (with `smooth_cache_gb`) prune and queue smoothed copies;
 `allow_upscale` and `library.min_width`/`min_height` reload each monitor's playlist; `display.monitors`
@@ -112,6 +112,7 @@ display:
                            # each monitor: off, change (for info_label_seconds whenever one changes) or always
   info_label_seconds: 8    # 1 to 600
   info_label_stats: true   # also CPU, GPU and GPU memory in use, and the frames a second the wallpaper and visualizers draw
+  keys: true               # the visualizer's keys on an empty workspace (visualizer.md, Keys)
   notify: commands         # notify-send on media changes: commands (navigation commands), all (every load
                            #   by the daemon, including automatic advances) or off
   notify_actions: true     # Keep and Skip buttons on the notification for what plays, rating it on that monitor

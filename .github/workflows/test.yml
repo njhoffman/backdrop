@@ -31,7 +31,7 @@ jobs:
         continue-on-error: true
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends mpv ffmpeg xvfb xserver-xephyr rofi xdotool imagemagick x11-xserver-utils x11-utils zsh sqlite3 gcc libc6-dev libx11-dev libxext-dev libxrender-dev
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends mpv ffmpeg xvfb xserver-xephyr rofi xdotool i3-wm imagemagick x11-xserver-utils x11-utils zsh sqlite3 gcc libc6-dev libx11-dev libxext-dev libxrender-dev
       # Not packaged: built from a fixed commit, and kept between runs
       - uses: actions/cache@v6
         id: xwinwrap
@@ -52,4 +52,4 @@ jobs:
       # Not here: milkglass and GLava, which are built from the user's own repositories
       - run: npm run test:brief
         env:
-          BACKDROP_REQUIRE: mpv,rofi,hotplug,placement,stacking,label,browser,zsh,sqlite,ffmpeg
+          BACKDROP_REQUIRE: mpv,rofi,hotplug,placement,stacking,label,browser,zsh,sqlite,ffmpeg,keys

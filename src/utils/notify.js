@@ -242,6 +242,15 @@ export async function notifyLoad(message, { logger } = {}) {
   }
 }
 
+// What a key of the visualizer did, each in place of the one before
+export async function notifyKeys(message, { logger } = {}) {
+  try {
+    await settings.exec('notify-send', ['--app-name=backdrop', `--icon=${APP_ICON}`, '--expire-time=3000', '--hint=string:x-dunst-stack-tag:backdrop-keys', '--', 'backdrop', escapeMarkup(message)]);
+  } catch (error) {
+    logger?.warn('Notification failed', { error: error.message });
+  }
+}
+
 // Called by navigation commands after they switched a monitor; with display.notify: all the daemon
 // sends it instead. A bad setting only warns, since the switch has already happened.
 export async function notifyCommand(config, database, playing, { logger } = {}) {

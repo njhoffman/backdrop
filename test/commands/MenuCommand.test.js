@@ -1733,6 +1733,27 @@ describe('MenuCommand', () => {
       expect(vis.preset).to.equal(null);
     });
 
+    it('rates the highlighted preset with 0 to 3, the same again taking it away', async () => {
+      const keyOn = (key, label) => ({ inspectOn: label, key });
+      picks = ['load preset ▸', keyOn('3', 'ring'), keyOn('0', 'wave'), keyOn('3', 'ring'), keyOn('2', 'random'), null, null];
+      const view = async menu => {
+        const pick = picks[0];
+        if (!pick?.key || !pick.inspectOn) return command.view(menu);
+        picks.shift();
+        shown.push(menu);
+        return { key: pick.key, index: menu.entries.findIndex(entry => entry.label === pick.inspectOn) };
+      };
+      await open({ view }).open({ page: 'visualizer' });
+      const loads = shown.filter(menu => menu.prompt === 'load');
+      expect(loads[0].keys).to.include.members(['0', '1', '2', '3']);
+      expect(entryOf(loads[1], 'ring').caption).to.equal('ring ★★★');
+      expect(loads[1].entries[loads[1].selected].label).to.equal('ring');
+      expect(entryOf(loads[2], 'wave').caption).to.equal('wave ✕');
+      expect(entryOf(loads[3], 'ring').caption).to.equal(undefined);
+      expect(db.getSetting('preset_ratings', null)).to.deep.equal({ wave: 0 });
+      expect(requests).to.deep.equal([]);
+    });
+
     it('steps randomize from the visualizer menu and from a monitor\'s page', async () => {
       display.control.state = sinon.stub().callsFake(async () => ({ monitors, visualizer: vis, random: { presets: 'song', monitors: { 'HDMI-1': 5 } } }));
       picks = [{ stepOn: 'randomize preset', step: 1 }, 'randomize preset', 'monitors ▸', 'HDMI-1 ▸', 'randomize preset', null, null, null];
@@ -2188,7 +2209,7 @@ describe('MenuCommand', () => {
       picks = ['load preset ▸', { key: 'x' }, 'evening', 'keep it', 'load preset ▸', { key: 'x' }, 'evening', 'delete', null];
       await open().open({ page: 'visualizer' });
       const presetMenu = shown.find(menu => menu.prompt === 'load');
-      expect(presetMenu.keys).to.deep.equal(['q', 'i', 'x']);
+      expect(presetMenu.keys).to.deep.equal(['q', 'i', 'x', '0', '1', '2', '3']);
       const deleting = shown.find(menu => menu.prompt === 'delete preset');
       expect(deleting.title).to.equal('visualizer  ›  presets  ›  delete');
       expect(deleting.entries.map(entry => entry.label)).to.deep.equal(['evening']);

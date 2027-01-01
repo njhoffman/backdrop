@@ -104,7 +104,7 @@ describe('VisualizerCommand', () => {
 
     await state({ enabled: true, error: null, generation: 4 });
     expect(await fails()).to.include('The daemon did not reload the visualizer');
-    expect(await command().run('restart').catch(error => error.message)).to.equal('Unknown action restart; use reload, preset, check, auto, prefer, random, label, shots, projectm, import');
+    expect(await command().run('restart').catch(error => error.message)).to.equal('Unknown action restart; use reload, preset, check, auto, prefer, random, rate, label, shots, projectm, import');
   });
 
   it('refuses a switch or a name the action does not take, before doing anything', async () => {
@@ -112,7 +112,7 @@ describe('VisualizerCommand', () => {
     expect(await refused('reload', 'calm')).to.equal('visualizer reload takes no name: calm');
     expect(await refused('check', 'calm')).to.equal('visualizer check takes no name: calm');
     expect(await refused('preset', 'calm', { check: true })).to.equal('--check goes with visualizer reload, not preset');
-    expect(await refused('auto', 'on', { monitor: 'DP-1' })).to.equal('--monitor goes with visualizer preset or random or shots, not auto');
+    expect(await refused('auto', 'on', { monitor: 'DP-1' })).to.equal('--monitor goes with visualizer preset or random or rate or shots, not auto');
     expect(await refused('check', undefined, { next: true })).to.equal('--next goes with visualizer preset, not check');
   });
 
@@ -383,6 +383,20 @@ describe('VisualizerCommand', () => {
       expect(await refused('random', 'bars')).to.equal('random takes presets, gallery, lyrics, not bars');
       expect(await refused('random', 'lyrics', { value: '0' })).to.equal('random takes now, off, song or 1 to 1440 minutes, not 0');
       expect(await refused('preset', 'ring', { value: 'x' })).to.equal('visualizer preset takes one name, not x too');
+    });
+
+    it('rate: rates the preset in force or a named one, in the list too, and refuses others', async () => {
+      await build().run('rate', '3', { value: 'ring' });
+      await build().run('rate', '0', { value: 'wave' });
+      expect(kept).to.deep.equal({ ring: 3, wave: 0 });
+      await build().run('preset');
+      expect(lines).to.include('  ring  rated 3').and.include('  wave  rated 0');
+      await build().run('rate', 'none', { value: 'ring' });
+      expect(kept).to.deep.equal({ wave: 0 });
+      expect(await refused('rate', '4')).to.equal('rate takes 0, 1, 2, 3, none, not 4');
+      expect(await refused('rate', '2', { value: 'nope' })).to.match(/^No preset nope/);
+      expect(await refused('rate', '2')).to.match(/^No preset is in force/);
+      expect(await refused('preset', undefined, { next: true, previous: true })).to.match(/^--next and --previous/);
     });
 
     it('random: asks the daemon for one monitor, and refuses one it does not show', async () => {

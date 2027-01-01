@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.136.0] - 2027-01-01
+
+### Added
+
+- Keys for the visualizer on an empty workspace: `?` opens its menu, `n` and `p` show the next and previous preset, `0` to `3` rate the
+  preset (with Shift, the projectM preset), and `r`, `m` and `o` change presets by themselves with every song, every minute or not at all.
+  They act on the focused monitor and never take a key from a window, i3, a menu or the lock screen. `display.keys: false` turns them off.
+- Presets have ratings, 0 to 3: by key, with 0 to 3 in the preset grid, or `backdrop visualizer rate 3 [PRESET]`. Random presets pick a
+  higher rated one more often and never one rated 0, which next and previous pass by too.
+- The info label says what changes by itself on that monitor and when: `random  preset every 5 minutes, in 3 min`. It names the preset's rating too.
+- `backdrop visualizer preset --previous`.
+
 ## [3.135.2] - 2027-01-01
 
 ### Fixed

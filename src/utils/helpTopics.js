@@ -2,7 +2,7 @@
 // and their help pages: `backdrop help VALUE` (help-format v1: line 1, Usage, Description, Examples), made from every
 // switch or operand that takes the value. Completions, help and their tests all read valueSpecs and literalValues, so
 // a value offered without a summary or a page fails test/utils/helpTopics.test.js. Loads no config or database.
-import { AUTO_VALUES, PREFER_VALUES, PROJECTM_COMMANDS, SHELLS, VISUALIZER_ACTIONS } from '../commands/actions.js';
+import { AUTO_VALUES, PREFER_VALUES, PROJECTM_COMMANDS, RATE_VALUES, SHELLS, VISUALIZER_ACTIONS } from '../commands/actions.js';
 import { TOPIC_HELP, VALUE_HELP } from './helpText.js';
 import { argumentTerm, fullName, specOf, visibleCommands, visibleOptions } from './help.js';
 
@@ -51,11 +51,12 @@ export function valueSpecs(sources = SOURCE_NAMES) {
         auto: { words: AUTO_VALUES },
         prefer: { words: PREFER_VALUES },
         random: words('visualizer:name:random'),
+        rate: { words: RATE_VALUES },
         label: words('visualizer:name:label'),
         projectm: { words: PROJECTM_COMMANDS }
       }
     },
-    'visualizer:value': { by: { random: { ...words('visualizer:value:random'), before: ['random', 'WHAT'] } } },
+    'visualizer:value': { by: { random: { ...words('visualizer:value:random'), before: ['random', 'WHAT'] }, rate: { helper: 'presets' } } },
     'offload:value': { words: ['on', 'off', 'default'] },
     'audio:value': { words: ['server', 'client', 'auto'] },
     '--host': { hosts: true },

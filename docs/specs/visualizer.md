@@ -582,10 +582,26 @@ preset as they are. Turned off, the monitor keeps the preset it has.
 In the menu's grids the buttons that are no look to pick (the monitor, random, randomize, the info label, keep, none) are
 amber: rofi's urgent state, which the panel themes color (`tool` and `tool-alt`) and backdrop uses for nothing else.
 
+## Ratings and keys
+
+A preset can be rated 0 to 3 (`presetRatings.js`, the setting `preset_ratings`): `backdrop visualizer rate VALUE [PRESET]`, 0 to 3 on a
+preset in the menu's grid, or the keys below. Random presets take one rated 3 five times as often as one rated 1, one not rated twice as often, and
+never one rated 0; `--next`, `--previous` and the keys pass that by. Picked by name it always shows.
+
+With `display.keys` (the default), keys work on an empty workspace (`daemon/VisualizerKeys.js`), for the monitor whose workspace has the focus: `?` opens
+the visualizer menu, `n` and `p` show the next and previous preset, `0` to `3` rate the preset and with Shift the projectM preset (0 skips it for
+good), and `r`, `m` and `o` turn random presets to every song, every minute and off. A monitor with a preset of its own changes alone.
+What a key did is on the info label, or in a notification without one.
+
+Nothing is grabbed for them (`src/display/FocusKeys.js`): with no window to focus, i3 gives the focus to a window of its own, which `_NET_SUPPORTING_WM_CHECK`
+names, and backdrop selects that window's key presses. So i3's bindings and modes, rofi and a lock screen take their keys first, and what is
+typed into a window is never seen. Under a window manager that does not do this the keys do nothing.
+
 ## Info label
 
 `display.info_label` names the looks selected at the bottom right of each monitor, a line each: the preset, GLava's gallery
-look, the lyrics look and the veil, as the customize menu names it, with its strength below full (`selectedLooks.js`). `daemon/InfoLabel.js` compares them after every write of the state;
+look, the lyrics look and the veil, as the customize menu names it, with its strength below full (`selectedLooks.js`), the preset's rating, and what changes by itself there (`random`: every
+song, or every so many minutes with the time to the next one when `info_label_stats` is on). `daemon/InfoLabel.js` compares them after every write of the state;
 `labelWindow.js` has ffmpeg draw the text and shows it in a window of backdrop's own, which takes no clicks and carries
 the `_BACKDROP_OVERLAY` mark (Overlays above), so it is stacked over the visualizers and under every other window.
 With `display.info_label_stats` the label also says, every 3 s while it shows (`src/display/usage.js`): on its last line the

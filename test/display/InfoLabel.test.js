@@ -67,6 +67,27 @@ describe('InfoLabel', () => {
     expect(said()).to.deep.equal([['hide', 'DP-1', false]]);
   });
 
+  it('says the preset\'s rating, what changes by itself there, and with the numbers how long until then', async () => {
+    daemon.config.set('display.info_label', 'always');
+    daemon.monitors.delete('DP-2');
+    daemon.database = { getSetting: () => ({ lyrics: 2 }) };
+    let random = [{ what: 'presets', mode: 1, left: 41_200 }, { what: 'gallery', mode: 'song', left: null }, { what: 'lyrics', mode: 10, left: 400_000 }];
+    daemon.randomizer = { on: () => random };
+    await label.update();
+    const lines = said().find(([kind]) => kind === 'lines');
+    expect(lines.slice(1)).to.deep.equal(['preset lyrics', 'rating 2 of 3', 'random preset every minute', ' visualizer every song', ' lyrics every 10 minutes']);
+    expect(label.withNumbers('DP-1', label.linesOn('DP-1')).slice(2, 5)).to.deep.equal([
+      ['random', 'preset every minute, in 42 s'], [null, 'visualizer every song'], [null, 'lyrics every 10 minutes, in 7 min']
+    ]);
+    // Only for what the look has
+    daemon.visualizers.settings.preset = 'ring';
+    await label.update();
+    expect(said().find(([kind]) => kind === 'lines').slice(1)).to.deep.equal(['preset ring', 'random preset every minute', ' visualizer every song']);
+    random = [];
+    await label.update();
+    expect(said().find(([kind]) => kind === 'lines').slice(1)).to.deep.equal(['preset ring']);
+  });
+
   it('names the veil by its name in the menu, with its strength below full, and none for a look without one', async () => {
     const veil = (preset, live = {}) => veilName(daemon.config.get().visualizer, { preset, live });
     expect(veil('lyrics')).to.equal(null);

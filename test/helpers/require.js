@@ -3,7 +3,7 @@ import { execFileSync } from 'child_process';
 // The groups of tests that need programs a machine may lack. They skip themselves without those, which a green CI run
 // does not show, so BACKDROP_REQUIRE (a comma-separated list of these names; the workflow sets it) makes a group that
 // cannot run fail one test naming what is missing, while the rest of the suite goes on.
-export const GROUPS = ['mpv', 'rofi', 'hotplug', 'placement', 'stacking', 'label', 'milkglass', 'browser', 'zsh', 'sqlite', 'ffmpeg'];
+export const GROUPS = ['mpv', 'rofi', 'hotplug', 'placement', 'stacking', 'label', 'milkglass', 'browser', 'zsh', 'sqlite', 'ffmpeg', 'keys'];
 
 export function requiredGroups(value = process.env.BACKDROP_REQUIRE) {
   const names = String(value ?? '').split(',').map(name => name.trim()).filter(Boolean);

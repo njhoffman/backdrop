@@ -179,6 +179,8 @@ Requires Node.js 22.22.2+, 24.15+ or 26+ (`@inquirer/prompts` 10; the built-in `
 - **Automatic preset** (`src/display/daemon/AutoPreset.js`, `src/visualizer/autoRules.js`) - picks the visualizer
   preset: on the desktop always `bars`; in the screensaver from timed lyrics, the cover or wallpaper preferred and what it is like, through
   ordered rules (`visualizer.auto.rules` first); on/off and the preference are database settings (`visualizer auto|prefer`); see `docs/specs/visualizer.md`.
+- **Keys and preset ratings** - `src/display/FocusKeys.js` hears keys on an empty workspace through the window manager's own focus window (no grabs; tests
+  turn it off in `test/helpers/setup.js`), `daemon/VisualizerKeys.js` acts on them, `src/visualizer/presetRatings.js` keeps 0-3 ratings (setting `preset_ratings`) that weigh random picks.
 - **Galleries, random looks and the label** - `lyricLooks.js` (looks for the lyric text; `lyricText.js`, which imports nothing, says which settings are
   the text's), `random.js` and `daemon/Randomizer.js` (`random` control request, setting `visualizer_random`), `selectedLooks.js` with
   `daemon/InfoLabel.js` and `labelWindow.js` (`display.info_label`; an overlay window drawn by ffmpeg), `ShotsService` (`visualizer shots`), and

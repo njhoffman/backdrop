@@ -2,19 +2,26 @@ import { execFile } from 'node:child_process';
 import { readGlavaVersion } from '../../visualizer/GlavaVisualizer.js';
 import { readPresets } from '../../visualizer/galleryPresets.js';
 import { lookLines, selectedLooks, veilName } from '../../visualizer/selectedLooks.js';
-import { mainLive, monitorLive } from '../../visualizer/settings.js';
+import { readRatings } from '../../visualizer/presetRatings.js';
+import { randomWords } from '../../visualizer/random.js';
+import { lookInstances, mainLive, monitorLive } from '../../visualizer/settings.js';
 import { LabelWindows, renderLabel } from '../labelWindow.js';
 import { countFrames, Usage } from '../usage.js';
 
 // How often the numbers on a label are taken anew
 export const STATS_EVERY_MS = 3000;
 
+const RANDOM_WHAT = { presets: 'preset', gallery: 'visualizer', lyrics: 'lyrics' };
+// How long to the next, in seconds under a minute
+const leftWords = ms => (ms < 60_000 ? `in ${Math.ceil(ms / 1000)} s` : `in ${Math.round(ms / 60_000)} min`);
+
 const installedGlava = () => readGlavaVersion((file, args) => new Promise((resolve, reject) => {
   execFile(file, args, { timeout: 5000 }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
 }));
 
 // The label at the bottom right of each monitor naming the looks selected (display.info_label), for a Daemon (passed
-// in): the backdrop preset, each visualizer's gallery look, the lyrics look and the veil, a line each; no label when none is.
+// in): the backdrop preset, each visualizer's gallery look, the lyrics look and the veil, a line each, with the preset's
+// rating and what changes by itself (Randomizer), and when; no label when none is.
 // change shows it for display.info_label_seconds whenever one of them changes, always keeps it there. The daemon calls
 // update after each write of its state, which is when a look may have changed. With display.info_label_stats
 // under the looks are the frames a second the wallpaper and each visualizer there draw, a line each, and last how busy the
@@ -143,7 +150,7 @@ export class InfoLabel {
     const known = Object.entries(figures).filter(([, value]) => value !== null || !this.measured);
     const rates = this.layersOn(name).filter(layer => fps.get(layer.window)).map(layer => [String(fps.get(layer.window)), layer.name]);
     if (!rates.length) rates.push([this.measured ? '0' : '…', '']);
-    return [...lines, ...rates.map(([rate, layer], index) => [index ? null : 'fps', rate, layer]),
+    return [...this.countedDown(name, lines), ...rates.map(([rate, layer], index) => [index ? null : 'fps', rate, layer]),
       ...(known.length ? [['usage', Object.fromEntries(known.map(([key, value]) => [key, value === null ? '…' : `${value}%`]))]] : [])];
   }
 
@@ -162,7 +169,24 @@ export class InfoLabel {
     const options = own ? { preset: own, live: monitorLive(visualizers.live, name) ?? {} } : { preset: visualizers.settings?.preset ?? null, live: mainLive(visualizers.live) ?? {} };
     const section = config.get().visualizer;
     const veil = veilName(section, options);
-    return [...lookLines(selectedLooks(section, options, { gallery: this.presets })), ...(veil ? [['veil', veil]] : [])];
+    const looks = lookLines(selectedLooks(section, options, { gallery: this.presets }));
+    const rating = readRatings(this.daemon.database)[options.preset];
+    // Under the preset, which comes first
+    if (rating !== undefined) looks.splice(1, 0, ['rating', `${rating} of 3`]);
+    const engines = lookInstances(section, options).filter(item => item.visible).map(item => item.engine);
+    return [...looks, ...(veil ? [['veil', veil]] : []), ...this.randomLines(name, engines)];
+  }
+
+  // What changes by itself there and when, a line each
+  randomLines(name, engines) {
+    const random = (this.daemon.randomizer?.on(name) ?? []).filter(({ what }) => what === 'presets' || engines.includes(what === 'gallery' ? 'glava' : 'sleeve'));
+    return random.map(({ what, mode }, index) => [index ? null : 'random', `${RANDOM_WHAT[what]} ${randomWords(mode)}`]);
+  }
+
+  // The random lines with how long to the next one, for a label that is drawn anew every few seconds
+  countedDown(name, lines) {
+    const left = new Map((this.daemon.randomizer?.on(name) ?? []).filter(item => item.left !== null).map(item => [`${RANDOM_WHAT[item.what]} ${randomWords(item.mode)}`, leftWords(item.left)]));
+    return lines.map(([kind, text, ...rest]) => ((kind === 'random' || kind === null) && left.has(text) ? [kind, `${text}, ${left.get(text)}`] : [kind, text, ...rest]));
   }
 
   hideAfter(name, ms) {

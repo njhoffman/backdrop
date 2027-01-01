@@ -22,6 +22,7 @@ import { strengthOf, withStrength } from '../visualizer/palette.js';
 import { SETTING_COLORS, SETTING_STEPS, STEP_LIMITS, SWATCHES, moduleSettings, settingChange, settingShown, settingValue } from '../visualizer/moduleSettings.js';
 import { styleFields } from '../visualizer/styleFields.js';
 import { ANCHORS, MODULES, MODULE_FEATURES, PALETTE_PICKS, PROJECTM_TRAITS, SLEEVE_ALIGNS, SLEEVE_COVERS, SLEEVE_NOW, SLEEVE_POSITIONS, SLEEVE_LATER_EFFECTS, SLEEVE_WORD_EFFECTS, coverShown, wordEffectsOf, instanceLook, instanceRaw, LOOK_KEY, lookInstances, lookWallpaper, presetsOf, presetSummary, mainLive, monitorLive, deepMerge } from '../visualizer/settings.js';
+import { RATINGS, pickRated, ratePreset, readRatings } from '../visualizer/presetRatings.js';
 import { RANDOM_CHOICES, pickOther, randomModeOf, randomModes, randomWords } from '../visualizer/random.js';
 import { lyricLookChanges, lyricLookOf, lyricLooks } from '../visualizer/lyricLooks.js';
 import { LABEL_MODES } from '../config/schema.js';
@@ -3095,6 +3096,8 @@ export class MenuCommand {
     let inspected = null;
     for (;;) {
       const values = [null, ...names];
+      const ratings = readRatings(this.database);
+      const starred = name => (ratings[name] === undefined ? {} : { caption: `${name} ${ratings[name] ? '★'.repeat(ratings[name]) : '✕'}` });
       const about = name => (name === null ? (target ? asAll : none) : details[name] ?? { description: null, summary: null, shot: null });
       const tried = current !== opened;
       const targeting = targets.length > 2;
@@ -3129,14 +3132,14 @@ export class MenuCommand {
         // One line each on the fork, the picture being the banner's; else under the same icon
         ...values.map(name => {
           const on = name === null ? [] : holders(name);
-          return { icon: this.fork ? null : VISUALIZER_ICONS.look, label: label(name), active: name === current, tool: name === null && current !== null, ...(on.length ? { detail: on.join(', ') } : {}), ...described(name) };
+          return { icon: this.fork ? null : VISUALIZER_ICONS.look, label: label(name), ...starred(name), active: name === current, tool: name === null && current !== null, ...(on.length ? { detail: on.join(', ') } : {}), ...described(name) };
         })
       ];
       const where = target ? ` on ${target}` : '';
       const hint = tried ? `trying ${label(current)}${where}: pick it again or keep to keep it, Escape for ${label(opened)}` : `preset${where}: ${label(opened)}`;
-      const keys = [...(this.fork ? [] : [`${INSPECT_KEY} describes the one under the cursor`]), ...(deletable.length ? [`${DELETE_KEY} deletes a saved one`] : [])].join(', ');
+      const keys = [...(this.fork ? [] : [`${INSPECT_KEY} describes the one under the cursor`]), '0 to 3 rate one, 0 never at random', ...(deletable.length ? [`${DELETE_KEY} deletes a saved one`] : [])].join(', ');
       const menu = { prompt: 'load', crumb: 'presets', title: crumbs('presets'), message: escapeMarkup(keys ? `${hint}  (${keys})` : hint),
-        columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY, ...(this.fork ? [] : [INSPECT_KEY]), ...(deletable.length ? [DELETE_KEY] : [])], filter: true,
+        columns: Math.min(entries.length, 5), entries, keys: [QUIT_KEY, ...(this.fork ? [] : [INSPECT_KEY]), ...(deletable.length ? [DELETE_KEY] : []), ...RATINGS.map(String)], filter: true,
         details: index => (index >= offset ? this.presetDetailsOf(values[index - offset], about(values[index - offset])) : null) };
       if (highlighted !== undefined) menu.selected = Math.max(0, values.indexOf(highlighted)) + offset;
       highlighted = undefined;
@@ -3157,6 +3160,15 @@ export class MenuCommand {
         continue;
       }
       if (picked.key === DELETE_KEY) return this.deletePresetMenu(deletable);
+      if (RATINGS.map(String).includes(picked.key)) {
+        const name = Number.isInteger(picked.index) && picked.index >= offset ? values[picked.index - offset] : null;
+        // The same again takes it away
+        if (name) {
+          ratePreset(this.database, name, ratings[name] === Number(picked.key) ? null : Number(picked.key));
+          highlighted = name;
+        }
+        continue;
+      }
       if (picked.key === INSPECT_KEY) {
         const index = Number.isInteger(picked.index) ? picked.index - offset : -1;
         if (index >= 0) inspected = index === inspected ? null : index;
@@ -3175,7 +3187,7 @@ export class MenuCommand {
       }
       const index = picked - offset;
       // random is a try like any other: Escape goes back to the preset before
-      const name = button ? pickOther(pool, current) : tried && picked === offset - 1 ? current : values[index];
+      const name = button ? pickRated(pool, current, ratings) : tried && picked === offset - 1 ? current : values[index];
       if (button && name === null) continue;
       if (name === current) {
         // Kept: only now does the automatic preset hold it (a try is not a choice); it drives every monitor but the

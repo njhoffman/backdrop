@@ -65,6 +65,7 @@ export function queuedFrom(stack = '') {
   return where ? `${name ? `${name} ` : ''}${where[1]}:${where[2]}` : 'unknown';
 }
 import { InfoLabel } from './daemon/InfoLabel.js';
+import { VisualizerKeys } from './daemon/VisualizerKeys.js';
 import { Randomizer } from './daemon/Randomizer.js';
 import { AutoPreset } from './daemon/AutoPreset.js';
 import { NowPlaying } from './daemon/NowPlaying.js';
@@ -252,6 +253,7 @@ export class Daemon {
     autoPresetOptions = {},
     randomizerOptions = {},
     infoLabelOptions = {},
+    keysOptions = {},
     monitorFallback = MONITOR_FALLBACK_MS,
     // The failed streams' delays and reachability check (daemon/StreamRetry.js), for tests
     streamRetry = {}, fileRetry = {},
@@ -375,6 +377,7 @@ export class Daemon {
     this.autoPreset = new AutoPreset(this, { nowPlaying: this.nowPlaying });
     this.randomizer = new Randomizer(this, randomizerOptions);
     this.infoLabel = new InfoLabel(this, infoLabelOptions);
+    this.keys = new VisualizerKeys(this, keysOptions);
     this.sync = new SyncSchedule(this, { run: runSync });
     this.audioRelay = new AudioRelay(this, audioRelay);
     this.loadInterval = loadInterval;
@@ -542,6 +545,7 @@ export class Daemon {
     this.autoPreset.begin();
     this.enqueue(() => this.autoPreset.decide());
     this.randomizer.begin();
+    this.keys.begin();
     this.dims.scheduleNight();
     if (this.config.warnings?.length) this.logger.warn('Unknown config keys', { warnings: this.config.warnings });
 
@@ -1967,6 +1971,7 @@ export class Daemon {
     await stopPart('screensaver', () => this.screensaver.leave());
     this.autoPreset.end();
     this.randomizer.end();
+    this.keys.end();
     await stopPart('info label', () => this.infoLabel.stop());
     this.nowPlaying.stop();
     await stopPart('audio relay', () => this.audioRelay.stop());

@@ -7,7 +7,8 @@ import { reservedMessage, reservedPresets } from '../display/daemon/Screensaver.
 import { DisplayControl } from '../display/DisplayControl.js';
 import { sendControl } from '../display/control.js';
 import { presetsOf, visualizerSettings } from '../visualizer/settings.js';
-import { AUTO_VALUES, PREFER_VALUES, PROJECTM_COMMANDS } from './actions.js';
+import { AUTO_VALUES, PREFER_VALUES, PROJECTM_COMMANDS, RATE_VALUES } from './actions.js';
+import { ratePreset, ratingValue, ratingWords, readRatings, stepRated } from '../visualizer/presetRatings.js';
 import { LABEL_MODES } from '../config/schema.js';
 import { PRESET_NAME } from '../services/VisualizerService.js';
 import { SETTLE_S, ShotsService } from '../services/ShotsService.js';
@@ -18,7 +19,7 @@ import { importPreset } from '../visualizer/galleryPresets.js';
 import { displayPath, out, fmt } from '../utils/output.js';
 
 // The actions each switch goes with, and those that take no name
-const SWITCH_ACTIONS = { next: ['preset'], clear: ['preset'], monitor: ['preset', 'random', 'shots'], check: ['reload'], all: ['shots'], settle: ['shots'], replace: ['import'] };
+const SWITCH_ACTIONS = { next: ['preset'], previous: ['preset'], clear: ['preset'], monitor: ['preset', 'random', 'rate', 'shots'], check: ['reload'], all: ['shots'], settle: ['shots'], replace: ['import'] };
 const NAMELESS_ACTIONS = ['reload', 'check'];
 
 export { VISUALIZER_ACTIONS };
@@ -57,9 +58,10 @@ export class VisualizerCommand {
       }
     }
     if (name !== undefined && NAMELESS_ACTIONS.includes(action)) throw new Error(`visualizer ${action} takes no name: ${name}`);
-    if (options.value !== undefined && !['random', 'import'].includes(action)) throw new Error(`visualizer ${action} takes one name, not ${options.value} too`);
+    if (options.value !== undefined && !['random', 'rate', 'import'].includes(action)) throw new Error(`visualizer ${action} takes one name, not ${options.value} too`);
     if (action === 'check') return this.check();
     if (action === 'random') return this.random(name, options.value, options);
+    if (action === 'rate') return this.rate(name, options.value, options);
     if (action === 'import') return this.import(name, options.value, options);
     if (action === 'label') return this.label(name);
     if (action === 'shots') return this.shots(name, options);
@@ -129,7 +131,9 @@ export class VisualizerCommand {
   // Without a name, lists the presets and marks the active one and each monitor's own. A name, --next (the one after
   // the active, in the order listed) or --clear (back to visualizer.preset) switches the running daemon until it
   // restarts; with --monitor, that monitor's own preset (--clear: the one for every monitor there again).
-  async preset(name, { next = false, clear = false, monitor } = {}) {
+  async preset(name, { next = false, previous = false, clear = false, monitor } = {}) {
+    if (next && previous) throw new Error('--next and --previous go the other way: give one');
+    const delta = next ? 1 : previous ? -1 : 0;
     const section = this.config.get().visualizer;
     const names = Object.keys(presetsOf(section));
     const state = await readState(this.runtimeDir);
@@ -137,19 +141,21 @@ export class VisualizerCommand {
     const assigned = state ? state.visualizer?.monitorPresets ?? {} : section?.monitor_presets ?? {};
     // The screensaver's own look, unless it is on
     const reserved = reservedPresets(this.config.get(), Boolean(state?.screensaver?.active));
-    if (!name && !next && !clear) {
+    const ratings = readRatings(this.database);
+    if (!name && !delta && !clear) {
       for (const preset of names) {
         const note = reserved.includes(preset) ? fmt.dim('  (screensaver only)') : '';
         const monitors = Object.keys(assigned).filter(key => assigned[key] === preset).sort();
         const on = monitors.length ? fmt.dim(`  (${monitors.join(', ')})`) : '';
-        out.print(`${preset === active ? fmt.bold(`* ${preset}`) : `  ${preset}`}${on}${note}`);
+        out.print(`${preset === active ? fmt.bold(`* ${preset}`) : `  ${preset}`}${on}${ratings[preset] === undefined ? '' : fmt.dim(`  rated ${ratings[preset]}`)}${note}`);
       }
-      out.detail('Switch with `backdrop visualizer preset NAME`, `--next`, or `--clear` for visualizer.preset; `-m MONITOR` for one monitor');
+      out.detail('Switch with `backdrop visualizer preset NAME`, `--next`, `--previous`, or `--clear` for visualizer.preset; `-m MONITOR` for one monitor');
       return;
     }
-    if (monitor !== undefined) return this.monitorPreset(monitor, clear ? null : name, { next, state, names, reserved, assigned, active });
+    if (monitor !== undefined) return this.monitorPreset(monitor, clear ? null : name, { delta, ratings, state, names, reserved, assigned, active });
     const choices = names.filter(preset => !reserved.includes(preset));
-    const target = clear ? null : name ?? choices[(choices.indexOf(active) + 1) % choices.length];
+    const target = clear ? null : name ?? stepRated(choices, active, delta, ratings);
+    if (!clear && !target) throw new Error('No other preset to go to');
     if (target && reserved.includes(target)) throw new Error(reservedMessage(target));
     // Checks the name and the preset before the daemon sees them
     visualizerSettings(section, { preset: target });
@@ -164,11 +170,12 @@ export class VisualizerCommand {
   }
 
   // A monitor's own preset (null: the one for every monitor there again), until the daemon restarts
-  async monitorPreset(monitor, name, { next, state, names, reserved, assigned, active }) {
+  async monitorPreset(monitor, name, { delta, ratings, state, names, reserved, assigned, active }) {
     const section = this.config.get().visualizer;
-    if (next) {
+    if (delta) {
       const choices = names.filter(preset => !reserved.includes(preset));
-      name = choices[(choices.indexOf(assigned[monitor] ?? active) + 1) % choices.length];
+      name = stepRated(choices, assigned[monitor] ?? active, delta, ratings);
+      if (!name) throw new Error('No other preset to go to');
     }
     if (name && reserved.includes(name)) throw new Error(reservedMessage(name));
     // Checks the names before the daemon sees them
@@ -244,6 +251,23 @@ export class VisualizerCommand {
     if (monitor) out.success(`Preset ${current.visualizer?.monitorPresets?.[monitor] ?? 'none'} on ${monitor}`);
     else if (what === 'presets') out.success(`Preset ${current.visualizer?.preset ?? 'none'}`);
     else out.success(`Another ${what === 'gallery' ? 'visualizer' : 'lyrics'} look`);
+  }
+
+  // `backdrop visualizer rate VALUE [PRESET]`: a preset's rating, by default of the one shown (on monitor, when given)
+  async rate(value, preset, { monitor } = {}) {
+    const rating = ratingValue(value);
+    if (rating === undefined) throw new Error(`rate takes ${RATE_VALUES.join(', ')}${value === undefined ? '' : `, not ${value}`}`);
+    const section = this.config.get().visualizer;
+    const state = await readState(this.runtimeDir);
+    const known = (state?.monitors ?? []).map(item => item.name);
+    if (monitor !== undefined && state && !known.includes(monitor)) throw new Error(`No monitor ${monitor}; the daemon shows ${known.join(', ') || 'none'}`);
+    const name = preset ?? state?.visualizer?.monitorPresets?.[monitor] ?? (state ? state.visualizer?.preset : section?.preset) ?? null;
+    if (!name) throw new Error('No preset is in force; name the one to rate');
+    if (!presetsOf(section)[name]) throw new Error(`No preset ${name} (backdrop visualizer preset lists them)`);
+    ratePreset(this.database, name, rating);
+    out.success(`Preset ${name} ${rating === null ? 'has no rating' : `rated ${ratingWords(rating)}`}`);
+    // The info label names it
+    if (state) await this.send(state, {});
   }
 
   // Each gallery's mode, and under the presets the monitors with one of their own; monitor: that one alone
