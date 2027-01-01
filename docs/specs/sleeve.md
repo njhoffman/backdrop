@@ -320,7 +320,7 @@ and the rest of the style is sent, since a refused name would keep the page from
 
 ### Styles
 
-Agreed by the user 2027-01-01; not built yet on either side, and open to this project's review. Today 49 built-in presets
+Agreed by the user 2027-01-01. sleeve's side is in 0.118.0; nothing is built here yet. Today 49 built-in presets
 hold a sleeve page, and 26 of them are three layouts (the panel on the left, a strip along the bottom, the strip with a
 wave under it) in other backgrounds, two of those in other colors or words as well. So a preset here says the layout, GLava's instances and the
 wallpaper, and the rest of the page's look is picked apart from it, a style of each kind: `background`, `colors`,
@@ -329,30 +329,40 @@ wallpaper, and the rest of the page's look is picked apart from it, a style of e
 **What sleeve promises**
 
 - `sleeve presets styles --json`: `{ KIND: [{ name, summary, display }] }` on stdout, status 0, without sleeved. `display` is a
-  display change as the socket takes it (`background`, `words`, `wordEffects`, `style` and so on). The first of a kind is sleeve's default.
+  display change as the socket takes it (`background`, `words`, `wordEffects`, `style` and so on). Since 0.118.0 a style of the user's own has `own: true`, and a
+  background or color style `hardToReadWith`, the styles of the other kind it is hard to read with. The first of a kind is sleeve's default.
 - A style sets only what is of its kind, and each setting and stylesheet variable is of exactly one kind. Styles of
   different kinds so never undo each other, in any order.
-- A style's name keeps its look. One may be added in any version; one is renamed or dropped only with a version note here.
-- From the version that builds this (named here then): `sleeve presets properties --json`, `[{ name, kind, label, help, control }]`, every
-  setting and variable with the kind it is of, a line of help, and its range or values. With it backdrop knows
-  what to clear when a style takes the place of a preset's own settings of that kind.
+- A style's name keeps its look, but for the user's own, which never take a name of sleeve's. One may be added in any version; one is renamed or dropped only with a version note here.
+- `sleeve presets properties --json` (0.118.0): `[{ name, kind, label, help, since, default, control }]`, every setting and variable
+  with the kind it is of, a line of help, the version it came in (values a setting got later are not told apart), what it is when no look sets it, and its range or values.
+  With it backdrop knows what to clear when a style takes the place of a preset's own settings of that kind.
+- `background` is more than the page's: also the lyrics' background, `--lyrics-background-*`, the halo, the mask, the scrim, the plate
+  (`--lyrics-current-background`) and the now panel's backing. The lyrics gallery counts those as the text.
 
 **What backdrop does with them**
 
-- It reads both from the installed sleeve, again when `sleeve --version` changes, and keeps the last answer, so a menu
-  never waits for it. New styles show up by themselves. With a sleeve too old, the pickers are left out and the presets look as they do now.
-- A preset names a style of each kind to start from, and may have settings of its own over them. A style picked is a
-  live change like the lyrics gallery's: it clears the preset's settings of its kind and **stays when the preset changes**, until
-  "preset's own" is picked.
+- It reads both from the installed sleeve and keeps the answer by sleeve's version, so a menu never waits for it. For a page that
+  another version of sleeve serves, `since` says what to leave out. New styles show up by themselves. With a sleeve too old, the pickers are left out and the presets look as they do now.
+- A preset names a style of each kind to start from, and may have settings of its own over them. A style picked clears all of its
+  kind that the preset sets, with null for each name; for `background` that is `cover` too.
+- A style picked **stays when the preset changes**, until "preset's own" is picked. So it is no live change, which is kept by instance
+  name: the picked styles are a layer of their own, over the preset and under the live changes, for the sleeve page of
+  whichever preset shows. It outlives `backdrop restart` as the live changes do. One set for every monitor to begin with.
+- A preset with `wallpaper: false` has it because its cover hides the wallpaper. With a background picked that lets the wallpaper
+  through (`auto`, `muted`, `clear`), the wallpaper shows.
+- A background picked moves the page under or over the GLava windows, by the rule there is (3.135.1).
 - The backgrounds that follow the wallpaper (`auto`, `auto@0.5`, `muted`) are styles of backdrop's own, listed with sleeve's.
 - The four pickers take the lyrics gallery's place. Its 20 looks become styles, or a few styles under one
   name; the user's own `lyric_looks` go on working.
-- The 26 presets become three, and every old name goes on working as that layout with its styles: in the config, the rules, the random
-  pick and the ratings. The user's own presets are left as they are.
+- The 26 presets become three, and every old name goes on working as that layout with its styles, wherever a name is kept: the
+  config's `preset`, `monitor_presets`, `preset_elsewhere`, the rules, `screensaver.preset` and `preset_without_lyrics`, the restart
+  handover, the check before a delete, the screenshots' names, and ratings once there are any. A preset the user saved
+  under a built-in's name wins over the old name. The user's own presets are left as they are.
+- Open, for the user: whether random presets pick among the old names still, or among the fewer presets with random styles.
 - New presets are only the layouts missing here: a few lines low on the screen as subtitles, a strip along the top, and a
   card above the lyrics for a monitor on its side.
-- Some pairs are hard to read (dark ink on a dark background, pale blue on paper). sleeve tries every pair and will say
-  which, for a mark in the pickers; until then none is marked.
+- The pickers mark what is hard to read with the other kind in force (`hardToReadWith`): dark ink on anything but paper, light colors on paper.
 
 ### The lyrics background
 
